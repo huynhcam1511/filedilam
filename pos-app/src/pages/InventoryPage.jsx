@@ -27,6 +27,8 @@ import SideDrawer from '../components/SideDrawer';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import { loadSecurityConfig } from '../services/auditLog';
 import { canCreateProduct, computeMaxAssemblableQty, computeRecipeCost, computeRecipeRetailValue } from '../services/quota';
+import { translateAppError } from '../services/errorMessages';
+import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
 
 const fmtVndInput = (val) => {
   const n = Number(String(val ?? '').replace(/[^\d]/g, ''));
@@ -313,6 +315,78 @@ export default function InventoryPage({
     () => (Array.isArray(catalogs?.units) && catalogs.units.length ? catalogs.units : ['Cái', 'Hộp', 'Bó', 'kg', 'g', 'ml', 'Chai', 'Lon']),
     [catalogs]
   );
+
+  const defaultProductCreateDraft = useMemo(() => {
+    const kind = isMaterialsMode ? 'MAT' : 'PRD';
+    return {
+      itemKind: kind,
+      category:
+        kind === 'MAT'
+          ? 'Nguyên liệu'
+          : kind === 'SEM'
+          ? 'Bán thành phẩm'
+          : catalogCategoryOptions[0] || 'Sản phẩm',
+      unitName: unitOptions[0] || 'Cái',
+      name: '',
+      sku: '',
+      barcode: '',
+      brand: '',
+      price: '',
+      wholesalePrice: '',
+      cost: '',
+      stock: '20',
+      minStock: '5',
+      maxStock: '100',
+      allowDirectSale: kind === 'PRD',
+      shelfLocation: '',
+      weightGram: kind === 'PRD' ? '250' : '0',
+      prodNote: '',
+      imageUrl: '',
+      newRecipeRows: [],
+      deductMode: kind === 'MAT' ? 'recipe' : 'finished',
+    };
+  }, [isMaterialsMode, catalogCategoryOptions, unitOptions]);
+
+  const productCreateScope = isMaterialsMode
+    ? 'inventory_material_create'
+    : 'inventory_product_create';
+  const {
+    value: createDraft,
+    setValue: setCreateDraft,
+    hasDraft: hasCreateDraft,
+    clearDraft: clearCreateDraft,
+  } = useFormDraft(
+    getDraftStorageKey(productCreateScope, wsId || 'demo'),
+    defaultProductCreateDraft,
+    { enabled: drawerMode === 'product', debounceMs: 0 }
+  );
+
+  const updateCreateDraft = (patchOrFn) => {
+    setCreateDraft((prev) =>
+      typeof patchOrFn === 'function' ? patchOrFn(prev) : { ...prev, ...patchOrFn }
+    );
+  };
+
+  const cItemKind = createDraft.itemKind || (isMaterialsMode ? 'MAT' : 'PRD');
+  const cCategory = createDraft.category || catalogCategoryOptions[0] || 'Sản phẩm';
+  const cUnitName = createDraft.unitName || unitOptions[0] || 'Cái';
+  const cName = createDraft.name || '';
+  const cSku = createDraft.sku || '';
+  const cBarcode = createDraft.barcode || '';
+  const cBrand = createDraft.brand || '';
+  const cPrice = createDraft.price ?? '';
+  const cWholesalePrice = createDraft.wholesalePrice ?? '';
+  const cCost = createDraft.cost ?? '';
+  const cStock = createDraft.stock ?? '20';
+  const cMinStock = createDraft.minStock ?? '5';
+  const cMaxStock = createDraft.maxStock ?? '100';
+  const cAllowDirectSale = createDraft.allowDirectSale !== false;
+  const cShelfLocation = createDraft.shelfLocation || '';
+  const cWeightGram = createDraft.weightGram ?? (isMaterialsMode ? '0' : '250');
+  const cProdNote = createDraft.prodNote || '';
+  const cImageUrl = createDraft.imageUrl || '';
+  const cNewRecipeRows = Array.isArray(createDraft.newRecipeRows) ? createDraft.newRecipeRows : [];
+  const cDeductMode = createDraft.deductMode || 'finished';
 
   const [shopName, setShopName] = useState(workspace?.shopName || '');
   const [bankBin, setBankBin] = useState(workspace?.bankBin || '970422');
@@ -662,7 +736,7 @@ export default function InventoryPage({
       setMsg(`Đã khởi tạo ${baseNames.length} danh mục từ bộ chuẩn.`);
       onToast?.(`Đã khởi tạo ${baseNames.length} danh mục.`, 'success');
     } catch (err) {
-      setMsg(`Không thể khởi tạo danh mục: ${err?.message || 'Thử lại sau'}`);
+      setMsg(`Không thể khởi tạo danh mục: ${translateAppError(err)}`);
     } finally {
       setSubSaving(false);
     }
@@ -705,7 +779,7 @@ export default function InventoryPage({
       setMsg(editingCat ? `Đã cập nhật danh mục "${cleanName}".` : `Đã thêm danh mục "${cleanName}".`);
       setCatDrawerOpen(false);
     } catch (err) {
-      setSubFormError(`Không thể lưu danh mục: ${err?.message || 'Thử lại sau.'}`);
+      setSubFormError(`Không thể lưu danh mục: ${translateAppError(err)}`);
     } finally {
       setSubSaving(false);
     }
@@ -760,7 +834,7 @@ export default function InventoryPage({
       setMsg(editingOpt ? `Đã cập nhật nhóm "${cleanName}".` : `Đã thêm nhóm lựa chọn "${cleanName}".`);
       setOptDrawerOpen(false);
     } catch (err) {
-      setSubFormError(`Không thể lưu nhóm lựa chọn: ${err?.message || 'Thử lại sau.'}`);
+      setSubFormError(`Không thể lưu nhóm lựa chọn: ${translateAppError(err)}`);
     } finally {
       setSubSaving(false);
     }
@@ -832,7 +906,7 @@ export default function InventoryPage({
       setMsg(editingCombo ? `Đã cập nhật Combo "${cleanName}".` : `Đã thêm Combo "${cleanName}".`);
       setComboDrawerOpen(false);
     } catch (err) {
-      setSubFormError(`Không thể lưu Combo: ${err?.message || 'Thử lại sau.'}`);
+      setSubFormError(`Không thể lưu Combo: ${translateAppError(err)}`);
     } finally {
       setSubSaving(false);
     }
@@ -898,7 +972,7 @@ export default function InventoryPage({
       setMsg(editingPb ? `Đã cập nhật bảng giá "${cleanName}".` : `Đã thêm bảng giá "${cleanName}".`);
       setPbDrawerOpen(false);
     } catch (err) {
-      setSubFormError(`Không thể lưu bảng giá: ${err?.message || 'Thử lại sau.'}`);
+      setSubFormError(`Không thể lưu bảng giá: ${translateAppError(err)}`);
     } finally {
       setSubSaving(false);
     }
@@ -993,7 +1067,7 @@ export default function InventoryPage({
       setMsg(summary);
       onToast?.(summary, skippedQuota > 0 ? 'error' : 'success');
     } catch (err) {
-      const errMsg = `Không thể đọc file Excel: ${err?.message || 'Vui lòng kiểm tra định dạng .xlsx'}`;
+      const errMsg = `Không thể đọc file Excel: ${translateAppError(err, 'Vui lòng kiểm tra định dạng tệp Excel.')}`;
       setMsg(errMsg);
       onToast?.(errMsg, 'error');
     }
@@ -1040,7 +1114,7 @@ export default function InventoryPage({
       }
       setMsg(`Đã cập nhật ảnh cho "${target.displayName || target.name}".`);
     } catch (err) {
-      setMsg(err?.message || 'Không thể cập nhật ảnh.');
+      setMsg(translateAppError(err, 'Không thể cập nhật ảnh.'));
     }
   };
 
@@ -1162,7 +1236,7 @@ export default function InventoryPage({
     e.preventDefault();
     const keepOpen = keepCreateOpenRef.current;
     keepCreateOpenRef.current = false;
-    const trimmedName = name.trim();
+    const trimmedName = cName.trim();
     if (!trimmedName) return;
     if (!canCreateProduct(products.length, limits)) {
       if (user?.uid) await trackQuotaHitTelemetry(user.uid);
@@ -1172,42 +1246,42 @@ export default function InventoryPage({
       return;
     }
 
-    const prefix = itemKind === 'MAT' ? 'MAT' : itemKind === 'SEM' ? 'SEM' : 'PRD';
+    const prefix = cItemKind === 'MAT' ? 'MAT' : cItemKind === 'SEM' ? 'SEM' : 'PRD';
     const id = `${prefix}-${Date.now().toString().slice(-6)}`;
     const cleanRecipe =
-      itemKind !== 'MAT'
-        ? newRecipeRows
+      cItemKind !== 'MAT'
+        ? cNewRecipeRows
             .filter((r) => r.materialId && Number(r.qty) > 0)
             .map((r) => ({ materialId: r.materialId, qty: Number(r.qty) }))
         : [];
     const autoCost = cleanRecipe.length > 0 ? computeRecipeCost(cleanRecipe, products) : 0;
-    const finalCost = cleanRecipe.length > 0 ? autoCost : (Number(cost) || 0);
+    const finalCost = cleanRecipe.length > 0 ? autoCost : (Number(cCost) || 0);
     // Thành phẩm SX & Combo không cho nhập tồn tay lúc tạo (tránh tạo tồn ảo khi NVL chưa đủ)
-    const isManufacturedOrCombo = itemKind === 'PRD' && cleanRecipe.length > 0;
-    const finalInitialStock = isManufacturedOrCombo ? 0 : (Number(stock) || 0);
+    const isManufacturedOrCombo = cItemKind === 'PRD' && cleanRecipe.length > 0;
+    const finalInitialStock = isManufacturedOrCombo ? 0 : (Number(cStock) || 0);
     const storedName = privacyPin ? await encryptText(trimmedName, privacyPin) : trimmedName;
     const baseProduct = {
       id,
       name: storedName,
-      category: itemKind === 'MAT' ? 'Nguyên liệu' : itemKind === 'SEM' ? 'Bán thành phẩm' : (category.trim() || 'Sản phẩm'),
-      unit: unitName || 'Cái',
-      sku: sku.trim(),
-      barcode: barcode.trim(),
-      brand: brand.trim(),
-      price: Number(price) || 0,
-      wholesalePrice: Number(wholesalePrice) || 0,
+      category: cItemKind === 'MAT' ? 'Nguyên liệu' : cItemKind === 'SEM' ? 'Bán thành phẩm' : (cCategory.trim() || 'Sản phẩm'),
+      unit: cUnitName || 'Cái',
+      sku: cSku.trim(),
+      barcode: cBarcode.trim(),
+      brand: cBrand.trim(),
+      price: Number(cPrice) || 0,
+      wholesalePrice: Number(cWholesalePrice) || 0,
       cost: finalCost,
       stock: finalInitialStock,
-      minStock: minStock === '' ? 5 : Math.max(0, Number(minStock) || 0),
-      maxStock: maxStock === '' ? 100 : Math.max(0, Number(maxStock) || 0),
-      allowDirectSale: itemKind === 'MAT' ? false : Boolean(allowDirectSale),
-      shelfLocation: shelfLocation.trim(),
-      weightGram: Math.max(0, Number(weightGram) || 0),
-      isMaterial: itemKind === 'MAT',
-      isSemiFinished: itemKind === 'SEM',
-      ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe, deductMode } : {}),
-      note: prodNote.trim(),
-      imageUrl: imageUrl || '',
+      minStock: cMinStock === '' ? 5 : Math.max(0, Number(cMinStock) || 0),
+      maxStock: cMaxStock === '' ? 100 : Math.max(0, Number(cMaxStock) || 0),
+      allowDirectSale: cItemKind === 'MAT' ? false : Boolean(cAllowDirectSale),
+      shelfLocation: cShelfLocation.trim(),
+      weightGram: Math.max(0, Number(cWeightGram) || 0),
+      isMaterial: cItemKind === 'MAT',
+      isSemiFinished: cItemKind === 'SEM',
+      ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe, deductMode: cDeductMode } : {}),
+      note: cProdNote.trim(),
+      imageUrl: cImageUrl || '',
     };
 
     onLocalProductAdd?.({ ...baseProduct, displayName: trimmedName });
@@ -1219,8 +1293,27 @@ export default function InventoryPage({
       }).catch(() => {});
     }
 
-    const savedKind = itemKind;
-    resetCreateForm(savedKind);
+    const savedKind = cItemKind;
+    if (keepOpen) {
+      clearCreateDraft({
+        resetTo: {
+          ...defaultProductCreateDraft,
+          itemKind: savedKind,
+          category:
+            savedKind === 'MAT'
+              ? 'Nguyên liệu'
+              : savedKind === 'SEM'
+              ? 'Bán thành phẩm'
+              : catalogCategoryOptions[0] || 'Sản phẩm',
+          allowDirectSale: savedKind === 'PRD',
+          weightGram: savedKind === 'PRD' ? '250' : '0',
+          deductMode: savedKind === 'MAT' ? 'recipe' : 'finished',
+        },
+      });
+    } else {
+      clearCreateDraft();
+    }
+    setShowCreateTier2(false);
     onLogAudit?.('CREATE', 'Sản phẩm & Định lượng', `Thêm ${savedKind === 'MAT' ? 'nguyên liệu' : savedKind === 'SEM' ? 'bán thành phẩm' : 'sản phẩm'} "${trimmedName}" (${id})`);
     const okMsg = `Đã thêm "${trimmedName}" (${id}).`;
     setMsg(okMsg);
@@ -1317,7 +1410,7 @@ export default function InventoryPage({
 
   const handleOpenNewMaterialOrProduct = () => {
     setCreateFeedback('');
-    resetCreateForm(isMaterialsMode ? 'MAT' : 'PRD');
+    setShowCreateTier2(false);
     setDrawerMode('product');
   };
 
@@ -2431,6 +2524,24 @@ export default function InventoryPage({
           </>
         }
       >
+        {hasCreateDraft && (
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+              <span>Đã lưu nháp</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                clearCreateDraft();
+                setCreateFeedback('');
+              }}
+              className="text-[11px] font-semibold text-rose-600 hover:underline"
+            >
+              Xóa nháp
+            </button>
+          </div>
+        )}
         {createFeedback && (
           <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 text-xs font-medium text-slate-900">
             {createFeedback}
@@ -2448,25 +2559,40 @@ export default function InventoryPage({
                 key={k.id}
                 type="button"
                 onClick={() => {
-                  setItemKind(k.id);
-                  if (k.id === 'MAT') {
-                    setCategory('Nguyên liệu');
-                    setAllowDirectSale(false);
-                    setWeightGram('0');
-                  } else if (k.id === 'SEM') {
-                    setCategory('Bán thành phẩm');
-                    setAllowDirectSale(false);
-                    setWeightGram('0');
-                  } else {
-                    if (category === 'Nguyên liệu' || category === 'Bán thành phẩm') {
-                      setCategory(catalogCategoryOptions[0] || 'Sản phẩm');
+                  updateCreateDraft((prev) => {
+                    if (k.id === 'MAT') {
+                      return {
+                        ...prev,
+                        itemKind: 'MAT',
+                        category: 'Nguyên liệu',
+                        allowDirectSale: false,
+                        weightGram: '0',
+                      };
                     }
-                    setAllowDirectSale(true);
-                    setWeightGram((prev) => (prev === '0' || prev === '' ? '250' : prev));
-                  }
+                    if (k.id === 'SEM') {
+                      return {
+                        ...prev,
+                        itemKind: 'SEM',
+                        category: 'Bán thành phẩm',
+                        allowDirectSale: false,
+                        weightGram: '0',
+                      };
+                    }
+                    const nextCat =
+                      prev.category === 'Nguyên liệu' || prev.category === 'Bán thành phẩm'
+                        ? catalogCategoryOptions[0] || 'Sản phẩm'
+                        : prev.category;
+                    return {
+                      ...prev,
+                      itemKind: 'PRD',
+                      category: nextCat,
+                      allowDirectSale: true,
+                      weightGram: prev.weightGram === '0' || prev.weightGram === '' ? '250' : prev.weightGram,
+                    };
+                  });
                 }}
                 className={`h-8 rounded-md text-xs font-semibold transition ${
-                  itemKind === k.id
+                  cItemKind === k.id
                     ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -2481,8 +2607,8 @@ export default function InventoryPage({
           <input
             type="text"
             required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            value={cName}
+            onChange={(e) => updateCreateDraft({ name: e.target.value })}
             className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </div>
@@ -2490,11 +2616,11 @@ export default function InventoryPage({
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Danh mục</label>
             <SaasSelect
-              value={category}
+              value={cCategory}
               size="md"
-              onChange={setCategory}
+              onChange={(v) => updateCreateDraft({ category: v })}
               options={[
-                ...(!catalogCategoryOptions.includes(category) && category ? [{ value: category, label: category }] : []),
+                ...(!catalogCategoryOptions.includes(cCategory) && cCategory ? [{ value: cCategory, label: cCategory }] : []),
                 ...catalogCategoryOptions.map((c) => ({ value: c, label: c })),
               ]}
             />
@@ -2502,11 +2628,11 @@ export default function InventoryPage({
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Đơn vị tính</label>
             <SaasSelect
-              value={unitName}
+              value={cUnitName}
               size="md"
-              onChange={setUnitName}
+              onChange={(v) => updateCreateDraft({ unitName: v })}
               options={[
-                ...(!unitOptions.includes(unitName) && unitName ? [{ value: unitName, label: unitName }] : []),
+                ...(!unitOptions.includes(cUnitName) && cUnitName ? [{ value: cUnitName, label: cUnitName }] : []),
                 ...unitOptions.map((u) => ({ value: u, label: u })),
               ]}
             />
@@ -2515,46 +2641,46 @@ export default function InventoryPage({
         <div className="grid grid-cols-3 gap-2">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {itemKind === 'MAT' ? 'Giá bán' : 'Giá bán lẻ'}
+              {cItemKind === 'MAT' ? 'Giá bán' : 'Giá bán lẻ'}
             </label>
             <MoneyInput
-              value={price}
-              onChange={setPrice}
+              value={cPrice}
+              onChange={(v) => updateCreateDraft({ price: v })}
               placeholder="0"
               className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
             />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {newRecipeRows.length > 0 ? 'Giá vốn (BOM)' : 'Giá vốn'}
+              {cNewRecipeRows.length > 0 ? 'Giá vốn (BOM)' : 'Giá vốn'}
             </label>
             <MoneyInput
-              readOnly={newRecipeRows.length > 0}
-              value={newRecipeRows.length > 0 ? computeRecipeCost(newRecipeRows, products) : cost}
-              onChange={setCost}
+              readOnly={cNewRecipeRows.length > 0}
+              value={cNewRecipeRows.length > 0 ? computeRecipeCost(cNewRecipeRows, products) : cCost}
+              onChange={(v) => updateCreateDraft({ cost: v })}
               placeholder="0"
               className={`w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums ${
-                newRecipeRows.length > 0 ? 'bg-slate-50 text-[var(--fdl-primary-text)]' : ''
+                cNewRecipeRows.length > 0 ? 'bg-slate-50 text-[var(--fdl-primary-text)]' : ''
               }`}
             />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {itemKind === 'PRD' && newRecipeRows.length > 0
-                ? (deductMode === 'recipe' ? 'Có thể ghép' : 'Tồn ban đầu')
+              {cItemKind === 'PRD' && cNewRecipeRows.length > 0
+                ? (cDeductMode === 'recipe' ? 'Có thể ghép' : 'Tồn ban đầu')
                 : 'Tồn ban đầu'}
             </label>
-            {itemKind === 'PRD' && newRecipeRows.length > 0 ? (
+            {cItemKind === 'PRD' && cNewRecipeRows.length > 0 ? (
               <div className="h-9 px-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-end text-xs font-semibold tabular-nums text-slate-600">
-                {deductMode === 'recipe'
-                  ? `${computeMaxAssemblableQty(newRecipeRows, products)} bộ`
+                {cDeductMode === 'recipe'
+                  ? `${computeMaxAssemblableQty(cNewRecipeRows, products)} bộ`
                   : '0 (qua Lệnh SX)'}
               </div>
             ) : (
               <input
                 type="number"
-                value={stock}
-                onChange={(e) => setStock(e.target.value)}
+                value={cStock}
+                onChange={(e) => updateCreateDraft({ stock: e.target.value })}
                 className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
               />
             )}
@@ -2565,8 +2691,8 @@ export default function InventoryPage({
             <label className="block text-xs font-semibold text-slate-700 mb-1">Mã vạch (Barcode)</label>
             <input
               type="text"
-              value={barcode}
-              onChange={(e) => setBarcode(e.target.value)}
+              value={cBarcode}
+              onChange={(e) => updateCreateDraft({ barcode: e.target.value })}
               placeholder="VD: 893..."
               className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
             />
@@ -2575,20 +2701,20 @@ export default function InventoryPage({
             <label className="block text-xs font-semibold text-slate-700 mb-1">Thương hiệu / Hãng</label>
             <input
               type="text"
-              value={brand}
-              onChange={(e) => setBrand(e.target.value)}
+              value={cBrand}
+              onChange={(e) => updateCreateDraft({ brand: e.target.value })}
               placeholder="VD: Vinamilk..."
               className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
             />
           </div>
         </div>
-        {itemKind !== 'MAT' && (
+        {cItemKind !== 'MAT' && (
           <label className="flex items-center justify-between gap-2.5 pt-3 border-t border-slate-100 cursor-pointer">
             <span className="text-xs font-semibold text-slate-900">Cho phép bán trực tiếp tại POS</span>
             <input
               type="checkbox"
-              checked={allowDirectSale}
-              onChange={(e) => setAllowDirectSale(e.target.checked)}
+              checked={cAllowDirectSale}
+              onChange={(e) => updateCreateDraft({ allowDirectSale: e.target.checked })}
               className="accent-[var(--fdl-primary)] w-4 h-4"
             />
           </label>
@@ -2618,8 +2744,8 @@ export default function InventoryPage({
                   <input
                     type="number"
                     min="0"
-                    value={minStock}
-                    onChange={(e) => setMinStock(e.target.value)}
+                    value={cMinStock}
+                    onChange={(e) => updateCreateDraft({ minStock: e.target.value })}
                     className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
                   />
                 </div>
@@ -2628,30 +2754,30 @@ export default function InventoryPage({
                   <input
                     type="number"
                     min="0"
-                    value={maxStock}
-                    onChange={(e) => setMaxStock(e.target.value)}
+                    value={cMaxStock}
+                    onChange={(e) => updateCreateDraft({ maxStock: e.target.value })}
                     className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
-                {itemKind !== 'MAT' && (
+                {cItemKind !== 'MAT' && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">Giá sỉ</label>
                     <MoneyInput
-                      value={wholesalePrice}
-                      onChange={setWholesalePrice}
+                      value={cWholesalePrice}
+                      onChange={(v) => updateCreateDraft({ wholesalePrice: v })}
                       placeholder="0"
                       className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
                     />
                   </div>
                 )}
-                <div className={itemKind === 'MAT' ? 'col-span-2' : ''}>
+                <div className={cItemKind === 'MAT' ? 'col-span-2' : ''}>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Mã SKU nội bộ</label>
                   <input
                     type="text"
-                    value={sku}
-                    onChange={(e) => setSku(e.target.value)}
+                    value={cSku}
+                    onChange={(e) => updateCreateDraft({ sku: e.target.value })}
                     className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
                   />
                 </div>
@@ -2661,8 +2787,8 @@ export default function InventoryPage({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Vị trí kệ kho</label>
                   <input
                     type="text"
-                    value={shelfLocation}
-                    onChange={(e) => setShelfLocation(e.target.value)}
+                    value={cShelfLocation}
+                    onChange={(e) => updateCreateDraft({ shelfLocation: e.target.value })}
                     placeholder="VD: Kệ A2 - Tầng 1"
                     className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
                   />
@@ -2672,8 +2798,8 @@ export default function InventoryPage({
                   <input
                     type="number"
                     min="0"
-                    value={weightGram}
-                    onChange={(e) => setWeightGram(e.target.value)}
+                    value={cWeightGram}
+                    onChange={(e) => updateCreateDraft({ weightGram: e.target.value })}
                     className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
                   />
                 </div>
@@ -2682,13 +2808,13 @@ export default function InventoryPage({
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Quy cách / Ghi chú</label>
                 <input
                   type="text"
-                  value={prodNote}
-                  onChange={(e) => setProdNote(e.target.value)}
+                  value={cProdNote}
+                  onChange={(e) => updateCreateDraft({ prodNote: e.target.value })}
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
                 />
               </div>
 
-              {itemKind !== 'MAT' && (
+              {cItemKind !== 'MAT' && (
                 <div className="pt-3 border-t border-slate-100 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div>
@@ -2696,7 +2822,7 @@ export default function InventoryPage({
                         {preset?.recipeLabel || 'Định lượng / Thành phần Combo'}
                       </div>
                       <div className="text-[11px] font-light text-slate-900">
-                        {newRecipeRows.length === 0
+                        {cNewRecipeRows.length === 0
                           ? 'Để trống = bán trừ thẳng tồn kho thành phẩm này.'
                           : 'Khi bán sẽ tự động trừ tồn kho từng nguyên liệu bên dưới.'}
                       </div>
@@ -2705,22 +2831,33 @@ export default function InventoryPage({
                       type="button"
                       disabled={products.length === 0}
                       onClick={() =>
-                        setNewRecipeRows((prev) => [...prev, { materialId: products[0]?.id || '', qty: 1 }])
+                        updateCreateDraft((prev) => ({
+                          ...prev,
+                          newRecipeRows: [
+                            ...(Array.isArray(prev.newRecipeRows) ? prev.newRecipeRows : []),
+                            { materialId: products[0]?.id || '', qty: 1 },
+                          ],
+                        }))
                       }
                       className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-[11px] font-semibold text-slate-700 shrink-0"
                     >
                       + Gắn NL
                     </button>
                   </div>
-                  {newRecipeRows.length > 0 && (
+                  {cNewRecipeRows.length > 0 && (
                     <div className="space-y-1.5">
-                      {newRecipeRows.map((row, idx) => (
+                      {cNewRecipeRows.map((row, idx) => (
                         <div key={idx} className="flex items-center gap-1.5">
                           <div className="flex-1 min-w-0">
                             <SaasSelect
                               value={row.materialId}
                               onChange={(v) =>
-                                setNewRecipeRows((prev) => prev.map((r, i) => (i === idx ? { ...r, materialId: v } : r)))
+                                updateCreateDraft((prev) => ({
+                                  ...prev,
+                                  newRecipeRows: (prev.newRecipeRows || []).map((r, i) =>
+                                    i === idx ? { ...r, materialId: v } : r
+                                  ),
+                                }))
                               }
                               options={products.map((p) => ({
                                 value: p.id,
@@ -2734,13 +2871,23 @@ export default function InventoryPage({
                             step="any"
                             value={row.qty}
                             onChange={(e) =>
-                              setNewRecipeRows((prev) => prev.map((r, i) => (i === idx ? { ...r, qty: e.target.value } : r)))
+                              updateCreateDraft((prev) => ({
+                                ...prev,
+                                newRecipeRows: (prev.newRecipeRows || []).map((r, i) =>
+                                  i === idx ? { ...r, qty: e.target.value } : r
+                                ),
+                              }))
                             }
                             className="w-16 h-7 px-2 rounded border border-slate-200 text-xs text-right tabular-nums"
                           />
                           <button
                             type="button"
-                            onClick={() => setNewRecipeRows((prev) => prev.filter((_, i) => i !== idx))}
+                            onClick={() =>
+                              updateCreateDraft((prev) => ({
+                                ...prev,
+                                newRecipeRows: (prev.newRecipeRows || []).filter((_, i) => i !== idx),
+                              }))
+                            }
                             className="p-1 text-slate-400 hover:text-rose-600"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -2751,13 +2898,13 @@ export default function InventoryPage({
                         <div className="flex items-center justify-between text-slate-900">
                           <span className="font-light">Giá vốn theo định lượng:</span>
                           <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">
-                            {formatVnd(computeRecipeCost(newRecipeRows, products))}
+                            {formatVnd(computeRecipeCost(cNewRecipeRows, products))}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-slate-900">
                           <span className="font-light">Tổng giá bán tham chiếu (từ NL):</span>
                           <span className="font-semibold text-slate-900 tabular-nums">
-                            {formatVnd(computeRecipeRetailValue(newRecipeRows, products))}
+                            {formatVnd(computeRecipeRetailValue(cNewRecipeRows, products))}
                           </span>
                         </div>
                         <div className="pt-1">
@@ -2765,18 +2912,18 @@ export default function InventoryPage({
                           <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
                             <button
                               type="button"
-                              onClick={() => setDeductMode('recipe')}
+                              onClick={() => updateCreateDraft({ deductMode: 'recipe' })}
                               className={`h-7 rounded-md text-[11px] font-semibold transition ${
-                                deductMode !== 'finished' ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs' : 'text-slate-600'
+                                cDeductMode !== 'finished' ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs' : 'text-slate-600'
                               }`}
                             >
                               Trừ Nguyên liệu khi bán
                             </button>
                             <button
                               type="button"
-                              onClick={() => setDeductMode('finished')}
+                              onClick={() => updateCreateDraft({ deductMode: 'finished' })}
                               className={`h-7 rounded-md text-[11px] font-semibold transition ${
-                                deductMode === 'finished' ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs' : 'text-slate-600'
+                                cDeductMode === 'finished' ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs' : 'text-slate-600'
                               }`}
                             >
                               Trừ tồn TP đã sản xuất
@@ -2792,8 +2939,8 @@ export default function InventoryPage({
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">Ảnh sản phẩm (hiển thị ngoài quầy POS)</label>
                 <div className="flex items-center gap-3">
-                  {imageUrl ? (
-                    <img src={imageUrl} alt="" className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0" />
+                  {cImageUrl ? (
+                    <img src={cImageUrl} alt="" className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0" />
                   ) : (
                     <div className="w-12 h-12 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
                       <Camera className="w-4 h-4" />
@@ -2801,7 +2948,7 @@ export default function InventoryPage({
                   )}
                   <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
                     <Camera className="w-3.5 h-3.5 text-slate-500" />
-                    <span>{imageUrl ? 'Đổi ảnh' : 'Chọn ảnh'}</span>
+                    <span>{cImageUrl ? 'Đổi ảnh' : 'Chọn ảnh'}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -2811,7 +2958,7 @@ export default function InventoryPage({
                         if (!f) return;
                         try {
                           const dataUrl = await resizeImageToDataUrl(f, 260);
-                          setImageUrl(dataUrl);
+                          updateCreateDraft({ imageUrl: dataUrl });
                         } catch {}
                       }}
                     />
@@ -3999,7 +4146,7 @@ export default function InventoryPage({
             onLogAudit?.('CANCEL', subcol, `Hủy / Ngừng áp dụng "${label}" (${item.id})`);
             setMsg(`Đã hủy "${label}".`);
           } catch (err) {
-            setMsg(`Không thể hủy: ${err?.message || 'Thử lại sau.'}`);
+            setMsg(`Không thể hủy: ${translateAppError(err)}`);
           }
         }}
         onClose={() => setConfirmDeleteSubdoc(null)}

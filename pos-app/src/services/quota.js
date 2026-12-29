@@ -38,6 +38,13 @@ export const PLAN_LIMITS = {
     maxDevices: 1,
     maxOwnerDevices: 1,
     monthlyProActions: 5,
+    shiftsPayroll: false,
+    codReconcile: false,
+    autoBomDeduct: false,
+    comboProduction: false,
+    customRoles: false,
+    gpsLock: false,
+    auditLog: false,
   },
   lifetime_plus: {
     label: 'Plus Trọn đời (249k–349k • 2 Quản lý & 8 Nhân viên)',
@@ -51,6 +58,13 @@ export const PLAN_LIMITS = {
     maxDevices: 8,
     maxOwnerDevices: 2,
     monthlyProActions: 20,
+    shiftsPayroll: true,
+    codReconcile: true,
+    autoBomDeduct: true,
+    comboProduction: true,
+    customRoles: true,
+    gpsLock: false,
+    auditLog: false,
   },
   lifetime_pro: {
     label: 'Pro Trọn đời (690k–890k • 5 CN, 5 Quản lý & 35 Nhân viên)',
@@ -64,6 +78,13 @@ export const PLAN_LIMITS = {
     maxDevices: -1,
     maxOwnerDevices: 2,
     monthlyProActions: -1,
+    shiftsPayroll: true,
+    codReconcile: true,
+    autoBomDeduct: true,
+    comboProduction: true,
+    customRoles: true,
+    gpsLock: true,
+    auditLog: true,
   },
   lifetime: {
     label: 'Pro Trọn đời (690k–890k • 5 CN, 5 Quản lý & 35 Nhân viên)',
@@ -77,6 +98,13 @@ export const PLAN_LIMITS = {
     maxDevices: -1,
     maxOwnerDevices: 2,
     monthlyProActions: -1,
+    shiftsPayroll: true,
+    codReconcile: true,
+    autoBomDeduct: true,
+    comboProduction: true,
+    customRoles: true,
+    gpsLock: true,
+    auditLog: true,
   },
   go: {
     label: 'Go (19k/tháng • +2 Nhân viên)',
@@ -90,6 +118,13 @@ export const PLAN_LIMITS = {
     maxDevices: 3,
     maxOwnerDevices: 2,
     monthlyProActions: 10,
+    shiftsPayroll: true,
+    codReconcile: false,
+    autoBomDeduct: false,
+    comboProduction: false,
+    customRoles: false,
+    gpsLock: false,
+    auditLog: false,
   },
   plus: {
     label: 'Plus (49k/tháng • 2 Quản lý & 8 Nhân viên • 3.000 đơn • 8 thiết bị)',
@@ -103,6 +138,13 @@ export const PLAN_LIMITS = {
     maxDevices: 8,
     maxOwnerDevices: 2,
     monthlyProActions: 20,
+    shiftsPayroll: true,
+    codReconcile: true,
+    autoBomDeduct: true,
+    comboProduction: true,
+    customRoles: true,
+    gpsLock: false,
+    auditLog: false,
   },
   starter: {
     label: 'Plus (49k/tháng • 2 Quản lý & 8 Nhân viên • 3.000 đơn • 8 thiết bị)',
@@ -116,6 +158,13 @@ export const PLAN_LIMITS = {
     maxDevices: 8,
     maxOwnerDevices: 2,
     monthlyProActions: 20,
+    shiftsPayroll: true,
+    codReconcile: true,
+    autoBomDeduct: true,
+    comboProduction: true,
+    customRoles: true,
+    gpsLock: false,
+    auditLog: false,
   },
   pro: {
     label: 'Pro (99k/tháng • 5 CN, 5 Quản lý & 35 Nhân viên)',
@@ -129,6 +178,13 @@ export const PLAN_LIMITS = {
     maxDevices: -1,
     maxOwnerDevices: 2,
     monthlyProActions: -1,
+    shiftsPayroll: true,
+    codReconcile: true,
+    autoBomDeduct: true,
+    comboProduction: true,
+    customRoles: true,
+    gpsLock: true,
+    auditLog: true,
   },
 };
 
@@ -345,6 +401,12 @@ export function canCreateOrder(monthlyOrdersCount, limits, weeklyOrdersCount = 0
 export function canUseProAction(monthlyProActionsCount, limits) {
   if (!limits || limits.monthlyProActions === -1) return true;
   return monthlyProActionsCount < limits.monthlyProActions;
+}
+
+export function hasTierFeature(limits, featureKey) {
+  if (!featureKey) return true;
+  if (!limits) return false;
+  return Boolean(limits[featureKey]);
 }
 
 export function calculateCartTotals(items, discount = 0, options = null) {

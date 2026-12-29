@@ -13,12 +13,8 @@ import {
 } from 'lucide-react';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
-import {
-  BUSINESS_TYPE_LIST,
-  getDefaultBusinessTypesForIndustry,
-  INDUSTRY_PRESETS,
-  resolveIndustryPreset,
-} from '../services/industryPresets';
+import { resolveIndustryPreset } from '../services/industryPresets';
+import IndustryPicker from './IndustryPicker';
 import { slugifyShopName } from '../services/quota';
 import { generateShopCode } from '../services/posStore';
 
@@ -40,26 +36,12 @@ const SALES_CHANNELS = [
   'Khách sỉ / Đại lý',
 ];
 
-const INDUSTRY_GROUPS = [
-  {
-    title: 'Bán lẻ & TMĐT',
-    ids: ['retail_fnb', 'fashion', 'grocery', 'ecom', 'cosmetics', 'pharmacy', 'electronics', 'mom_baby'],
-  },
-  {
-    title: 'F&B & Dịch vụ',
-    ids: ['restaurant', 'spa_salon', 'rental', 'hotel_homestay', 'clinic', 'wedding', 'garage'],
-  },
-  {
-    title: 'Xây dựng, Sản xuất & Vận tải',
-    ids: ['construction', 'interior', 'transport', 'workshop', 'central_kitchen'],
-  },
-];
-
 export default function OnboardingModal({
   open = false,
   hasTrialSetup = false,
   initialShopName = '',
   initialIndustryId = 'retail_fnb',
+  initialCustomIndustryName = '',
   initialBusinessTypes = null,
   initialOwnerName = '',
   initialProvince = '',
@@ -69,13 +51,16 @@ export default function OnboardingModal({
   const [step, setStep] = useState(1);
   const [salutation, setSalutation] = useState('Anh');
   const [ownerName, setOwnerName] = useState(initialOwnerName || '');
-  const [industryId, setIndustryId] = useState(
-    initialIndustryId && INDUSTRY_PRESETS[initialIndustryId] ? initialIndustryId : 'retail_fnb'
-  );
+  const [industryId, setIndustryId] = useState(() => {
+    const clean = String(initialIndustryId || '').trim().toLowerCase();
+    if (clean === 'custom') return 'custom';
+    return clean && clean !== 'core' ? clean : 'retail_fnb';
+  });
+  const [customIndustryName, setCustomIndustryName] = useState(initialCustomIndustryName || '');
   const [businessTypes, setBusinessTypes] = useState(() =>
     Array.isArray(initialBusinessTypes) && initialBusinessTypes.length > 0
       ? initialBusinessTypes
-      : getDefaultBusinessTypesForIndustry(initialIndustryId || 'retail_fnb')
+      : ['commerce', 'production', 'service']
   );
   const [openHours, setOpenHours] = useState('07:00 – 22:00');
   const [channels, setChannels] = useState(['Tại quầy (POS)']);
@@ -103,13 +88,22 @@ export default function OnboardingModal({
     setSlugStatus('idle');
     setSlugError('');
     setSubmitting(false);
-    const resolvedPreset = resolveIndustryPreset(initialIndustryId || 'retail_fnb');
-    const resolvedInd = resolvedPreset.id && resolvedPreset.id !== 'core' ? resolvedPreset.id : 'retail_fnb';
+    const cleanInit = String(initialIndustryId || '').trim().toLowerCase();
+    const isCustomInit = cleanInit === 'custom' || (!cleanInit && Boolean(String(initialCustomIndustryName || '').trim()));
+    const resolvedPreset = resolveIndustryPreset(cleanInit || 'retail_fnb', initialCustomIndustryName);
+    const resolvedInd = isCustomInit
+      ? 'custom'
+      : cleanInit && cleanInit !== 'core'
+      ? cleanInit
+      : resolvedPreset.id && resolvedPreset.id !== 'core'
+      ? resolvedPreset.id
+      : 'retail_fnb';
     setIndustryId(resolvedInd);
+    setCustomIndustryName(isCustomInit || initialCustomIndustryName ? String(initialCustomIndustryName || '') : '');
     setBusinessTypes(
       Array.isArray(initialBusinessTypes) && initialBusinessTypes.length > 0
         ? initialBusinessTypes
-        : getDefaultBusinessTypesForIndustry(resolvedInd)
+        : ['commerce', 'production', 'service']
     );
     setOpenHours('07:00 – 22:00');
     setChannels(
@@ -118,7 +112,7 @@ export default function OnboardingModal({
         : ['Tại quầy (POS)']
     );
     setMode('sample');
-  }, [open, initialIndustryId, initialBusinessTypes, initialOwnerName, initialShopName]);
+  }, [open, initialIndustryId, initialCustomIndustryName, initialBusinessTypes, initialOwnerName, initialShopName]);
 
   useEffect(() => {
     if (!open || step !== 3) return undefined;
@@ -169,31 +163,12 @@ export default function OnboardingModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, onClose]);
 
-  const groupedIndustries = useMemo(() => {
-    const seen = new Set();
-    const groups = INDUSTRY_GROUPS.map((g) => ({
-      title: g.title,
-      items: g.ids
-        .map((id) => INDUSTRY_PRESETS[id])
-        .filter((item) => {
-          if (!item || seen.has(item.id)) return false;
-          seen.add(item.id);
-          return true;
-        }),
-    })).filter((g) => g.items.length > 0);
-
-    const remaining = Object.values(INDUSTRY_PRESETS).filter(
-      (item) => item && item.id !== 'core' && !seen.has(item.id)
-    );
-    if (remaining.length > 0) {
-      groups.push({ title: 'Ngành khác', items: remaining });
-    }
-    return groups;
-  }, []);
+  const selectedPreset = useMemo(
+    () => resolveIndustryPreset(industryId, customIndustryName),
+    [industryId, customIndustryName]
+  );
 
   if (!open) return null;
-
-  const selectedPreset = INDUSTRY_PRESETS[industryId] || INDUSTRY_PRESETS.retail_fnb;
 
   const toggleChannel = (ch) => {
     setChannels((prev) =>
@@ -262,11 +237,21 @@ export default function OnboardingModal({
         }
       }
 
+      const cleanCustomIndustryName = String(customIndustryName || '').trim();
+      const finalIndustryId =
+        industryId === 'custom' && !cleanCustomIndustryName
+          ? 'retail_fnb'
+          : industryId || 'retail_fnb';
+
       onComplete?.({
         salutation,
         ownerName: String(ownerName || '').trim(),
-        industryId,
-        businessTypes: businessTypes.length > 0 ? businessTypes : ['commerce'],
+        industryId: finalIndustryId,
+        customIndustryName: cleanCustomIndustryName,
+        businessTypes:
+          businessTypes.length > 0
+            ? businessTypes
+            : ['commerce', 'production', 'service'],
         openHours: String(openHours || '').trim() || '07:00 – 22:00',
         channels: channels.length > 0 ? channels : ['Tại quầy (POS)'],
         mode,
@@ -279,25 +264,25 @@ export default function OnboardingModal({
     }
   };
 
-  const toggleBusinessType = (btId) => {
-    setBusinessTypes((prev) => {
-      if (prev.includes(btId)) {
-        return prev.length > 1 ? prev.filter((x) => x !== btId) : prev;
-      }
-      return [...prev, btId];
-    });
-  };
-
   const handleQuickTrialComplete = () => {
     if (submitting) return;
     setSubmitting(true);
     try {
+      const cleanCustomIndustryName = String(customIndustryName || '').trim();
+      const finalIndustryId =
+        industryId === 'custom' && !cleanCustomIndustryName
+          ? 'retail_fnb'
+          : industryId || 'retail_fnb';
       const resolvedName = cleanShopName || initialShopName || selectedPreset.defaultShopName || 'Cửa hàng của tôi';
       onComplete?.({
         salutation,
         ownerName: String(ownerName || initialOwnerName || '').trim(),
-        industryId,
-        businessTypes: businessTypes.length > 0 ? businessTypes : getDefaultBusinessTypesForIndustry(industryId),
+        industryId: finalIndustryId,
+        customIndustryName: cleanCustomIndustryName,
+        businessTypes:
+          businessTypes.length > 0
+            ? businessTypes
+            : ['commerce', 'production', 'service'],
         openHours: '07:00 – 22:00',
         channels: ['Tại quầy (POS)'],
         mode,
@@ -450,11 +435,9 @@ export default function OnboardingModal({
               </span>
               <span>•</span>
               <span>
-                Loại hình:{' '}
+                Mô hình:{' '}
                 <strong className="font-semibold text-slate-900">
-                  {BUSINESS_TYPE_LIST.filter((bt) => businessTypes.includes(bt.id))
-                    .map((bt) => bt.label)
-                    .join(', ') || 'Thương mại'}
+                  Full 8 Core (Bán hàng • Kho BOM • Dịch vụ)
                 </strong>
               </span>
             </div>
@@ -616,94 +599,24 @@ export default function OnboardingModal({
                   <label className="block text-xs font-semibold text-slate-900">
                     Ngành nghề kinh doanh
                   </label>
-                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">
+                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] truncate">
                     Đang chọn: {selectedPreset.name}
                   </span>
                 </div>
 
-                <div className="max-h-56 overflow-y-auto pr-1 space-y-3 border-t border-b border-slate-100 py-2.5 bg-white">
-                  {groupedIndustries.map((group) => (
-                    <div key={group.title} className="space-y-1.5">
-                      <div className="text-[11px] font-semibold text-slate-900 px-0.5">
-                        {group.title}
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {group.items.map((presetItem) => {
-                          const selected = industryId === presetItem.id;
-                          return (
-                            <button
-                              key={presetItem.id}
-                              type="button"
-                              onClick={() => {
-                                setIndustryId(presetItem.id);
-                                setBusinessTypes(getDefaultBusinessTypesForIndustry(presetItem.id));
-                              }}
-                              className={`text-left px-3 py-2 rounded-lg border transition flex items-center justify-between gap-2 ${
-                                selected
-                                  ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-slate-900'
-                                  : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300'
-                              }`}
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold truncate">
-                                  {presetItem.name}
-                                </div>
-                                <div className="text-[11px] font-light text-slate-900 truncate">
-                                  Đơn vị: {presetItem.unitDefault}
-                                </div>
-                              </div>
-                              {selected ? (
-                                <Check className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
-                              ) : null}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="block text-xs font-semibold text-slate-900">
-                    Loại hình hoạt động (có thể chọn nhiều)
-                  </label>
-                  <span className="text-[11px] font-light text-slate-900">Tự động gợi ý theo ngành</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {BUSINESS_TYPE_LIST.map((bt) => {
-                    const checked = businessTypes.includes(bt.id);
-                    return (
-                      <button
-                        key={bt.id}
-                        type="button"
-                        onClick={() => toggleBusinessType(bt.id)}
-                        className={`text-left px-3 py-2 rounded-lg border transition flex items-start gap-2 ${
-                          checked
-                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-slate-900'
-                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                        }`}
-                      >
-                        <span
-                          className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                            checked
-                              ? 'bg-[var(--fdl-primary)] border-[var(--fdl-primary)] text-white'
-                              : 'border-slate-300 bg-white'
-                          }`}
-                        >
-                          {checked ? <Check className="w-3 h-3" /> : null}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-xs font-semibold text-slate-900">{bt.label}</span>
-                          <span className="block text-[11px] font-light text-slate-900 leading-snug mt-0.5">
-                            {bt.description}
-                          </span>
-                        </span>
-                      </button>
+                <IndustryPicker
+                  value={industryId}
+                  customName={customIndustryName}
+                  onChange={(nextId, meta) => {
+                    setIndustryId(nextId);
+                    setCustomIndustryName(
+                      meta?.isCustom ? String(meta.customIndustryName || '') : ''
                     );
-                  })}
-                </div>
+                    setBusinessTypes(['commerce', 'production', 'service']);
+                  }}
+                  onCustomNameChange={(val) => setCustomIndustryName(val)}
+                  compact
+                />
               </div>
             </>
           )}
@@ -939,6 +852,13 @@ export default function OnboardingModal({
                   <span>•</span>
                   <span>
                     Ngành: <strong className="font-semibold text-slate-900">{selectedPreset.name}</strong>
+                  </span>
+                  <span>•</span>
+                  <span>
+                    Kênh bán:{' '}
+                    <strong className="font-semibold text-slate-900">
+                      {(channels.length > 0 ? channels : ['Tại quầy (POS)']).join(', ')}
+                    </strong>
                   </span>
                   <span>•</span>
                   <span>

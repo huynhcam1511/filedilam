@@ -38,16 +38,55 @@ export function recordAuditLog(wsId, payload = {}) {
     actorEmail: payload.actorEmail || 'chu-tiem@filedilam.vn',
     actorName: payload.actorName || 'Chủ tiệm',
     actorRole: payload.actorRole || 'owner',
+    memberCode: payload.memberCode || '',
+    branchId: payload.branchId || '',
+    branchName: payload.branchName || 'Cửa hàng chính',
     action: payload.action || 'UPDATE', // CREATE | UPDATE | DELETE | CONFIG | SECURITY
     module: payload.module || 'Hệ thống',
     summary: payload.summary || '',
     geoNote: payload.geoNote || '',
+    meta: payload.meta || null,
   };
   const next = [entry, ...current].slice(0, 300);
   try {
     localStorage.setItem(getAuditLogStorageKey(wsId), JSON.stringify(next));
   } catch {}
   return { entry, next };
+}
+
+export const ORDER_AUDIT_LABELS = {
+  status: 'Trạng thái',
+  shippingStatus: 'Trạng thái giao hàng',
+  codStatus: 'Đối soát COD',
+  trackingCode: 'Mã vận đơn',
+  carrier: 'Đơn vị vận chuyển',
+  customerName: 'Tên khách hàng',
+  customerPhone: 'SĐT khách',
+  shippingAddress: 'Địa chỉ giao',
+  note: 'Ghi chú',
+  total: 'Tổng tiền',
+  paymentMethod: 'Thanh toán',
+};
+
+export function buildFieldDiffs(prevObj = {}, patch = {}, labelMap = ORDER_AUDIT_LABELS) {
+  if (!patch || typeof patch !== 'object') return { summaryText: '', changes: [] };
+  const changes = [];
+  for (const [k, nextVal] of Object.entries(patch)) {
+    if (!labelMap[k]) continue;
+    const prevVal = prevObj?.[k];
+    const fmt = (v) => {
+      if (v === null || v === undefined || v === '') return 'Trống';
+      if (typeof v === 'number') return new Intl.NumberFormat('vi-VN').format(v);
+      return String(v);
+    };
+    const bStr = fmt(prevVal);
+    const aStr = fmt(nextVal);
+    if (bStr !== aStr) {
+      changes.push({ field: k, label: labelMap[k], before: bStr, after: aStr });
+    }
+  }
+  const summaryText = changes.map((c) => `${c.label}: ${c.before} → ${c.after}`).join(' • ');
+  return { summaryText, changes };
 }
 
 export function calculateDistanceMeters(lat1, lng1, lat2, lng2) {

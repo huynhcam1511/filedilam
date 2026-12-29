@@ -6550,23 +6550,30 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 or oc_api_status != 200
                 or not partner_token
             ):
-                oc_msg = str((oc_parsed.get("message") if isinstance(oc_parsed, dict) else "") or oc_err or "").strip()
-                return json_response({
-                    "ok": False,
-                    "error": "VTP_OWNERCONNECT_FAILED",
-                    "message": oc_msg or "Không thể cấp Token đối tác 1 năm từ Viettel Post.",
-                }, 400)
-
-            ok_stores, fetched_stores, err_msg = _vtp_fetch_pickup_stores(partner_token)
-            if not ok_stores:
-                return json_response({
-                    "ok": False,
-                    "error": "VTP_INVALID_TOKEN",
-                    "message": err_msg or "Token Viettel Post không hợp lệ.",
-                }, 400)
-            effective_token = partner_token
-            pickup_stores = fetched_stores
-            token_source = "ownerconnect"
+                # Fallback to short_token from /user/Login if ownerconnect is not enabled on account
+                ok_short, short_stores, short_err = _vtp_fetch_pickup_stores(short_token)
+                if ok_short:
+                    effective_token = short_token
+                    pickup_stores = short_stores
+                    token_source = "login_session"
+                else:
+                    oc_msg = str((oc_parsed.get("message") if isinstance(oc_parsed, dict) else "") or oc_err or "").strip()
+                    return json_response({
+                        "ok": False,
+                        "error": "VTP_OWNERCONNECT_FAILED",
+                        "message": oc_msg or short_err or "Không thể cấp Token đối tác 1 năm từ Viettel Post.",
+                    }, 400)
+            else:
+                ok_stores, fetched_stores, err_msg = _vtp_fetch_pickup_stores(partner_token)
+                if not ok_stores:
+                    return json_response({
+                        "ok": False,
+                        "error": "VTP_INVALID_TOKEN",
+                        "message": err_msg or "Token Viettel Post không hợp lệ.",
+                    }, 400)
+                effective_token = partner_token
+                pickup_stores = fetched_stores
+                token_source = "ownerconnect"
         elif provided_token:
             ok_stores, fetched_stores, err_msg = _vtp_fetch_pickup_stores(provided_token)
             if not ok_stores:
@@ -8321,13 +8328,67 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "message": fail_msg[:300],
             }, 502)
 
-        order_ref.update({
-            "carrierStatus": "Đã hủy",
-            "carrierStatusCode": status_code_val,
-            "shippingStatus": "cancelled",
-            "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
-            "updatedAt": firestore.SERVER_TIMESTAMP,
-        })
+        @firestore.transactional
+        def _cancel_order_tx(tx):
+            o_snap = order_ref.get(transaction=tx)
+            cur_order = o_snap.to_dict() if o_snap.exists else {}
+            items = cur_order.get("items") if isinstance(cur_order.get("items"), list) else []
+            should_restore_stock = (not bool(cur_order.get("stockRestored"))) and len(items) > 0
+            snap_map = {}
+            product_docs_map = {}
+            additions = {}
+            if should_restore_stock:
+                ws_ref = db.collection("webapp_workspaces").document(ws_id)
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    iid = str(item.get("id") or item.get("productId") or "").strip()
+                    if iid and iid not in snap_map:
+                        p_ref = ws_ref.collection("products").document(iid)
+                        p_snap = p_ref.get(transaction=tx)
+                        snap_map[iid] = {"ref": p_ref, "snap": p_snap}
+                        if p_snap.exists:
+                            product_docs_map[iid] = p_snap.to_dict() or {}
+                material_ids = set()
+                for pdata in product_docs_map.values():
+                    recipe = pdata.get("recipe") if isinstance(pdata.get("recipe"), list) else []
+                    for r in recipe:
+                        if isinstance(r, dict):
+                            mid = str(r.get("materialId") or "").strip()
+                            if mid and mid not in snap_map:
+                                material_ids.add(mid)
+                for mat_id in material_ids:
+                    m_ref = ws_ref.collection("products").document(mat_id)
+                    m_snap = m_ref.get(transaction=tx)
+                    snap_map[mat_id] = {"ref": m_ref, "snap": m_snap}
+                    if m_snap.exists:
+                        product_docs_map[mat_id] = m_snap.to_dict() or {}
+                additions = _compute_order_stock_deltas(items, product_docs_map)
+
+            if should_restore_stock:
+                for target_id, add_qty in additions.items():
+                    entry = snap_map.get(target_id)
+                    if entry and entry["snap"].exists:
+                        cur_stock = float((entry["snap"].to_dict() or {}).get("stock") or 0)
+                        tx.update(entry["ref"], {
+                            "stock": round(cur_stock + add_qty, 4),
+                            "updatedAt": firestore.SERVER_TIMESTAMP,
+                        })
+
+            tx_patch = {
+                "carrierStatus": "Đã hủy",
+                "carrierStatusCode": status_code_val,
+                "shippingStatus": "cancelled",
+                "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }
+            if should_restore_stock:
+                tx_patch["stockRestored"] = True
+            if str(cur_order.get("paymentMethod") or "").strip().lower() == "cod":
+                tx_patch["codStatus"] = "failed"
+            tx.update(order_ref, tx_patch)
+
+        _cancel_order_tx(db.transaction())
         return json_response({
             "ok": True,
             "orderId": order_id,

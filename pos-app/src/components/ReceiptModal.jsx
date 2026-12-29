@@ -421,6 +421,7 @@ export function DocumentPrintPreview({
   order,
   docData,
   paperSize = 'K80',
+  orientation = 'portrait',
   thermalBold = true,
   shopBrand,
   workspace,
@@ -1448,8 +1449,10 @@ export default function ReceiptModal({
       .map((el) => el.outerHTML)
       .join('\n');
     const docId = order?.id || docData?.id || 'phieu-in';
+    const printOrient = workspace?.printOrientationsByType?.[activeDocType] || 'portrait';
+    const pageSizeCss = isLargePaper ? `size:${safePaper} ${printOrient};` : '';
     w.document.write(
-      `<!doctype html><html><head><meta charset="utf-8" /><title>${docId}</title>${stylesHtml}<style>@page{margin:8mm;}body{background:#fff !important;margin:0;padding:12px;display:flex;justify-content:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;}#receipt-print-area{box-shadow:none !important;border-radius:0 !important;}</style></head><body>${area.outerHTML}</body></html>`
+      `<!doctype html><html><head><meta charset="utf-8" /><title>${docId}</title>${stylesHtml}<style>@page{${pageSizeCss}margin:8mm;}body{background:#fff !important;margin:0;padding:12px;display:flex;justify-content:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;}#receipt-print-area{box-shadow:none !important;border-radius:0 !important;}</style></head><body>${area.outerHTML}</body></html>`
     );
     w.document.close();
     w.focus();

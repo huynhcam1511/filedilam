@@ -52,7 +52,9 @@ import ReceiptModal, { DocumentPrintPreview } from '../components/ReceiptModal';
 import SaasSelect from '../components/SaaSSelect';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import AddressPicker2Level, { composeFullAddress } from '../components/AddressPicker2Level';
+import IndustryPicker from '../components/IndustryPicker';
 import PricingSection from '../components/PricingSection';
+import { translateAppError } from '../services/errorMessages';
 import {
   DEFAULT_CUSTOMER_GROUPS,
   DEFAULT_LOYALTY_CONFIG,
@@ -61,10 +63,8 @@ import {
 import { evaluateStoreSetup } from '../services/setupProgress';
 import {
   BUSINESS_TYPE_LIST,
-  INDUSTRY_PRESETS,
   VALID_BUSINESS_TYPE_IDS,
   getDefaultBusinessTypesForIndustry,
-  getIndustryPreset,
   resolveIndustryPreset,
   resolveWorkspaceBusinessTypes,
 } from '../services/industryPresets';
@@ -1228,7 +1228,7 @@ export function CustomersPage({
       onToast?.(okMsg, 'success');
       setTimeout(() => setMsg(''), 3000);
     } catch (err) {
-      onToast?.(err?.message || 'Không thể lưu nhóm khách hàng.', 'error');
+      onToast?.(translateAppError(err, 'Không thể lưu nhóm khách hàng.'), 'error');
     } finally {
       setGroupSaving(false);
     }
@@ -1253,7 +1253,7 @@ export function CustomersPage({
       onToast?.(okMsg, 'success');
       setTimeout(() => setMsg(''), 3000);
     } catch (err) {
-      onToast?.(err?.message || 'Không thể hủy nhóm khách hàng.', 'error');
+      onToast?.(translateAppError(err, 'Không thể hủy nhóm khách hàng.'), 'error');
     }
   };
 
@@ -1281,7 +1281,7 @@ export function CustomersPage({
       onToast?.(okMsg, 'success');
       setTimeout(() => setMsg(''), 3000);
     } catch (err) {
-      onToast?.(err?.message || 'Không thể lưu cấu hình tích điểm.', 'error');
+      onToast?.(translateAppError(err, 'Không thể lưu cấu hình tích điểm.'), 'error');
     } finally {
       setLoyaltySaving(false);
     }
@@ -2641,8 +2641,8 @@ function TokenGuidePanel({ carrier = 'vtp', connected = false }) {
 
 function SpokeSection({ id, title, description, children }) {
   return (
-    <section id={id} className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-      <div className="lg:col-span-4 space-y-1">
+    <section id={id} className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
+      <div className="lg:col-span-4 lg:pr-6 max-w-[320px] space-y-1">
         <h2 className="text-[13px] font-semibold font-heading text-slate-900">{title}</h2>
         {description && (
           <p className="text-xs font-light text-slate-900 leading-relaxed">{description}</p>
@@ -2728,8 +2728,16 @@ export function SimpleSettingsPage({
   }
 
   const [shopName, setShopName] = useState(resolvedInitialShopName);
-  const [shopTagline, setShopTagline] = useState(initialBrand.tagline || workspace?.tagline || '');
+  const [shopTagline, setShopTagline] = useState(
+    initialBrand.tagline || workspace?.tagline || preset?.shortDesc || ''
+  );
   const [ownerName, setOwnerName] = useState(initialBrand.ownerName || workspace?.ownerName || '');
+  const [legalEntityType, setLegalEntityType] = useState(
+    () => initialBrand.legalEntityType || workspace?.legalEntityType || ''
+  );
+  const [legalName, setLegalName] = useState(
+    () => initialBrand.legalName || workspace?.legalName || ''
+  );
   const [taxCode, setTaxCode] = useState(initialBrand.taxCode || workspace?.taxCode || '');
   const [fiscalYear, setFiscalYear] = useState(
     initialBrand.fiscalYear || workspace?.fiscalYear || String(new Date().getFullYear())
@@ -2737,9 +2745,20 @@ export function SimpleSettingsPage({
   const [businessType, setBusinessType] = useState(
     initialBrand.businessType || workspace?.businessType || 'hkd_revenue'
   );
-  const [selectedIndustryId, setSelectedIndustryId] = useState(() =>
-    resolveIndustryPreset(workspace?.industryId || workspace?.industry || industryId).id
+  const [customIndustryName, setCustomIndustryName] = useState(
+    () => initialBrand.customIndustryName || workspace?.customIndustryName || ''
   );
+  const [draftCustomIndustryName, setDraftCustomIndustryName] = useState(
+    () => initialBrand.customIndustryName || workspace?.customIndustryName || ''
+  );
+  const [selectedIndustryId, setSelectedIndustryId] = useState(() => {
+    const rawId = String(workspace?.industryId || workspace?.industry || industryId || '').trim();
+    if (rawId.toLowerCase() === 'custom') return 'custom';
+    return resolveIndustryPreset(
+      rawId,
+      initialBrand.customIndustryName || workspace?.customIndustryName || ''
+    ).id;
+  });
   const [selectedBusinessTypes, setSelectedBusinessTypes] = useState(() =>
     resolveWorkspaceBusinessTypes({
       ...(workspace || {}),
@@ -2800,20 +2819,28 @@ export function SimpleSettingsPage({
     }
   });
   const [logoUrl, setLogoUrl] = useState(initialBrand.logoUrl || '');
-  const [themeId, setThemeId] = useState(initialBrand.themeId || 'mint');
+  const [themeId, setThemeId] = useState(initialBrand.themeId || 'charcoal');
   const [secondaryThemeId, setSecondaryThemeId] = useState(initialBrand.secondaryThemeId || 'amber');
+  const [tertiaryThemeId, setTertiaryThemeId] = useState(initialBrand.tertiaryThemeId || 'teal');
   const [editingColorSlot, setEditingColorSlot] = useState(1);
-  const [hexInput, setHexInput] = useState(() => getShopTheme(initialBrand.themeId || 'mint').primary);
+  const [hexInput, setHexInput] = useState(() => getShopTheme(initialBrand.themeId || 'charcoal').primary);
   const [secondaryHexInput, setSecondaryHexInput] = useState(
     () => getShopTheme(initialBrand.secondaryThemeId || 'amber').primary
   );
+  const [tertiaryHexInput, setTertiaryHexInput] = useState(
+    () => getShopTheme(initialBrand.tertiaryThemeId || 'teal').primary
+  );
   const [activeColorFamily, setActiveColorFamily] = useState(() => {
-    const t = getShopTheme(initialBrand.themeId || 'mint');
-    return t.familyId && t.familyId !== 'custom' ? t.familyId : 'green';
+    const t = getShopTheme(initialBrand.themeId || 'charcoal');
+    return t.familyId && t.familyId !== 'custom' ? t.familyId : 'neutral';
   });
   const [activeSecondaryFamily, setActiveSecondaryFamily] = useState(() => {
     const t = getShopTheme(initialBrand.secondaryThemeId || 'amber');
     return t.familyId && t.familyId !== 'custom' ? t.familyId : 'orange';
+  });
+  const [activeTertiaryFamily, setActiveTertiaryFamily] = useState(() => {
+    const t = getShopTheme(initialBrand.tertiaryThemeId || 'teal');
+    return t.familyId && t.familyId !== 'custom' ? t.familyId : 'teal';
   });
 
   // Catalogs & Drill-down state
@@ -2878,9 +2905,18 @@ export function SimpleSettingsPage({
   const [gpsMsg, setGpsMsg] = useState('');
   const [auditRoleFilter, setAuditRoleFilter] = useState('all');
   const [auditActionFilter, setAuditActionFilter] = useState('all');
+  const [auditBranchFilter, setAuditBranchFilter] = useState('all');
   const [auditQuery, setAuditQuery] = useState('');
+  const [selectedAuditLog, setSelectedAuditLog] = useState(null);
   const [pwdDialogOpen, setPwdDialogOpen] = useState(false);
   const [confirmRevokeSessId, setConfirmRevokeSessId] = useState('');
+
+  const auditBranchOptions = useMemo(() => {
+    const names = new Set(['Cửa hàng chính']);
+    (workspace?.branches || []).forEach((b) => b?.name && names.add(b.name));
+    (auditLogs || []).forEach((l) => l?.branchName && names.add(l.branchName));
+    return [{ value: 'all', label: 'Tất cả chi nhánh' }, ...Array.from(names).map((n) => ({ value: n, label: n }))];
+  }, [workspace?.branches, auditLogs]);
 
   const filteredAuditLogs = useMemo(() => {
     const q = auditQuery.trim().toLowerCase();
@@ -2889,16 +2925,19 @@ export function SimpleSettingsPage({
       const matchAction =
         auditActionFilter === 'all' ||
         String(l.action || '').toUpperCase() === auditActionFilter;
+      const bName = l.branchName || 'Cửa hàng chính';
+      const matchBranch = auditBranchFilter === 'all' || bName === auditBranchFilter;
       const matchQ =
         !q ||
         String(l.id || '').toLowerCase().includes(q) ||
         String(l.actorEmail || '').toLowerCase().includes(q) ||
         formatUserIdentity(l.actorEmail).toLowerCase().includes(q) ||
         String(l.summary || '').toLowerCase().includes(q) ||
-        String(l.module || '').toLowerCase().includes(q);
-      return matchRole && matchAction && matchQ;
+        String(l.module || '').toLowerCase().includes(q) ||
+        String(bName).toLowerCase().includes(q);
+      return matchRole && matchAction && matchBranch && matchQ;
     });
-  }, [auditLogs, auditRoleFilter, auditActionFilter, auditQuery]);
+  }, [auditLogs, auditRoleFilter, auditActionFilter, auditBranchFilter, auditQuery]);
 
   const [bankBin, setBankBin] = useState(() => {
     if (workspace?.bankBin) return workspace.bankBin;
@@ -2960,6 +2999,28 @@ export function SimpleSettingsPage({
     window.addEventListener('fdl:save-paper-size', handleExternalSavePaperSize);
     return () => window.removeEventListener('fdl:save-paper-size', handleExternalSavePaperSize);
   }, []);
+  const [printOrientationsByType, setPrintOrientationsByType] = useState(() => {
+    let fromLs = {};
+    try {
+      const raw = localStorage.getItem('fdl_pos_print_orientations_by_type');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') fromLs = parsed;
+      }
+    } catch {}
+    return {
+      sales_receipt: 'portrait',
+      provisional: 'portrait',
+      delivery: 'portrait',
+      cash_in: 'landscape',
+      cash_out: 'landscape',
+      stock_in: 'landscape',
+      return: 'portrait',
+      warranty: 'portrait',
+      ...fromLs,
+      ...(workspace?.printOrientationsByType || workspace?.printConfig?.printOrientationsByType || {}),
+    };
+  });
   const [thermalBold, setThermalBold] = useState(() => {
     try {
       const v = localStorage.getItem(sk('fdl_pos_thermal_bw'));
@@ -2988,7 +3049,7 @@ export function SimpleSettingsPage({
   );
   const [regeneratingCode, setRegeneratingCode] = useState(false);
   const [confirmRegenerateCode, setConfirmRegenerateCode] = useState(false);
-  const [pendingIndustryId, setPendingIndustryId] = useState('');
+  const [pendingIndustryChange, setPendingIndustryChange] = useState(null);
   const ensuredShopCodeRef = useRef('');
   const [slugCopied, setSlugCopied] = useState(false);
   const [shopCodeCopied, setShopCodeCopied] = useState(false);
@@ -3037,14 +3098,6 @@ export function SimpleSettingsPage({
   const provincesLevel2 = useMemo(() => getProvincesLevel2(), []);
   const availableWards = useMemo(() => getWardsByProvince(province), [province]);
 
-  const industryOptions = useMemo(
-    () =>
-      Object.values(INDUSTRY_PRESETS)
-        .filter((p) => p && p.id && p.id !== 'core')
-        .map((p) => ({ value: p.id, label: p.name })),
-    []
-  );
-
   const handleProvinceChange = (nextProv) => {
     setProvince(nextProv);
     const nextWards = getWardsByProvince(nextProv);
@@ -3085,10 +3138,24 @@ export function SimpleSettingsPage({
     };
   }, [user?.uid, resolvedWsId, workspace?.ownerUid, workspace?.shopCode]);
 
-  const handleIndustrySelect = (nextInd) => {
-    const resolved = resolveIndustryPreset(nextInd).id;
-    if (resolved === selectedIndustryId) return;
-    setPendingIndustryId(resolved);
+  const handleIndustryPickerChange = (nextInd, meta = {}) => {
+    const rawNext = String(nextInd || '').trim();
+    if (!rawNext) return;
+    const nextCustom =
+      meta?.isCustom || rawNext.toLowerCase() === 'custom'
+        ? String(meta?.customIndustryName ?? draftCustomIndustryName ?? '').trim()
+        : '';
+    const resolved =
+      rawNext.toLowerCase() === 'custom'
+        ? resolveIndustryPreset('custom', nextCustom)
+        : resolveIndustryPreset(rawNext, nextCustom);
+    const targetId = rawNext.toLowerCase() === 'custom' ? 'custom' : resolved.id;
+    if (targetId === selectedIndustryId && nextCustom === customIndustryName) return;
+    setPendingIndustryChange({
+      id: targetId,
+      customName: nextCustom,
+      name: nextCustom || meta?.name || resolved.name,
+    });
   };
 
   const toggleBusinessType = (btId) => {
@@ -3149,54 +3216,50 @@ export function SimpleSettingsPage({
   };
 
   const handleSelectTheme = (nextThemeId, slot = editingColorSlot) => {
+    const basePayload = {
+      shopName: shopName.trim(),
+      logoUrl,
+      phone: shopPhone.trim(),
+      province: province.trim(),
+      ward: ward.trim(),
+      address: shopAddress.trim(),
+      receiptFooter: receiptFooter.trim(),
+      receiptWifi: receiptWifi.trim(),
+      themeId,
+      secondaryThemeId,
+      tertiaryThemeId,
+    };
+    if (slot === 3) {
+      setTertiaryThemeId(nextThemeId);
+      setTertiaryHexInput(getShopTheme(nextThemeId).primary);
+      saveShopBrand({ ...basePayload, tertiaryThemeId: nextThemeId }, scope);
+      return;
+    }
     if (slot === 2) {
       setSecondaryThemeId(nextThemeId);
       setSecondaryHexInput(getShopTheme(nextThemeId).primary);
-      saveShopBrand(
-        {
-          shopName: shopName.trim(),
-          logoUrl,
-          phone: shopPhone.trim(),
-          province: province.trim(),
-          ward: ward.trim(),
-          address: shopAddress.trim(),
-          receiptFooter: receiptFooter.trim(),
-          receiptWifi: receiptWifi.trim(),
-          themeId,
-          secondaryThemeId: nextThemeId,
-        },
-        scope
-      );
+      saveShopBrand({ ...basePayload, secondaryThemeId: nextThemeId }, scope);
       return;
     }
     setThemeId(nextThemeId);
     setHexInput(getShopTheme(nextThemeId).primary);
-    saveShopBrand(
-      {
-        shopName: shopName.trim(),
-        logoUrl,
-        phone: shopPhone.trim(),
-        province: province.trim(),
-        ward: ward.trim(),
-        address: shopAddress.trim(),
-        receiptFooter: receiptFooter.trim(),
-        receiptWifi: receiptWifi.trim(),
-        themeId: nextThemeId,
-        secondaryThemeId,
-      },
-      scope
-    );
+    saveShopBrand({ ...basePayload, themeId: nextThemeId }, scope);
   };
 
   const handleSelectColorPair = (pair) => {
+    const nextTert = pair.tertiary || 'teal';
     setThemeId(pair.primary);
     setSecondaryThemeId(pair.secondary);
+    setTertiaryThemeId(nextTert);
     setHexInput(getShopTheme(pair.primary).primary);
     setSecondaryHexInput(getShopTheme(pair.secondary).primary);
+    setTertiaryHexInput(getShopTheme(nextTert).primary);
     const pFam = getShopTheme(pair.primary).familyId;
     const sFam = getShopTheme(pair.secondary).familyId;
+    const tFam = getShopTheme(nextTert).familyId;
     if (pFam && pFam !== 'custom') setActiveColorFamily(pFam);
     if (sFam && sFam !== 'custom') setActiveSecondaryFamily(sFam);
+    if (tFam && tFam !== 'custom') setActiveTertiaryFamily(tFam);
     saveShopBrand(
       {
         shopName: shopName.trim(),
@@ -3209,6 +3272,7 @@ export function SimpleSettingsPage({
         receiptWifi: receiptWifi.trim(),
         themeId: pair.primary,
         secondaryThemeId: pair.secondary,
+        tertiaryThemeId: nextTert,
       },
       scope
     );
@@ -3217,26 +3281,34 @@ export function SimpleSettingsPage({
   const handleHexChange = (val) => {
     const clean = val.startsWith('#') ? val : `#${val}`;
     const sliced = clean.slice(0, 7).toUpperCase();
+    const basePayload = {
+      shopName: shopName.trim(),
+      logoUrl,
+      phone: shopPhone.trim(),
+      province: province.trim(),
+      ward: ward.trim(),
+      address: shopAddress.trim(),
+      receiptFooter: receiptFooter.trim(),
+      receiptWifi: receiptWifi.trim(),
+      themeId,
+      secondaryThemeId,
+      tertiaryThemeId,
+    };
+    if (editingColorSlot === 3) {
+      setTertiaryHexInput(sliced);
+      if (/^#[0-9a-f]{6}$/i.test(clean)) {
+        const nextId = `custom:${sliced}`;
+        setTertiaryThemeId(nextId);
+        saveShopBrand({ ...basePayload, tertiaryThemeId: nextId }, scope);
+      }
+      return;
+    }
     if (editingColorSlot === 2) {
       setSecondaryHexInput(sliced);
       if (/^#[0-9a-f]{6}$/i.test(clean)) {
         const nextId = `custom:${sliced}`;
         setSecondaryThemeId(nextId);
-        saveShopBrand(
-          {
-            shopName: shopName.trim(),
-            logoUrl,
-            phone: shopPhone.trim(),
-            province: province.trim(),
-            ward: ward.trim(),
-            address: shopAddress.trim(),
-            receiptFooter: receiptFooter.trim(),
-            receiptWifi: receiptWifi.trim(),
-            themeId,
-            secondaryThemeId: nextId,
-          },
-          scope
-        );
+        saveShopBrand({ ...basePayload, secondaryThemeId: nextId }, scope);
       }
       return;
     }
@@ -3256,6 +3328,7 @@ export function SimpleSettingsPage({
           receiptWifi: receiptWifi.trim(),
           themeId: nextId,
           secondaryThemeId,
+          tertiaryThemeId,
         },
         scope
       );
@@ -3284,9 +3357,12 @@ export function SimpleSettingsPage({
         shopName: cleanShop,
         tagline: shopTagline.trim(),
         ownerName: ownerName.trim(),
+        legalEntityType,
+        legalName: legalName.trim(),
         taxCode: taxCode.trim(),
         fiscalYear: fiscalYear.trim() || String(new Date().getFullYear()),
         businessType,
+        customIndustryName: customIndustryName.trim(),
         province: province.trim(),
         ward: ward.trim(),
         notifyEmail: notifyEmail.trim(),
@@ -3297,6 +3373,7 @@ export function SimpleSettingsPage({
         receiptWifi: receiptWifi.trim(),
         themeId,
         secondaryThemeId,
+        tertiaryThemeId,
         posShowImages,
       },
       scope
@@ -3325,12 +3402,16 @@ export function SimpleSettingsPage({
       name: cleanShop,
       tagline: shopTagline.trim(),
       ownerName: ownerName.trim(),
+      legalEntityType,
+      legalName: legalName.trim(),
       taxCode: taxCode.trim(),
       fiscalYear: fiscalYear.trim() || String(new Date().getFullYear()),
       businessType,
       industry: selectedIndustryId,
       industryId: selectedIndustryId,
+      customIndustryName: customIndustryName.trim(),
       businessTypes: safeBusinessTypes,
+      tertiaryThemeId,
       province: province.trim(),
       addressMeta: {
         province: province.trim(),
@@ -3399,7 +3480,7 @@ export function SimpleSettingsPage({
         setSaveStatus('saved');
       } catch (err) {
         setSaveStatus('error');
-        setSaveErrorMsg(err?.message || 'Chưa đồng bộ được cấu hình lên máy chủ.');
+        setSaveErrorMsg(translateAppError(err, 'Chưa đồng bộ được cấu hình lên máy chủ.'));
         return;
       }
     } else {
@@ -3422,10 +3503,13 @@ export function SimpleSettingsPage({
     shopName,
     shopTagline,
     ownerName,
+    legalEntityType,
+    legalName,
     taxCode,
     fiscalYear,
     businessType,
     selectedIndustryId,
+    customIndustryName,
     selectedBusinessTypes,
     province,
     ward,
@@ -3437,6 +3521,7 @@ export function SimpleSettingsPage({
     logoUrl,
     themeId,
     secondaryThemeId,
+    tertiaryThemeId,
     posShowImages,
     bankBin,
     bankAcc,
@@ -3469,9 +3554,17 @@ export function SimpleSettingsPage({
 
   const activeTheme = getShopTheme(themeId);
   const secondaryTheme = getShopTheme(secondaryThemeId);
-  const slotTheme = editingColorSlot === 2 ? secondaryTheme : activeTheme;
-  const slotThemeId = editingColorSlot === 2 ? secondaryThemeId : themeId;
-  const slotFamily = editingColorSlot === 2 ? activeSecondaryFamily : activeColorFamily;
+  const tertiaryTheme = getShopTheme(tertiaryThemeId);
+  const slotTheme =
+    editingColorSlot === 3 ? tertiaryTheme : editingColorSlot === 2 ? secondaryTheme : activeTheme;
+  const slotThemeId =
+    editingColorSlot === 3 ? tertiaryThemeId : editingColorSlot === 2 ? secondaryThemeId : themeId;
+  const slotFamily =
+    editingColorSlot === 3
+      ? activeTertiaryFamily
+      : editingColorSlot === 2
+      ? activeSecondaryFamily
+      : activeColorFamily;
   const currentFamilyObj = COLOR_FAMILIES.find((f) => f.id === slotFamily) || COLOR_FAMILIES[0];
 
   const [upgradeTarget, setUpgradeTarget] = useState(() => ({
@@ -3612,7 +3705,7 @@ export function SimpleSettingsPage({
         if (cancelled) return;
         setVtpFeedback({
           tone: 'err',
-          text: err?.message || 'Không tải được trạng thái kết nối Viettel Post.',
+          text: translateAppError(err, 'Không tải được trạng thái kết nối Viettel Post.'),
         });
       })
       .finally(() => {
@@ -3638,7 +3731,7 @@ export function SimpleSettingsPage({
         if (cancelled) return;
         setGhnFeedback({
           tone: 'err',
-          text: err?.message || 'Không tải được trạng thái kết nối GHN.',
+          text: translateAppError(err, 'Không tải được trạng thái kết nối GHN.'),
         });
       })
       .finally(() => {
@@ -3663,7 +3756,7 @@ export function SimpleSettingsPage({
         if (cancelled) return;
         setGhtkFeedback({
           tone: 'err',
-          text: err?.message || 'Không tải được trạng thái kết nối GHTK.',
+          text: translateAppError(err, 'Không tải được trạng thái kết nối GHTK.'),
         });
       })
       .finally(() => {
@@ -3761,10 +3854,10 @@ export function SimpleSettingsPage({
           : 'Đã lưu cấu hình vận chuyển Viettel Post.',
       });
     } catch (err) {
-      const rawErr = String(err?.message || '');
+      const rawErr = String(err?.rawMessage || err?.message || '');
       const friendlyErr = /another machine/i.test(rawErr)
-        ? 'Viettel Post báo tài khoản này đang đăng nhập ở máy hoặc trình duyệt khác nên Token vừa bị thu hồi (Account have logged in on another machine!). Hãy dùng tab Đăng nhập lấy Token 1 năm hoặc lấy lại Token mới trên viettelpost.vn.'
-        : rawErr || 'Thông tin đăng nhập hoặc Token Viettel Post không hợp lệ.';
+        ? 'Viettel Post báo tài khoản này đang đăng nhập ở máy hoặc trình duyệt khác nên Token vừa bị thu hồi. Hãy dùng tab Đăng nhập lấy Token 1 năm hoặc lấy lại Token mới trên viettelpost.vn.'
+        : translateAppError(err, 'Thông tin đăng nhập hoặc Token Viettel Post không hợp lệ.');
       setVtpFeedback({
         tone: 'err',
         text: friendlyErr,
@@ -3793,7 +3886,7 @@ export function SimpleSettingsPage({
     } catch (err) {
       setVtpFeedback({
         tone: 'err',
-        text: err?.message || 'Không thể tải danh sách kho lấy hàng Viettel Post.',
+        text: translateAppError(err, 'Không thể tải danh sách kho lấy hàng Viettel Post.'),
       });
     } finally {
       setVtpRefreshingStores(false);
@@ -3828,7 +3921,7 @@ export function SimpleSettingsPage({
     } catch (err) {
       setVtpFeedback({
         tone: 'err',
-        text: err?.message || 'Không thể ngắt kết nối Viettel Post.',
+        text: translateAppError(err, 'Không thể ngắt kết nối Viettel Post.'),
       });
     } finally {
       setVtpDisconnecting(false);
@@ -3885,7 +3978,7 @@ export function SimpleSettingsPage({
     } catch (err) {
       setGhnFeedback({
         tone: 'err',
-        text: err?.message || 'Token GHN không hợp lệ hoặc không thể kết nối.',
+        text: translateAppError(err, 'Token GHN không hợp lệ hoặc không thể kết nối.'),
       });
     } finally {
       setGhnSaving(false);
@@ -3911,7 +4004,7 @@ export function SimpleSettingsPage({
     } catch (err) {
       setGhnFeedback({
         tone: 'err',
-        text: err?.message || 'Không thể tải danh sách ShopID từ GHN.',
+        text: translateAppError(err, 'Không thể tải danh sách ShopID từ GHN.'),
       });
     } finally {
       setGhnRefreshingStores(false);
@@ -3943,7 +4036,7 @@ export function SimpleSettingsPage({
     } catch (err) {
       setGhnFeedback({
         tone: 'err',
-        text: err?.message || 'Không thể ngắt kết nối GHN.',
+        text: translateAppError(err, 'Không thể ngắt kết nối GHN.'),
       });
     } finally {
       setGhnDisconnecting(false);
@@ -3996,7 +4089,7 @@ export function SimpleSettingsPage({
     } catch (err) {
       setGhtkFeedback({
         tone: 'err',
-        text: err?.message || 'Token GHTK không hợp lệ hoặc không thể kết nối.',
+        text: translateAppError(err, 'Token GHTK không hợp lệ hoặc không thể kết nối.'),
       });
     } finally {
       setGhtkSaving(false);
@@ -4022,7 +4115,7 @@ export function SimpleSettingsPage({
     } catch (err) {
       setGhtkFeedback({
         tone: 'err',
-        text: err?.message || 'Không thể tải danh sách kho lấy hàng GHTK.',
+        text: translateAppError(err, 'Không thể tải danh sách kho lấy hàng GHTK.'),
       });
     } finally {
       setGhtkRefreshingStores(false);
@@ -4052,7 +4145,7 @@ export function SimpleSettingsPage({
     } catch (err) {
       setGhtkFeedback({
         tone: 'err',
-        text: err?.message || 'Không thể ngắt kết nối GHTK.',
+        text: translateAppError(err, 'Không thể ngắt kết nối GHTK.'),
       });
     } finally {
       setGhtkDisconnecting(false);
@@ -4131,7 +4224,7 @@ export function SimpleSettingsPage({
   const maxBranchesLabel = maxBranchesLimit === -1 ? 'Không giới hạn' : maxBranchesLimit;
   const maxWarehousesLabel = maxWarehousesLimit === -1 ? 'Không giới hạn' : maxWarehousesLimit;
   const resolvedIndustryName =
-    resolveIndustryPreset(selectedIndustryId || industryId).name || preset?.name || industryName;
+    resolveIndustryPreset(selectedIndustryId || industryId, customIndustryName).name || preset?.name || industryName;
 
   const [billingOrders, setBillingOrders] = useState([]);
   const [loadingBillingOrders, setLoadingBillingOrders] = useState(false);
@@ -4231,11 +4324,10 @@ export function SimpleSettingsPage({
             icon: Building2,
           },
           {
-            id: 'updates',
-            title: 'Lịch sử cập nhật',
-            desc: 'Theo dõi phiên bản hiện hành và ghi chú phát hành mới nhất',
-            icon: History,
-            hasDot: Boolean(versionInfo?.hasUpdate),
+            id: 'subscription',
+            title: 'Gói dịch vụ & Hạn mức',
+            desc: 'Bảng giá 4 gói, mức dùng thực tế, add-on & lịch sử thanh toán gói',
+            icon: Sparkles,
           },
         ],
       },
@@ -4287,12 +4379,12 @@ export function SimpleSettingsPage({
         ],
       },
       {
-        title: 'Dữ liệu, Bảo mật & Gói dịch vụ',
+        title: 'Dữ liệu & Kiểm soát cửa hàng',
         items: [
           {
             id: 'security',
-            title: 'Bảo mật & Khóa sổ',
-            desc: 'Khóa GPS, mật khẩu POS sang Quản lý, xác thực xuất Excel & ngày khóa sổ',
+            title: 'Kiểm soát GPS & Khóa sổ',
+            desc: 'Khóa GPS chấm công & bán hàng, mật khẩu POS sang Quản lý & ngày khóa sổ',
             icon: ShieldCheck,
           },
           {
@@ -4306,12 +4398,6 @@ export function SimpleSettingsPage({
             title: 'Xóa dữ liệu mẫu',
             desc: 'Làm sạch dữ liệu dùng thử ban đầu để sẵn sàng nhập số liệu thật',
             icon: Trash2,
-          },
-          {
-            id: 'subscription',
-            title: 'Gói dịch vụ & Hạn mức',
-            desc: 'Bảng giá 4 gói, mức dùng thực tế, add-on & lịch sử thanh toán gói',
-            icon: Sparkles,
           },
         ],
       },
@@ -5155,7 +5241,7 @@ export function SimpleSettingsPage({
                           className="group flex items-start gap-3.5 text-left p-2.5 -m-2.5 rounded-xl hover:bg-slate-50/90 transition"
                         >
                           <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600 group-hover:border-[var(--fdl-primary-border)] group-hover:bg-[var(--fdl-primary-soft)] group-hover:text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0 transition">
-                            <Icon className="w-4 h-4" />
+                            <Icon className="w-4 h-4" strokeWidth={1.6} />
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-[13px] font-semibold text-[var(--fdl-primary-text)] flex items-center gap-2">
@@ -5183,15 +5269,25 @@ export function SimpleSettingsPage({
               {/* Logo + Link đăng nhập nhân viên đặt cạnh nhau (Item 19) */}
               <SpokeSection
                 id="sec-profile-brand-link"
-                title="Logo & Link đăng nhập nhân viên"
-                description="Logo hiển thị ở góc trái màn hình quản lý và trên hóa đơn in. Đường dẫn riêng giúp nhân viên đăng nhập nhanh vào đúng cửa hàng."
+                title="Logo & Link cửa hàng"
+                description="Logo hiển thị ở góc trái màn hình quản lý và trên hóa đơn in. Link cửa hàng giúp nhân viên mở đúng màn đăng nhập của cửa hàng."
               >
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
                   <div className="flex items-center gap-4">
                     <div className="w-14 h-14 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
                       <img
-                        src={logoUrl || '/assets/logo.jpg'}
+                        src={
+                          logoUrl ||
+                          `${String(import.meta?.env?.BASE_URL || '/').replace(/\/+$/, '')}/assets/logo.jpg`
+                        }
                         alt="Logo cửa hàng"
+                        onError={(e) => {
+                          const fallback = `${String(import.meta?.env?.BASE_URL || '/').replace(/\/+$/, '')}/assets/logo.jpg`;
+                          if (e.currentTarget.dataset.fallbackTried !== '1' && e.currentTarget.src !== fallback) {
+                            e.currentTarget.dataset.fallbackTried = '1';
+                            e.currentTarget.src = fallback;
+                          }
+                        }}
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -5231,16 +5327,18 @@ export function SimpleSettingsPage({
 
                   <div className="space-y-1.5">
                     <label className="block text-xs font-medium text-slate-700">
-                      Link đăng nhập riêng cho nhân viên
+                      Link cửa hàng
                     </label>
                     {user && isValidShopCode(shopCode) ? (
-                      <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                        <div className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-900 flex items-center gap-1.5 truncate">
-                          <Link2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <div className="h-9 pl-3 pr-1.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-900 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <Link2 className="w-3.5 h-3.5 text-slate-500 shrink-0" strokeWidth={1.6} />
                           <span className="truncate">{storefrontUrl}</span>
-                        </div>
+                        </span>
                         <button
                           type="button"
+                          title={slugCopied ? 'Đã sao chép link' : 'Sao chép link cửa hàng'}
+                          aria-label="Sao chép link cửa hàng"
                           onClick={() => {
                             navigator.clipboard
                               ?.writeText(storefrontUrl)
@@ -5250,41 +5348,37 @@ export function SimpleSettingsPage({
                               })
                               .catch(() => {});
                           }}
-                          className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
+                          className="w-7 h-7 rounded-md hover:bg-slate-200/70 text-slate-500 hover:text-slate-900 flex items-center justify-center shrink-0 transition"
                         >
-                          <Copy className="w-3.5 h-3.5 text-slate-500" />
-                          <span>{slugCopied ? 'Đã chép' : 'Chép link'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={regeneratingCode}
-                          onClick={() => setConfirmRegenerateCode(true)}
-                          className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
-                        >
-                          <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${regeneratingCode ? 'animate-spin' : ''}`} />
-                          <span>{regeneratingCode ? 'Đang tạo...' : 'Tạo lại mã mới'}</span>
+                          {slugCopied ? (
+                            <Check className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" strokeWidth={1.8} />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" strokeWidth={1.6} />
+                          )}
                         </button>
                       </div>
                     ) : !user ? (
                       <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
-                        Đăng nhập tài khoản Chủ cửa hàng để nhận mã link truy cập riêng cho nhân viên
+                        Đăng nhập tài khoản Chủ cửa hàng để nhận link cửa hàng cho nhân viên
                       </div>
                     ) : (
                       <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
-                        Đang khởi tạo mã link truy cập riêng cho nhân viên...
+                        Đang khởi tạo link cửa hàng...
                       </div>
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                       <div className="space-y-1">
                         <div className="text-[11px] font-light text-slate-900">Mã cửa hàng</div>
-                        <div className="flex items-center gap-1.5">
-                          <div className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono font-semibold text-slate-900 flex items-center truncate">
+                        <div className="h-9 pl-3 pr-1.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono font-semibold text-slate-900 flex items-center justify-between gap-1.5">
+                          <span className="truncate">
                             {isValidShopCode(shopCode) ? shopCode.trim() : 'Chưa cấp'}
-                          </div>
+                          </span>
                           {isValidShopCode(shopCode) && (
                             <button
                               type="button"
+                              title={shopCodeCopied ? 'Đã sao chép' : 'Sao chép mã cửa hàng'}
+                              aria-label="Sao chép mã cửa hàng"
                               onClick={() => {
                                 navigator.clipboard
                                   ?.writeText(shopCode.trim())
@@ -5294,10 +5388,13 @@ export function SimpleSettingsPage({
                                   })
                                   .catch(() => {});
                               }}
-                              className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 transition"
+                              className="w-7 h-7 rounded-md hover:bg-slate-200/70 text-slate-500 hover:text-slate-900 flex items-center justify-center shrink-0 transition"
                             >
-                              <Copy className="w-3.5 h-3.5 text-slate-500" />
-                              <span>{shopCodeCopied ? 'Đã chép' : 'Chép'}</span>
+                              {shopCodeCopied ? (
+                                <Check className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" strokeWidth={1.8} />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" strokeWidth={1.6} />
+                              )}
                             </button>
                           )}
                         </div>
@@ -5305,13 +5402,13 @@ export function SimpleSettingsPage({
 
                       <div className="space-y-1">
                         <div className="text-[11px] font-light text-slate-900">Mã Chủ cửa hàng</div>
-                        <div className="flex items-center gap-1.5">
-                          <div className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono font-semibold text-slate-900 flex items-center truncate">
-                            {ownerDisplayCode || 'Chưa cấp'}
-                          </div>
+                        <div className="h-9 pl-3 pr-1.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono font-semibold text-slate-900 flex items-center justify-between gap-1.5">
+                          <span className="truncate">{ownerDisplayCode || 'Chưa cấp'}</span>
                           {ownerDisplayCode && (
                             <button
                               type="button"
+                              title={ownerCodeCopied ? 'Đã sao chép' : 'Sao chép mã Chủ cửa hàng'}
+                              aria-label="Sao chép mã Chủ cửa hàng"
                               onClick={() => {
                                 navigator.clipboard
                                   ?.writeText(ownerDisplayCode)
@@ -5321,10 +5418,13 @@ export function SimpleSettingsPage({
                                   })
                                   .catch(() => {});
                               }}
-                              className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 transition"
+                              className="w-7 h-7 rounded-md hover:bg-slate-200/70 text-slate-500 hover:text-slate-900 flex items-center justify-center shrink-0 transition"
                             >
-                              <Copy className="w-3.5 h-3.5 text-slate-500" />
-                              <span>{ownerCodeCopied ? 'Đã chép' : 'Chép'}</span>
+                              {ownerCodeCopied ? (
+                                <Check className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" strokeWidth={1.8} />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" strokeWidth={1.6} />
+                              )}
                             </button>
                           )}
                         </div>
@@ -5438,13 +5538,18 @@ export function SimpleSettingsPage({
                 description="Chọn đúng ngành để áp dụng thuật ngữ & mẫu in phù hợp, đồng thời bật/tắt linh hoạt 3 loại hình Thương mại, Sản xuất, Dịch vụ."
               >
                 <div className="space-y-4">
-                  <div className="max-w-sm">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Ngành cụ thể</label>
-                    <SaasSelect
-                      size="md"
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1.5">Ngành cụ thể</label>
+                    <IndustryPicker
                       value={selectedIndustryId}
-                      options={industryOptions}
-                      onChange={handleIndustrySelect}
+                      customName={draftCustomIndustryName}
+                      onChange={handleIndustryPickerChange}
+                      onCustomNameChange={(val) => {
+                        setDraftCustomIndustryName(val);
+                        if (selectedIndustryId === 'custom') {
+                          setCustomIndustryName(val);
+                        }
+                      }}
                     />
                   </div>
 
@@ -5514,6 +5619,33 @@ export function SimpleSettingsPage({
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Loại hình pháp lý</label>
+                      <SaasSelect
+                        size="md"
+                        value={legalEntityType}
+                        onChange={setLegalEntityType}
+                        placeholder="Chọn loại hình pháp lý"
+                        options={[
+                          { value: '', label: 'Chưa thiết lập' },
+                          { value: 'individual', label: 'Cá nhân kinh doanh' },
+                          { value: 'hkd', label: 'Hộ kinh doanh' },
+                          { value: 'dntn', label: 'DNTN' },
+                          { value: 'tnhh_mtv', label: 'Công ty TNHH MTV' },
+                          { value: 'tnhh', label: 'Công ty TNHH' },
+                        ]}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">Tên pháp lý / Hộ kinh doanh / Công ty</label>
+                      <input
+                        type="text"
+                        value={legalName}
+                        onChange={(e) => setLegalName(e.target.value)}
+                        placeholder="VD: Hộ kinh doanh Cà Phê Hoa Cúc"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                      />
+                    </div>
+                    <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">Chủ sở hữu / Người đại diện</label>
                       <input
                         type="text"
@@ -5576,56 +5708,70 @@ export function SimpleSettingsPage({
             <div className="space-y-10">
               <SpokeSection
                 id="sec-theme-colors"
-                title="Bảng màu thương hiệu (Phối 2 màu)"
+                title="Bảng màu thương hiệu"
                 description="Chọn màu chủ đạo cho nút thao tác, thanh điều hướng và màu phối dùng trên biểu đồ báo cáo."
               >
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setEditingColorSlot(1)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                          editingColorSlot === 1 ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        <span className="w-2.5 h-2.5 rounded-none border border-black/10" style={{ backgroundColor: activeTheme.primary }} />
-                        <span>Màu 1 (Chính)</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingColorSlot(2)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                          editingColorSlot === 2 ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        <span className="w-2.5 h-2.5 rounded-none border border-black/10" style={{ backgroundColor: secondaryTheme.primary }} />
-                        <span>Màu 2 (Phối)</span>
-                      </button>
-                    </div>
-                  </div>
-
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {COLOR_PAIR_PRESETS.map((pair) => {
                       const p1 = getShopTheme(pair.primary).primary;
                       const p2 = getShopTheme(pair.secondary).primary;
-                      const activePair = themeId === pair.primary && secondaryThemeId === pair.secondary;
+                      const p3 = getShopTheme(pair.tertiary || 'teal').primary;
+                      const activePair =
+                        themeId === pair.primary &&
+                        secondaryThemeId === pair.secondary &&
+                        tertiaryThemeId === (pair.tertiary || 'teal');
                       return (
                         <button
                           key={pair.id}
                           type="button"
                           onClick={() => handleSelectColorPair(pair)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium transition ${
+                          className={`inline-flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs font-medium transition ${
                             activePair
                               ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-slate-900 font-semibold'
                               : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                           }`}
                         >
-                          <span className="inline-flex items-center gap-0.5 shrink-0">
-                            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: p1 }} />
-                            <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: p2 }} />
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: p1 }} />
+                            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: p2 }} />
+                            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: p3 }} />
                           </span>
                           <span className="truncate">{pair.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* 3 ô Màu 1 / Màu 2 / Màu 3 tách riêng bên dưới lưới gợi ý */}
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { slot: 1, label: 'Màu 1', themeObj: activeTheme },
+                      { slot: 2, label: 'Màu 2', themeObj: secondaryTheme },
+                      { slot: 3, label: 'Màu 3', themeObj: tertiaryTheme },
+                    ].map((s) => {
+                      const isEditing = editingColorSlot === s.slot;
+                      return (
+                        <button
+                          key={s.slot}
+                          type="button"
+                          onClick={() => setEditingColorSlot(s.slot)}
+                          className={`px-3 py-2 rounded-lg border text-left flex items-center gap-2.5 transition ${
+                            isEditing
+                              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-slate-900'
+                              : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                          }`}
+                        >
+                          <span
+                            className="w-4 h-4 rounded-full border border-black/10 shrink-0"
+                            style={{ backgroundColor: s.themeObj.primary }}
+                          />
+                          <span className="min-w-0">
+                            <span className="block text-xs font-semibold truncate">{s.label}</span>
+                            <span className="block text-[11px] font-light text-slate-600 truncate">
+                              {s.themeObj.name}
+                            </span>
+                          </span>
                         </button>
                       );
                     })}
@@ -5634,7 +5780,7 @@ export function SimpleSettingsPage({
                   <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
                     <div className="inline-flex items-center gap-2 text-xs text-slate-600">
                       <span
-                        className="w-5 h-5 rounded-md border border-black/10 shrink-0"
+                        className="w-4 h-4 rounded-full border border-black/10 shrink-0"
                         style={{ backgroundColor: slotTheme.primary }}
                       />
                       <span>
@@ -5644,14 +5790,20 @@ export function SimpleSettingsPage({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <div className="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg border border-slate-200 bg-white">
+                      <div className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white">
                         <span
-                          className="w-3.5 h-3.5 rounded-xs border border-black/10 shrink-0"
+                          className="w-3.5 h-3.5 rounded-full border border-black/10 shrink-0"
                           style={{ backgroundColor: slotTheme.primary }}
                         />
                         <input
                           type="text"
-                          value={editingColorSlot === 2 ? secondaryHexInput : hexInput}
+                          value={
+                            editingColorSlot === 3
+                              ? tertiaryHexInput
+                              : editingColorSlot === 2
+                              ? secondaryHexInput
+                              : hexInput
+                          }
                           onChange={(e) => handleHexChange(e.target.value)}
                           maxLength={7}
                           placeholder="#0F766E"
@@ -5670,8 +5822,9 @@ export function SimpleSettingsPage({
                   </div>
 
                   {showColorCustom && (
-                    <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                    <div className="pt-3 border-t border-slate-100 space-y-3">
+                      {/* Hàng 1 (Mẹ): chấm tròn họ màu nằm ngang */}
+                      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
                         {COLOR_FAMILIES.map((fam) => {
                           const isFamSelected = slotFamily === fam.id;
                           return (
@@ -5680,15 +5833,16 @@ export function SimpleSettingsPage({
                               type="button"
                               title={fam.name}
                               onClick={() => {
-                                if (editingColorSlot === 2) setActiveSecondaryFamily(fam.id);
+                                if (editingColorSlot === 3) setActiveTertiaryFamily(fam.id);
+                                else if (editingColorSlot === 2) setActiveSecondaryFamily(fam.id);
                                 else setActiveColorFamily(fam.id);
                                 const alreadyInFam = fam.shades.some((s) => s.id === slotThemeId);
                                 if (!alreadyInFam && fam.shades[1]) {
                                   handleSelectTheme(fam.shades[1].id, editingColorSlot);
                                 }
                               }}
-                              className={`w-6 h-6 rounded-md flex items-center justify-center transition ${
-                                isFamSelected ? 'ring-2 ring-offset-1 ring-slate-900 scale-105 z-10' : 'opacity-85 hover:opacity-100'
+                              className={`w-6 h-6 rounded-full shrink-0 transition ${
+                                isFamSelected ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'opacity-80 hover:opacity-100'
                               }`}
                               style={{ backgroundColor: fam.dot }}
                             />
@@ -5696,7 +5850,8 @@ export function SimpleSettingsPage({
                         })}
                       </div>
 
-                      <div className="grid grid-cols-10 gap-1">
+                      {/* Hàng 2 (Con): chấm tròn sắc độ nằm ngang */}
+                      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
                         {currentFamilyObj.shades.map((sh) => {
                           const selected = slotThemeId === sh.id;
                           return (
@@ -5705,8 +5860,8 @@ export function SimpleSettingsPage({
                               type="button"
                               title={`${sh.name} (${sh.primary.toUpperCase()})`}
                               onClick={() => handleSelectTheme(sh.id, editingColorSlot)}
-                              className={`h-8 w-full rounded-md transition relative ${
-                                selected ? 'ring-2 ring-offset-1 ring-slate-900 z-10 scale-[1.04]' : 'hover:opacity-90'
+                              className={`w-7 h-7 rounded-full shrink-0 transition relative ${
+                                selected ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'hover:opacity-90'
                               }`}
                               style={{ backgroundColor: sh.primary }}
                             >
@@ -5735,13 +5890,19 @@ export function SimpleSettingsPage({
                       className="h-8 px-3 rounded-lg text-xs font-semibold text-white inline-flex items-center"
                       style={{ backgroundColor: activeTheme.primary }}
                     >
-                      Nút chính (Màu 1)
+                      Màu 1
                     </span>
                     <span
                       className="h-8 px-3 rounded-lg text-xs font-semibold text-white inline-flex items-center"
                       style={{ backgroundColor: secondaryTheme.primary }}
                     >
-                      Chi phí (Màu 2)
+                      Màu 2
+                    </span>
+                    <span
+                      className="h-8 px-3 rounded-lg text-xs font-semibold text-white inline-flex items-center"
+                      style={{ backgroundColor: tertiaryTheme.primary }}
+                    >
+                      Màu 3
                     </span>
                     <span
                       className="h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center border"
@@ -5751,7 +5912,7 @@ export function SimpleSettingsPage({
                         borderColor: activeTheme.border,
                       }}
                     >
-                      Nhãn nổi bật
+                      Màu chữ
                     </span>
                   </div>
 
@@ -6187,10 +6348,6 @@ export function SimpleSettingsPage({
                         label: opt.label,
                       }))}
                     />
-                  </div>
-                  <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
-                    <strong className="font-semibold">J&amp;T Express:</strong> Hiện không hỗ trợ cấp API Token cá nhân để đẩy đơn trực tiếp. Khi chọn J&amp;T Express, cửa hàng sử dụng nút{' '}
-                    <strong className="font-semibold">Xuất Excel ĐVVC</strong> tại màn hình Đơn hàng để tải lên cổng J&amp;T Express theo đúng mẫu chuẩn.
                   </div>
                 </div>
               </SpokeSection>
@@ -7041,7 +7198,6 @@ export function SimpleSettingsPage({
                       <div key={item.key} className="py-3.5 flex items-center justify-between gap-4">
                         <div className="min-w-0">
                           <div className="text-xs font-medium text-slate-900">{item.title}</div>
-                          <div className="text-[11px] font-light text-slate-900">{item.desc}</div>
                         </div>
                         <button
                           type="button"
@@ -7465,7 +7621,8 @@ export function SimpleSettingsPage({
                       <thead>
                         <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
                           <th className="py-2 pr-3">Loại chứng từ</th>
-                          <th className="py-2 pl-3 text-right w-40">Khổ giấy mặc định</th>
+                          <th className="py-2 px-2 text-right w-32">Khổ giấy</th>
+                          <th className="py-2 pl-2 text-right w-28">Hướng in</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -7505,10 +7662,15 @@ export function SimpleSettingsPage({
                             row.id === 'cash_pair'
                               ? printPaperSizesByType.cash_in || DEFAULT_PRINT_PAPER_SIZES_BY_TYPE.cash_in
                               : printPaperSizesByType[row.id] || DEFAULT_PRINT_PAPER_SIZES_BY_TYPE[row.id] || paperSize;
+                          const curOrient =
+                            row.id === 'cash_pair'
+                              ? printOrientationsByType.cash_in || 'landscape'
+                              : printOrientationsByType[row.id] || (row.id === 'stock_in' ? 'landscape' : 'portrait');
+                          const isSheetSize = curSize === 'A5' || curSize === 'A4';
                           return (
                             <tr key={row.id} className="hover:bg-slate-50/70">
                               <td className="py-2 pr-3 font-medium text-slate-900">{row.label}</td>
-                              <td className="py-2 pl-3 text-right">
+                              <td className="py-2 px-2 text-right">
                                 <SaasSelect
                                   size="md"
                                   value={curSize}
@@ -7529,6 +7691,34 @@ export function SimpleSettingsPage({
                                     });
                                   }}
                                   options={row.sizes.map((s) => ({ value: s, label: s }))}
+                                />
+                              </td>
+                              <td className="py-2 pl-2 text-right">
+                                <SaasSelect
+                                  size="md"
+                                  value={isSheetSize ? curOrient : 'portrait'}
+                                  disabled={!isSheetSize}
+                                  onChange={(nextOr) => {
+                                    setPrintOrientationsByType((prev) => {
+                                      const base = { ...(prev || {}) };
+                                      const next =
+                                        row.id === 'cash_pair'
+                                          ? { ...base, cash_in: nextOr, cash_out: nextOr }
+                                          : { ...base, [row.id]: nextOr };
+                                      try {
+                                        localStorage.setItem(
+                                          'fdl_pos_print_orientations_by_type',
+                                          JSON.stringify(next)
+                                        );
+                                      } catch {}
+                                      onWorkspaceUpdate?.({ printOrientationsByType: next });
+                                      return next;
+                                    });
+                                  }}
+                                  options={[
+                                    { value: 'portrait', label: 'Dọc' },
+                                    { value: 'landscape', label: 'Ngang' },
+                                  ]}
                                 />
                               </td>
                             </tr>
@@ -7560,28 +7750,22 @@ export function SimpleSettingsPage({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                    {PRINT_DOC_TYPES.map((dt) => {
-                      const active = selectedPrintDocType === dt.id;
-                      return (
-                        <button
-                          key={dt.id}
-                          type="button"
-                          onClick={() => setSelectedPrintDocType(dt.id)}
-                          className={`h-9 px-3 rounded-lg border text-xs text-left truncate transition ${
-                            active
-                              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                              : 'border-slate-200 bg-white text-slate-700 font-medium hover:bg-slate-50'
-                          }`}
-                        >
-                          {dt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                     <div className="lg:col-span-5 space-y-4">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          Chọn mẫu chứng từ
+                        </label>
+                        <SaasSelect
+                          size="md"
+                          value={selectedPrintDocType}
+                          onChange={setSelectedPrintDocType}
+                          options={PRINT_DOC_TYPES.map((dt) => ({
+                            value: dt.id,
+                            label: dt.label,
+                          }))}
+                        />
+                      </div>
                       <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
                         {[
                           { key: 'showLogo', label: 'Hiện Logo cửa hàng' },
@@ -7636,15 +7820,16 @@ export function SimpleSettingsPage({
                     </div>
 
                     <div className="lg:col-span-7">
-                      <div className="bg-slate-50/70 rounded-xl p-4 flex justify-center overflow-x-auto">
+                      <div className="rounded-xl border border-slate-200 bg-white p-4 flex justify-center overflow-x-auto">
                         <DocumentPrintPreview
                           docType={selectedPrintDocType}
                           order={previewSamplePayload.order}
                           docData={previewSamplePayload.docData}
                           paperSize={printPaperSizesByType[selectedPrintDocType] || paperSize}
+                          orientation={printOrientationsByType[selectedPrintDocType] || 'portrait'}
                           thermalBold={thermalBold}
                           shopBrand={livePreviewShopBrand}
-                          workspace={livePreviewWorkspace}
+                          workspace={{ ...livePreviewWorkspace, printOrientationsByType }}
                           preset={preset}
                         />
                       </div>
@@ -7660,24 +7845,53 @@ export function SimpleSettingsPage({
             <div className="space-y-10">
               <SpokeSection
                 id="sec-roles-shortcuts"
-                title="Tài khoản & Vai trò nhân sự"
-                description="Thêm nhân viên, cấp SĐT và mật khẩu đăng nhập, gán chi nhánh quản lý hoặc tạo vai trò tùy chỉnh trong phân hệ Nhân sự."
+                title="Link cửa hàng & Tài khoản nhân sự"
+                description="Gửi Link cửa hàng cho nhân viên mở đúng màn đăng nhập, hoặc cấp quyền theo SĐT / Gmail độc lập trong Hồ sơ nhân sự."
               >
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => (onGoHrStaff ? onGoHrStaff() : onNavigateTab?.('hr_staff'))}
-                    className="h-9 px-4 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition"
-                  >
-                    Mở Hồ sơ Nhân sự
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigateTab?.('hr_roles')}
-                    className="h-9 px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition"
-                  >
-                    Mở Vai trò &amp; Phân quyền
-                  </button>
+                <div className="space-y-4">
+                  {user && isValidShopCode(shopCode) && (
+                    <div className="space-y-1.5 max-w-md">
+                      <label className="block text-xs font-medium text-slate-700">
+                        Link cửa hàng
+                      </label>
+                      <div className="h-9 pl-3 pr-1.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-900 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <Link2 className="w-3.5 h-3.5 text-slate-500 shrink-0" strokeWidth={1.6} />
+                          <span className="truncate">{storefrontUrl}</span>
+                        </span>
+                        <button
+                          type="button"
+                          title={slugCopied ? 'Đã sao chép link' : 'Sao chép link cửa hàng'}
+                          aria-label="Sao chép link cửa hàng"
+                          onClick={() => {
+                            navigator.clipboard
+                              ?.writeText(storefrontUrl)
+                              .then(() => {
+                                setSlugCopied(true);
+                                setTimeout(() => setSlugCopied(false), 2000);
+                              })
+                              .catch(() => {});
+                          }}
+                          className="w-7 h-7 rounded-md hover:bg-slate-200/70 text-slate-500 hover:text-slate-900 flex items-center justify-center shrink-0 transition"
+                        >
+                          {slugCopied ? (
+                            <Check className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" strokeWidth={1.8} />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" strokeWidth={1.6} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => (onGoHrStaff ? onGoHrStaff() : onNavigateTab?.('hr_staff'))}
+                      className="h-9 px-4 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition"
+                    >
+                      Mở Hồ sơ Nhân sự
+                    </button>
+                  </div>
                 </div>
               </SpokeSection>
 
@@ -7918,13 +8132,25 @@ export function SimpleSettingsPage({
               >
                 <div className="space-y-4">
                   <div className="py-2 flex items-center justify-between gap-4">
-                    <div className="text-xs font-semibold text-slate-900">Bật kiểm tra định vị GPS tại cửa hàng</div>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs font-semibold text-slate-900">Bật kiểm tra định vị GPS tại cửa hàng</span>
+                      {!limits?.gpsLock && (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 shrink-0">
+                          Gói Chuyên nghiệp
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={!!safeSec.requireGpsForStaff}
+                      aria-checked={Boolean(limits?.gpsLock && safeSec.requireGpsForStaff)}
                       aria-label="Bắt buộc đứng trong bán kính cửa hàng"
                       onClick={() => {
+                        if (!limits?.gpsLock) {
+                          setUpgradeTarget({ planId: 'pro', seq: Date.now() });
+                          setSettingsTab('subscription');
+                          return;
+                        }
                         const checked = !safeSec.requireGpsForStaff;
                         onUpdateSecurityConfig?.(
                           { ...safeSec, requireGpsForStaff: checked },
@@ -7934,12 +8160,12 @@ export function SimpleSettingsPage({
                         );
                       }}
                       className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                        safeSec.requireGpsForStaff ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                        limits?.gpsLock && safeSec.requireGpsForStaff ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
                       }`}
                     >
                       <span
                         className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                          safeSec.requireGpsForStaff ? 'translate-x-5' : 'translate-x-0.5'
+                          limits?.gpsLock && safeSec.requireGpsForStaff ? 'translate-x-5' : 'translate-x-0.5'
                         }`}
                       />
                     </button>
@@ -8033,7 +8259,7 @@ export function SimpleSettingsPage({
                               setGpsLoading(false);
                             },
                             () => {
-                              setGpsMsg('Không lấy được GPS. Hãy cấp quyền Vị trí trên trình duyệt.');
+                              setGpsMsg('Không lấy được GPS. Khi trình duyệt hỏi quyền vị trí, hãy chọn "Allow while visiting / Cho phép khi truy cập".');
                               setGpsLoading(false);
                             },
                             { enableHighAccuracy: true, timeout: 8000 }
@@ -8043,35 +8269,41 @@ export function SimpleSettingsPage({
                       >
                         {gpsLoading ? 'Đang lấy...' : 'Lấy GPS hiện tại'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const latNum = parseFloat(newLocLat);
-                          const lngNum = parseFloat(newLocLng);
-                          if (!newLocName.trim() || Number.isNaN(latNum) || Number.isNaN(lngNum)) return;
-                          const loc = {
-                            id: `LOC-${Date.now().toString().slice(-6)}`,
-                            name: newLocName.trim(),
-                            lat: latNum,
-                            lng: lngNum,
-                            radiusMeters: newLocRadius,
-                            active: true,
-                          };
-                          onUpdateSecurityConfig?.(
-                            {
-                              ...safeSec,
-                              storeLocations: [...(safeSec.storeLocations || []), loc],
-                            },
-                            `Thêm tọa độ cửa hàng "${loc.name}" (${latNum.toFixed(4)}, ${lngNum.toFixed(4)}, ±${newLocRadius}m)`
-                          );
-                          setNewLocName('');
-                          setNewLocLat('');
-                          setNewLocLng('');
-                        }}
-                        className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition"
-                      >
-                        + Lưu điểm
-                      </button>
+                      {!Number.isNaN(parseFloat(newLocLat)) && !Number.isNaN(parseFloat(newLocLng)) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const latNum = parseFloat(newLocLat);
+                            const lngNum = parseFloat(newLocLng);
+                            const branchTitle = newLocName.trim() || 'Cửa hàng chính';
+                            if (Number.isNaN(latNum) || Number.isNaN(lngNum)) return;
+                            const loc = {
+                              id: `LOC-${Date.now().toString().slice(-6)}`,
+                              name: branchTitle,
+                              lat: latNum,
+                              lng: lngNum,
+                              radiusMeters: newLocRadius,
+                              active: true,
+                            };
+                            onUpdateSecurityConfig?.(
+                              {
+                                ...safeSec,
+                                storeLocations: [...(safeSec.storeLocations || []), loc],
+                              },
+                              `Thêm tọa độ cửa hàng "${loc.name}" (${latNum.toFixed(4)}, ${lngNum.toFixed(4)}, ±${newLocRadius}m)`
+                            );
+                            setNewLocName('');
+                            setNewLocLat('');
+                            setNewLocLng('');
+                          }}
+                          className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition"
+                        >
+                          Lưu vị trí chi nhánh
+                        </button>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-light text-slate-700">
+                      Khi trình duyệt hỏi quyền vị trí, hãy chọn <strong className="font-semibold">Allow while visiting / Cho phép khi truy cập</strong>.
                     </div>
                     {gpsMsg && <div className="text-[11px] text-[var(--fdl-primary-text)] font-medium">{gpsMsg}</div>}
                   </div>
@@ -8159,6 +8391,12 @@ export function SimpleSettingsPage({
                     ]}
                   />
                   <FilterDropdown
+                    label="Chi nhánh"
+                    value={auditBranchFilter}
+                    onChange={setAuditBranchFilter}
+                    options={auditBranchOptions}
+                  />
+                  <FilterDropdown
                     label="Hành động"
                     value={auditActionFilter}
                     onChange={setAuditActionFilter}
@@ -8195,9 +8433,10 @@ export function SimpleSettingsPage({
                     <tr className="bg-white border-b border-slate-200 text-xs font-semibold text-slate-700">
                       <th className="py-2.5 pr-3 w-28">Mã Log</th>
                       <th className="py-2.5 px-3 w-36">Thời gian</th>
-                      <th className="py-2.5 px-3 w-48">Tài khoản</th>
+                      <th className="py-2.5 px-3 w-44">Tài khoản</th>
                       <th className="py-2.5 px-3 w-28">Vai trò</th>
-                      <th className="py-2.5 px-3 w-36">Phân hệ</th>
+                      <th className="py-2.5 px-3 w-36">Chi nhánh</th>
+                      <th className="py-2.5 px-3 w-32">Phân hệ</th>
                       <th className="py-2.5 pl-3">Chi tiết thao tác</th>
                     </tr>
                   </thead>
@@ -8205,11 +8444,12 @@ export function SimpleSettingsPage({
                     {filteredAuditLogs.slice(0, 80).map((log) => (
                       <tr
                         key={log.id}
-                        className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors text-xs"
+                        onClick={() => setSelectedAuditLog(log)}
+                        className="group align-middle cursor-pointer hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors text-xs"
                       >
                         <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">{log.id}</td>
                         <td className="py-2.5 px-3 font-mono text-[11px] font-light text-slate-900 whitespace-nowrap">{log.timeStr}</td>
-                        <td className="py-2.5 px-3 text-[11px] font-mono font-medium text-slate-900 truncate max-w-[190px]">
+                        <td className="py-2.5 px-3 text-[11px] font-mono font-medium text-slate-900 truncate max-w-[180px]">
                           {formatUserIdentity(log.actorEmail)}
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
@@ -8226,7 +8466,10 @@ export function SimpleSettingsPage({
                             {log.actorRole === 'owner' ? 'Chủ shop' : log.actorRole === 'manager' ? 'Quản lý' : 'Thu ngân'}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 font-semibold text-slate-900">{log.module}</td>
+                        <td className="py-2.5 px-3 text-xs text-slate-800 whitespace-nowrap">
+                          {log.branchName || 'Cửa hàng chính'}
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-900 whitespace-nowrap">{log.module}</td>
                         <td className="py-2.5 pl-3 text-slate-900">
                           {log.summary}
                           {log.geoNote && <span className="ml-2 text-[11px] font-light text-slate-900 font-mono">({log.geoNote})</span>}
@@ -8235,7 +8478,7 @@ export function SimpleSettingsPage({
                     ))}
                     {filteredAuditLogs.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-10 text-center text-xs font-light text-slate-900">
+                        <td colSpan={7} className="py-10 text-center text-xs font-light text-slate-900">
                           Chưa có nhật ký thao tác nào.
                         </td>
                       </tr>
@@ -8243,6 +8486,87 @@ export function SimpleSettingsPage({
                   </tbody>
                 </table>
               </div>
+
+              <SideDrawer
+                open={Boolean(selectedAuditLog)}
+                onClose={() => setSelectedAuditLog(null)}
+                title={selectedAuditLog ? `Chi tiết nhật ký ${selectedAuditLog.id}` : 'Chi tiết nhật ký'}
+                subtitle={selectedAuditLog?.timeStr}
+                footer={
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAuditLog(null)}
+                    className="h-9 px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                  >
+                    Đóng
+                  </button>
+                }
+              >
+                {selectedAuditLog && (
+                  <div className="space-y-5 text-xs">
+                    <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                      <div className="py-2.5 flex items-center justify-between gap-3">
+                        <span className="font-light text-slate-700">Tài khoản thực hiện</span>
+                        <span className="font-mono font-semibold text-slate-900">
+                          {formatUserIdentity(selectedAuditLog.actorEmail)}
+                          {selectedAuditLog.memberCode ? ` (${selectedAuditLog.memberCode})` : ''}
+                        </span>
+                      </div>
+                      <div className="py-2.5 flex items-center justify-between gap-3">
+                        <span className="font-light text-slate-700">Vai trò</span>
+                        <span className="font-semibold text-slate-900">
+                          {selectedAuditLog.actorRole === 'owner' ? 'Chủ shop' : selectedAuditLog.actorRole === 'manager' ? 'Quản lý' : 'Thu ngân'}
+                        </span>
+                      </div>
+                      <div className="py-2.5 flex items-center justify-between gap-3">
+                        <span className="font-light text-slate-700">Chi nhánh</span>
+                        <span className="font-semibold text-slate-900">{selectedAuditLog.branchName || 'Cửa hàng chính'}</span>
+                      </div>
+                      <div className="py-2.5 flex items-center justify-between gap-3">
+                        <span className="font-light text-slate-700">Phân hệ</span>
+                        <span className="font-semibold text-slate-900">{selectedAuditLog.module}</span>
+                      </div>
+                      {selectedAuditLog.geoNote && (
+                        <div className="py-2.5 flex items-center justify-between gap-3">
+                          <span className="font-light text-slate-700">Vị trí GPS</span>
+                          <span className="font-mono text-slate-900">{selectedAuditLog.geoNote}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="font-semibold text-slate-900">Nội dung thao tác</div>
+                      <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 text-slate-900 leading-relaxed">
+                        {selectedAuditLog.summary}
+                      </div>
+                    </div>
+
+                    {Array.isArray(selectedAuditLog.meta?.changes) && selectedAuditLog.meta.changes.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="font-semibold text-slate-900">Đối chiếu thay đổi (Trước / Sau)</div>
+                        <table className="w-full text-left border-collapse text-xs border border-slate-200 rounded-lg overflow-hidden">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
+                              <th className="py-2 px-3">Trường dữ liệu</th>
+                              <th className="py-2 px-3">Trước</th>
+                              <th className="py-2 px-3">Sau</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {selectedAuditLog.meta.changes.map((ch, idx) => (
+                              <tr key={idx}>
+                                <td className="py-2 px-3 font-medium text-slate-900">{ch.label}</td>
+                                <td className="py-2 px-3 text-slate-600 line-through">{ch.before}</td>
+                                <td className="py-2 px-3 font-semibold text-[var(--fdl-primary-text)]">{ch.after}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </SideDrawer>
             </div>
           )}
 
@@ -8693,23 +9017,31 @@ export function SimpleSettingsPage({
       />
 
       <ConfirmDialog
-        open={Boolean(pendingIndustryId)}
+        open={Boolean(pendingIndustryChange)}
         tone="primary"
         title="Xác nhận đổi ngành nghề"
         description={
-          pendingIndustryId
-            ? `Đổi sang ngành "${resolveIndustryPreset(pendingIndustryId).name}" sẽ cập nhật thuật ngữ hiển thị và các lựa chọn mặc định Thương mại / Sản xuất / Dịch vụ. Toàn bộ sản phẩm, đơn hàng và sổ thu chi hiện có được giữ nguyên 100%.`
+          pendingIndustryChange
+            ? `Đổi sang ngành "${
+                pendingIndustryChange.name ||
+                resolveIndustryPreset(pendingIndustryChange.id, pendingIndustryChange.customName).name
+              }" sẽ cập nhật thuật ngữ hiển thị và các lựa chọn mặc định Thương mại / Sản xuất / Dịch vụ. Toàn bộ sản phẩm, đơn hàng và sổ thu chi hiện có được giữ nguyên 100%.`
             : ''
         }
         confirmLabel="Đổi ngành nghề"
-        onClose={() => setPendingIndustryId('')}
+        onClose={() => setPendingIndustryChange(null)}
         onConfirm={() => {
-          if (!pendingIndustryId) return;
-          const nextId = pendingIndustryId;
-          setPendingIndustryId('');
+          if (!pendingIndustryChange) return;
+          const nextId = pendingIndustryChange.id;
+          const nextCustom = pendingIndustryChange.customName || '';
+          setPendingIndustryChange(null);
           setSelectedIndustryId(nextId);
-          setSelectedBusinessTypes(getDefaultBusinessTypesForIndustry(nextId));
-          onIndustryChange?.(nextId);
+          setCustomIndustryName(nextCustom);
+          setDraftCustomIndustryName(nextCustom);
+          setSelectedBusinessTypes(
+            getDefaultBusinessTypesForIndustry(nextId === 'custom' ? 'retail_fnb' : nextId)
+          );
+          onIndustryChange?.(nextId, nextCustom);
         }}
       />
 

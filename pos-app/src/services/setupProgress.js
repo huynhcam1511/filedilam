@@ -9,7 +9,7 @@ const DEMO_PRODUCT_PATTERNS = [
 
 const DEMO_ORDER_PATTERNS = [
   /^POS-810\d{3}$/,
-  /^POS-820\d{3}$/,
+  /^POS-82\d{4}$/,
   /^POS-910\d{3}$/,
   /^DH-910\d{3}$/,
 ];
@@ -21,9 +21,17 @@ const DEMO_STAFF_PATTERNS = [
 
 const DEMO_CASHBOOK_PATTERNS = [
   /^(TXN|DEB|SUP)-(2001\d{2}|910\d{3})$/,
-  /^TXN-(300\d{3}|610\d{3})$/,
-  /^DEB-(5001\d{2}|510\d{3}|610\d{3})$/,
-  /^SUP-(7001\d{2}|710\d{3})$/,
+  /^TXN-(300\d{3}|61\d{4})$/,
+  /^DEB-(5001\d{2}|510\d{3}|61\d{4})$/,
+  /^SUP-(7001\d{2}|71\d{4})$/,
+];
+
+const DEMO_STOCK_IN_PATTERNS = [
+  /^(STK|EXP|MFG)-(400\d{3}|41\d{4}|42\d{4}|500\d{3})$/,
+];
+
+const DEMO_SHIFT_PATTERNS = [
+  /^SHF-(300\d{3}|31\d{4}|910\d{3})$/,
 ];
 
 const DEMO_ATTENDANCE_PATTERNS = [
@@ -39,6 +47,8 @@ const PATTERN_BY_KIND = {
   order: DEMO_ORDER_PATTERNS,
   staff: DEMO_STAFF_PATTERNS,
   cashbook: DEMO_CASHBOOK_PATTERNS,
+  stockIn: DEMO_STOCK_IN_PATTERNS,
+  shift: DEMO_SHIFT_PATTERNS,
   attendance: DEMO_ATTENDANCE_PATTERNS,
   booking: DEMO_BOOKING_PATTERNS,
 };

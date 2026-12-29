@@ -23,6 +23,8 @@ import { getTodayKey, computeRecipeCost, validateProductionOrder, computeAttenda
 import { cancelStockInTransaction, computeStockCancelReversal, createStockInTransaction } from '../services/posStore';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
 import { isDateLocked, loadSecurityConfig, normalizeDateToYmd } from '../services/auditLog';
+import { translateAppError } from '../services/errorMessages';
+import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
 import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
@@ -1480,49 +1482,97 @@ export function StockInPage({
     return 'all';
   }); // 'all' | 'nhap' | 'xuat' | 'san_xuat' | 'kiem_ke' | 'mat' | 'debt'
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [slipType, setSlipType] = useState(() => {
+  const [openDefaultSlipType, setOpenDefaultSlipType] = useState(() => {
     if (isProductionMode || initialSlipType === 'SAN_XUAT') return 'SAN_XUAT';
     if (initialSlipType === 'XUAT') return 'XUAT';
     if (initialSlipType === 'KIEM_KE') return 'KIEM_KE';
     return 'NHAP';
-  }); // 'NHAP' | 'XUAT' | 'SAN_XUAT' | 'KIEM_KE'
+  });
 
   useEffect(() => {
     if (isProductionMode || initialSlipType === 'SAN_XUAT') {
       setKindFilter('san_xuat');
-      setSlipType('SAN_XUAT');
+      setOpenDefaultSlipType('SAN_XUAT');
     } else if (initialSlipType === 'NHAP') {
       setKindFilter('nhap');
-      setSlipType('NHAP');
+      setOpenDefaultSlipType('NHAP');
     } else if (initialSlipType === 'XUAT') {
       setKindFilter('xuat');
-      setSlipType('XUAT');
+      setOpenDefaultSlipType('XUAT');
     } else if (initialSlipType === 'KIEM_KE') {
       setKindFilter('kiem_ke');
-      setSlipType('KIEM_KE');
+      setOpenDefaultSlipType('KIEM_KE');
     } else if (initialSlipType === 'HISTORY') {
       setKindFilter('all');
-      setSlipType('NHAP');
+      setOpenDefaultSlipType('NHAP');
     }
   }, [initialSlipType, isProductionMode]);
-  const [warehouseId, setWarehouseId] = useState(() => catalogs?.warehouses?.[0]?.id || 'KHO-100001');
-  const [exportReason, setExportReason] = useState('Xuất bán sỉ / đại lý');
-  const [actualStockCount, setActualStockCount] = useState('');
-  const [drawerKindFilter, setDrawerKindFilter] = useState('all'); // 'all' | 'mat' | 'sem' | 'prd'
-  const [prodId, setProdId] = useState(() => products[0]?.id || '');
-  const [qty, setQty] = useState('10');
-  const [unitName, setUnitName] = useState('Cái');
-  const [unitCost, setUnitCost] = useState('');
-  const [supplierId, setSupplierId] = useState('');
-  const [supplier, setSupplier] = useState('');
-  const [invoiceCode, setInvoiceCode] = useState('');
-  const [stockDate, setStockDate] = useState(() => new Date().toISOString().slice(0, 10).split('-').reverse().join('/'));
-  const [expiryDate, setExpiryDate] = useState('');
-  const [lotNote, setLotNote] = useState('');
-  const [payMode, setPayMode] = useState('cash'); // 'cash' | 'transfer' | 'debt'
-  const [discount, setDiscount] = useState('');
-  const [importFee, setImportFee] = useState('');
-  const [paidAmount, setPaidAmount] = useState('');
+
+  const defaultWarehouseId = catalogs?.warehouses?.[0]?.id || 'KHO-100001';
+  const defaultFirstProd = products[0] || null;
+  const initialStockInDraft = useMemo(
+    () => ({
+      slipType: openDefaultSlipType,
+      warehouseId: defaultWarehouseId,
+      exportReason: 'Xuất bán sỉ / đại lý',
+      actualStockCount: defaultFirstProd ? String(defaultFirstProd.stock ?? 0) : '',
+      drawerKindFilter: 'all',
+      prodId: defaultFirstProd?.id || '',
+      qty: '10',
+      unitName: defaultFirstProd?.unit || 'Cái',
+      unitCost: defaultFirstProd?.cost !== undefined ? String(defaultFirstProd.cost || '') : '',
+      supplierId: '',
+      supplier: '',
+      invoiceCode: '',
+      stockDate: new Date().toISOString().slice(0, 10).split('-').reverse().join('/'),
+      expiryDate: '',
+      lotNote: '',
+      payMode: 'cash',
+      discount: '',
+      importFee: '',
+      paidAmount: '',
+    }),
+    [openDefaultSlipType, defaultWarehouseId, defaultFirstProd]
+  );
+
+  const stockInDraftScope = isProductionMode ? 'stock_production_create' : 'stock_in_create';
+  const {
+    value: stockInDraft,
+    setValue: setStockInDraft,
+    hasDraft: hasStockInDraft,
+    clearDraft: clearStockInDraft,
+  } = useFormDraft(
+    getDraftStorageKey(stockInDraftScope, wsId || 'demo'),
+    initialStockInDraft,
+    { enabled: drawerOpen, debounceMs: 0 }
+  );
+
+  const slipType = stockInDraft.slipType || openDefaultSlipType;
+  const warehouseId = stockInDraft.warehouseId || defaultWarehouseId;
+  const exportReason = stockInDraft.exportReason || 'Xuất bán sỉ / đại lý';
+  const actualStockCount = stockInDraft.actualStockCount ?? '';
+  const drawerKindFilter = stockInDraft.drawerKindFilter || 'all';
+  const prodId = stockInDraft.prodId || '';
+  const qty = stockInDraft.qty ?? '10';
+  const unitName = stockInDraft.unitName || 'Cái';
+  const unitCost = stockInDraft.unitCost ?? '';
+  const supplierId = stockInDraft.supplierId || '';
+  const supplier = stockInDraft.supplier || '';
+  const invoiceCode = stockInDraft.invoiceCode || '';
+  const stockDate = stockInDraft.stockDate ?? '';
+  const expiryDate = stockInDraft.expiryDate || '';
+  const lotNote = stockInDraft.lotNote || '';
+  const payMode = stockInDraft.payMode || 'cash';
+  const discount = stockInDraft.discount ?? '';
+  const importFee = stockInDraft.importFee ?? '';
+  const paidAmount = stockInDraft.paidAmount ?? '';
+
+  const updateStockInDraft = (patchOrFn) => {
+    setStockInDraft((prev) =>
+      typeof patchOrFn === 'function' ? patchOrFn(prev) : { ...prev, ...patchOrFn }
+    );
+  };
+
   const [showExtended, setShowExtended] = useState(false);
   const [drawerError, setDrawerError] = useState('');
   const [toolbarMenuOpen, setToolbarMenuOpen] = useState(false);
@@ -1703,17 +1753,7 @@ export function StockInPage({
   }, [selectedDrawerProduct, actualStockCount]);
 
   const handleOpenDrawer = (defaultType = 'NHAP') => {
-    setSlipType(defaultType);
-    const first = products[0];
-    if (first) {
-      setProdId(first.id);
-      if (first.cost !== undefined) setUnitCost(String(first.cost || ''));
-      if (first.unit) setUnitName(first.unit);
-      setActualStockCount(String(first.stock ?? 0));
-    }
-    setDiscount('');
-    setImportFee('');
-    setPaidAmount('');
+    setOpenDefaultSlipType(defaultType);
     setShowExtended(false);
     setDrawerError('');
     setDrawerOpen(true);
@@ -1765,7 +1805,7 @@ export function StockInPage({
       } else if (err?.message === 'ALREADY_CANCELLED') {
         showBanner(`Phiếu ${cancelTarget.id} đã được hủy trước đó.`, 'err', 4000);
       } else {
-        showBanner('Lỗi hủy phiếu kho: ' + (err?.message || 'Thử lại sau'), 'err', 4000);
+        showBanner(`Lỗi hủy phiếu kho: ${translateAppError(err)}`, 'err', 4000);
       }
     } finally {
       setCancellingSlip(false);
@@ -1939,7 +1979,7 @@ export function StockInPage({
           paidTxnEntry: txnEntry,
         });
       } catch (err) {
-        showBanner('Lỗi lưu phiếu kho: ' + (err?.message || 'Thử lại sau'), 'err');
+        showBanner(`Lỗi lưu phiếu kho: ${translateAppError(err)}`, 'err');
         return;
       }
     } else {
@@ -1958,16 +1998,7 @@ export function StockInPage({
       if (txnEntry) onLocalCashbookAdd?.(txnEntry);
     }
 
-    setQty('10');
-    setUnitCost('');
-    setSupplierId('');
-    setSupplier('');
-    setInvoiceCode('');
-    setExpiryDate('');
-    setLotNote('');
-    setDiscount('');
-    setImportFee('');
-    setPaidAmount('');
+    clearStockInDraft();
     setShowExtended(false);
     setDrawerOpen(false);
     showBanner(
@@ -2435,6 +2466,24 @@ export function StockInPage({
           </>
         }
       >
+              {hasStockInDraft && (
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                    <span>Đã lưu nháp</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearStockInDraft();
+                      setDrawerError('');
+                    }}
+                    className="text-[11px] font-semibold text-rose-600 hover:underline"
+                  >
+                    Xóa nháp
+                  </button>
+                </div>
+              )}
               {drawerError && (
                 <div className="border-l-2 border-rose-600 pl-3 py-1 text-xs font-medium text-rose-700">
                   {drawerError}
@@ -2450,7 +2499,7 @@ export function StockInPage({
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setSlipType(t.id)}
+                    onClick={() => updateStockInDraft({ slipType: t.id })}
                     className={`h-8 rounded-md text-xs font-semibold transition ${
                       slipType === t.id ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
                     }`}
@@ -2465,7 +2514,7 @@ export function StockInPage({
                 <SaaSSelect
                   value={warehouseId}
                   size="md"
-                  onChange={setWarehouseId}
+                  onChange={(v) => updateStockInDraft({ warehouseId: v })}
                   options={warehouseOptions.map((w) => ({ value: w.id, label: `${w.name} (${w.id})` }))}
                 />
               </div>
@@ -2481,7 +2530,7 @@ export function StockInPage({
                     <button
                       key={k.id}
                       type="button"
-                      onClick={() => setDrawerKindFilter(k.id)}
+                      onClick={() => updateStockInDraft({ drawerKindFilter: k.id })}
                       className={`h-8 rounded-md text-[11px] font-semibold transition ${
                         drawerKindFilter === k.id
                           ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
@@ -2500,11 +2549,14 @@ export function StockInPage({
                   value={selectedDrawerProduct?.id || prodId}
                   size="md"
                   onChange={(id) => {
-                    setProdId(id);
                     const found = products.find((p) => p.id === id);
-                    if (found?.cost !== undefined) setUnitCost(String(found.cost || ''));
-                    if (found?.unit) setUnitName(found.unit);
-                    if (found) setActualStockCount(String(found.stock ?? 0));
+                    updateStockInDraft((prev) => ({
+                      ...prev,
+                      prodId: id,
+                      ...(found?.cost !== undefined ? { unitCost: String(found.cost || '') } : {}),
+                      ...(found?.unit ? { unitName: found.unit } : {}),
+                      ...(found ? { actualStockCount: String(found.stock ?? 0) } : {}),
+                    }));
                   }}
                   options={drawerProducts.map((p) => ({
                     value: p.id,
@@ -2523,7 +2575,7 @@ export function StockInPage({
                       step="any"
                       required
                       value={actualStockCount}
-                      onChange={(e) => setActualStockCount(e.target.value)}
+                      onChange={(e) => updateStockInDraft({ actualStockCount: e.target.value })}
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-bold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
                   </div>
@@ -2581,7 +2633,7 @@ export function StockInPage({
                       min="1"
                       required
                       value={qty}
-                      onChange={(e) => setQty(e.target.value)}
+                      onChange={(e) => updateStockInDraft({ qty: e.target.value })}
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-semibold tabular-nums"
                     />
                   </div>
@@ -2590,7 +2642,7 @@ export function StockInPage({
                     <SaaSSelect
                       value={unitName}
                       size="md"
-                      onChange={setUnitName}
+                      onChange={(v) => updateStockInDraft({ unitName: v })}
                       options={[
                         ...(!unitOptions.includes(unitName) && unitName ? [{ value: unitName, label: unitName }] : []),
                         ...unitOptions.map((u) => ({ value: u, label: u })),
@@ -2603,7 +2655,7 @@ export function StockInPage({
                       type="number"
                       min="0"
                       value={unitCost}
-                      onChange={(e) => setUnitCost(e.target.value)}
+                      onChange={(e) => updateStockInDraft({ unitCost: e.target.value })}
                       placeholder="0"
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
@@ -2667,7 +2719,7 @@ export function StockInPage({
                   <SaaSSelect
                     value={exportReason}
                     size="md"
-                    onChange={setExportReason}
+                    onChange={(v) => updateStockInDraft({ exportReason: v })}
                     options={[
                       { value: 'Xuất bán sỉ / đại lý', label: 'Xuất bán sỉ / đại lý' },
                       { value: 'Xuất dùng nội bộ / pha chế', label: 'Xuất dùng nội bộ / pha chế' },
@@ -2685,10 +2737,7 @@ export function StockInPage({
                     <input
                       type="text"
                       value={supplier}
-                      onChange={(e) => {
-                        setSupplier(e.target.value);
-                        setSupplierId('');
-                      }}
+                      onChange={(e) => updateStockInDraft({ supplier: e.target.value, supplierId: '' })}
                       placeholder="VD: Xưởng rang xay, Nhà cung cấp lẻ..."
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
@@ -2699,9 +2748,12 @@ export function StockInPage({
                           size="sm"
                           placeholder="Chọn từ danh bạ NCC..."
                           onChange={(pid) => {
-                            setSupplierId(pid);
                             const found = supplierPartners.find((p) => p.id === pid);
-                            if (found) setSupplier(found.name || '');
+                            updateStockInDraft((prev) => ({
+                              ...prev,
+                              supplierId: pid,
+                              ...(found ? { supplier: found.name || '' } : {}),
+                            }));
                           }}
                           options={supplierPartners.map((p) => ({
                             value: p.id,
@@ -2723,10 +2775,7 @@ export function StockInPage({
                         <button
                           key={pm.id}
                           type="button"
-                          onClick={() => {
-                            setPayMode(pm.id);
-                            setPaidAmount('');
-                          }}
+                          onClick={() => updateStockInDraft({ payMode: pm.id, paidAmount: '' })}
                           className={`h-8 rounded-md text-xs font-semibold transition ${
                             payMode === pm.id
                               ? pm.id === 'debt'
@@ -2747,7 +2796,7 @@ export function StockInPage({
                       type="number"
                       min="0"
                       value={paidAmount}
-                      onChange={(e) => setPaidAmount(e.target.value)}
+                      onChange={(e) => updateStockInDraft({ paidAmount: e.target.value })}
                       placeholder={String(payMode === 'debt' ? 0 : stockInTotals.netPayable)}
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
@@ -2801,7 +2850,7 @@ export function StockInPage({
                             type="number"
                             min="0"
                             value={discount}
-                            onChange={(e) => setDiscount(e.target.value)}
+                            onChange={(e) => updateStockInDraft({ discount: e.target.value })}
                             placeholder="0"
                             className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
@@ -2812,7 +2861,7 @@ export function StockInPage({
                             type="number"
                             min="0"
                             value={importFee}
-                            onChange={(e) => setImportFee(e.target.value)}
+                            onChange={(e) => updateStockInDraft({ importFee: e.target.value })}
                             placeholder="0"
                             className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
@@ -2825,7 +2874,7 @@ export function StockInPage({
                       <input
                         type="text"
                         value={invoiceCode}
-                        onChange={(e) => setInvoiceCode(e.target.value)}
+                        onChange={(e) => updateStockInDraft({ invoiceCode: e.target.value })}
                         className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
                     </div>
@@ -2836,7 +2885,7 @@ export function StockInPage({
                         <input
                           type="text"
                           value={stockDate}
-                          onChange={(e) => setStockDate(e.target.value)}
+                          onChange={(e) => updateStockInDraft({ stockDate: e.target.value })}
                           placeholder="dd/mm/yyyy"
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
@@ -2846,7 +2895,7 @@ export function StockInPage({
                         <input
                           type="text"
                           value={expiryDate}
-                          onChange={(e) => setExpiryDate(e.target.value)}
+                          onChange={(e) => updateStockInDraft({ expiryDate: e.target.value })}
                           placeholder="dd/mm/yyyy"
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
@@ -2858,7 +2907,7 @@ export function StockInPage({
                       <input
                         type="text"
                         value={lotNote}
-                        onChange={(e) => setLotNote(e.target.value)}
+                        onChange={(e) => updateStockInDraft({ lotNote: e.target.value })}
                         className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
                     </div>

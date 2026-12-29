@@ -24,6 +24,8 @@ import {
   saveWorkspaceSubdoc,
 } from '../services/posStore';
 import { getTodayKey } from '../services/quota';
+import { translateAppError } from '../services/errorMessages';
+import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -118,22 +120,94 @@ export default function BookingsPage({
   const [openMenuId, setOpenMenuId] = useState(null);
   const [saving, setSaving] = useState(false);
 
+  const customerPartners = useMemo(
+    () => (partners || []).filter((p) => p && p.kind !== 'supplier'),
+    [partners]
+  );
+
+  const bookableProducts = useMemo(
+    () =>
+      (products || []).filter(
+        (p) =>
+          p &&
+          !p.isMaterial &&
+          !p.isSemiFinished &&
+          !String(p.id || '').startsWith('MAT-') &&
+          !String(p.id || '').startsWith('SEM-')
+      ),
+    [products]
+  );
+
   // SideDrawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState(null);
-  const [formCustomerId, setFormCustomerId] = useState('');
-  const [formCustomerName, setFormCustomerName] = useState('');
-  const [formCustomerPhone, setFormCustomerPhone] = useState('');
-  const [formDate, setFormDate] = useState(() => getTodayDmy());
-  const [formTime, setFormTime] = useState('09:00');
-  const [formStaffId, setFormStaffId] = useState('');
-  const [formStatus, setFormStatus] = useState('confirmed');
-  const [formItems, setFormItems] = useState([]);
-  const [pickProductId, setPickProductId] = useState('');
-  const [formDepositAmount, setFormDepositAmount] = useState('');
-  const [formDepositMethod, setFormDepositMethod] = useState('cash');
-  const [formNote, setFormNote] = useState('');
   const [formError, setFormError] = useState('');
+
+  const defaultBookingDraft = useMemo(() => {
+    const firstProd = bookableProducts[0];
+    return {
+      customerId: '',
+      customerName: '',
+      customerPhone: '',
+      bookingDate: getTodayDmy(),
+      bookingTime: '09:00',
+      staffId: staffList[0]?.id || '',
+      status: 'confirmed',
+      pickProductId: firstProd?.id || '',
+      items: firstProd
+        ? [
+            {
+              id: firstProd.id,
+              name: firstProd.displayName || firstProd.name,
+              price: Number(firstProd.price) || 0,
+              qty: 1,
+            },
+          ]
+        : [],
+      depositAmount: '',
+      depositMethod: 'cash',
+      note: '',
+    };
+  }, [bookableProducts, staffList]);
+
+  const isCreateBookingMode = Boolean(drawerOpen && !editingBooking);
+  const {
+    value: bookingDraft,
+    setValue: setBookingDraft,
+    hasDraft: hasBookingDraft,
+    clearDraft: clearBookingDraft,
+  } = useFormDraft(
+    getDraftStorageKey('booking_create', wsId || 'demo'),
+    defaultBookingDraft,
+    { enabled: isCreateBookingMode, debounceMs: 0 }
+  );
+  const [editBookingForm, setEditBookingForm] = useState(defaultBookingDraft);
+
+  const activeForm = isCreateBookingMode ? bookingDraft : editBookingForm;
+  const formCustomerId = activeForm.customerId || '';
+  const formCustomerName = activeForm.customerName || '';
+  const formCustomerPhone = activeForm.customerPhone || '';
+  const formDate = activeForm.bookingDate || '';
+  const formTime = activeForm.bookingTime || '09:00';
+  const formStaffId = activeForm.staffId || '';
+  const formStatus = activeForm.status || 'confirmed';
+  const formItems = Array.isArray(activeForm.items) ? activeForm.items : [];
+  const pickProductId = activeForm.pickProductId || '';
+  const formDepositAmount = activeForm.depositAmount || '';
+  const formDepositMethod = activeForm.depositMethod || 'cash';
+  const formNote = activeForm.note || '';
+
+  const updateActiveForm = (updater) => {
+    if (isCreateBookingMode) {
+      setBookingDraft((prev) =>
+        typeof updater === 'function' ? updater(prev) : { ...prev, ...updater }
+      );
+    } else {
+      setEditBookingForm((prev) =>
+        typeof updater === 'function' ? updater(prev) : { ...prev, ...updater }
+      );
+    }
+  };
 
   // ConfirmDialog state
   const [confirmAction, setConfirmAction] = useState(null); // { mode: 'cancel', booking }
@@ -155,24 +229,6 @@ export default function BookingsPage({
       document.removeEventListener('keydown', onKey);
     };
   }, [openMenuId]);
-
-  const customerPartners = useMemo(
-    () => (partners || []).filter((p) => p && p.kind !== 'supplier'),
-    [partners]
-  );
-
-  const bookableProducts = useMemo(
-    () =>
-      (products || []).filter(
-        (p) =>
-          p &&
-          !p.isMaterial &&
-          !p.isSemiFinished &&
-          !String(p.id || '').startsWith('MAT-') &&
-          !String(p.id || '').startsWith('SEM-')
-      ),
-    [products]
-  );
 
   const activeBookings = useMemo(
     () => (bookings || []).filter(Boolean),
@@ -254,30 +310,6 @@ export default function BookingsPage({
 
   const openCreateDrawer = () => {
     setEditingBooking(null);
-    setFormCustomerId('');
-    setFormCustomerName('');
-    setFormCustomerPhone('');
-    setFormDate(getTodayDmy());
-    setFormTime('09:00');
-    setFormStaffId(staffList[0]?.id || '');
-    setFormStatus('confirmed');
-    const firstProd = bookableProducts[0];
-    setPickProductId(firstProd?.id || '');
-    setFormItems(
-      firstProd
-        ? [
-            {
-              id: firstProd.id,
-              name: firstProd.displayName || firstProd.name,
-              price: Number(firstProd.price) || 0,
-              qty: 1,
-            },
-          ]
-        : []
-    );
-    setFormDepositAmount('');
-    setFormDepositMethod('cash');
-    setFormNote('');
     setFormError('');
     setDrawerOpen(true);
   };
@@ -286,27 +318,27 @@ export default function BookingsPage({
     if (!b) return;
     setOpenMenuId(null);
     setEditingBooking(b);
-    setFormCustomerId(b.customerId || '');
-    setFormCustomerName(b.customerName || '');
-    setFormCustomerPhone(b.customerPhone || '');
-    setFormDate(parseDmyStrict(b.bookingDate || b.dateStr || b.date) || getTodayDmy());
-    setFormTime(b.bookingTime || b.timeStr || '09:00');
-    setFormStaffId(b.staffId || '');
-    setFormStatus(b.status || 'confirmed');
-    setPickProductId(bookableProducts[0]?.id || '');
-    setFormItems(
-      Array.isArray(b.items)
+    setEditBookingForm({
+      customerId: b.customerId || '',
+      customerName: b.customerName || '',
+      customerPhone: b.customerPhone || '',
+      bookingDate: parseDmyStrict(b.bookingDate || b.dateStr || b.date) || getTodayDmy(),
+      bookingTime: b.bookingTime || b.timeStr || '09:00',
+      staffId: b.staffId || '',
+      status: b.status || 'confirmed',
+      pickProductId: bookableProducts[0]?.id || '',
+      items: Array.isArray(b.items)
         ? b.items.map((it) => ({
             id: it.id || it.productId,
             name: it.name || '',
             price: Number(it.price) || 0,
             qty: Math.max(1, Number(it.qty) || 1),
           }))
-        : []
-    );
-    setFormDepositAmount(Number(b.depositAmount) > 0 ? String(b.depositAmount) : '');
-    setFormDepositMethod(b.depositMethod || 'cash');
-    setFormNote(b.note || '');
+        : [],
+      depositAmount: Number(b.depositAmount) > 0 ? String(b.depositAmount) : '',
+      depositMethod: b.depositMethod || 'cash',
+      note: b.note || '',
+    });
     setFormError('');
     setDrawerOpen(true);
   };
@@ -314,20 +346,22 @@ export default function BookingsPage({
   const handleAddServiceItem = () => {
     const prod = bookableProducts.find((p) => p.id === pickProductId);
     if (!prod) return;
-    setFormItems((prev) => {
-      const idx = prev.findIndex((x) => x.id === prod.id);
-      if (idx >= 0) {
-        return prev.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1 } : x));
-      }
-      return [
-        ...prev,
-        {
-          id: prod.id,
-          name: prod.displayName || prod.name,
-          price: Number(prod.price) || 0,
-          qty: 1,
-        },
-      ];
+    updateActiveForm((prev) => {
+      const prevItems = Array.isArray(prev.items) ? prev.items : [];
+      const idx = prevItems.findIndex((x) => x.id === prod.id);
+      const nextItems =
+        idx >= 0
+          ? prevItems.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1 } : x))
+          : [
+              ...prevItems,
+              {
+                id: prod.id,
+                name: prod.displayName || prod.name,
+                price: Number(prod.price) || 0,
+                qty: 1,
+              },
+            ];
+      return { ...prev, items: nextItems };
     });
   };
 
@@ -404,9 +438,12 @@ export default function BookingsPage({
           : `Đã tạo lịch hẹn ${bookingId}.`,
         'success'
       );
+      if (!editingBooking) {
+        clearBookingDraft();
+      }
       setDrawerOpen(false);
     } catch (err) {
-      setFormError(`Không thể lưu lịch hẹn: ${err?.message || 'Vui lòng thử lại.'}`);
+      setFormError(`Không thể lưu lịch hẹn: ${translateAppError(err)}`);
     } finally {
       setSaving(false);
     }
@@ -429,7 +466,7 @@ export default function BookingsPage({
         'success'
       );
     } catch (err) {
-      onToast?.(`Lỗi cập nhật lịch hẹn: ${err?.message || 'Thử lại sau'}`, 'error');
+      onToast?.(`Lỗi cập nhật lịch hẹn: ${translateAppError(err)}`, 'error');
     } finally {
       setSaving(false);
     }
@@ -444,7 +481,7 @@ export default function BookingsPage({
       onLogAudit?.('CANCEL', 'Đặt lịch & Lịch hẹn', `Hủy lịch hẹn ${booking.id} (${booking.customerName})`);
       onToast?.(`Đã hủy lịch hẹn ${booking.id}.`, 'success');
     } catch (err) {
-      onToast?.(`Không thể xử lý lịch hẹn: ${err?.message || 'Thử lại sau'}`, 'error');
+      onToast?.(`Không thể xử lý lịch hẹn: ${translateAppError(err)}`, 'error');
     } finally {
       setSaving(false);
     }
@@ -827,6 +864,22 @@ export default function BookingsPage({
           </div>
         }
       >
+        {isCreateBookingMode && hasBookingDraft && (
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+              <span>Đã lưu nháp</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => clearBookingDraft()}
+              className="text-[11px] font-semibold text-rose-600 hover:underline"
+            >
+              Xóa nháp
+            </button>
+          </div>
+        )}
+
         {formError && (
           <div role="alert" className="border-l-2 border-rose-600 pl-3 py-1 text-xs font-medium text-rose-600">
             {formError}
@@ -841,12 +894,17 @@ export default function BookingsPage({
               value={formCustomerId}
               placeholder="Chọn khách hàng có sẵn..."
               onChange={(pid) => {
-                setFormCustomerId(pid);
                 const found = customerPartners.find((p) => p.id === pid);
-                if (found) {
-                  setFormCustomerName(found.name || '');
-                  setFormCustomerPhone(found.phone || '');
-                }
+                updateActiveForm((prev) => ({
+                  ...prev,
+                  customerId: pid,
+                  ...(found
+                    ? {
+                        customerName: found.name || '',
+                        customerPhone: found.phone || '',
+                      }
+                    : {}),
+                }));
               }}
               options={[
                 { value: '', label: '-- Nhập khách mới --' },
@@ -866,7 +924,7 @@ export default function BookingsPage({
               type="text"
               required
               value={formCustomerName}
-              onChange={(e) => setFormCustomerName(e.target.value)}
+              onChange={(e) => updateActiveForm({ customerName: e.target.value })}
               placeholder="VD: Chị Lan"
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
@@ -876,7 +934,7 @@ export default function BookingsPage({
             <input
               type="tel"
               value={formCustomerPhone}
-              onChange={(e) => setFormCustomerPhone(e.target.value)}
+              onChange={(e) => updateActiveForm({ customerPhone: e.target.value })}
               placeholder="0909..."
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
@@ -891,10 +949,10 @@ export default function BookingsPage({
               required
               maxLength={10}
               value={formDate}
-              onChange={(e) => setFormDate(e.target.value)}
+              onChange={(e) => updateActiveForm({ bookingDate: e.target.value })}
               onBlur={() => {
                 const parsed = parseDmyStrict(formDate);
-                if (parsed) setFormDate(parsed);
+                if (parsed) updateActiveForm({ bookingDate: parsed });
               }}
               placeholder="dd/mm/yyyy"
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono tabular-nums text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
@@ -905,7 +963,7 @@ export default function BookingsPage({
             <input
               type="time"
               value={formTime}
-              onChange={(e) => setFormTime(e.target.value)}
+              onChange={(e) => updateActiveForm({ bookingTime: e.target.value })}
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </div>
@@ -914,7 +972,7 @@ export default function BookingsPage({
             <SaasSelect
               size="md"
               value={formStatus}
-              onChange={setFormStatus}
+              onChange={(v) => updateActiveForm({ status: v })}
               options={STATUS_OPTIONS}
             />
           </div>
@@ -926,7 +984,7 @@ export default function BookingsPage({
             size="md"
             value={formStaffId}
             placeholder="Chọn nhân viên phụ trách..."
-            onChange={setFormStaffId}
+            onChange={(v) => updateActiveForm({ staffId: v })}
             options={[
               { value: '', label: '-- Chưa phân công --' },
               ...staffList.map((s) => ({
@@ -952,7 +1010,7 @@ export default function BookingsPage({
                 <SaasSelect
                   size="md"
                   value={pickProductId}
-                  onChange={setPickProductId}
+                  onChange={(v) => updateActiveForm({ pickProductId: v })}
                   options={bookableProducts.map((p) => ({
                     value: p.id,
                     label: `${p.displayName || p.name} • ${formatVnd(p.price)}`,
@@ -981,11 +1039,12 @@ export default function BookingsPage({
                     <button
                       type="button"
                       onClick={() =>
-                        setFormItems((prev) =>
-                          prev
+                        updateActiveForm((prev) => ({
+                          ...prev,
+                          items: (prev.items || [])
                             .map((x) => (x.id === it.id ? { ...x, qty: x.qty - 1 } : x))
-                            .filter((x) => x.qty > 0)
-                        )
+                            .filter((x) => x.qty > 0),
+                        }))
                       }
                       className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-semibold"
                     >
@@ -995,9 +1054,12 @@ export default function BookingsPage({
                     <button
                       type="button"
                       onClick={() =>
-                        setFormItems((prev) =>
-                          prev.map((x) => (x.id === it.id ? { ...x, qty: x.qty + 1 } : x))
-                        )
+                        updateActiveForm((prev) => ({
+                          ...prev,
+                          items: (prev.items || []).map((x) =>
+                            x.id === it.id ? { ...x, qty: x.qty + 1 } : x
+                          ),
+                        }))
                       }
                       className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-semibold"
                     >
@@ -1005,7 +1067,12 @@ export default function BookingsPage({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setFormItems((prev) => prev.filter((x) => x.id !== it.id))}
+                      onClick={() =>
+                        updateActiveForm((prev) => ({
+                          ...prev,
+                          items: (prev.items || []).filter((x) => x.id !== it.id),
+                        }))
+                      }
                       className="p-1 text-slate-400 hover:text-rose-600"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -1035,7 +1102,7 @@ export default function BookingsPage({
                 inputMode="numeric"
                 disabled={Boolean(editingBooking?.depositTxnId)}
                 value={formatDigits(formDepositAmount)}
-                onChange={(e) => setFormDepositAmount(parseDigits(e.target.value))}
+                onChange={(e) => updateActiveForm({ depositAmount: parseDigits(e.target.value) })}
                 placeholder="0"
                 className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white disabled:bg-slate-50 text-xs text-right font-semibold tabular-nums text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
               />
@@ -1046,7 +1113,7 @@ export default function BookingsPage({
                 size="md"
                 value={formDepositMethod}
                 onChange={(v) => {
-                  if (!editingBooking?.depositTxnId) setFormDepositMethod(v);
+                  if (!editingBooking?.depositTxnId) updateActiveForm({ depositMethod: v });
                 }}
                 options={[
                   { value: 'cash', label: 'Tiền mặt tại két' },
@@ -1067,7 +1134,7 @@ export default function BookingsPage({
           <input
             type="text"
             value={formNote}
-            onChange={(e) => setFormNote(e.target.value)}
+            onChange={(e) => updateActiveForm({ note: e.target.value })}
             placeholder="Yêu cầu bàn, KTV hoặc lưu ý riêng..."
             className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
           />

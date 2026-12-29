@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import { resolveShopCodeOrSlug } from '../services/posStore';
+import { translateAppError } from '../services/errorMessages';
 
 function mapFirebaseAuthError(err) {
   const code = String(err?.code || '').toLowerCase();
@@ -46,7 +47,7 @@ function mapFirebaseAuthError(err) {
   if (code === 'auth/network-request-failed') {
     return 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.';
   }
-  return err?.message || 'Không thể đăng nhập. Vui lòng thử lại.';
+  return translateAppError(err, 'Không thể đăng nhập. Vui lòng thử lại.');
 }
 
 function normalizeLoginIdentifier(rawInput) {
@@ -289,7 +290,12 @@ export default function LoginPage({
         } else if (errCode === 'INVALID_IDENTIFIER') {
           setForgotError('Số điện thoại hoặc Gmail chưa đúng định dạng.');
         } else {
-          setForgotError(data?.message || 'Không thể xử lý yêu cầu đặt lại mật khẩu. Vui lòng thử lại.');
+          setForgotError(
+            translateAppError(
+              { code: data?.error, message: data?.message, status: resp.status },
+              'Không thể xử lý yêu cầu đặt lại mật khẩu. Vui lòng thử lại.'
+            )
+          );
         }
         return;
       }
@@ -339,7 +345,10 @@ export default function LoginPage({
       if (!resp.ok || data.ok === false) {
         setSupportFeedback({
           type: 'error',
-          text: data?.message || 'Không thể gửi yêu cầu lúc này. Vui lòng nhắn Zalo 0938.134.576.',
+          text: translateAppError(
+            { code: data?.error, message: data?.message, status: resp.status },
+            'Không thể gửi yêu cầu lúc này. Vui lòng nhắn Zalo 0938.134.576.'
+          ),
         });
         return;
       }

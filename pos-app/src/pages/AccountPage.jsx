@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth';
 import {
   Check,
+  ChevronLeft,
   Copy,
   ExternalLink,
   Eye,
@@ -27,6 +28,7 @@ import {
   formatUserIdentity,
   resolveMemberDisplayCode,
 } from '../services/quota';
+import { translateAppError } from '../services/errorMessages';
 import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
 import AddressPicker2Level, { composeFullAddress } from '../components/AddressPicker2Level';
@@ -61,7 +63,7 @@ function mapPasswordError(err) {
   if (code === 'auth/network-request-failed') {
     return 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.';
   }
-  return err?.message || 'Không thể cập nhật mật khẩu. Vui lòng thử lại.';
+  return translateAppError(err, 'Không thể cập nhật mật khẩu. Vui lòng thử lại.');
 }
 
 function mapAccountApiError(errCode) {
@@ -139,6 +141,7 @@ export default function AccountPage({
   onRefreshEmailStatus,
   onRemoteRevokeSession,
   onProfileUpdated,
+  onBackToSettings,
   onOpenTour,
   onToast,
 }) {
@@ -419,7 +422,7 @@ export default function AccountPage({
         const msg =
           code === 'auth/too-many-requests'
             ? 'Bạn vừa yêu cầu gửi quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.'
-            : err?.message || 'Không thể gửi email xác thực lúc này.';
+            : translateAppError(err, 'Không thể gửi email xác thực lúc này.');
         setEmailVerifyErr(msg);
         onToast?.(msg, 'error');
       } finally {
@@ -470,8 +473,10 @@ export default function AccountPage({
         if (!saveResp.ok || saveData.ok === false) {
           const msg =
             mapAccountApiError(saveData?.error) ||
-            saveData?.message ||
-            'Không thể lưu Gmail liên kết. Vui lòng thử lại.';
+            translateAppError(
+              { code: saveData?.error, message: saveData?.message, status: saveResp.status },
+              'Không thể lưu Gmail liên kết. Vui lòng thử lại.'
+            );
           setEmailVerifyErr(msg);
           onToast?.(msg, 'error');
           return;
@@ -496,8 +501,10 @@ export default function AccountPage({
       if (!resp.ok || data.ok === false) {
         const msg =
           mapAccountApiError(data?.error) ||
-          data?.message ||
-          'Không thể gửi email xác thực lúc này.';
+          translateAppError(
+            { code: data?.error, message: data?.message, status: resp.status },
+            'Không thể gửi email xác thực lúc này.'
+          );
         setEmailVerifyErr(msg);
         onToast?.(msg, 'error');
         return;
@@ -664,8 +671,10 @@ export default function AccountPage({
       if (!resp.ok || data.ok === false) {
         const msg =
           mapAccountApiError(data?.error) ||
-          data?.message ||
-          'Không thể cập nhật thông tin tài khoản. Vui lòng thử lại.';
+          translateAppError(
+            { code: data?.error, message: data?.message, status: resp.status },
+            'Không thể cập nhật thông tin tài khoản. Vui lòng thử lại.'
+          );
         setProfileError(msg);
         onToast?.(msg, 'error');
         return;
@@ -757,28 +766,25 @@ export default function AccountPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Archetype 3: Single-Row Top Sub-Tabs (No Secondary Sidebar) */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {ACCOUNT_SECTIONS.map((sec) => {
-            const Icon = sec.icon;
-            const active = activeSec === sec.id;
-            return (
+      {/* Spoke Breadcrumb Header */}
+      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          {typeof onBackToSettings === 'function' && (
+            <>
               <button
-                key={sec.id}
                 type="button"
-                onClick={() => setActiveSec(sec.id)}
-                className={`h-8 px-3 rounded-lg text-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition ${
-                  active
-                    ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                    : 'text-slate-700 font-medium hover:bg-slate-50 hover:text-slate-900'
-                }`}
+                onClick={() => onBackToSettings()}
+                className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 transition shrink-0"
               >
-                <Icon className="w-3.5 h-3.5 shrink-0 opacity-85" />
-                <span>{sec.label}</span>
+                <ChevronLeft className="w-4 h-4" strokeWidth={1.6} />
+                <span>Quay lại thiết lập cửa hàng</span>
               </button>
-            );
-          })}
+              <span className="text-slate-300 text-xs shrink-0">/</span>
+            </>
+          )}
+          <h1 className="text-[13px] font-semibold font-heading text-slate-900 truncate">
+            Tài khoản của tôi
+          </h1>
         </div>
 
         <button
@@ -792,26 +798,24 @@ export default function AccountPage({
           aria-label="Hướng dẫn nhanh"
           className="h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center shrink-0 transition"
         >
-          <HelpCircle className="w-4 h-4" />
+          <HelpCircle className="w-4 h-4" strokeWidth={1.6} />
         </button>
       </header>
 
-      {/* Main Content (Hidden Grid System — Fullpage width) */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5">
-        <div className="w-full pb-8">
-          {/* Panel 1: Thông tin cá nhân */}
-          {activeSec === 'profile' && (
-            <section id="sec-profile" className="space-y-6">
-              <div>
-                <h2 className="text-[13px] font-semibold font-heading text-slate-900">
-                  Thông tin cá nhân
-                </h2>
-                <p className="text-xs font-light text-slate-900 mt-0.5">
-                  Quản lý hồ sơ định danh và Gmail liên kết dùng để đăng nhập hoặc khôi phục mật khẩu.
-                </p>
-              </div>
-
-              {/* Read-only Identity + Compact 1-Row Email Verification */}
+      {/* Main Content (2-Column Spoke Layout) */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 xl:px-8 py-6">
+        <div className="w-full space-y-10 pb-10">
+          {/* Section 1: Thông tin cá nhân */}
+          <section id="sec-profile" className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
+            <div className="lg:col-span-4 lg:pr-6 max-w-[320px] space-y-1">
+              <h2 className="text-[13px] font-semibold font-heading text-slate-900">
+                Thông tin cá nhân
+              </h2>
+              <p className="text-xs font-light text-slate-900 leading-relaxed">
+                Quản lý hồ sơ định danh và Gmail liên kết dùng để đăng nhập hoặc khôi phục mật khẩu.
+              </p>
+            </div>
+            <div className="lg:col-span-8 min-w-0 space-y-5">
               <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
                 <div className="py-2.5 flex items-center justify-between gap-4 text-xs">
                   <span className="text-slate-900 font-light">Vai trò</span>
@@ -828,26 +832,22 @@ export default function AccountPage({
                 </div>
                 <div className="py-2.5 flex items-center justify-between gap-4 text-xs flex-wrap">
                   <span className="text-slate-900 font-light">Mã cửa hàng</span>
-                  <div className="inline-flex items-center gap-2">
+                  <div className="inline-flex items-center gap-1.5">
                     <span className="font-mono font-semibold text-slate-900">
                       {shopCodeValue || 'Chưa cấp'}
                     </span>
                     {shopCodeValue && (
                       <button
                         type="button"
+                        title={copiedKey === 'shopCode' ? 'Đã chép' : 'Sao chép mã cửa hàng'}
+                        aria-label="Sao chép mã cửa hàng"
                         onClick={() => handleCopyCode('shopCode', shopCodeValue)}
-                        className="h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1 transition"
+                        className="w-6 h-6 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-900 inline-flex items-center justify-center transition"
                       >
                         {copiedKey === 'shopCode' ? (
-                          <>
-                            <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
-                            <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
-                          </>
+                          <Check className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" strokeWidth={1.8} />
                         ) : (
-                          <>
-                            <Copy className="w-3 h-3 text-slate-500" />
-                            <span>Sao chép</span>
-                          </>
+                          <Copy className="w-3.5 h-3.5" strokeWidth={1.6} />
                         )}
                       </button>
                     )}
@@ -855,26 +855,22 @@ export default function AccountPage({
                 </div>
                 <div className="py-2.5 flex items-center justify-between gap-4 text-xs flex-wrap">
                   <span className="text-slate-900 font-light">Mã định danh</span>
-                  <div className="inline-flex items-center gap-2">
+                  <div className="inline-flex items-center gap-1.5">
                     <span className="font-mono font-semibold text-slate-900">
                       {memberDisplayCode || 'Chưa cấp'}
                     </span>
                     {memberDisplayCode && (
                       <button
                         type="button"
+                        title={copiedKey === 'memberCode' ? 'Đã chép' : 'Sao chép mã định danh'}
+                        aria-label="Sao chép mã định danh"
                         onClick={() => handleCopyCode('memberCode', memberDisplayCode)}
-                        className="h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1 transition"
+                        className="w-6 h-6 rounded-md hover:bg-slate-100 text-slate-500 hover:text-slate-900 inline-flex items-center justify-center transition"
                       >
                         {copiedKey === 'memberCode' ? (
-                          <>
-                            <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
-                            <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
-                          </>
+                          <Check className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" strokeWidth={1.8} />
                         ) : (
-                          <>
-                            <Copy className="w-3 h-3 text-slate-500" />
-                            <span>Sao chép</span>
-                          </>
+                          <Copy className="w-3.5 h-3.5" strokeWidth={1.6} />
                         )}
                       </button>
                     )}
@@ -1139,21 +1135,20 @@ export default function AccountPage({
                     </button>
                   </div>
                 </form>
-              </section>
-            )}
+            </div>
+          </section>
 
-            {/* Panel 2: Đăng nhập & Bảo mật */}
-            {activeSec === 'security' && (
-              <section id="sec-security" className="space-y-4">
-                <div>
-                  <h2 className="text-[13px] font-semibold font-heading text-slate-900">
-                    Đăng nhập &amp; Bảo mật
-                  </h2>
-                  <p className="text-xs font-light text-slate-900 mt-0.5">
-                    Quản lý phương thức đăng nhập và mật khẩu truy cập gian hàng.
-                  </p>
-                </div>
-
+          {/* Section 2: Đăng nhập & Bảo mật tài khoản */}
+          <section id="sec-security" className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start pt-8 border-t border-slate-100">
+            <div className="lg:col-span-4 lg:pr-6 max-w-[320px] space-y-1">
+              <h2 className="text-[13px] font-semibold font-heading text-slate-900">
+                Đăng nhập &amp; Bảo mật tài khoản
+              </h2>
+              <p className="text-xs font-light text-slate-900 leading-relaxed">
+                Quản lý phương thức đăng nhập và mật khẩu truy cập tài khoản cá nhân của bạn.
+              </p>
+            </div>
+            <div className="lg:col-span-8 min-w-0 space-y-4">
                 {passSuccess && (
                   <div
                     role="status"
@@ -1167,16 +1162,16 @@ export default function AccountPage({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3">
                     <div className="space-y-1 min-w-0">
                       <div className="text-xs font-semibold text-slate-900 flex items-center gap-2">
-                        <KeyRound className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <KeyRound className="w-3.5 h-3.5 text-slate-500 shrink-0" strokeWidth={1.6} />
                         <span>
-                          {isGoogleOnly ? 'Đăng nhập bằng Google OAuth' : 'Mật khẩu đăng nhập'}
+                          {isGoogleOnly ? 'Đăng nhập nhanh bằng Google' : 'Mật khẩu đăng nhập'}
                         </span>
                       </div>
                       <p className="text-xs font-light text-slate-900 leading-relaxed">
                         {!user
                           ? 'Đăng nhập tài khoản để thiết lập hoặc thay đổi mật khẩu.'
                           : isGoogleOnly
-                          ? 'Tài khoản của bạn được quản lý qua Google OAuth. Bạn vẫn có thể thiết lập thêm mật khẩu để đăng nhập trực tiếp bằng Gmail.'
+                          ? 'Bạn đang đăng nhập bằng tài khoản Google. Có thể tạo thêm mật khẩu để đăng nhập bằng Gmail khi cần.'
                           : 'Nên đổi mật khẩu định kỳ và không dùng chung với tài khoản mạng xã hội.'}
                       </p>
                     </div>
@@ -1192,24 +1187,22 @@ export default function AccountPage({
                     )}
                   </div>
                 </div>
-              </section>
-            )}
+            </div>
+          </section>
 
-            {/* Panel 3: Thiết bị đã đăng nhập & Đăng xuất từ xa */}
-            {activeSec === 'devices' && (
-              <section id="sec-devices" className="space-y-4">
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <div>
-                    <h2 className="text-[13px] font-semibold font-heading text-slate-900">
-                      Thiết bị đã đăng nhập ({visibleSessions.length})
-                    </h2>
-                    <p className="text-xs font-light text-slate-900 mt-0.5">
-                      {roleMode === 'owner'
-                        ? 'Theo dõi toàn bộ thiết bị đang truy cập cửa hàng và đăng xuất từ xa khi cần.'
-                        : 'Danh sách thiết bị đang đăng nhập bằng tài khoản của bạn.'}
-                    </p>
-                  </div>
-                </div>
+          {/* Section 3: Thiết bị đã đăng nhập & Đăng xuất từ xa */}
+          <section id="sec-devices" className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start pt-8 border-t border-slate-100">
+            <div className="lg:col-span-4 lg:pr-6 max-w-[320px] space-y-1">
+              <h2 className="text-[13px] font-semibold font-heading text-slate-900">
+                Thiết bị đã đăng nhập ({visibleSessions.length})
+              </h2>
+              <p className="text-xs font-light text-slate-900 leading-relaxed">
+                {roleMode === 'owner'
+                  ? 'Theo dõi toàn bộ thiết bị đang truy cập cửa hàng và đăng xuất từ xa khi cần.'
+                  : 'Danh sách thiết bị đang đăng nhập bằng tài khoản của bạn.'}
+              </p>
+            </div>
+            <div className="lg:col-span-8 min-w-0 space-y-4">
 
                 {visibleSessions.length === 0 ? (
                   <div className="py-6 text-xs font-light text-slate-900">
@@ -1273,8 +1266,8 @@ export default function AccountPage({
                     })}
                   </div>
                 )}
-              </section>
-            )}
+            </div>
+          </section>
         </div>
       </div>
 

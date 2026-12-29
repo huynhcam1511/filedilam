@@ -20,6 +20,7 @@ import {
   Layers,
   LayoutDashboard,
   ListChecks,
+  MessageSquareText,
   Package,
   PackageMinus,
   Receipt,
@@ -41,6 +42,7 @@ import {
 import { hasPermission } from '../services/quota';
 
 export const PERM_BY_TAB = {
+  chat_center: 'always',
   dashboard: 'view_cashbook',
   report: 'view_reports',
   report_list: 'view_reports',
@@ -120,7 +122,7 @@ export function getNewFeatureBadgeSet(currentVersion = 'v2.1.0') {
 
 export function canAccessNavTab(
   tabId,
-  { hiddenNavSet, preset, navPrefs, roleMode = 'owner', rolePermissions, businessTypes, industryId } = {}
+  { hiddenNavSet, preset, navPrefs, roleMode = 'owner', rolePermissions, businessTypes, industryId, hybridMode = false } = {}
 ) {
   if (tabId !== 'dashboard' && hiddenNavSet?.has?.(tabId)) return false;
   if (tabId === 'settings') return roleMode === 'owner';
@@ -133,8 +135,8 @@ export function canAccessNavTab(
     ? businessTypes
     : getDefaultBusinessTypesForIndustry(industryId || preset?.id || 'retail_fnb');
   const normInd = normalizeIndustryId(industryId || preset?.id || 'retail_fnb');
-  const showBookings = activeTypes.includes('service') || (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd));
-  const showMaterials = activeTypes.includes('production') || (!hasExplicitTypes && Boolean(preset?.hasBom));
+  const showBookings = hybridMode ? true : activeTypes.includes('service') || (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd));
+  const showMaterials = hybridMode ? true : activeTypes.includes('production') || (!hasExplicitTypes && Boolean(preset?.hasBom));
 
   if (tabId === 'bookings' && !showBookings) {
     return false;
@@ -247,14 +249,15 @@ export function buildSidebarGroups({
   navPrefs,
   roleMode = 'owner',
   rolePermissions,
+  hybridMode = false,
 } = {}) {
   const hasExplicitTypes = Array.isArray(businessTypes) && businessTypes.length > 0;
   const activeTypes = hasExplicitTypes
     ? businessTypes
     : getDefaultBusinessTypesForIndustry(industryId || preset?.id || 'retail_fnb');
   const normInd = normalizeIndustryId(industryId || preset?.id || 'retail_fnb');
-  const showBookings = activeTypes.includes('service') || (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd));
-  const showMaterials = activeTypes.includes('production') || (!hasExplicitTypes && Boolean(preset?.hasBom));
+  const showBookings = hybridMode ? true : activeTypes.includes('service') || (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd));
+  const showMaterials = hybridMode ? true : activeTypes.includes('production') || (!hasExplicitTypes && Boolean(preset?.hasBom));
 
   const accessCtx = {
     hiddenNavSet,
@@ -264,9 +267,16 @@ export function buildSidebarGroups({
     rolePermissions,
     businessTypes: hasExplicitTypes ? businessTypes : undefined,
     industryId: normInd,
+    hybridMode,
   };
 
   const rawGroups = [
+    {
+      id: 'assistant',
+      label: 'Chat & Trợ lý',
+      icon: MessageSquareText,
+      items: [{ id: 'chat_center', label: 'Chat & Trợ lý', icon: MessageSquareText }],
+    },
     {
       id: 'overview',
       label: 'Tổng quan',
@@ -338,7 +348,6 @@ export function buildSidebarGroups({
       icon: Users,
       items: [
         { id: 'hr_staff', label: 'Danh sách nhân viên', icon: Users },
-        { id: 'hr_roles', label: 'Vai trò & Phân quyền', icon: ShieldCheck },
         { id: 'hr_roster', label: 'Lịch làm việc & OT', icon: CalendarDays },
         { id: 'shifts', label: 'Bàn giao Két ca', icon: Clock },
         { id: 'shifts_checklist', label: 'Checklist ca làm', icon: ListChecks },
@@ -374,6 +383,7 @@ export default function SidebarNav({
   preset,
   industryId,
   businessTypes,
+  hybridMode = false,
   tab,
   ordersPreset = 'all',
   customersInitialKind = 'customer',
@@ -399,8 +409,9 @@ export default function SidebarNav({
         navPrefs,
         roleMode,
         rolePermissions,
+        hybridMode,
       }),
-    [preset, industryId, businessTypes, hiddenNavSet, navPrefs, roleMode, rolePermissions]
+    [preset, industryId, businessTypes, hiddenNavSet, navPrefs, roleMode, rolePermissions, hybridMode]
   );
 
   const activeRouteId = useMemo(
@@ -503,6 +514,7 @@ export default function SidebarNav({
             >
               <span className="flex items-center gap-2 min-w-0">
                 <GroupIcon
+                  strokeWidth={1.6}
                   className={`w-4 h-4 shrink-0 ${
                     hasActiveChild ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
                   }`}
@@ -552,6 +564,7 @@ export default function SidebarNav({
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <ItemIcon
+                              strokeWidth={1.6}
                               className={`w-3.5 h-3.5 shrink-0 ${
                                 isItemActive ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
                               }`}
@@ -559,8 +572,9 @@ export default function SidebarNav({
                             <span className="truncate">{item.label}</span>
                           </span>
                           {badgeSet.has(item.id) && (
-                            <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] shrink-0">
-                              Mới
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                              <span>Mới</span>
                             </span>
                           )}
                         </button>
@@ -593,6 +607,7 @@ export default function SidebarNav({
             >
               <span className="flex items-center gap-2 min-w-0">
                 <Settings
+                  strokeWidth={1.6}
                   className={`w-4 h-4 shrink-0 ${
                     tab === 'settings' ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
                   }`}
@@ -601,8 +616,9 @@ export default function SidebarNav({
               </span>
               <span className="flex items-center gap-1.5 shrink-0">
                 {badgeSet.has('settings') && (
-                  <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] shrink-0">
-                    Mới
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                    <span>Mới</span>
                   </span>
                 )}
                 <span className="text-[11px] font-light text-slate-400 tabular-nums shrink-0">

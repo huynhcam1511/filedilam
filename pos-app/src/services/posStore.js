@@ -33,14 +33,18 @@ import {
   DEMO_STAFF,
   DEMO_ATTENDANCE,
   getDemoDataset,
+  getExtraDemoCollections,
 } from './demoData';
 import {
+  INDUSTRY_CATEGORIES_L1,
   INDUSTRY_PRESETS,
   VALID_BUSINESS_TYPE_IDS,
   getDefaultBusinessTypesForIndustry,
   resolveIndustryPreset,
 } from './industryPresets';
-import { LAST_WS_STORAGE_KEY } from './shopTheme';
+import { LAST_WS_STORAGE_KEY, loadShopBrand } from './shopTheme';
+import { isDemoRecordId } from './setupProgress';
+import { isCleanVietnameseMessage, translateAppError } from './errorMessages';
 
 export const CORE_VERSION = 'v2.1.0';
 export const DEFAULT_VERSIONS = {
@@ -461,9 +465,74 @@ export async function claimShopSlug(user, wsId, shopName = '', customSlug = '') 
   return '';
 }
 
-export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
-  const presetInfo = resolveIndustryPreset(industryId || 'retail_fnb');
-  const ind = presetInfo.id || 'retail_fnb';
+export function readLocalWorkspaceFallback(scopeKey = '') {
+  try {
+    if (typeof localStorage === 'undefined') {
+      return {
+        shopName: '',
+        bankBin: '970422',
+        accountNo: '',
+        accountName: '',
+        customIndustryName: '',
+        legalEntityType: '',
+        legalName: '',
+        taxCode: '',
+        tertiaryThemeId: 'teal',
+      };
+    }
+    const cleanScope = String(scopeKey || '').trim();
+    const suffix = cleanScope ? `_${cleanScope}` : '';
+    const brand = loadShopBrand(cleanScope);
+    let guestWs = {};
+    if (cleanScope) {
+      try {
+        const rawGuest = localStorage.getItem(`fdl_guest_workspace_${cleanScope}`);
+        if (rawGuest) {
+          const parsed = JSON.parse(rawGuest);
+          if (parsed && typeof parsed === 'object') guestWs = parsed;
+        }
+      } catch {}
+    }
+    return {
+      shopName:
+        (suffix ? localStorage.getItem(`fdl_pos_shop_name${suffix}`) : '') ||
+        brand.shopName ||
+        guestWs.shopName ||
+        '',
+      bankBin:
+        (suffix ? localStorage.getItem(`fdl_pos_bank_bin${suffix}`) : '') ||
+        guestWs.bankBin ||
+        '970422',
+      accountNo:
+        (suffix ? localStorage.getItem(`fdl_pos_bank_acc${suffix}`) : '') ||
+        guestWs.accountNo ||
+        '',
+      accountName:
+        (suffix ? localStorage.getItem(`fdl_pos_bank_name${suffix}`) : '') ||
+        guestWs.accountName ||
+        '',
+      customIndustryName:
+        brand.customIndustryName || guestWs.customIndustryName || '',
+      legalEntityType:
+        brand.legalEntityType || guestWs.legalEntityType || '',
+      legalName:
+        brand.legalName || guestWs.legalName || '',
+      taxCode:
+        brand.taxCode || guestWs.taxCode || '',
+      themeId: brand.themeId || guestWs.themeId || 'charcoal',
+      secondaryThemeId: brand.secondaryThemeId || guestWs.secondaryThemeId || 'amber',
+      tertiaryThemeId: brand.tertiaryThemeId || guestWs.tertiaryThemeId || 'teal',
+    };
+  } catch {
+    return {};
+  }
+}
+
+export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb', options = {}) {
+  const customIndustryNameArg = String(options?.customIndustryName || '').trim();
+  const presetInfo = resolveIndustryPreset(industryId || 'retail_fnb', customIndustryNameArg);
+  const isCustomInd = String(industryId || '').trim().toLowerCase() === 'custom';
+  const ind = isCustomInd ? 'custom' : (presetInfo.id || 'retail_fnb');
   const wsId = getWorkspaceId(user.uid, ind);
   try {
     if (typeof localStorage !== 'undefined') {
@@ -485,6 +554,23 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
   } catch {
     trialMeta = null;
   }
+
+  const localFallback = readLocalWorkspaceFallback(wsId);
+  const resolvedCustomIndustryName =
+    customIndustryNameArg ||
+    String(trialMeta?.customIndustryName || localFallback.customIndustryName || '').trim();
+  const resolvedLegalEntityType = String(
+    options?.legalEntityType ?? trialMeta?.legalEntityType ?? localFallback.legalEntityType ?? ''
+  ).trim();
+  const resolvedLegalName = String(
+    options?.legalName ?? trialMeta?.legalName ?? localFallback.legalName ?? ''
+  ).trim();
+  const resolvedTaxCode = String(
+    options?.taxCode ?? trialMeta?.taxCode ?? localFallback.taxCode ?? ''
+  ).trim();
+  const resolvedTertiaryThemeId = String(
+    options?.tertiaryThemeId ?? localFallback.tertiaryThemeId ?? 'teal'
+  ).trim() || 'teal';
 
   const rawTrialTypes = Array.isArray(trialMeta?.businessTypes) ? trialMeta.businessTypes : [];
   const normalizedTrialTypes = Array.from(
@@ -516,9 +602,14 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
       appId: APP_ID,
       industry: ind,
       industryId: ind,
+      customIndustryName: resolvedCustomIndustryName,
       businessTypes: resolvedBusinessTypes,
       shopName: resolvedShopName,
       industryTitle: presetInfo?.name || 'Bán lẻ & F&B',
+      legalEntityType: resolvedLegalEntityType,
+      legalName: resolvedLegalName,
+      taxCode: resolvedTaxCode,
+      tertiaryThemeId: resolvedTertiaryThemeId,
       bankBin: '970422',
       accountNo: '',
       accountName: '',
@@ -560,16 +651,29 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb') {
     if (trialMeta && (trialMeta.shopSlug || trialMeta.shopName) && !existingData.trialSetup?.shopSlug) {
       await claimShopSlug(user, wsId, trialMeta.shopName || existingData.shopName || '', trialMeta.shopSlug || '');
     }
+    const patch = {};
     if (!Array.isArray(existingData.businessTypes) || existingData.businessTypes.length === 0) {
-      await setDoc(
-        wsRef,
-        {
-          industryId: existingData.industryId || existingData.industry || ind,
-          businessTypes: resolvedBusinessTypes,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      ).catch(() => {});
+      patch.industryId = existingData.industryId || existingData.industry || ind;
+      patch.businessTypes = resolvedBusinessTypes;
+    }
+    if (resolvedCustomIndustryName && existingData.customIndustryName === undefined) {
+      patch.customIndustryName = resolvedCustomIndustryName;
+    }
+    if (resolvedLegalEntityType && existingData.legalEntityType === undefined) {
+      patch.legalEntityType = resolvedLegalEntityType;
+    }
+    if (resolvedLegalName && existingData.legalName === undefined) {
+      patch.legalName = resolvedLegalName;
+    }
+    if (resolvedTaxCode && existingData.taxCode === undefined) {
+      patch.taxCode = resolvedTaxCode;
+    }
+    if (resolvedTertiaryThemeId && existingData.tertiaryThemeId === undefined) {
+      patch.tertiaryThemeId = resolvedTertiaryThemeId;
+    }
+    if (Object.keys(patch).length > 0) {
+      patch.updatedAt = serverTimestamp();
+      await setDoc(wsRef, patch, { merge: true }).catch(() => {});
     }
   }
 
@@ -643,9 +747,16 @@ export async function clearWorkspaceDemoData(wsId) {
       ...DEMO_STAFF.map((x) => x.id),
     ]),
     attendance: new Set(DEMO_ATTENDANCE.map((x) => x.id)),
+    bookings: new Set(['BOK-910001', 'BOK-910002', 'BOK-910003', 'BOK-910004']),
     roster: new Set(['default']),
   };
-  Object.keys(INDUSTRY_PRESETS).forEach((indId) => {
+  const allIndustryIds = Array.from(
+    new Set([
+      ...INDUSTRY_CATEGORIES_L1.map((c) => c.id),
+      ...Object.keys(INDUSTRY_PRESETS),
+    ])
+  );
+  allIndustryIds.forEach((indId) => {
     const ds = getDemoDataset(indId);
     (ds.products || []).forEach((x) => demoSets.products.add(x.id));
     (ds.orders || []).forEach((x) => demoSets.orders.add(x.id));
@@ -654,15 +765,31 @@ export async function clearWorkspaceDemoData(wsId) {
     (ds.stockIns || []).forEach((x) => demoSets.stock_ins.add(x.id));
     (ds.staff || []).forEach((x) => demoSets.staff.add(x.id));
     (ds.attendance || []).forEach((x) => demoSets.attendance.add(x.id));
+    const extra = getExtraDemoCollections(indId);
+    (extra.bookings || []).forEach((x) => demoSets.bookings.add(x.id));
   });
+
+  const kindBySubcol = {
+    products: 'product',
+    orders: 'order',
+    cashbook: 'cashbook',
+    staff: 'staff',
+    attendance: 'attendance',
+    bookings: 'booking',
+    stock_ins: 'stockIn',
+    shifts: 'shift',
+  };
 
   for (const [subcol, idSet] of Object.entries(demoSets)) {
     const snap = await getDocs(collection(db, 'webapp_workspaces', wsId, subcol));
     if (snap.empty) continue;
+    const kind = kindBySubcol[subcol];
     const toDelete = snap.docs.filter((d) =>
       subcol === 'roster'
         ? d.id === 'default'
-        : idSet.has(d.id) || (subcol === 'products' && /^sp-\d+$/i.test(d.id))
+        : idSet.has(d.id) ||
+          (kind && isDemoRecordId(d.id, kind)) ||
+          (subcol === 'products' && /^sp-\d+$/i.test(d.id))
     );
     for (let i = 0; i < toDelete.length; i += 400) {
       const batch = writeBatch(db);
@@ -1004,9 +1131,14 @@ export async function submitSupportRequest({ phone, name = '', note = '', source
     );
   }
   if (!resp.ok || data.ok === false) {
-    const err = new Error(data.message || data.error || `HTTP_${resp.status}`);
+    const rawMsg = data.message || data.error || `HTTP_${resp.status}`;
+    const friendlyMsg = isCleanVietnameseMessage(data.message)
+      ? String(data.message).trim()
+      : translateAppError({ message: rawMsg, status: resp.status, code: data.error || '' });
+    const err = new Error(friendlyMsg);
     err.status = resp.status;
     err.code = data.error || '';
+    err.rawMessage = rawMsg;
     throw err;
   }
   return data;
@@ -1596,6 +1728,108 @@ export async function updateOrderShippingStatus(wsId, order, nextStatus, extra =
   });
 }
 
+export async function deleteOrderTransaction({
+  wsId,
+  order,
+  linkedCashbookIds = [],
+  isDemoMode = false,
+} = {}) {
+  if (!order?.id) return { ok: false, restoredAdditions: {} };
+  if (isDemoMode || !wsId) {
+    return { ok: true, restoredAdditions: {} };
+  }
+
+  const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', order.id);
+  let restoredAdditions = {};
+
+  await runTransaction(db, async (tx) => {
+    const oSnap = await tx.get(orderRef);
+    if (!oSnap.exists()) return;
+    const curOrder = oSnap.data() || {};
+
+    const shouldRestoreStock =
+      !curOrder.stockRestored &&
+      Array.isArray(curOrder.items) &&
+      curOrder.items.length > 0;
+
+    const snapMap = new Map();
+    const productDocsMap = {};
+    let additions = {};
+
+    if (shouldRestoreStock) {
+      for (const item of curOrder.items) {
+        if (item?.id && !snapMap.has(item.id)) {
+          const pRef = doc(db, 'webapp_workspaces', wsId, 'products', item.id);
+          const pSnap = await tx.get(pRef);
+          snapMap.set(item.id, { pRef, pSnap });
+          if (pSnap.exists()) productDocsMap[item.id] = pSnap.data();
+        }
+      }
+
+      const materialIds = new Set();
+      Object.values(productDocsMap).forEach((pData) => {
+        if (Array.isArray(pData?.recipe)) {
+          pData.recipe.forEach((r) => {
+            if (r?.materialId && !snapMap.has(r.materialId)) {
+              materialIds.add(r.materialId);
+            }
+          });
+        }
+      });
+
+      for (const matId of materialIds) {
+        const mRef = doc(db, 'webapp_workspaces', wsId, 'products', matId);
+        const mSnap = await tx.get(mRef);
+        snapMap.set(matId, { pRef: mRef, pSnap: mSnap });
+        if (mSnap.exists()) productDocsMap[matId] = mSnap.data();
+      }
+
+      additions = computeStockDeductions(curOrder.items, productDocsMap);
+    }
+
+    const cbIds = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(linkedCashbookIds) ? linkedCashbookIds : []),
+          ...(curOrder.cashbookEntryId ? [curOrder.cashbookEntryId] : []),
+          `TXN-VTP-${order.id}`,
+          `TXN-GHN-${order.id}`,
+          `TXN-GHTK-${order.id}`,
+        ].filter(Boolean)
+      )
+    );
+    const cbRefsToDelete = [];
+    for (const cid of cbIds) {
+      const cRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', cid);
+      const cSnap = await tx.get(cRef);
+      if (cSnap.exists()) cbRefsToDelete.push(cRef);
+    }
+
+    if (shouldRestoreStock) {
+      for (const [targetId, addQty] of Object.entries(additions)) {
+        const entry = snapMap.get(targetId);
+        if (entry?.pSnap?.exists()) {
+          const curStock = Number(entry.pSnap.data().stock || 0);
+          const nextStock = Math.round((curStock + addQty) * 10000) / 10000;
+          tx.update(entry.pRef, {
+            stock: nextStock,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      restoredAdditions = additions;
+    }
+
+    for (const cRef of cbRefsToDelete) {
+      tx.delete(cRef);
+    }
+
+    tx.delete(orderRef);
+  });
+
+  return { ok: true, restoredAdditions };
+}
+
 export async function confirmOrderCodReceived(wsId, order) {
   if (!wsId || !order?.id) return;
   const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', order.id);
@@ -2095,9 +2329,16 @@ async function callCarrierApi(user, path, { method = 'GET', body, carrierLabel =
   const resp = await fetch(`/api${path}`, fetchOpts);
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok || data?.ok === false) {
-    const err = new Error(data?.message || data?.error || `HTTP_${resp.status}`);
+    const rawMsg = data?.message || data?.error || `HTTP_${resp.status}`;
+    const friendlyMsg = /another machine/i.test(String(rawMsg))
+      ? 'Viettel Post báo tài khoản này đang đăng nhập ở máy hoặc trình duyệt khác nên Token vừa bị thu hồi. Hãy dùng tab Đăng nhập lấy Token 1 năm hoặc lấy lại Token mới trên viettelpost.vn.'
+      : isCleanVietnameseMessage(data?.message)
+      ? String(data.message).trim()
+      : translateAppError({ message: rawMsg, status: resp.status, code: data?.error || '' });
+    const err = new Error(friendlyMsg);
     err.status = resp.status;
     err.code = data?.error || '';
+    err.rawMessage = rawMsg;
     err.data = data;
     throw err;
   }

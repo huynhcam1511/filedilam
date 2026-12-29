@@ -85,7 +85,11 @@ Mọi sản phẩm Google Sheets / Tài liệu bán kèm trên `/ecom` thuộc �
      6. *Kho hàng & Định lượng (BOM)* (`PRD-XXXXXX`, `MAT-XXXXXX` — động cơ Core trừ nguyên liệu tự động, bật/tắt theo Industry Preset)
      7. *Nhập hàng & Nhà cung cấp* (`STK-XXXXXX`)
      8. *Sổ Thu – Chi & Khách quen / Công nợ* (`TXN-XXXXXX`, `DEB-XXXXXX`)
-   - **Trục Ngang (Ngành nghề / `industryPresets.js`):** Mỗi ngành chỉ là bộ cấu hình từ ngữ, bật/tắt BOM, dữ liệu mẫu riêng và mức giá riêng gắn vào cùng 1 bộ 8 Core (`retail_fnb`, `fashion`, `construction`, `transport`, `rental`, mở rộng `grocery`, `spa_salon`, `garage`).
+   - **Trục Ngang (Ngành nghề 2 cấp & Kênh bán / `industryPresets.js`):**
+     - **Chỉ đổi lớp vỏ (từ ngữ, đơn vị, dữ liệu mẫu) trên cùng 1 bộ 8 Core — KHÔNG phân hóa cứng TM/SX/DV:** Thực tế tại Việt Nam (Cá nhân, HKD, DNTN, Công ty TNHH nhỏ), 1 ngành thường là mô hình lai làm cả mua bán + dịch vụ/cho thuê + sản xuất/gia công. Vì vậy **nhóm ngành nào cũng phải mở đủ** các khả năng lõi (Bán hàng, BOM/Sản xuất, Dịch vụ/Cho thuê & Đặt cọc), không khóa cứng hay gắn nhãn phân hóa *"chỉ Thương mại / Sản xuất / Dịch vụ"*.
+     - **Tách Kênh bán khỏi Ngành hàng:** *Bán Online / Livestream / Sàn TMĐT (Shopee, TikTok, Lazada, Zalo/FB, COD)* và *Khách sỉ / Đại lý* là **Kênh bán** (chọn nhiều song song với Ngành hàng), không phải 1 ngành hàng riêng.
+     - **Danh mục Ngành 2 cấp:** Nhóm Cấp 1 (**27 Nhóm chuẩn tách biệt**) $\rightarrow$ Ngành cụ thể Cấp 2 (200+ ngành thực tế VN + tự nhập), tất cả chạy trên cùng lõi 8 Core.
+     - **Hút về Lõi — Công tắc hóa tính năng đặc thù & 2 tầng Version:** Tuyệt đối **không** nhân bản màn hình hay viết code tách rời cho từng nhóm ngành. Mọi tính năng chung (90%) code 1 lần ở Core để cả 27 nhóm tự hưởng; tính năng đặc thù của một vài nhóm (10%, VD: *Chốt điện nước*, *Tiền cọc & Ngày trả*, *Số lô / Hạn sử dụng*) phải viết thành **Module / Công tắc (Feature Toggle) nằm trong Core** để nhóm nào cần thì bật lên (nhóm khác dùng ké được ngay). Nhóm chưa có dữ liệu mẫu riêng tự kế thừa từ bộ mẫu gốc gần nhất. Tách bạch **`CORE Version`** (nâng cấp tính năng lõi) và **`Preset Version`** (mức độ hoàn thiện từ ngữ & dữ liệu mẫu của từng nhóm trong 27 nhóm).
    - **Mã định danh bắt buộc (`XXX-XXXXXX`):** Mọi bản ghi sinh mới trong Web App phải dùng tiền tố 3 chữ in hoa + 6 chữ số (`PRD-`, `MAT-`, `POS-`, `SHF-`, `STK-`, `TXN-`, `DEB-`).
 
 3. **Quy chuẩn Pricing, Tài khoản Gmail & Thiết bị Đồng thời (Core bán FULL — Pricing chỉ theo Quy mô):**
@@ -106,7 +110,7 @@ Mọi sản phẩm Google Sheets / Tài liệu bán kèm trên `/ecom` thuộc �
 
 ## 6. QUY CHUẨN LẬP KẾ HOẠCH (`/plan`) & THEO DÕI TIẾN ĐỘ (`/teamwork`)
 
-1. **Một Plan tổng xuyên suốt:** Khi có yêu cầu hoặc góp ý mới trong cùng đợt phát triển, **gom thẳng vào Plan tổng đang chạy** theo các Phase tiếp nối; tuyệt đối không tạo nhiều file plan rời rạc gây mất dấu tiến độ.
+1. **Một Plan theo ngày đặt tại gốc Workspace (dùng chung mọi đoạn chat):** Mỗi ngày dùng duy nhất **1 file Plan tại thư mục gốc workspace** theo định dạng `PLAN_DDMM.md` (hiện tại: `PLAN_2912.md`; sang ngày mới tạo file mới kế thừa các hạng mục chưa xong để tránh phình file). Khi có yêu cầu hoặc góp ý mới trong ngày, **gom thẳng vào file Plan của ngày đó ở gốc workspace** theo các Phase tiếp nối — **tuyệt đối không** lưu bản gốc riêng trong `brain/<conversation-id>/` khiến các đoạn chat khác nhau bị lệch dữ liệu.
 2. **Cấu trúc đánh số La Mã bắt buộc (`PHASE I, II, III...` → `I.1, I.2...`):**
    - Mỗi đợt công việc chia thành **`PHASE I`**, **`PHASE II`**, **`PHASE III`**...
    - Bên trong mỗi Phase đánh mã hạng mục thống nhất **`I.1`, `I.2`, ..., `II.1`, `II.2`**...

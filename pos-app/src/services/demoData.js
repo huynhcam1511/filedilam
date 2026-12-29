@@ -540,196 +540,1563 @@ export const ECOM_DEMO_ORDERS = ECOM_SIM_DATA.orders;
 export const ECOM_DEMO_CASHBOOK = ECOM_SIM_DATA.cashbook;
 export const ECOM_DEMO_STOCK_INS = ECOM_SIM_DATA.stockIns;
 
-function buildIndustryDataset(indKey, cfg) {
+import { normalizeIndustryId, resolveIndustryPreset } from './industryPresets.js';
+import {
+  DEFAULT_CASHBOOK_CATEGORIES,
+  DEFAULT_CUSTOMER_GROUPS,
+  DEFAULT_LOYALTY_CONFIG,
+  getDefaultCatalogs,
+} from './masterCatalogs.js';
+
+function createDeterministicRng(seedInput) {
+  let a = (Number(seedInput) || 1) >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildSeededProducts(catIdx, sellableSpecs, materialSpecs, semiSpecs) {
+  const cc = String(catIdx).padStart(2, '0');
+  const matIds = materialSpecs.map((_, idx) => `MAT-2${cc}${String(12 + idx).padStart(3, '0')}`);
+  const semIds = semiSpecs.map((_, idx) => `SEM-2${cc}${String(15 + idx).padStart(3, '0')}`);
+
+  const resolveRecipe = (recipeRefs) => {
+    if (!Array.isArray(recipeRefs) || recipeRefs.length === 0) return undefined;
+    return recipeRefs.map((ref) => {
+      if (ref.kind === 'SEM') {
+        return { materialId: semIds[ref.idx] || matIds[0], qty: ref.qty };
+      }
+      if (ref.kind === 'PRD') {
+        return { materialId: `PRD-2${cc}${String(1 + ref.idx).padStart(3, '0')}`, qty: ref.qty };
+      }
+      return { materialId: matIds[ref.idx] || matIds[0], qty: ref.qty };
+    });
+  };
+
+  const sellables = sellableSpecs.map((p, idx) => {
+    const recipe = resolveRecipe(p.recipe);
+    return {
+      id: `PRD-2${cc}${String(1 + idx).padStart(3, '0')}`,
+      name: p.name,
+      category: p.cat,
+      unit: p.unit || 'Cái',
+      price: Number(p.price) || 0,
+      cost: Number(p.cost) || 0,
+      stock: p.stock ?? 24,
+      minStock: p.minStock ?? 5,
+      ...(recipe ? { recipe, deductMode: p.deductMode || 'recipe' } : {}),
+    };
+  });
+
+  const materials = materialSpecs.map((m, idx) => ({
+    id: matIds[idx],
+    name: m.name,
+    category: m.cat || 'Nguyên liệu',
+    unit: m.unit || 'kg',
+    price: 0,
+    cost: Number(m.cost) || 0,
+    stock: m.stock ?? 20,
+    minStock: m.minStock ?? 5,
+    isMaterial: true,
+  }));
+
+  const semis = semiSpecs.map((s, idx) => {
+    const recipe = resolveRecipe(s.recipe) || [{ materialId: matIds[0], qty: 1 }];
+    return {
+      id: semIds[idx],
+      name: s.name,
+      category: s.cat || 'Bán thành phẩm',
+      unit: s.unit || 'Phần',
+      price: 0,
+      cost: Number(s.cost) || 0,
+      stock: s.stock ?? 10,
+      minStock: s.minStock ?? 3,
+      isSemiFinished: true,
+      recipe,
+    };
+  });
+
+  return [...sellables, ...materials, ...semis];
+}
+
+const DEFAULT_CUSTOMERS_POOL = [
+  { name: 'Chị Lan Anh', phone: '0908234561' },
+  { name: 'Anh Minh Hoàng', phone: '0913445782' },
+  { name: 'Chị Ngọc Hân', phone: '0977112233' },
+  { name: 'Anh Quốc Việt', phone: '0938667788' },
+  { name: 'Chị Phương Linh', phone: '0939876543' },
+  { name: 'Anh Đức Thịnh', phone: '0918223344' },
+  { name: 'Cô Thanh Hương', phone: '0989223344' },
+];
+
+const SEED_CATALOG_27 = {
+  retail_fnb: {
+    catIdx: 0,
+    defaultChannel: 'Tại quán (POS)',
+    channels: ['Tại quán (POS)', 'Mang đi', 'Giao tận nơi', 'Online (Facebook / Zalo)'],
+    area: 'Quầy pha chế',
+    suppliers: ['NCC Cà Phê Tây Nguyên', 'Đại lý Sữa & Trà Minh Phát', 'NCC Bao Bì Xanh'],
+    staff: DEMO_STAFF,
+    products: [
+      { name: 'Cà phê Sữa Đá (Ly L)', cat: 'Đồ uống', unit: 'Ly', price: 29000, cost: 9500, stock: 48, minStock: 10, recipe: [{ idx: 0, qty: 0.025 }, { idx: 1, qty: 0.04 }, { idx: 2, qty: 1 }] },
+      { name: 'Trà Đào Cam Sả', cat: 'Đồ uống', unit: 'Ly', price: 35000, cost: 12000, stock: 32, minStock: 8, recipe: [{ kind: 'SEM', idx: 0, qty: 0.25 }, { idx: 2, qty: 1 }] },
+      { name: 'Trà Sữa Trân Châu Đường Đen', cat: 'Đồ uống', unit: 'Ly', price: 39000, cost: 14000, stock: 4, minStock: 8, recipe: [{ kind: 'SEM', idx: 0, qty: 0.2 }, { kind: 'SEM', idx: 1, qty: 0.06 }, { idx: 2, qty: 1 }] },
+      { name: 'Matcha Latte Kem Cheese', cat: 'Đồ uống', unit: 'Ly', price: 42000, cost: 15500, stock: 24, minStock: 6, recipe: [{ idx: 1, qty: 0.04 }, { idx: 2, qty: 1 }] },
+      { name: 'Bạc Xỉu Đá Say', cat: 'Đồ uống', unit: 'Ly', price: 32000, cost: 10500, stock: 40, minStock: 10, recipe: [{ idx: 0, qty: 0.02 }, { idx: 1, qty: 0.05 }, { idx: 2, qty: 1 }] },
+      { name: 'Cà phê Muối Huế', cat: 'Đồ uống', unit: 'Ly', price: 35000, cost: 11500, stock: 30, minStock: 6 },
+      { name: 'Bánh Mì Thịt Nguội Đặc Biệt', cat: 'Đồ ăn', unit: 'Cái', price: 25000, cost: 12500, stock: 18, minStock: 5 },
+      { name: 'Bánh Croissant Bơ Pháp', cat: 'Đồ ăn', unit: 'Cái', price: 28000, cost: 13000, stock: 3, minStock: 6 },
+      { name: 'Bánh Tiramisu Socola', cat: 'Đồ ăn', unit: 'Phần', price: 35000, cost: 16500, stock: 14, minStock: 4 },
+      { name: 'Nước Suối Aquafina 500ml', cat: 'Đóng chai', unit: 'Chai', price: 10000, cost: 4200, stock: 96, minStock: 12 },
+      { name: 'Combo Sáng (Cà phê + Bánh mì)', cat: 'Combo', unit: 'Phần', price: 49000, cost: 21000, stock: 25, minStock: 5, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { kind: 'PRD', idx: 6, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Cà phê Hạt Rang Xay (kg)', unit: 'kg', cost: 220000, stock: 12, minStock: 3 },
+      { name: 'Sữa Đặc Có Đường (lon)', unit: 'Lon', cost: 28000, stock: 24, minStock: 6 },
+      { name: 'Ly Nhựa Nắp Cầu 500ml', unit: 'Cái', cost: 1200, stock: 320, minStock: 50 },
+    ],
+    semis: [
+      { name: 'Cốt Trà Đen Ủ Sẵn (Lít)', unit: 'Lít', cost: 18000, stock: 12, minStock: 3, recipe: [{ idx: 0, qty: 0.05 }] },
+      { name: 'Trân Châu Đường Đen Nấu Sẵn (kg)', unit: 'kg', cost: 52000, stock: 6, minStock: 2, recipe: [{ idx: 1, qty: 0.2 }] },
+    ],
+    bookings: [
+      'Đặt bàn 4 người + 2 phần cà phê sữa đá',
+      'Đặt trước 12 ly trà đào mang về họp nhóm',
+      'Hẹn lấy combo bánh mì & trà sữa chiều nay',
+      'Đặt bàn khu yên tĩnh làm việc 3 giờ',
+    ],
+  },
+  restaurant: {
+    catIdx: 1,
+    defaultChannel: 'Tại bàn (POS)',
+    channels: ['Tại bàn (POS)', 'Mang về', 'Đặt bàn trước', 'Giao tận nơi'],
+    area: 'Quầy thu ngân nhà hàng',
+    suppliers: ['Chợ Đầu Mối Bình Điền', 'NCC Hải Sản Biển Đông', 'NPP Bia & Nước Ngọt'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Văn Hùng', role: 'Bếp trưởng', payPerShift: 320000, otRate: 55000, allowance: 800000 },
+      { id: 'EMP-200002', name: 'Trần Thị Mai', role: 'Thu ngân & Tiếp tân', payPerShift: 210000, otRate: 40000, allowance: 500000 },
+      { id: 'EMP-200003', name: 'Lê Hoàng Phúc', role: 'Phục vụ bàn', payPerShift: 180000, otRate: 35000, allowance: 350000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Lẩu Thái Hải Sản (Nồi Lớn)', cat: 'Lẩu / Nướng', unit: 'Nồi', price: 295000, cost: 138000, stock: 20, minStock: 4, recipe: [{ kind: 'SEM', idx: 0, qty: 1.5 }, { idx: 0, qty: 0.4 }] },
+      { name: 'Phở Bò Tái Nạm Đặc Biệt', cat: 'Món chính', unit: 'Tô', price: 65000, cost: 27000, stock: 45, minStock: 8, recipe: [{ idx: 0, qty: 0.12 }, { kind: 'SEM', idx: 1, qty: 0.4 }] },
+      { name: 'Cơm Tấm Sườn Bì Chả', cat: 'Món chính', unit: 'Phần', price: 58000, cost: 24000, stock: 38, minStock: 6 },
+      { name: 'Bò Nướng Ngói Sốt Tiêu Xanh', cat: 'Lẩu / Nướng', unit: 'Phần', price: 185000, cost: 86000, stock: 16, minStock: 4, recipe: [{ idx: 0, qty: 0.25 }, { idx: 1, qty: 0.08 }] },
+      { name: 'Gỏi Ngó Sen Tôm Thịt', cat: 'Khai vị & Món kèm', unit: 'Đĩa', price: 95000, cost: 38000, stock: 22, minStock: 5 },
+      { name: 'Chả Giò Hải Sản Giòn Rụm', cat: 'Khai vị & Món kèm', unit: 'Đĩa', price: 75000, cost: 29000, stock: 3, minStock: 5 },
+      { name: 'Bún Chả Hà Nội Truyền Thống', cat: 'Món chính', unit: 'Phần', price: 62000, cost: 25000, stock: 28, minStock: 6 },
+      { name: 'Bia Tiger Bạc (Lon 330ml)', cat: 'Đồ uống', unit: 'Lon', price: 24000, cost: 15500, stock: 120, minStock: 24 },
+      { name: 'Trà Đá Chanh Đường (Bình 1L)', cat: 'Đồ uống', unit: 'Bình', price: 30000, cost: 8000, stock: 40, minStock: 8 },
+      { name: 'Nước Ngọt Coca Cola Lon', cat: 'Đồ uống', unit: 'Lon', price: 18000, cost: 9200, stock: 4, minStock: 12 },
+      { name: 'Combo Lẩu + 4 Bia + Khai vị', cat: 'Combo nhóm', unit: 'Phần', price: 420000, cost: 215000, stock: 15, minStock: 3, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { kind: 'PRD', idx: 4, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Thịt Bò & Hải Sản Tươi (kg)', unit: 'kg', cost: 235000, stock: 18, minStock: 5 },
+      { name: 'Gia Vị & Nước Sốt Lẩu Nướng (Lít)', unit: 'Lít', cost: 68000, stock: 14, minStock: 4 },
+      { name: 'Rau Tươi & Bún Kèm (kg)', unit: 'kg', cost: 24000, stock: 25, minStock: 6 },
+    ],
+    semis: [
+      { name: 'Nước Dùng Lẩu Thái Cô Đặc (Lít)', unit: 'Lít', cost: 34000, stock: 16, minStock: 4, recipe: [{ idx: 1, qty: 0.25 }] },
+      { name: 'Nước Lèo Xương Hầm 12h (Lít)', unit: 'Lít', cost: 28000, stock: 20, minStock: 5, recipe: [{ idx: 0, qty: 0.1 }] },
+    ],
+    bookings: [
+      'Đặt bàn 8 người khu sân vườn lúc 19h00',
+      'Đặt trước phòng VIP liên hoan công ty 12 khách',
+      'Đặt 2 nồi lẩu Thái giao tận nhà lúc 18h30',
+      'Đặt bàn gia đình sinh nhật bé 6 người',
+    ],
+  },
+  central_kitchen: {
+    catIdx: 2,
+    defaultChannel: 'Tại tiệm (POS)',
+    channels: ['Tại tiệm (POS)', 'Đặt bánh theo lịch', 'Giao chi nhánh', 'Khách sỉ / Doanh nghiệp'],
+    area: 'Xưởng bánh & Bếp trung tâm',
+    suppliers: ['NPP Bột Mì & Bơ Pháp Anchor', 'Kho Kem Tươi & Phô Mai', 'NCC Hộp Bánh Cao Cấp'],
+    staff: [
+      { id: 'EMP-200001', name: 'Phạm Thùy Linh', role: 'Thợ làm bánh chính', payPerShift: 280000, otRate: 50000, allowance: 600000 },
+      { id: 'EMP-200002', name: 'Đỗ Quang Minh', role: 'Phụ bếp & Đóng gói mẻ', payPerShift: 200000, otRate: 40000, allowance: 400000 },
+      { id: 'EMP-200003', name: 'Nguyễn Ngọc Ánh', role: 'Thu ngân & Giao chi nhánh', payPerShift: 195000, otRate: 35000, allowance: 450000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Bánh Kem Bắp Phô Mai Size 20cm', cat: 'Bánh kem & Bánh ngọt', unit: 'Ổ', price: 320000, cost: 135000, stock: 8, minStock: 3, recipe: [{ kind: 'SEM', idx: 0, qty: 1 }, { idx: 1, qty: 0.4 }] },
+      { name: 'Bánh Sinh Nhật Mousse Chanh Dây', cat: 'Bánh kem & Bánh ngọt', unit: 'Ổ', price: 350000, cost: 148000, stock: 6, minStock: 2, recipe: [{ kind: 'SEM', idx: 0, qty: 1 }, { idx: 1, qty: 0.35 }] },
+      { name: 'Bánh Bông Lan Trứng Muối (Hộp)', cat: 'Bánh kem & Bánh ngọt', unit: 'Hộp', price: 95000, cost: 42000, stock: 18, minStock: 5, recipe: [{ idx: 0, qty: 0.25 }, { idx: 2, qty: 1 }] },
+      { name: 'Bánh Mì Hoa Cúc Bơ Pháp', cat: 'Bánh mì & Đồ sáng', unit: 'Ổ', price: 68000, cost: 29000, stock: 22, minStock: 6 },
+      { name: 'Bánh Croissant Ngàn Lớp (Hộp 4)', cat: 'Bánh mì & Đồ sáng', unit: 'Hộp', price: 110000, cost: 48000, stock: 3, minStock: 5 },
+      { name: 'Suất Eat Clean Ức Gà Sốt Mè', cat: 'Suất ăn / Set quà', unit: 'Suất', price: 59000, cost: 26000, stock: 24, minStock: 6 },
+      { name: 'Hộp Bánh Quy Bơ Hạnh Nhân 300g', cat: 'Suất ăn / Set quà', unit: 'Hộp', price: 145000, cost: 64000, stock: 14, minStock: 4 },
+      { name: 'Bánh Mì Que Pate Hải Phòng (Set 5)', cat: 'Bánh mì & Đồ sáng', unit: 'Set', price: 45000, cost: 19000, stock: 30, minStock: 8 },
+      { name: 'Set Teabreak Văn Phòng 10 Phần', cat: 'Suất ăn / Set quà', unit: 'Set', price: 390000, cost: 175000, stock: 10, minStock: 3, recipe: [{ kind: 'PRD', idx: 2, qty: 2 }, { kind: 'PRD', idx: 4, qty: 2 }] },
+      { name: 'Bánh Flan Caramen Hộp 6 Cái', cat: 'Bánh kem & Bánh ngọt', unit: 'Hộp', price: 54000, cost: 22000, stock: 4, minStock: 6 },
+      { name: 'Xuất Mẻ Bánh Mì Tươi Chi Nhánh (20 Ổ)', cat: 'Mẻ bán thành phẩm', unit: 'Mẻ', price: 180000, cost: 92000, stock: 12, minStock: 3 },
+    ],
+    materials: [
+      { name: 'Bột Mì Số 13 Cao Cấp (kg)', unit: 'kg', cost: 28000, stock: 45, minStock: 10 },
+      { name: 'Kem Tươi Whipping & Bơ Anchor (Lít)', unit: 'Lít', cost: 125000, stock: 16, minStock: 4 },
+      { name: 'Hộp Carton Đựng Bánh + Nơ (Bộ)', unit: 'Bộ', cost: 9500, stock: 80, minStock: 20 },
+    ],
+    semis: [
+      { name: 'Cốt Bông Lan Nướng Sẵn 20cm', unit: 'Cái', cost: 42000, stock: 15, minStock: 4, recipe: [{ idx: 0, qty: 0.35 }] },
+      { name: 'Nhân Kem Phô Mai Đánh Sẵn (kg)', unit: 'kg', cost: 110000, stock: 8, minStock: 2, recipe: [{ idx: 1, qty: 0.7 }] },
+    ],
+    bookings: [
+      'Đặt bánh kem sinh nhật 20cm viết tên Bé Mây',
+      'Đặt 2 set Teabreak họp sáng thứ Sáu',
+      'Lịch xuất 3 mẻ bánh mì tươi cho chi nhánh Q.3',
+      'Đặt trước 15 hộp bông lan trứng muối tặng đối tác',
+    ],
+  },
+  grocery: {
+    catIdx: 3,
+    defaultChannel: 'Tại quầy (POS)',
+    channels: ['Tại quầy (POS)', 'Giao tận nhà (Zalo)', 'Khách sỉ / Tạp hóa con'],
+    area: 'Quầy tính tiền tạp hóa',
+    suppliers: ['NPP Minh Phát FMCG', 'Đại Lý Nước Giải Khát An Tâm', 'Kho Gạo & Gia Vị Miền Tây'],
+    staff: [
+      { id: 'EMP-200001', name: 'Phạm Thị Hoa', role: 'Thu ngân', payPerShift: 185000, otRate: 35000, allowance: 350000 },
+      { id: 'EMP-200002', name: 'Nguyễn Văn Tùng', role: 'Sắp hàng & Giao lẻ', payPerShift: 195000, otRate: 38000, allowance: 400000 },
+      { id: 'EMP-200003', name: 'Lê Thị Mai', role: 'Kiểm kho & Hạn dùng', payPerShift: 175000, otRate: 35000, allowance: 300000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Gạo ST25 Túi 5kg', cat: 'Đồ khô & Gia vị', unit: 'Túi', price: 165000, cost: 135000, stock: 30, minStock: 6 },
+      { name: 'Nước Suối Aquafina (Thùng 24)', cat: 'Nước giải khát', unit: 'Thùng', price: 115000, cost: 92000, stock: 22, minStock: 5 },
+      { name: 'Mì Hảo Hảo Tôm Chua Cay (Thùng)', cat: 'Đồ khô & Gia vị', unit: 'Thùng', price: 128000, cost: 108000, stock: 16, minStock: 4 },
+      { name: 'Dầu Ăn Neptune Light 1L', cat: 'Đồ khô & Gia vị', unit: 'Chai', price: 58000, cost: 47000, stock: 4, minStock: 6 },
+      { name: 'Nước Giặt OMO Matic 3.6kg', cat: 'Hóa mỹ phẩm', unit: 'Túi', price: 195000, cost: 162000, stock: 12, minStock: 3 },
+      { name: 'Sữa Tươi Vinamilk Ít Đường (Lốc)', cat: 'Nước giải khát', unit: 'Lốc', price: 32000, cost: 26000, stock: 35, minStock: 8 },
+      { name: 'Nước Mắm Nam Ngư Đệ Nhị 900ml', cat: 'Đồ khô & Gia vị', unit: 'Chai', price: 42000, cost: 34000, stock: 28, minStock: 6 },
+      { name: 'Bánh Quy Bơ Danisa Hộp 454g', cat: 'Bánh kẹo', unit: 'Hộp', price: 145000, cost: 118000, stock: 14, minStock: 4 },
+      { name: 'Nước Rửa Chén Sunlight Chanh 3.6kg', cat: 'Hóa mỹ phẩm', unit: 'Can', price: 105000, cost: 86000, stock: 3, minStock: 5 },
+      { name: 'Bia Saigon Lager (Thùng 24 Lon)', cat: 'Nước giải khát', unit: 'Thùng', price: 275000, cost: 242000, stock: 18, minStock: 4 },
+      { name: 'Giỏ Quà Gia Đình (Gạo + Dầu + Bánh)', cat: 'Bánh kẹo', unit: 'Giỏ', price: 420000, cost: 345000, stock: 8, minStock: 2, recipe: [{ idx: 1, qty: 1 }, { kind: 'PRD', idx: 0, qty: 1 }, { kind: 'PRD', idx: 3, qty: 1 }, { kind: 'PRD', idx: 7, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Túi Nilon Xốp 5kg (kg)', unit: 'kg', cost: 38000, stock: 15, minStock: 4 },
+      { name: 'Giỏ Quà Tết Rỗng + Nơ Ruy Băng', unit: 'Cái', cost: 45000, stock: 25, minStock: 5 },
+      { name: 'Băng Keo Đóng Thùng (Cuộn)', unit: 'Cuộn', cost: 14000, stock: 30, minStock: 6 },
+    ],
+    semis: [
+      { name: 'Combo Gia Vị Bếp Đóng Sẵn', unit: 'Túi', cost: 72000, stock: 10, minStock: 3, recipe: [{ idx: 0, qty: 0.1 }] },
+      { name: 'Lốc 6 Chai Nước Suối Chia Lẻ', unit: 'Lốc', cost: 23000, stock: 16, minStock: 4, recipe: [{ idx: 0, qty: 0.05 }] },
+    ],
+    bookings: [
+      'Đặt trước 5 giỏ quà biếu cuối tuần',
+      'Khách dặn giao 4 thùng nước suối & 2 túi gạo ST25',
+      'Đơn đặt hàng định kỳ quán cơm kế bên',
+      'Khách hẹn chiều ghé lấy 3 thùng bia Tiger',
+    ],
+  },
+  seafood_fresh: {
+    catIdx: 4,
+    defaultChannel: 'Tại vựa / Sạp (POS)',
+    channels: ['Tại vựa / Sạp (POS)', 'Giao sỉ Nhà hàng', 'Zalo / FB đặt hàng', 'Giao hỏa tốc nội thành'],
+    area: 'Khu cân ký & Hồ hải sản',
+    suppliers: ['Vựa Đánh Bắt Cần Giờ', 'Tàu Cá Phan Thiết', 'Hợp Tác Xã Nông Sản Đà Lạt'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Văn Tám', role: 'Chủ vựa & Cân ký', payPerShift: 260000, otRate: 50000, allowance: 600000 },
+      { id: 'EMP-200002', name: 'Trần Thị Út', role: 'Thu ngân & Sơ chế', payPerShift: 210000, otRate: 40000, allowance: 450000 },
+      { id: 'EMP-200003', name: 'Huỳnh Tấn Tài', role: 'Giao sỉ thùng đá', payPerShift: 220000, otRate: 45000, allowance: 500000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Tôm Sú Sống Size 20 Con/kg', cat: 'Hải sản tươi sống', unit: 'kg', price: 380000, cost: 295000, stock: 24, minStock: 5, recipe: [{ idx: 0, qty: 0.5 }, { idx: 1, qty: 1 }] },
+      { name: 'Cua Gạch Cà Mau Dây Nhẹ', cat: 'Hải sản tươi sống', unit: 'kg', price: 540000, cost: 430000, stock: 14, minStock: 4 },
+      { name: 'Mực Ống Tươi Câu Đêm', cat: 'Hải sản tươi sống', unit: 'kg', price: 290000, cost: 220000, stock: 18, minStock: 5 },
+      { name: 'Cá Hồi Na Uy Phi Lê Tươi', cat: 'Hải sản tươi sống', unit: 'kg', price: 560000, cost: 455000, stock: 4, minStock: 5 },
+      { name: 'Cá Thu Phấn Cắt Khúc', cat: 'Hải sản tươi sống', unit: 'kg', price: 240000, cost: 180000, stock: 20, minStock: 5 },
+      { name: 'Mực Khô Câu Loại 1 (500g)', cat: 'Hải sản khô & Đặc sản', unit: 'Túi', price: 620000, cost: 490000, stock: 12, minStock: 3, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Nước Mắm Nhĩ Truyền Thống 500ml', cat: 'Hải sản khô & Đặc sản', unit: 'Chai', price: 115000, cost: 78000, stock: 36, minStock: 8 },
+      { name: 'Thịt Ba Rọi Heo Sạch (Khay 500g)', cat: 'Thịt tươi & Gia cầm', unit: 'Khay', price: 92000, cost: 71000, stock: 25, minStock: 6 },
+      { name: 'Nho Mẫu Đơn Hàn Quốc (Hộp)', cat: 'Rau củ & Trái cây', unit: 'Hộp', price: 260000, cost: 195000, stock: 3, minStock: 5 },
+      { name: 'Rau Củ Tươi Lẩu Đà Lạt (Combo 1kg)', cat: 'Rau củ & Trái cây', unit: 'Túi', price: 65000, cost: 42000, stock: 30, minStock: 8 },
+      { name: 'Khay Hải Sản Lẩu Tôm Mực Nghêu 1.5kg', cat: 'Đóng khay / Combo lẩu', unit: 'Khay', price: 360000, cost: 255000, stock: 10, minStock: 3, recipe: [{ kind: 'SEM', idx: 0, qty: 1 }, { idx: 0, qty: 0.4 }] },
+    ],
+    materials: [
+      { name: 'Đá Cây & Đá Vảy Bảo Quản (kg)', unit: 'kg', cost: 2500, stock: 200, minStock: 40 },
+      { name: 'Thùng Xốp 20kg Đóng Hàng Lạnh', unit: 'Cái', cost: 32000, stock: 28, minStock: 8 },
+      { name: 'Túi Hút Chân Không PA (Xấp 50)', unit: 'Xấp', cost: 48000, stock: 18, minStock: 4 },
+    ],
+    semis: [
+      { name: 'Set Tôm Mực Làm Sạch Sẵn (kg)', unit: 'kg', cost: 265000, stock: 8, minStock: 2, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Cá Thu Ướp Đá Đóng Khay 500g', unit: 'Khay', cost: 98000, stock: 12, minStock: 3, recipe: [{ idx: 2, qty: 1 }] },
+    ],
+    bookings: [
+      'Nhà hàng Biển Đông đặt 10kg tôm sú sống sáng mai',
+      'Khách đặt 2 giỏ trái cây nhập khẩu biếu tặng',
+      'Đơn đặt 5 khay lẩu hải sản giao 17h30',
+      'Chủ quán ốc hẹn lấy 8kg mực ống lúc 15h',
+    ],
+  },
+  retail_general: {
+    catIdx: 5,
+    defaultChannel: 'Shopee',
+    channels: ['Tại kho (POS)', 'Shopee', 'TikTok Shop', 'Zalo / FB', 'Khách sỉ / Đại lý'],
+    area: 'Kho đóng hàng & Livestream',
+    suppliers: ['Xưởng Kẽm Nhung Tổng Kho', 'NCC Bao Bì An Phát', 'Kho Gia Dụng Sỉ Q.5'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Ngọc Trâm', role: 'Trực Live & Chốt đơn', payPerShift: 240000, otRate: 45000, allowance: 600000 },
+      { id: 'EMP-200002', name: 'Phạm Hoàng Nam', role: 'Quản lý Kho & Đối soát COD', payPerShift: 260000, otRate: 50000, allowance: 700000, accessRole: 'manager' },
+      { id: 'EMP-200003', name: 'Lê Văn Tùng', role: 'Đóng gói & Bàn giao ĐVVC', payPerShift: 190000, otRate: 35000, allowance: 400000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Bó Kẽm Nhung Loại 1 (100 Cây Pastel)', cat: 'Hàng theo trend', unit: 'Bó', price: 25000, cost: 13000, stock: 120, minStock: 20 },
+      { name: 'Set Làm Hoa Tulip Kẽm Nhung (Đủ Phụ Kiện)', cat: 'Combo Set quà tặng', unit: 'Bộ', price: 69000, cost: 34000, stock: 45, minStock: 10, recipe: [{ idx: 0, qty: 0.4 }, { idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
+      { name: 'Set Hoa Hướng Dương Kẽm Nhung 5 Bông', cat: 'Combo Set quà tặng', unit: 'Bộ', price: 115000, cost: 56000, stock: 28, minStock: 6, recipe: [{ idx: 0, qty: 0.8 }, { idx: 1, qty: 1 }] },
+      { name: 'Set Hoa Linh Lan Chuông Đèn LED', cat: 'Combo Set quà tặng', unit: 'Bộ', price: 89000, cost: 43000, stock: 34, minStock: 8, recipe: [{ kind: 'SEM', idx: 0, qty: 1 }, { idx: 2, qty: 1 }] },
+      { name: 'Bình Giữ Nhiệt Inox 304 900ml', cat: 'Đồ gia dụng & Bếp', unit: 'Cái', price: 149000, cost: 82000, stock: 26, minStock: 6 },
+      { name: 'Nồi Chiên Không Dầu Mini 3.5L', cat: 'Đồ gia dụng & Bếp', unit: 'Cái', price: 690000, cost: 465000, stock: 4, minStock: 5 },
+      { name: 'Súng Bắn Keo Nến Mini + 10 Cây Keo', cat: 'Phụ kiện tiện ích', unit: 'Bộ', price: 45000, cost: 22000, stock: 36, minStock: 8 },
+      { name: 'Giấy Gói Hoa Chống Thấm (Xấp 20 Tờ)', cat: 'Bao bì & Vật tư', unit: 'Xấp', price: 38000, cost: 19000, stock: 64, minStock: 10 },
+      { name: 'Ruy Băng Lụa Gói Hoa (Cuộn 22m)', cat: 'Bao bì & Vật tư', unit: 'Cuộn', price: 22000, cost: 9500, stock: 3, minStock: 8 },
+      { name: 'Thùng Sỉ 10 Bó Kẽm Nhung Mix Màu', cat: 'Hàng theo trend', unit: 'Thùng', price: 185000, cost: 125000, stock: 18, minStock: 4 },
+      { name: 'Túi Kính Đựng Hoa + Thiệp Chúc Mừng (10 Cái)', cat: 'Bao bì & Vật tư', unit: 'Túi', price: 29000, cost: 13500, stock: 42, minStock: 10 },
+    ],
+    materials: [
+      { name: 'Kẽm Nhung Thô Nhập Xưởng (Bó 100 cây)', unit: 'Bó', cost: 12500, stock: 200, minStock: 30 },
+      { name: 'Cành Kẽm Xanh + Băng Keo Sáp (Bộ)', unit: 'Bộ', cost: 4500, stock: 150, minStock: 25 },
+      { name: 'Hộp Carton Đóng Hàng 30x20x10cm', unit: 'Cái', cost: 3200, stock: 180, minStock: 30 },
+    ],
+    semis: [
+      { name: 'Phôi Cành Hoa Tulip Cuốn Sẵn (10 Cành)', unit: 'Bộ', cost: 21000, stock: 25, minStock: 5, recipe: [{ idx: 0, qty: 0.3 }, { idx: 1, qty: 1 }] },
+      { name: 'Combo Thiệp + Ruy Băng Cắt Sẵn (10 Bộ)', unit: 'Bộ', cost: 11000, stock: 30, minStock: 6, recipe: [{ idx: 2, qty: 1 }] },
+    ],
+    bookings: [
+      'Đặt trước 10 Set Hoa Tulip + Túi kính (Nhận tại kho)',
+      'Hẹn xem mẫu Kẽm nhung ánh kim & Chốt đơn sỉ',
+      'Đặt gia công 25 bó hoa tốt nghiệp giao thứ Bảy',
+      'CTV hẹn lấy 3 thùng gia dụng phiên live tối',
+    ],
+  },
+  fashion: {
+    catIdx: 6,
+    defaultChannel: 'Tại cửa hàng (POS)',
+    channels: ['Tại cửa hàng (POS)', 'Shopee', 'TikTok Shop', 'Zalo / FB', 'Khách sỉ'],
+    area: 'Quầy thu ngân thời trang',
+    suppliers: ['Xưởng May An Đông', 'Kho Vải & Phụ Liệu Tân Bình', 'NCC Bao Bì Thời Trang'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Thảo Vy', role: 'Tư vấn bán hàng', payPerShift: 185000, otRate: 35000, allowance: 500000 },
+      { id: 'EMP-200002', name: 'Trần Minh Anh', role: 'Thu ngân & Đóng đơn', payPerShift: 195000, otRate: 40000, allowance: 400000 },
+      { id: 'EMP-200003', name: 'Lê Bảo Ngọc', role: 'Kiểm kho & Trưng bày', payPerShift: 175000, otRate: 35000, allowance: 350000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Áo Sơ Mi Linen Trắng (Size M)', cat: 'Áo', unit: 'Cái', price: 320000, cost: 165000, stock: 18, minStock: 5, recipe: [{ idx: 0, qty: 1.5 }, { idx: 1, qty: 1 }] },
+      { name: 'Chân Váy Midi Xếp Ly Đen', cat: 'Quần / Váy', unit: 'Cái', price: 380000, cost: 195000, stock: 14, minStock: 4 },
+      { name: 'Quần Jean Ống Suông Classic', cat: 'Quần / Váy', unit: 'Cái', price: 450000, cost: 240000, stock: 12, minStock: 4 },
+      { name: 'Áo Blazer 2 Lớp Be Nhạt', cat: 'Áo', unit: 'Cái', price: 620000, cost: 340000, stock: 9, minStock: 3 },
+      { name: 'Đầm Linen Cổ Vuông Kem (S/M)', cat: 'Quần / Váy', unit: 'Cái', price: 490000, cost: 210000, stock: 10, minStock: 4, recipe: [{ idx: 0, qty: 2 }, { idx: 1, qty: 1 }] },
+      { name: 'Túi Tote Canvas Cao Cấp', cat: 'Phụ kiện', unit: 'Cái', price: 185000, cost: 90000, stock: 4, minStock: 6 },
+      { name: 'Áo Thun Boxy Cotton 280gsm', cat: 'Áo', unit: 'Cái', price: 240000, cost: 115000, stock: 25, minStock: 6 },
+      { name: 'Giày Sneaker Da Trắng Cổ Thấp', cat: 'Giày dép', unit: 'Đôi', price: 590000, cost: 330000, stock: 3, minStock: 5 },
+      { name: 'Thắt Lưng Da Bò Khóa Tự Động', cat: 'Phụ kiện', unit: 'Cái', price: 260000, cost: 125000, stock: 16, minStock: 4 },
+      { name: 'Áo Polo Pique Cotton Nam', cat: 'Áo', unit: 'Cái', price: 290000, cost: 145000, stock: 20, minStock: 5 },
+      { name: 'Set Công Sở (Áo Linen + Chân Váy + Hộp)', cat: 'Set / Combo', unit: 'Bộ', price: 680000, cost: 378000, stock: 8, minStock: 2, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { kind: 'PRD', idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Vải Linen Tưng Cao Cấp (Mét)', unit: 'Mét', cost: 85000, stock: 45, minStock: 10 },
+      { name: 'Cúc Ngọc Trai & Nhãn Dệt (Bộ)', unit: 'Bộ', cost: 12000, stock: 120, minStock: 20 },
+      { name: 'Hộp Quà Cứng & Túi Giấy Shop', unit: 'Bộ', cost: 18000, stock: 60, minStock: 12 },
+    ],
+    semis: [
+      { name: 'Phôi Áo Sơ Mi Cắt Rập Sẵn (Size M)', unit: 'Cái', cost: 115000, stock: 10, minStock: 3, recipe: [{ idx: 0, qty: 1.4 }] },
+      { name: 'Phôi Chân Váy Đã Ủi Ly', unit: 'Cái', cost: 130000, stock: 8, minStock: 3, recipe: [{ idx: 0, qty: 1.6 }] },
+    ],
+    bookings: [
+      'Khách hẹn thử 3 mẫu đầm tiệc tối nay 18h',
+      'Đặt giữ size M Set Công Sở + gói hộp quà',
+      'Hẹn lấy đồ sửa lai quần vào chiều mai',
+      'Khách sỉ hẹn xem bảng vải Linen BST mới',
+    ],
+  },
+  beauty_cosmetics: {
+    catIdx: 7,
+    defaultChannel: 'Tại cửa hàng (POS)',
+    channels: ['Tại cửa hàng (POS)', 'Shopee', 'TikTok Shop', 'Zalo / FB', 'Khách sỉ / CTV'],
+    area: 'Quầy tư vấn mỹ phẩm',
+    suppliers: ['NPP Mỹ Phẩm Dermacare', 'Công Ty Nhập Khẩu K-Beauty', 'Kho Phụ Liệu Chiết & Hộp Quà'],
+    staff: [
+      { id: 'EMP-200001', name: 'Lê Ngọc Quỳnh', role: 'Tư vấn da & Bán hàng', payPerShift: 210000, otRate: 40000, allowance: 500000 },
+      { id: 'EMP-200002', name: 'Nguyễn Minh Thư', role: 'Thu ngân & Đóng gói sàn', payPerShift: 195000, otRate: 35000, allowance: 400000 },
+      { id: 'EMP-200003', name: 'Trần Gia Hân', role: 'Kiểm lô HSD & Kho', payPerShift: 180000, otRate: 35000, allowance: 350000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Serum Vitamin C 30ml Sáng Da', cat: 'Chăm sóc da (Skincare)', unit: 'Chai', price: 420000, cost: 235000, stock: 22, minStock: 5 },
+      { name: 'Kem Chống Nắng Phổ Rộng 50ml', cat: 'Chăm sóc da (Skincare)', unit: 'Tuýp', price: 380000, cost: 210000, stock: 30, minStock: 6 },
+      { name: 'Sữa Rửa Mặt Dịu Nhẹ pH 5.5 150ml', cat: 'Chăm sóc da (Skincare)', unit: 'Chai', price: 245000, cost: 135000, stock: 28, minStock: 6 },
+      { name: 'Son Kem Lì Nhung Mịn Tone Đỏ Đất', cat: 'Trang điểm (Makeup)', unit: 'Thỏi', price: 265000, cost: 145000, stock: 4, minStock: 6 },
+      { name: 'Phấn Nước Cushion Che Phủ Kiềm Dầu', cat: 'Trang điểm (Makeup)', unit: 'Hộp', price: 450000, cost: 260000, stock: 16, minStock: 4 },
+      { name: 'Nước Hoa Chiết 10ml Hương Hoa Cỏ', cat: 'Nước hoa', unit: 'Ống', price: 290000, cost: 140000, stock: 20, minStock: 5, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 0.1 }] },
+      { name: 'Nước Hoa Fullbox 50ml EDP', cat: 'Nước hoa', unit: 'Chai', price: 1450000, cost: 920000, stock: 3, minStock: 4 },
+      { name: 'Cặp Dầu Gội Xả Bưởi Phục Hồi 500ml', cat: 'Chăm sóc tóc & Body', unit: 'Bộ', price: 340000, cost: 195000, stock: 15, minStock: 4 },
+      { name: 'Mặt Nạ Giấy B5 Cấp Ẩm (Hộp 10)', cat: 'Chăm sóc da (Skincare)', unit: 'Hộp', price: 190000, cost: 105000, stock: 24, minStock: 5 },
+      { name: 'Tẩy Tế Bào Chết Cà Phê Đắk Lắk 200g', cat: 'Chăm sóc tóc & Body', unit: 'Hũ', price: 165000, cost: 88000, stock: 26, minStock: 5 },
+      { name: 'Combo Skincare Sáng Mịn + Hộp Quà', cat: 'Combo / Quà tặng', unit: 'Set', price: 790000, cost: 465000, stock: 10, minStock: 2, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { kind: 'PRD', idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Ống Thủy Tinh Chiết Nước Hoa 10ml', unit: 'Ống', cost: 12000, stock: 80, minStock: 15 },
+      { name: 'Tinh Dầu Nước Hoa Gốc Tester 100ml', unit: 'Chai', cost: 1150000, stock: 5, minStock: 2 },
+      { name: 'Hộp Quà Mỹ Phẩm + Thiệp + Túi Giấy', unit: 'Bộ', cost: 20000, stock: 40, minStock: 10 },
+    ],
+    semis: [
+      { name: 'Set Sample Dùng Thử 3 Món Đóng Sẵn', unit: 'Túi', cost: 35000, stock: 18, minStock: 5, recipe: [{ idx: 2, qty: 0.2 }] },
+      { name: 'Bộ Chiết Nước Hoa Du Lịch 2 Ống', unit: 'Bộ', cost: 260000, stock: 10, minStock: 3, recipe: [{ idx: 0, qty: 2 }] },
+    ],
+    bookings: [
+      'Khách hẹn soi da & tư vấn routine trị mụn lúc 15h',
+      'CTV đặt trước 5 set quà tặng mỹ phẩm 20/10',
+      'Hẹn test mùi nước hoa niche tại quầy chiều nay',
+      'Đặt giữ kem chống nắng + serum (chiều ghé lấy)',
+    ],
+  },
+  mom_baby: {
+    catIdx: 8,
+    defaultChannel: 'Tại cửa hàng (POS)',
+    channels: ['Tại cửa hàng (POS)', 'Zalo / FB', 'Shopee', 'Giao tận nhà'],
+    area: 'Quầy thu ngân Mẹ & Bé',
+    suppliers: ['NPP Sữa Bỉm Toàn Quốc', 'Xưởng Đồ Sơ Sinh Sợi Tre', 'Kho Xe Đẩy & Đồ Dùng Bé'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Thị Thu Hiền', role: 'Tư vấn dinh dưỡng & Sơ sinh', payPerShift: 210000, otRate: 40000, allowance: 500000 },
+      { id: 'EMP-200002', name: 'Trần Bích Ngọc', role: 'Thu ngân & Tích điểm', payPerShift: 195000, otRate: 35000, allowance: 400000 },
+      { id: 'EMP-200003', name: 'Phạm Văn Long', role: 'Giao sữa bỉm tận nhà', payPerShift: 200000, otRate: 40000, allowance: 450000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Sữa Bột Công Thức Số 1 (Lon 800g)', cat: 'Sữa bột & Dinh dưỡng', unit: 'Lon', price: 620000, cost: 515000, stock: 24, minStock: 6 },
+      { name: 'Bỉm Dán Sơ Sinh NB (Bịch 76 Miếng)', cat: 'Tã bỉm', unit: 'Bịch', price: 245000, cost: 198000, stock: 32, minStock: 8 },
+      { name: 'Bỉm Quần Cao Cấp Size L (Bịch 54 Miếng)', cat: 'Tã bỉm', unit: 'Bịch', price: 285000, cost: 232000, stock: 4, minStock: 8 },
+      { name: 'Set 5 Bộ Body Sợi Tre Sơ Sinh', cat: 'Quần áo sơ sinh', unit: 'Set', price: 390000, cost: 245000, stock: 16, minStock: 4 },
+      { name: 'Bình Sữa PPSU Cổ Rộng 240ml', cat: 'Đồ dùng ăn dặm & Bình sữa', unit: 'Chiếc', price: 310000, cost: 195000, stock: 18, minStock: 5 },
+      { name: 'Bột Ăn Dặm Hữu Cơ Vị Rau Củ', cat: 'Sữa bột & Dinh dưỡng', unit: 'Hộp', price: 115000, cost: 82000, stock: 26, minStock: 6 },
+      { name: 'Xe Đẩy Gấp Gọn Du Lịch 2 Chiều', cat: 'Xe đẩy & Nôi cũi', unit: 'Chiếc', price: 1850000, cost: 1320000, stock: 3, minStock: 4 },
+      { name: 'Máy Hút Sữa Điện Đôi Không Dây', cat: 'Đồ dùng ăn dặm & Bình sữa', unit: 'Chiếc', price: 1450000, cost: 980000, stock: 6, minStock: 2 },
+      { name: 'Khăn Ướt Không Mùi Bé Yêu (Thùng 10)', cat: 'Tã bỉm', unit: 'Thùng', price: 220000, cost: 165000, stock: 14, minStock: 4 },
+      { name: 'Gối Chống Trào Ngược Cao Su Non', cat: 'Quần áo sơ sinh', unit: 'Chiếc', price: 450000, cost: 280000, stock: 10, minStock: 3 },
+      { name: 'Combo Giỏ Đi Sinh Tiết Kiệm (Tã + Body + Khăn)', cat: 'Combo Đi sinh', unit: 'Giỏ', price: 790000, cost: 525000, stock: 8, minStock: 2, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }, { kind: 'PRD', idx: 1, qty: 1 }, { kind: 'PRD', idx: 3, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Giỏ Mây & Túi Kính Gói Quà Đầy Tháng', unit: 'Cái', cost: 48000, stock: 20, minStock: 5 },
+      { name: 'Khăn Sữa Xô Nhật 6 Lớp (Lốc 10)', unit: 'Lốc', cost: 34000, stock: 35, minStock: 8 },
+      { name: 'Thùng Carton & Bọc Chống Sốc Giao Hàng', unit: 'Bộ', cost: 8000, stock: 50, minStock: 10 },
+    ],
+    semis: [
+      { name: 'Bộ Đồ Sơ Sinh Cơ Bản Gấp Sẵn', unit: 'Bộ', cost: 220000, stock: 8, minStock: 2, recipe: [{ idx: 1, qty: 2 }] },
+      { name: 'Set Khăn Sữa + Bao Tay Chân Sơ Sinh', unit: 'Set', cost: 55000, stock: 14, minStock: 4, recipe: [{ idx: 1, qty: 1 }] },
+    ],
+    bookings: [
+      'Mẹ bầu hẹn tư vấn chọn trọn bộ giỏ đồ đi sinh',
+      'Khách đặt giao gấp 2 lon sữa + 2 bịch bỉm size L',
+      'Hẹn bảo hành máy hút sữa tại cửa hàng 14h',
+      'Đặt gói quà đầy tháng bé gái giao sáng Chủ nhật',
+    ],
+  },
+  pharmacy: {
+    catIdx: 9,
+    defaultChannel: 'Tại quầy thuốc (POS)',
+    channels: ['Tại quầy thuốc (POS)', 'Tư vấn Zalo / Hotline', 'Giao tận nhà', 'Khách quen định kỳ'],
+    area: 'Quầy bán thuốc GPP',
+    suppliers: ['Công Ty Dược Phẩm Hậu Giang', 'NPP Dược & VTYT Miền Nam', 'Công Ty TPCN Quốc Tế'],
+    staff: [
+      { id: 'EMP-200001', name: 'DS. Nguyễn Thị Thanh', role: 'Dược sĩ phụ trách chuyên môn', payPerShift: 310000, otRate: 60000, allowance: 800000 },
+      { id: 'EMP-200002', name: 'DS. Trần Văn Khoa', role: 'Dược sĩ bán thuốc', payPerShift: 260000, otRate: 50000, allowance: 600000 },
+      { id: 'EMP-200003', name: 'Lê Kim Anh', role: 'Thu ngân & Kiểm hạn dùng', payPerShift: 195000, otRate: 35000, allowance: 400000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Panadol Extra Hạ Sốt (Vỉ 12 Viên)', cat: 'Thuốc kê đơn & Không kê đơn', unit: 'Vỉ', price: 24000, cost: 16500, stock: 60, minStock: 12 },
+      { name: 'Vitamin C 500mg Tăng Đề Kháng (Hộp 100v)', cat: 'Vitamin & Khoáng chất', unit: 'Hộp', price: 135000, cost: 88000, stock: 24, minStock: 6 },
+      { name: 'Dầu Cá Omega-3 Alaska (Lọ 100 Viên)', cat: 'Thực phẩm chức năng', unit: 'Lọ', price: 295000, cost: 195000, stock: 18, minStock: 5 },
+      { name: 'Men Vi Sinh Tiêu Hóa Enterogermina (Hộp 20)', cat: 'Thuốc kê đơn & Không kê đơn', unit: 'Hộp', price: 165000, cost: 124000, stock: 22, minStock: 6 },
+      { name: 'Máy Đo Huyết Áp Bắp Tay Tự Động', cat: 'Thiết bị y tế', unit: 'Chiếc', price: 980000, cost: 690000, stock: 3, minStock: 4 },
+      { name: 'Nhiệt Kế Hồng Ngoại Đo Trán', cat: 'Thiết bị y tế', unit: 'Chiếc', price: 490000, cost: 330000, stock: 8, minStock: 3 },
+      { name: 'Nước Muối Sinh Lý Nhỏ Mũi (Lốc 10)', cat: 'Chăm sóc mẹ & bé', unit: 'Lốc', price: 45000, cost: 28000, stock: 40, minStock: 10 },
+      { name: 'Viên Ngậm Giảm Ho Thảo Dược (Hộp 24)', cat: 'Thuốc kê đơn & Không kê đơn', unit: 'Hộp', price: 58000, cost: 36000, stock: 4, minStock: 8 },
+      { name: 'Sữa Rửa Vết Thương Povidine 90ml', cat: 'Vật tư tiêu hao', unit: 'Chai', price: 32000, cost: 19000, stock: 30, minStock: 8 },
+      { name: 'Viên Uống Bổ Xương Khớp Glucosamine (Lọ)', cat: 'Thực phẩm chức năng', unit: 'Lọ', price: 460000, cost: 315000, stock: 14, minStock: 4 },
+      { name: 'Bộ Sơ Cứu Gia Đình (Bông + Băng + Sát Khuẩn)', cat: 'Liều dùng / Combo chăm sóc', unit: 'Bộ', price: 115000, cost: 62000, stock: 12, minStock: 3, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }, { kind: 'PRD', idx: 8, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Băng Keo Y Tế & Gạc Vô Trùng (Hộp)', unit: 'Hộp', cost: 22000, stock: 30, minStock: 8 },
+      { name: 'Túi Zip Chia Liều Thuốc + Nhãn Dán', unit: 'Xấp', cost: 18000, stock: 45, minStock: 10 },
+      { name: 'Cồn 70 Độ Sát Khuẩn 500ml', unit: 'Chai', cost: 24000, stock: 25, minStock: 6 },
+    ],
+    semis: [
+      { name: 'Túi Thuốc Cảm Cúm Cơ Bản (Cắt 3 Ngày)', unit: 'Túi', cost: 28000, stock: 16, minStock: 4, recipe: [{ idx: 1, qty: 0.2 }] },
+      { name: 'Bộ Kit Thay Băng Tại Nhà', unit: 'Bộ', cost: 31000, stock: 12, minStock: 3, recipe: [{ idx: 0, qty: 1 }, { idx: 2, qty: 0.2 }] },
+    ],
+    bookings: [
+      'Bác Ba hẹn ghé đo huyết áp & lấy thuốc định kỳ tháng',
+      'Khách đặt cắt liều bổ phổi giao tận nhà',
+      'Hẹn tư vấn sử dụng máy đo đường huyết mới mua',
+      'Khách đặt giữ 2 hộp Glucosamine chiều qua lấy',
+    ],
+  },
+  medical_clinic: {
+    catIdx: 10,
+    defaultChannel: 'Tại phòng khám',
+    channels: ['Tại phòng khám', 'Đặt lịch Zalo / Hotline', 'Facebook / Fanpage', 'Giới thiệu'],
+    area: 'Quầy tiếp nhận phòng khám',
+    suppliers: ['NPP Vật Tư Nha Khoa & Y Tế', 'Công Ty Dược Phẩm TW2', 'Labo Răng Sứ Sài Gòn'],
+    staff: [
+      { id: 'EMP-200001', name: 'BS. Nguyễn Hoàng Minh', role: 'Bác sĩ điều trị chính', payPerShift: 550000, otRate: 120000, allowance: 1200000 },
+      { id: 'EMP-200002', name: 'ĐD. Lê Thị Kim Ngân', role: 'Điều dưỡng phụ tá', payPerShift: 240000, otRate: 45000, allowance: 500000 },
+      { id: 'EMP-200003', name: 'Phạm Thu Trang', role: 'Lễ tân & Thu ngân', payPerShift: 210000, otRate: 40000, allowance: 450000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Khám Tổng Quát & Tư Vấn Bác Sĩ', cat: 'Khám & Tư vấn', unit: 'Lượt', price: 200000, cost: 40000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 1 }] },
+      { name: 'Cạo Vôi Răng & Đánh Bóng Siêu Âm', cat: 'Thủ thuật / Điều trị', unit: 'Lượt', price: 350000, cost: 75000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }] },
+      { name: 'Trám Răng Thẩm Mỹ Composite', cat: 'Thủ thuật / Điều trị', unit: 'Răng', price: 450000, cost: 110000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 2 }] },
+      { name: 'Tẩy Trắng Răng Laser Tại Phòng Khám', cat: 'Gói liệu trình', unit: 'Gói', price: 1800000, cost: 420000, stock: 50, minStock: 5 },
+      { name: 'Siêu Âm Tổng Quát Ổ Bụng', cat: 'Khám & Tư vấn', unit: 'Lượt', price: 300000, cost: 65000, stock: 99, minStock: 5 },
+      { name: 'Xét Nghiệm Máu Sinh Hóa Cơ Bản', cat: 'Thủ thuật / Điều trị', unit: 'Gói', price: 420000, cost: 155000, stock: 99, minStock: 5 },
+      { name: 'Tiêm Phòng Vaccine Cho Thú Cưng (7 Bệnh)', cat: 'Thủ thuật / Điều trị', unit: 'Mũi', price: 320000, cost: 145000, stock: 18, minStock: 5 },
+      { name: 'Dung Dịch Súc Miệng Chuyên Dụng 250ml', cat: 'Thuốc & Dược phẩm', unit: 'Chai', price: 120000, cost: 68000, stock: 4, minStock: 6 },
+      { name: 'Bàn Chải Kẽ & Chỉ Nha Khoa Y Tế', cat: 'Thuốc & Dược phẩm', unit: 'Bộ', price: 85000, cost: 42000, stock: 28, minStock: 6 },
+      { name: 'Máy Tăm Nước Cầm Tay Bảo Hành 12T', cat: 'Vật tư y tế tiêu hao', unit: 'Chiếc', price: 890000, cost: 560000, stock: 3, minStock: 4 },
+      { name: 'Gói Khám & Chăm Sóc Răng Gia Đình (4 Lượt)', cat: 'Gói liệu trình', unit: 'Gói', price: 1250000, cost: 280000, stock: 30, minStock: 3 },
+    ],
+    materials: [
+      { name: 'Bộ Khám Vô Trùng Dùng 1 Lần (Găng + Khẩu Trang)', unit: 'Bộ', cost: 18000, stock: 150, minStock: 30 },
+      { name: 'Thuốc Tê & Composite Trám Răng (Liều)', unit: 'Liều', cost: 32000, stock: 60, minStock: 12 },
+      { name: 'Ống Nghiệm & Kim Lấy Máu Chân Không', unit: 'Bộ', cost: 15000, stock: 90, minStock: 20 },
+    ],
+    semis: [
+      { name: 'Khay Dụng Cụ Thủ Thuật Đã Hấp Tiệt Trùng', unit: 'Khay', cost: 22000, stock: 24, minStock: 6, recipe: [{ idx: 0, qty: 1 }] },
+      { name: 'Bộ Kit Vệ Sinh Sau Nhổ Răng', unit: 'Bộ', cost: 45000, stock: 15, minStock: 4, recipe: [{ idx: 0, qty: 1 }] },
+    ],
+    bookings: [
+      'Anh Minh đặt lịch cạo vôi & kiểm tra răng 14h30',
+      'Chị Hoa tái khám chỉnh nha định kỳ lúc 16h00',
+      'Bé Cún Mochi hẹn tiêm phòng nhắc lại sáng mai',
+      'Cô Lan đặt lịch siêu âm tổng quát 09h00',
+    ],
+  },
+  spa_salon: {
+    catIdx: 11,
+    defaultChannel: 'Tại tiệm (POS)',
+    channels: ['Tại tiệm (POS)', 'Đặt lịch Zalo / Hotline', 'Facebook / Fanpage', 'Khách quen'],
+    area: 'Quầy lễ tân Spa & Salon',
+    suppliers: ['NPP Mỹ Phẩm Dermacare', 'Tổng Kho Phụ Liệu Tóc & Nail', 'NCC Thảo Dược Spa'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Bảo Trâm', role: 'KTV Chăm sóc da', payPerShift: 220000, otRate: 45000, allowance: 600000 },
+      { id: 'EMP-200002', name: 'Trần Yến Nhi', role: 'Thợ Nail & Mi', payPerShift: 200000, otRate: 40000, allowance: 500000 },
+      { id: 'EMP-200003', name: 'Lê Thanh Thảo', role: 'Lễ tân & Thu ngân', payPerShift: 185000, otRate: 35000, allowance: 400000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Gội Đầu Dưỡng Sinh 60 Phút', cat: 'Tóc & Tạo kiểu', unit: 'Lượt', price: 180000, cost: 22000, stock: 99, minStock: 5, recipe: [{ idx: 1, qty: 1 }] },
+      { name: 'Chăm Sóc Da Chuyên Sâu + B5', cat: 'Chăm sóc da', unit: 'Buổi', price: 450000, cost: 64000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 2 }, { idx: 2, qty: 1 }] },
+      { name: 'Sơn Gel Mắt Mèo + Design', cat: 'Nail & Mi', unit: 'Lượt', price: 220000, cost: 35000, stock: 99, minStock: 5 },
+      { name: 'Nối Mi Classic Tự Nhiên', cat: 'Nail & Mi', unit: 'Lượt', price: 280000, cost: 45000, stock: 99, minStock: 5 },
+      { name: 'Uốn / Nhuộm Phục Hồi Keratin', cat: 'Tóc & Tạo kiểu', unit: 'Lượt', price: 750000, cost: 190000, stock: 99, minStock: 5 },
+      { name: 'Massage Body Tinh Dầu Thư Giãn 75P', cat: 'Chăm sóc da', unit: 'Buổi', price: 380000, cost: 55000, stock: 99, minStock: 5 },
+      { name: 'Kem Chống Nắng Nâng Tông 50ml', cat: 'Mỹ phẩm bán lẻ', unit: 'Hộp', price: 480000, cost: 260000, stock: 4, minStock: 6 },
+      { name: 'Tinh Chất Phục Hồi Tóc Argan 100ml', cat: 'Mỹ phẩm bán lẻ', unit: 'Chai', price: 360000, cost: 195000, stock: 12, minStock: 4 },
+      { name: 'Cắt Tỉa & Tạo Kiểu Tóc Nữ', cat: 'Tóc & Tạo kiểu', unit: 'Lượt', price: 150000, cost: 20000, stock: 99, minStock: 5 },
+      { name: 'Sữa Rửa Mặt Thảo Mộc Dịu Nhẹ', cat: 'Mỹ phẩm bán lẻ', unit: 'Tuýp', price: 290000, cost: 155000, stock: 3, minStock: 5 },
+      { name: 'Liệu Trình 5 Buổi Trẻ Hóa Da', cat: 'Liệu trình', unit: 'Gói', price: 1950000, cost: 320000, stock: 20, minStock: 2, recipe: [{ idx: 0, qty: 8 }, { idx: 2, qty: 5 }] },
+    ],
+    materials: [
+      { name: 'Tinh Chất Serum B5 Phục Hồi (Lần)', unit: 'Lần', cost: 18000, stock: 45, minStock: 10 },
+      { name: 'Thảo Dược Gội Đầu Thiên Nhiên (Gói)', unit: 'Gói', cost: 22000, stock: 30, minStock: 8 },
+      { name: 'Mặt Nạ Dẻo Vàng 24K (Gói)', unit: 'Gói', cost: 28000, stock: 35, minStock: 8 },
+    ],
+    semis: [
+      { name: 'Nước Cốt Thảo Dược Nấu Sẵn (Ca)', unit: 'Ca', cost: 25000, stock: 12, minStock: 3, recipe: [{ idx: 1, qty: 1 }] },
+      { name: 'Khay Chăm Sóc Da Tiêu Chuẩn', unit: 'Khay', cost: 48000, stock: 10, minStock: 3, recipe: [{ idx: 0, qty: 1 }, { idx: 2, qty: 1 }] },
+    ],
+    bookings: [
+      'Chị My đặt lịch gội đầu dưỡng sinh (Giường 2)',
+      'Chị Hằng hẹn chăm sóc da chuyên sâu 15h30',
+      'Bạn Trâm đặt làm bộ Nail mắt mèo + design',
+      'Chị Nhi cọc giữ lịch trang điểm dự tiệc cuối tuần',
+    ],
+  },
+  wedding: {
+    catIdx: 12,
+    defaultChannel: 'Tại Studio',
+    channels: ['Tại Studio', 'Facebook / Fanpage', 'TikTok', 'Giới thiệu'],
+    area: 'Phòng thử váy & Tư vấn cưới',
+    suppliers: ['Xưởng Váy Cưới Luxury', 'Vựa Hoa Tươi Nhập Khẩu', 'Xưởng In Photobook Cao Cấp'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Khánh Vy', role: 'Tư vấn & Thử váy cưới', payPerShift: 250000, otRate: 50000, allowance: 700000 },
+      { id: 'EMP-200002', name: 'Lê Minh Tuấn', role: 'Photographer chính', payPerShift: 450000, otRate: 90000, allowance: 1000000 },
+      { id: 'EMP-200003', name: 'Trần Ngọc Hân', role: 'Makeup Artist', payPerShift: 380000, otRate: 75000, allowance: 800000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Thuê Váy Cưới Đuôi Cá Luxury', cat: 'Váy cưới & Vest', unit: 'Bộ', price: 4500000, cost: 450000, stock: 6, minStock: 2 },
+      { name: 'Thuê Vest Chú Rể Bespoke', cat: 'Váy cưới & Vest', unit: 'Bộ', price: 1500000, cost: 150000, stock: 10, minStock: 2 },
+      { name: 'Gói Chụp Pre-Wedding Phim Trường', cat: 'Chụp ảnh Studio / Ngoại cảnh', unit: 'Gói', price: 6800000, cost: 2100000, stock: 99, minStock: 2, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Trang Điểm Cô Dâu Ngày Cưới (Tại Nhà)', cat: 'Trang điểm & Hoa', unit: 'Lượt', price: 2500000, cost: 900000, stock: 99, minStock: 2 },
+      { name: 'Hoa Cầm Tay Cô Dâu Tươi Nhập Khẩu', cat: 'Trang điểm & Hoa', unit: 'Bó', price: 850000, cost: 405000, stock: 4, minStock: 5, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }] },
+      { name: 'Thuê Áo Dài Ăn Hỏi Cặp Đôi (Lụa)', cat: 'Váy cưới & Vest', unit: 'Bộ', price: 2200000, cost: 250000, stock: 8, minStock: 2 },
+      { name: 'Gói Chụp Phóng Sự Cưới 2 Máy Full Ngày', cat: 'Phóng sự cưới', unit: 'Gói', price: 8500000, cost: 3200000, stock: 99, minStock: 2 },
+      { name: 'In Ảnh Cổng Ép Gỗ Mica 60x90cm', cat: 'Chụp ảnh Studio / Ngoại cảnh', unit: 'Tấm', price: 950000, cost: 380000, stock: 15, minStock: 3 },
+      { name: 'Thuê Photobooth Tiệc Cưới 3 Giờ', cat: 'Phóng sự cưới', unit: 'Gói', price: 4200000, cost: 1400000, stock: 20, minStock: 2 },
+      { name: 'Phụ Kiện Cài Tóc & Voan Cô Dâu', cat: 'Trang điểm & Hoa', unit: 'Bộ', price: 450000, cost: 180000, stock: 3, minStock: 5 },
+      { name: 'Combo Ngày Cưới (Váy + Vest + Makeup + Hoa)', cat: 'Gói cưới trọn gói', unit: 'Gói', price: 8500000, cost: 1900000, stock: 12, minStock: 2, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { kind: 'PRD', idx: 1, qty: 1 }, { idx: 0, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Hoa Tươi Nhập Khẩu (Bó Nguyên Liệu)', unit: 'Bó', cost: 320000, stock: 12, minStock: 3 },
+      { name: 'Ruy Băng Lụa & Phụ Kiện Cài Tóc', unit: 'Bộ', cost: 85000, stock: 30, minStock: 6 },
+      { name: 'Phôi Album Photobook Cao Cấp 30x30', unit: 'Cuốn', cost: 480000, stock: 15, minStock: 4 },
+    ],
+    semis: [
+      { name: 'Bộ Vest + Áo Dài Đã Giặt Ủi Sẵn', unit: 'Bộ', cost: 120000, stock: 8, minStock: 2, recipe: [{ idx: 1, qty: 0.5 }] },
+      { name: 'Layout Thiết Kế Album Pre-Wedding', unit: 'Cuốn', cost: 520000, stock: 6, minStock: 2, recipe: [{ idx: 2, qty: 1 }] },
+    ],
+    bookings: [
+      'Anh Minh & Chị Hoa hẹn thử váy cưới buổi chiều',
+      'Ekip chụp Pre-Wedding phim trường L’amour 08h00',
+      'Chị Thảo đặt trang điểm cô dâu & hoa cầm tay 15/01',
+      'Anh Duy hẹn duyệt layout album & lấy ảnh cổng',
+    ],
+  },
+  flower_gift: {
+    catIdx: 13,
+    defaultChannel: 'Tại shop hoa (POS)',
+    channels: ['Tại shop hoa (POS)', 'Zalo / Hotline đặt hoa', 'Shopee', 'Khách doanh nghiệp'],
+    area: 'Quầy cắm hoa & Giao đơn',
+    suppliers: ['Chợ Hoa Đêm Hồ Thị Kỷ', 'Nhà Vườn Hoa Đà Lạt', 'Kho Phụ Liệu Gói Hoa & Chậu'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Ngọc Mai', role: 'Florist trưởng', payPerShift: 240000, otRate: 45000, allowance: 500000 },
+      { id: 'EMP-200002', name: 'Trần Văn Hải', role: 'Giao hoa hỏa tốc', payPerShift: 200000, otRate: 40000, allowance: 450000 },
+      { id: 'EMP-200003', name: 'Lê Bảo Trân', role: 'Phụ cắm hoa & Thu ngân', payPerShift: 185000, otRate: 35000, allowance: 350000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Bó Hoa Hồng Đỏ Ecuador 15 Bông', cat: 'Hoa bó & Hoa hộp', unit: 'Bó', price: 650000, cost: 310000, stock: 12, minStock: 3, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }] },
+      { name: 'Kệ Hoa Khai Trương Hồng Phát 2 Tầng', cat: 'Kệ hoa khai trương', unit: 'Kệ', price: 1450000, cost: 690000, stock: 6, minStock: 2, recipe: [{ idx: 0, qty: 2 }, { idx: 1, qty: 2 }] },
+      { name: 'Giỏ Hoa Hướng Dương Chúc Mừng', cat: 'Hoa bó & Hoa hộp', unit: 'Giỏ', price: 550000, cost: 260000, stock: 10, minStock: 3 },
+      { name: 'Chậu Lan Hồ Điệp Trắng 5 Cành', cat: 'Cây cảnh & Bonsai', unit: 'Chậu', price: 1650000, cost: 980000, stock: 5, minStock: 2 },
+      { name: 'Chậu Sen Đá Mix Tiểu Cảnh Để Bàn', cat: 'Cây cảnh & Bonsai', unit: 'Chậu', price: 185000, cost: 85000, stock: 24, minStock: 5 },
+      { name: 'Cây Kim Tiền Phong Thủy Chậu Sứ', cat: 'Cây cảnh & Bonsai', unit: 'Chậu', price: 320000, cost: 165000, stock: 14, minStock: 4 },
+      { name: 'Bó Hoa Baby Trắng + Thiệp Chúc Mừng', cat: 'Hoa bó & Hoa hộp', unit: 'Bó', price: 390000, cost: 175000, stock: 4, minStock: 6 },
+      { name: 'Hộp Hoa Sáp Thơm 19 Bông Kèm Đèn', cat: 'Quà tặng & Gấu bông', unit: 'Hộp', price: 295000, cost: 145000, stock: 18, minStock: 4 },
+      { name: 'Gấu Bông Tốt Nghiệp + Bó Hoa Mini', cat: 'Quà tặng & Gấu bông', unit: 'Bộ', price: 240000, cost: 115000, stock: 3, minStock: 5 },
+      { name: 'Bình Gốm Cắm Hoa Thủ Công Bát Tràng', cat: 'Phụ kiện & Chậu', unit: 'Cái', price: 210000, cost: 110000, stock: 16, minStock: 4 },
+      { name: 'Combo Kệ Hoa + Banner + Giao Hỏa Tốc', cat: 'Kệ hoa khai trương', unit: 'Bộ', price: 1650000, cost: 780000, stock: 8, minStock: 2, recipe: [{ kind: 'PRD', idx: 1, qty: 1 }, { idx: 1, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Hoa Hồng & Cát Tường Tươi Đà Lạt (Bó)', unit: 'Bó', cost: 165000, stock: 25, minStock: 6 },
+      { name: 'Giấy Gói Hoa, Xốp Oasis & Ruy Băng (Bộ)', unit: 'Bộ', cost: 45000, stock: 40, minStock: 10 },
+      { name: 'Chậu Sứ & Giá Thể Đất Sạch Trồng Cây', unit: 'Bộ', cost: 52000, stock: 30, minStock: 8 },
+    ],
+    semis: [
+      { name: 'Cốt Xốp Kệ Hoa Khai Trương Cắm Lá Sẵn', unit: 'Cái', cost: 110000, stock: 6, minStock: 2, recipe: [{ idx: 1, qty: 1 }] },
+      { name: 'Chậu Tiểu Cảnh Sen Đá Trồng Sẵn', unit: 'Chậu', cost: 72000, stock: 12, minStock: 3, recipe: [{ idx: 2, qty: 1 }] },
+    ],
+    bookings: [
+      'Đặt kệ hoa khai trương giao 08h30 sáng mai Quận 1',
+      'Khách đặt bó hoa hồng 15 bông kèm thiệp sinh nhật',
+      'Công ty đặt 4 chậu cây kim tiền khai trương văn phòng',
+      'Hẹn gói quà & hoa sáp tặng lễ tốt nghiệp',
+    ],
+  },
+  electronics: {
+    catIdx: 14,
+    defaultChannel: 'Tại cửa hàng (POS)',
+    channels: ['Tại cửa hàng (POS)', 'Shopee', 'TikTok Shop', 'Zalo / Website'],
+    area: 'Quầy bán máy & Kỹ thuật',
+    suppliers: ['NPP Linh Kiện Điện Tử Sài Gòn', 'Kho Phụ Kiện Apple & Anker', 'Tổng Kho Điện Máy Miền Nam'],
+    staff: [
+      { id: 'EMP-200001', name: 'Trần Hoàng Long', role: 'Kỹ thuật sửa chữa & Cài đặt', payPerShift: 280000, otRate: 55000, allowance: 700000 },
+      { id: 'EMP-200002', name: 'Nguyễn Minh Quân', role: 'Tư vấn bán máy & Phụ kiện', payPerShift: 220000, otRate: 45000, allowance: 500000 },
+      { id: 'EMP-200003', name: 'Lê Thị Thu Hà', role: 'Thu ngân & Bảo hành IMEI', payPerShift: 200000, otRate: 40000, allowance: 400000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Tai Nghe Bluetooth TWS Chống Ồn', cat: 'Phụ kiện công nghệ', unit: 'Chiếc', price: 690000, cost: 430000, stock: 22, minStock: 5 },
+      { name: 'Củ Sạc Nhanh GaN 65W Đa Cổng', cat: 'Phụ kiện công nghệ', unit: 'Chiếc', price: 450000, cost: 275000, stock: 28, minStock: 6 },
+      { name: 'Pin Sạc Dự Phòng 20.000mAh PD 22.5W', cat: 'Phụ kiện công nghệ', unit: 'Chiếc', price: 520000, cost: 330000, stock: 18, minStock: 5 },
+      { name: 'Thay Pin Zin Chính Hãng iPhone (Bảo hành 12T)', cat: 'Sửa chữa & Thay thế', unit: 'Lượt', price: 650000, cost: 310000, stock: 40, minStock: 5, recipe: [{ idx: 0, qty: 1 }, { idx: 2, qty: 1 }] },
+      { name: 'Dán Kính Cường Lực Full Màn Hình', cat: 'Phụ kiện công nghệ', unit: 'Cái', price: 120000, cost: 28000, stock: 65, minStock: 15 },
+      { name: 'Camera Wifi Trong Nhà Xoay 360° 2K', cat: 'Điện máy & Gia dụng', unit: 'Chiếc', price: 620000, cost: 410000, stock: 14, minStock: 4 },
+      { name: 'Loa Bluetooth Di Động Chống Nước', cat: 'Điện máy & Gia dụng', unit: 'Chiếc', price: 950000, cost: 640000, stock: 3, minStock: 4 },
+      { name: 'Chuột Không Dây Văn Phòng Silent', cat: 'Phụ kiện công nghệ', unit: 'Chiếc', price: 240000, cost: 135000, stock: 30, minStock: 6 },
+      { name: 'Bàn Phím Cơ Không Dây Layout 75%', cat: 'Phụ kiện công nghệ', unit: 'Chiếc', price: 1150000, cost: 780000, stock: 4, minStock: 5 },
+      { name: 'Vệ Sinh Laptop & Tra Keo Tản Nhiệt', cat: 'Sửa chữa & Thay thế', unit: 'Lượt', price: 180000, cost: 35000, stock: 99, minStock: 5, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Combo Lắp Camera + Thẻ Nhớ 64GB + Công Lắp', cat: 'Combo Lắp đặt', unit: 'Bộ', price: 890000, cost: 520000, stock: 10, minStock: 3, recipe: [{ kind: 'PRD', idx: 5, qty: 1 }, { idx: 1, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Pin Linh Kiện Zin Chuẩn Dung Lượng', unit: 'Viên', cost: 270000, stock: 24, minStock: 6 },
+      { name: 'Thẻ Nhớ MicroSD 64GB Class 10', unit: 'Chiếc', cost: 85000, stock: 32, minStock: 8 },
+      { name: 'Keo Tản Nhiệt + Seal Chống Nước + Vệ Sinh', unit: 'Bộ', cost: 25000, stock: 50, minStock: 10 },
+    ],
+    semis: [
+      { name: 'Bộ Dụng Cụ Lắp Đặt Camera Đi Dây Sẵn', unit: 'Bộ', cost: 95000, stock: 10, minStock: 3, recipe: [{ idx: 1, qty: 1 }] },
+      { name: 'Kit Bảo Dưỡng Máy Tính Đóng Sẵn', unit: 'Bộ', cost: 42000, stock: 14, minStock: 4, recipe: [{ idx: 2, qty: 1 }] },
+    ],
+    bookings: [
+      'Anh Tuấn hẹn thay pin iPhone 13 Pro lúc 14h',
+      'Khách đặt lịch lắp 2 camera Wifi tại cửa hàng',
+      'Hẹn vệ sinh laptop & nâng cấp SSD chiều nay',
+      'Khách hẹn kiểm tra bảo hành loa Bluetooth',
+    ],
+  },
+  garage: {
+    catIdx: 15,
+    defaultChannel: 'Tại xưởng',
+    channels: ['Tại xưởng', 'Đặt lịch Zalo / Hotline', 'Khách đội xe / Công ty'],
+    area: 'Xưởng dịch vụ Gara',
+    suppliers: ['NPP Phụ Tùng Miền Nam', 'Đại Lý Dầu Nhớt Castrol', 'Kho Lốp & Ắc Quy Thành Phát'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Văn Hùng', role: 'Thợ máy chính', payPerShift: 320000, otRate: 60000, allowance: 800000 },
+      { id: 'EMP-200002', name: 'Phạm Quốc Đạt', role: 'Thợ gầm & Điện lạnh', payPerShift: 280000, otRate: 55000, allowance: 600000 },
+      { id: 'EMP-200003', name: 'Trần Thị Lan', role: 'Cố vấn dịch vụ & Thu ngân', payPerShift: 230000, otRate: 45000, allowance: 500000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Combo Thay Nhớt Castrol + Lọc Nhớt', cat: 'Bảo dưỡng', unit: 'Lần', price: 780000, cost: 515000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }] },
+      { name: 'Vệ Sinh Kim Phun & Buồng Đốt', cat: 'Bảo dưỡng', unit: 'Lần', price: 650000, cost: 180000, stock: 99, minStock: 5 },
+      { name: 'Bộ Má Phanh Trước Brembo', cat: 'Phụ tùng', unit: 'Bộ', price: 1350000, cost: 890000, stock: 4, minStock: 5 },
+      { name: 'Lốp Michelin Primacy 205/55R16', cat: 'Lốp & Ắc quy', unit: 'Cái', price: 2450000, cost: 1980000, stock: 8, minStock: 4 },
+      { name: 'Ắc Quy Varta 65Ah (Bảo hành 12T)', cat: 'Lốp & Ắc quy', unit: 'Bình', price: 1750000, cost: 1380000, stock: 6, minStock: 2 },
+      { name: 'Cân Chỉnh Thước Lái & Góc Đặt Bánh Xe', cat: 'Công thợ', unit: 'Lần', price: 450000, cost: 80000, stock: 99, minStock: 5 },
+      { name: 'Vệ Sinh Dàn Lạnh Nội Soi + Nạp Gas', cat: 'Bảo dưỡng', unit: 'Lần', price: 850000, cost: 240000, stock: 99, minStock: 5, recipe: [{ idx: 2, qty: 0.5 }] },
+      { name: 'Rửa Xe Bọt Tuyết & Hút Bụi Nội Thất', cat: 'Bảo dưỡng', unit: 'Lần', price: 120000, cost: 25000, stock: 99, minStock: 5 },
+      { name: 'Thay Nhớt Xe Tay Ga Motul Scooter 1L', cat: 'Bảo dưỡng', unit: 'Lần', price: 210000, cost: 135000, stock: 30, minStock: 8 },
+      { name: 'Gạt Mưa Silicon Bosch (Cặp)', cat: 'Phụ tùng', unit: 'Cặp', price: 320000, cost: 185000, stock: 3, minStock: 5 },
+      { name: 'Gói Bảo Dưỡng Cấp 20.000km Toàn Diện', cat: 'Bảo dưỡng', unit: 'Gói', price: 1650000, cost: 740000, stock: 30, minStock: 3, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Nhớt Tổng Hợp Castrol 5W-30 (Bình 4L)', unit: 'Bình', cost: 420000, stock: 16, minStock: 4 },
+      { name: 'Lọc Nhớt Chính Hãng Toyota', unit: 'Cái', cost: 95000, stock: 24, minStock: 6 },
+      { name: 'Nước Làm Mát Động Cơ Đỏ (Bình 4L)', unit: 'Bình', cost: 165000, stock: 18, minStock: 4 },
+    ],
+    semis: [
+      { name: 'Bộ Kit Bảo Dưỡng Nhanh (Nhớt + Lọc + Nước Mát)', unit: 'Bộ', cost: 680000, stock: 8, minStock: 2, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
+      { name: 'Dung Dịch Vệ Sinh Giàn Lạnh Pha Sẵn', unit: 'Bình', cost: 140000, stock: 10, minStock: 3, recipe: [{ idx: 2, qty: 0.5 }] },
+    ],
+    bookings: [
+      'Xe 51A-888.99 (Vios) hẹn thay nhớt & bảo dưỡng 09h00',
+      'Xe 51G-234.56 (Mazda 3) đặt lịch vệ sinh dàn lạnh',
+      'Đội xe Công ty Vận Tải Xanh hẹn kiểm tra lốp',
+      'Xe 51H-771.22 hẹn thay má phanh trước chiều nay',
+    ],
+  },
+  transport: {
+    catIdx: 16,
+    defaultChannel: 'Tại bến / Chành',
+    channels: ['Tại bến / Chành', 'Khách hợp đồng', 'Giao hàng COD', 'Zalo điều phối'],
+    area: 'Bãi xe & Kho nhận hàng',
+    suppliers: ['Trạm Nhiên Liệu Petrolimex', 'NCC Bao Bì & Thùng Chành', 'Trạm Bảo Trì Xe Tải'],
+    staff: [
+      { id: 'EMP-200001', name: 'Võ Minh Tài', role: 'Điều phối vận đơn', payPerShift: 230000, otRate: 45000, allowance: 500000 },
+      { id: 'EMP-200002', name: 'Huỳnh Quốc Khánh', role: 'Tài xế tuyến Cần Thơ', payPerShift: 310000, otRate: 60000, allowance: 900000 },
+      { id: 'EMP-200003', name: 'Đặng Thanh Bình', role: 'Bốc xếp & Kiểm kiện', payPerShift: 200000, otRate: 40000, allowance: 400000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Cước Chành SG – Cần Thơ (Kiện < 20kg)', cat: 'Tuyến cố định', unit: 'Kiện', price: 65000, cost: 35000, stock: 99, minStock: 5, recipe: [{ idx: 2, qty: 0.05 }] },
+      { name: 'Cước Chành SG – Đà Lạt (Kiện < 20kg)', cat: 'Tuyến cố định', unit: 'Kiện', price: 85000, cost: 45000, stock: 99, minStock: 5 },
+      { name: 'Cước Chành SG – Nha Trang (Kiện < 20kg)', cat: 'Tuyến cố định', unit: 'Kiện', price: 95000, cost: 52000, stock: 99, minStock: 5 },
+      { name: 'Giao Hàng Nội Thành Hỏa Tốc', cat: 'Giao hàng chành', unit: 'Chuyến', price: 120000, cost: 65000, stock: 99, minStock: 5 },
+      { name: 'Bao Nguyên Xe Tải 1.5 Tấn (Nội Tỉnh)', cat: 'Tuyến cố định', unit: 'Chuyến', price: 1450000, cost: 850000, stock: 99, minStock: 5 },
+      { name: 'Phí Thu Hộ COD & Chuyển Hoàn', cat: 'Thu hộ COD', unit: 'Kiện', price: 25000, cost: 10000, stock: 99, minStock: 5 },
+      { name: 'Đóng Thùng Gỗ Bảo Vệ Hàng Dễ Vỡ', cat: 'Giao hàng chành', unit: 'Kiện', price: 180000, cost: 95000, stock: 20, minStock: 4 },
+      { name: 'Gửi Xe Máy Theo Tuyến Liên Tỉnh', cat: 'Tuyến cố định', unit: 'Chiếc', price: 480000, cost: 240000, stock: 30, minStock: 4 },
+      { name: 'Thùng Carton 5 Lớp Chành Xe (Bán lẻ)', cat: 'Phụ liệu đóng kiện', unit: 'Thùng', price: 32000, cost: 18000, stock: 4, minStock: 10 },
+      { name: 'Màng PE Quấn Kiện Chống Ẩm', cat: 'Phụ liệu đóng kiện', unit: 'Cuộn', price: 110000, cost: 75000, stock: 3, minStock: 6 },
+      { name: 'Gói Đóng Kiện + Gửi Chành Cần Thơ', cat: 'Giao hàng chành', unit: 'Kiện', price: 110000, cost: 53000, stock: 40, minStock: 5, recipe: [{ idx: 1, qty: 1 }, { idx: 0, qty: 0.1 }] },
+    ],
+    materials: [
+      { name: 'Màng PE Quấn Kiện Hàng (Cuộn)', unit: 'Cuộn', cost: 75000, stock: 24, minStock: 6 },
+      { name: 'Thùng Carton 5 Lớp Đóng Chành', unit: 'Thùng', cost: 18000, stock: 80, minStock: 15 },
+      { name: 'Tem Mã Vận Đơn Nhiệt (Cuộn)', unit: 'Cuộn', cost: 32000, stock: 18, minStock: 5 },
+    ],
+    semis: [
+      { name: 'Kiện Thùng Lót Mút Chống Sốc Sẵn', unit: 'Kiện', cost: 28000, stock: 20, minStock: 5, recipe: [{ idx: 1, qty: 1 }, { idx: 0, qty: 0.1 }] },
+      { name: 'Bộ Chứng Từ Kèm Tem Vận Đơn Tuyến', unit: 'Bộ', cost: 5000, stock: 50, minStock: 10, recipe: [{ idx: 2, qty: 0.1 }] },
+    ],
+    bookings: [
+      'Xưởng Gỗ đặt nguyên xe tải 1.5 tấn chở hàng đi Long An',
+      'Shop Hoa Tươi hẹn gửi 6 kiện đi Cần Thơ chuyến 20h',
+      'Chị Lan đặt lịch lấy hàng chuyển nhà nội thành sáng mai',
+      'Đối tác Nội thất đặt gửi 3 kiện kính đi Đà Lạt',
+    ],
+  },
+  construction: {
+    catIdx: 17,
+    defaultChannel: 'Chủ thầu / Công trình',
+    channels: ['Chủ thầu / Công trình', 'Tại kho (POS)', 'Khách lẻ tự sửa', 'Zalo báo giá'],
+    area: 'Kho vật tư xây dựng',
+    suppliers: ['Nhà Máy Xi Măng Hà Tiên', 'Tổng Kho Thép Pomina', 'NPP Sơn & Thiết Bị Điện Nước'],
+    staff: [
+      { id: 'EMP-200001', name: 'Trần Văn Dũng', role: 'Thủ kho vật tư', payPerShift: 240000, otRate: 45000, allowance: 600000 },
+      { id: 'EMP-200002', name: 'Nguyễn Hoàng Nam', role: 'Tài xế xe tải giao hàng', payPerShift: 260000, otRate: 50000, allowance: 800000 },
+      { id: 'EMP-200003', name: 'Lê Thị Thu', role: 'Kế toán công nợ', payPerShift: 215000, otRate: 40000, allowance: 500000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Xi Măng Hà Tiên PCB40 (Bao 50kg)', cat: 'Xi măng & Cát đá', unit: 'Bao', price: 94000, cost: 81000, stock: 180, minStock: 30 },
+      { name: 'Thép Cây Pomina Ø10 (Cây 11.7m)', cat: 'Sắt thép', unit: 'Cây', price: 118000, cost: 103000, stock: 95, minStock: 20 },
+      { name: 'Gạch Lát Nền Granite 60x60', cat: 'Gạch ốp lát', unit: 'm²', price: 185000, cost: 145000, stock: 120, minStock: 20 },
+      { name: 'Sơn Nước Nội Thất Dulux 18L', cat: 'Sơn & Chống thấm', unit: 'Thùng', price: 1650000, cost: 1320000, stock: 4, minStock: 6 },
+      { name: 'Cát Xây Tô Sạch (m³)', cat: 'Xi măng & Cát đá', unit: 'm³', price: 420000, cost: 340000, stock: 32, minStock: 8 },
+      { name: 'Ống Nhựa Bình Minh Ø90 (Cây 4m)', cat: 'Điện nước', unit: 'Cây', price: 165000, cost: 132000, stock: 45, minStock: 10 },
+      { name: 'Gạch Ống Tuynel Đồng Nai (Thiên)', cat: 'Gạch ốp lát', unit: 'Thiên', price: 1350000, cost: 1120000, stock: 18, minStock: 4 },
+      { name: 'Dây Điện Cadivi CVV 2x2.5 (Cuộn 100m)', cat: 'Điện nước', unit: 'Cuộn', price: 1180000, cost: 980000, stock: 14, minStock: 4 },
+      { name: 'Chống Thấm Sika Latex TH (Can 5L)', cat: 'Sơn & Chống thấm', unit: 'Can', price: 690000, cost: 540000, stock: 3, minStock: 5 },
+      { name: 'Bồn Nước Inox Sơn Hà 1000L Đứng', cat: 'Điện nước', unit: 'Bồn', price: 3250000, cost: 2680000, stock: 5, minStock: 2 },
+      { name: 'Combo Vật Tư Đổ Bê Tông (10 Bao XM + Cát + Đá)', cat: 'Xi măng & Cát đá', unit: 'Bộ', price: 1750000, cost: 1510000, stock: 15, minStock: 3, recipe: [{ kind: 'PRD', idx: 0, qty: 10 }, { idx: 0, qty: 1 }, { idx: 1, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Cát Vàng Bê Tông Rửa Sạch (m³)', unit: 'm³', cost: 340000, stock: 35, minStock: 8 },
+      { name: 'Đá 1x2 Xanh Đồng Nai (m³)', unit: 'm³', cost: 360000, stock: 28, minStock: 8 },
+      { name: 'Phụ Gia Chống Thấm Sika Latex (Lít)', unit: 'Lít', cost: 115000, stock: 40, minStock: 10 },
+    ],
+    semis: [
+      { name: 'Vữa Trộn Sẵn Chống Thấm (Bao 25kg)', unit: 'Bao', cost: 92000, stock: 20, minStock: 5, recipe: [{ idx: 0, qty: 0.05 }, { idx: 2, qty: 0.3 }] },
+      { name: 'Bộ Phụ Kiện Nối Ống Nước Tiêu Chuẩn', unit: 'Bộ', cost: 85000, stock: 18, minStock: 4, recipe: [{ idx: 2, qty: 0.2 }] },
+    ],
+    bookings: [
+      'Thầu Hùng hẹn giao 30 bao xi măng + 2m³ cát công trình Q.7',
+      'Anh Sơn Bình Chánh đặt giữ 3 thùng sơn Dulux 18L',
+      'Công trình Nhà Bè hẹn giao 4 thiên gạch ống sáng mai',
+      'Đội điện nước hẹn lấy 5 cuộn dây Cadivi & ống Ø90',
+    ],
+  },
+  interior: {
+    catIdx: 18,
+    defaultChannel: 'Showroom',
+    channels: ['Showroom', 'Tư vấn công trình', 'Zalo / Facebook', 'Khách kiến trúc sư'],
+    area: 'Showroom & Xưởng gỗ',
+    suppliers: ['Kho Gỗ An Cường', 'NPP Phụ Kiện Blum & Hafele', 'Xưởng Đá Ceramic & Kính'],
+    staff: [
+      { id: 'EMP-200001', name: 'Lê Hoàng Long', role: 'Kiến trúc sư & Khảo sát', payPerShift: 380000, otRate: 75000, allowance: 1000000 },
+      { id: 'EMP-200002', name: 'Nguyễn Tấn Phát', role: 'Thợ mộc trưởng xưởng', payPerShift: 340000, otRate: 65000, allowance: 800000 },
+      { id: 'EMP-200003', name: 'Phạm Thùy Dương', role: 'Tư vấn Showroom & Thu ngân', payPerShift: 240000, otRate: 45000, allowance: 500000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Tủ Bếp Acrylic An Cường (md)', cat: 'Tủ bếp & Phụ kiện', unit: 'md', price: 4800000, cost: 2250000, stock: 10, minStock: 3, recipe: [{ idx: 0, qty: 2 }, { idx: 1, qty: 4 }] },
+      { name: 'Giường Ngủ Gỗ Sồi 1m8x2m', cat: 'Nội thất phòng ngủ', unit: 'Cái', price: 8900000, cost: 5600000, stock: 3, minStock: 4 },
+      { name: 'Bộ Bàn Ăn 6 Ghế Mặt Đá Ceramic', cat: 'Nội thất phòng khách', unit: 'Bộ', price: 11500000, cost: 7400000, stock: 4, minStock: 2 },
+      { name: 'Thi Công Vách TV Lam Sóng (m²)', cat: 'Thi công trọn gói', unit: 'm²', price: 1350000, cost: 720000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 0.5 }] },
+      { name: 'Tủ Quần Áo Cánh Kính Khung Nhôm (m²)', cat: 'Nội thất phòng ngủ', unit: 'm²', price: 3200000, cost: 1950000, stock: 12, minStock: 3, recipe: [{ idx: 0, qty: 1.5 }, { idx: 1, qty: 2 }] },
+      { name: 'Sofa Băng Da Microfiber 2m4', cat: 'Nội thất phòng khách', unit: 'Bộ', price: 14500000, cost: 9200000, stock: 3, minStock: 4 },
+      { name: 'Bàn Làm Việc Gỗ MDF Phủ Melamine 1m4', cat: 'Nội thất văn phòng', unit: 'Cái', price: 2450000, cost: 1350000, stock: 8, minStock: 3 },
+      { name: 'Rèm Cửa 2 Lớp Chống Nắng Cao Cấp (md)', cat: 'Rèm & Trang trí', unit: 'md', price: 980000, cost: 520000, stock: 25, minStock: 5 },
+      { name: 'Nệm Cao Su Thiên Nhiên 1m8x2m 10cm', cat: 'Nội thất phòng ngủ', unit: 'Tấm', price: 6900000, cost: 4500000, stock: 6, minStock: 2 },
+      { name: 'Kệ Tivi Gỗ Công Nghiệp 2m', cat: 'Nội thất phòng khách', unit: 'Cái', price: 3600000, cost: 2100000, stock: 7, minStock: 2 },
+      { name: 'Combo Nội Thất Phòng Ngủ Master (Giường + Tủ + Bàn)', cat: 'Thi công trọn gói', unit: 'Bộ', price: 19500000, cost: 12400000, stock: 5, minStock: 2, recipe: [{ kind: 'SEM', idx: 0, qty: 2 }, { idx: 2, qty: 3 }] },
+    ],
+    materials: [
+      { name: 'Ván MDF Chống Ẩm An Cường 17mm (Tấm)', unit: 'Tấm', cost: 520000, stock: 24, minStock: 6 },
+      { name: 'Bộ Bản Lề Giảm Chấn Blum', unit: 'Bộ', cost: 165000, stock: 40, minStock: 10 },
+      { name: 'Ray Trượt Bi 3 Tầng Hafele (Cặp)', unit: 'Bộ', cost: 195000, stock: 32, minStock: 8 },
+    ],
+    semis: [
+      { name: 'Khung Thùng Tủ Bếp Cắt CNC Sẵn (md)', unit: 'md', cost: 1450000, stock: 6, minStock: 2, recipe: [{ idx: 0, qty: 2 }] },
+      { name: 'Cánh Tủ Phủ Acrylic Dán Cạnh Sẵn', unit: 'Tấm', cost: 680000, stock: 10, minStock: 3, recipe: [{ idx: 0, qty: 1 }] },
+    ],
+    bookings: [
+      'Khảo sát đo đạc tủ bếp căn hộ Vinhomes A12',
+      'Anh Nam hẹn xem mẫu gỗ & đá Ceramic tại Showroom',
+      'Lịch lắp đặt giường & tủ áo nhà phố Thảo Điền',
+      'Chị Hạnh hẹn chốt phối cảnh 3D phòng khách',
+    ],
+  },
+  rental: {
+    catIdx: 19,
+    defaultChannel: 'Thu trực tiếp',
+    channels: ['Thu trực tiếp', 'Chuyển khoản hàng tháng', 'Booking / AirBnB'],
+    area: 'Văn phòng quản lý khu trọ',
+    suppliers: ['Vật Tư Bảo Trì Điện Nước', 'Tiệm Giặt Ủi & Ga Gối', 'Điện Lạnh Minh Tâm'],
+    staff: [
+      { id: 'EMP-200001', name: 'Cô Tư Quản Gia', role: 'Quản lý & Ghi điện nước', payPerShift: 200000, otRate: 40000, allowance: 500000 },
+      { id: 'EMP-200002', name: 'Anh Ba Bảo Vệ', role: 'Trực cổng & An ninh', payPerShift: 185000, otRate: 35000, allowance: 400000 },
+      { id: 'EMP-200003', name: 'Nguyễn Minh Quân', role: 'Bảo trì điện nước', payPerShift: 220000, otRate: 45000, allowance: 350000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Tiền Phòng Đơn Có Máy Lạnh (Tháng)', cat: 'Tiền phòng', unit: 'Phòng', price: 2800000, cost: 350000, stock: 12, minStock: 2 },
+      { name: 'Tiền Phòng Đôi Có Gác Lửng (Tháng)', cat: 'Tiền phòng', unit: 'Phòng', price: 3500000, cost: 420000, stock: 8, minStock: 2 },
+      { name: 'Phòng Studio Ban Công Full Nội Thất', cat: 'Tiền phòng', unit: 'Phòng', price: 4800000, cost: 650000, stock: 5, minStock: 1 },
+      { name: 'Phòng Homestay Nghỉ Đêm (1 Đêm)', cat: 'Tiền phòng', unit: 'Đêm', price: 550000, cost: 140000, stock: 6, minStock: 2, recipe: [{ idx: 2, qty: 0.2 }] },
+      { name: 'Tiền Điện Sinh Hoạt (kWh)', cat: 'Điện / Nước', unit: 'kWh', price: 3800, cost: 3100, stock: 999, minStock: 50 },
+      { name: 'Tiền Nước Máy (m³)', cat: 'Điện / Nước', unit: 'm³', price: 18000, cost: 14000, stock: 999, minStock: 20 },
+      { name: 'Phí Wifi, Rác & Giữ Xe (Tháng)', cat: 'Dịch vụ chung', unit: 'Phòng', price: 150000, cost: 50000, stock: 25, minStock: 5 },
+      { name: 'Phí Vệ Sinh & Bàn Giao Phòng Mới', cat: 'Cọc & Phí khác', unit: 'Lần', price: 350000, cost: 150000, stock: 20, minStock: 4 },
+      { name: 'Cho Thuê Ki-ốt Mặt Tiền (Tháng)', cat: 'Tiền phòng', unit: 'Phòng', price: 6500000, cost: 500000, stock: 3, minStock: 4 },
+      { name: 'Dịch Vụ Giặt Sấy Chăn Ga (Lần)', cat: 'Dịch vụ chung', unit: 'Lần', price: 80000, cost: 35000, stock: 4, minStock: 6 },
+      { name: 'Combo Nhận Phòng Mới (Khóa + Ga Gối)', cat: 'Cọc & Phí khác', unit: 'Bộ', price: 550000, cost: 380000, stock: 8, minStock: 2, recipe: [{ idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Bóng Đèn LED 18W Dự Phòng', unit: 'Cái', cost: 45000, stock: 20, minStock: 5 },
+      { name: 'Ổ Khóa Chống Cắt & Chìa Từ', unit: 'Bộ', cost: 120000, stock: 12, minStock: 3 },
+      { name: 'Bộ Ga Gối Cotton Thay Mới', unit: 'Bộ', cost: 260000, stock: 8, minStock: 3 },
+    ],
+    semis: [
+      { name: 'Bộ Chìa Khóa + Thẻ Từ Cổng Đã Mã Hóa', unit: 'Bộ', cost: 145000, stock: 6, minStock: 2, recipe: [{ idx: 1, qty: 1 }] },
+      { name: 'Bộ Vật Tư Bảo Trì Phòng Nhanh', unit: 'Bộ', cost: 95000, stock: 8, minStock: 2, recipe: [{ idx: 0, qty: 2 }] },
+    ],
+    bookings: [
+      'Anh Long hẹn xem phòng 201 có máy lạnh lúc 17h',
+      'Chị Trang cọc giữ phòng Studio P.305 đầu tháng tới',
+      'Bạn Khoa hẹn bàn giao trả phòng P.105 & hoàn cọc',
+      'Khách đặt phòng Homestay cuối tuần 2 đêm',
+    ],
+  },
+  equipment_rental: {
+    catIdx: 20,
+    defaultChannel: 'Tại tiệm cho thuê',
+    channels: ['Tại tiệm cho thuê', 'Đặt lịch Zalo / FB', 'Khách đoàn / Sự kiện'],
+    area: 'Quầy giao nhận thiết bị',
+    suppliers: ['NPP Máy Ảnh & Ống Kính', 'Xưởng May Trang Phục Biểu Diễn', 'Kho Đồ Cắm Trại & Outdoor'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Minh Khoa', role: 'Kỹ thuật kiểm máy & Bàn giao', payPerShift: 240000, otRate: 45000, allowance: 500000 },
+      { id: 'EMP-200002', name: 'Trần Thảo My', role: 'Thu ngân & Hợp đồng cọc', payPerShift: 200000, otRate: 40000, allowance: 400000 },
+      { id: 'EMP-200003', name: 'Lê Quốc Đạt', role: 'Vệ sinh & Bảo quản thiết bị', payPerShift: 185000, otRate: 35000, allowance: 350000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Thuê Body Sony A7 IV (Ngày)', cat: 'Máy ảnh & Quay phim', unit: 'Ngày', price: 450000, cost: 85000, stock: 6, minStock: 2, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 1 }] },
+      { name: 'Thuê Lens Sony 24-70mm GM II (Ngày)', cat: 'Máy ảnh & Quay phim', unit: 'Ngày', price: 350000, cost: 65000, stock: 5, minStock: 2 },
+      { name: 'Thuê Gimbal DJI RS3 Pro (Ngày)', cat: 'Máy ảnh & Quay phim', unit: 'Ngày', price: 250000, cost: 45000, stock: 6, minStock: 2 },
+      { name: 'Thuê Lều Cắm Trại Glamping 4 Người (Ngày)', cat: 'Đồ cắm trại & Outdoor', unit: 'Ngày', price: 280000, cost: 55000, stock: 12, minStock: 3 },
+      { name: 'Thuê Bộ Đàm & Micro Không Dây Sự Kiện', cat: 'Âm thanh & Ánh sáng', unit: 'Ngày', price: 180000, cost: 35000, stock: 16, minStock: 4 },
+      { name: 'Thuê Vest & Trang Phục Biểu Diễn (Lần)', cat: 'Trang phục cho thuê', unit: 'Bộ', price: 250000, cost: 60000, stock: 20, minStock: 4, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Thuê Xe Tay Ga Tự Lái (Ngày)', cat: 'Xe tự lái', unit: 'Ngày', price: 160000, cost: 40000, stock: 10, minStock: 3 },
+      { name: 'Thuê Đèn Studio Nanlite 300W + Softbox', cat: 'Âm thanh & Ánh sáng', unit: 'Ngày', price: 260000, cost: 50000, stock: 4, minStock: 5 },
+      { name: 'Thuê Thẻ Nhớ CFexpress & Pin Dự Phòng', cat: 'Phụ kiện cho thuê', unit: 'Ngày', price: 80000, cost: 15000, stock: 3, minStock: 6 },
+      { name: 'Phí Vệ Sinh Sensor & Giặt Đồ Thuê', cat: 'Cọc & Phí dịch vụ', unit: 'Lần', price: 120000, cost: 35000, stock: 30, minStock: 5 },
+      { name: 'Combo Kit Quay Vlog (Body + Lens + Mic)', cat: 'Combo Kit thuê', unit: 'Ngày', price: 720000, cost: 140000, stock: 5, minStock: 2, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { kind: 'PRD', idx: 1, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Pin AA / Pin Máy Ảnh Sạc Dự Phòng (Viên)', unit: 'Viên', cost: 45000, stock: 40, minStock: 10 },
+      { name: 'Khăn Lau Lens & Dung Dịch Vệ Sinh Quang Học', unit: 'Bộ', cost: 35000, stock: 25, minStock: 6 },
+      { name: 'Túi Hấp & Nước Giặt Ủi Trang Phục', unit: 'Lần', cost: 28000, stock: 35, minStock: 8 },
+    ],
+    semis: [
+      { name: 'Vali Kit Đóng Gói Sẵn Cho Thuê Quay Ngoại Cảnh', unit: 'Bộ', cost: 95000, stock: 6, minStock: 2, recipe: [{ idx: 0, qty: 2 }, { idx: 1, qty: 1 }] },
+      { name: 'Bộ Lều + Đèn Cắm Trại Kiểm Tra Sẵn', unit: 'Bộ', cost: 75000, stock: 8, minStock: 2, recipe: [{ idx: 0, qty: 2 }] },
+    ],
+    bookings: [
+      'Anh Khoa thuê Body Sony A7 IV + Lens 24-70 (2 ngày)',
+      'Nhóm bạn trẻ thuê 3 lều cắm trại đi Hồ Trị An cuối tuần',
+      'Đoàn sự kiện thuê 6 bộ đàm & đèn Studio 300W',
+      'Bạn Minh hẹn trả xe tự lái & nhận lại cọc 18h00',
+    ],
+  },
+  sports_fitness: {
+    catIdx: 21,
+    defaultChannel: 'Tại CLB / Quầy lễ tân',
+    channels: ['Tại CLB / Quầy lễ tân', 'Đặt sân Zalo', 'Hội viên gia hạn'],
+    area: 'Quầy lễ tân CLB Thể thao',
+    suppliers: ['NPP Whey Protein & Dinh Dưỡng', 'Tổng Kho Vợt Cầu Lông & Pickleball', 'NCC Đồ Tập Thể Thao'],
+    staff: [
+      { id: 'EMP-200001', name: 'HLV. Trần Hoàng Nam', role: 'PT trưởng & Điều phối sân', payPerShift: 320000, otRate: 65000, allowance: 700000 },
+      { id: 'EMP-200002', name: 'Nguyễn Ngọc Ánh', role: 'Lễ tân & Thu phí hội viên', payPerShift: 200000, otRate: 40000, allowance: 450000 },
+      { id: 'EMP-200003', name: 'Phạm Văn Huy', role: 'Quản lý sân & Vợt cầu lông', payPerShift: 190000, otRate: 35000, allowance: 350000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Gói Tập Gym & Yoga 1 Tháng Full-Day', cat: 'Gói hội viên', unit: 'Gói', price: 650000, cost: 140000, stock: 99, minStock: 5 },
+      { name: 'Gói Tập PT Kèm Riêng 12 Buổi', cat: 'Gói hội viên', unit: 'Gói', price: 4200000, cost: 1800000, stock: 50, minStock: 3 },
+      { name: 'Thuê Sân Pickleball / Cầu Lông (1 Giờ)', cat: 'Sân bãi & Đặt giờ', unit: 'Giờ', price: 140000, cost: 35000, stock: 99, minStock: 5 },
+      { name: 'Vé Tập Lẻ Theo Ngày (Drop-in)', cat: 'Gói hội viên', unit: 'Lượt', price: 70000, cost: 15000, stock: 99, minStock: 5 },
+      { name: 'Ống Cầu Lông Thành Công (12 Quả)', cat: 'Phụ kiện thể thao', unit: 'Ống', price: 245000, cost: 190000, stock: 24, minStock: 6 },
+      { name: 'Vợt Pickleball Carbon 16mm', cat: 'Phụ kiện thể thao', unit: 'Chiếc', price: 1350000, cost: 880000, stock: 4, minStock: 5 },
+      { name: 'Nước Bù Khoáng Revive / Điện Giải (Chai)', cat: 'Đồ uống dinh dưỡng', unit: 'Chai', price: 15000, cost: 9000, stock: 72, minStock: 15 },
+      { name: 'Ly Whey Protein Shake Pha Sẵn', cat: 'Đồ uống dinh dưỡng', unit: 'Ly', price: 45000, cost: 22000, stock: 40, minStock: 8, recipe: [{ idx: 0, qty: 0.035 }, { idx: 1, qty: 1 }] },
+      { name: 'Căng Cước Vợt Cầu Lông (Công + Cước)', cat: 'Dịch vụ vợt', unit: 'Lần', price: 190000, cost: 85000, stock: 30, minStock: 5, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Quấn Cán Vợt Chống Trượt', cat: 'Phụ kiện thể thao', unit: 'Cái', price: 25000, cost: 11000, stock: 3, minStock: 10 },
+      { name: 'Combo 2 Giờ Sân + 1 Ống Cầu + 4 Nước', cat: 'Combo sân bãi', unit: 'Bộ', price: 540000, cost: 280000, stock: 20, minStock: 3, recipe: [{ kind: 'PRD', idx: 2, qty: 2 }, { kind: 'PRD', idx: 4, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Bột Whey Protein Isolate (kg)', unit: 'kg', cost: 520000, stock: 8, minStock: 2 },
+      { name: 'Ly Nhựa & Ống Hút Shake 500ml', unit: 'Cái', cost: 1500, stock: 120, minStock: 30 },
+      { name: 'Cước Đan Vợt Yonex BG65 (Sợi)', unit: 'Sợi', cost: 78000, stock: 25, minStock: 6 },
+    ],
+    semis: [
+      { name: 'Hộp Bột Pre-Workout Chia Sẵn 10 Liều', unit: 'Hộp', cost: 190000, stock: 6, minStock: 2, recipe: [{ idx: 0, qty: 0.3 }] },
+      { name: 'Bộ Đồ Tập + Khăn Tắm Thuê Sẵn', unit: 'Bộ', cost: 20000, stock: 15, minStock: 4, recipe: [{ idx: 1, qty: 1 }] },
+    ],
+    bookings: [
+      'Nhóm Anh Huy đặt sân số 2 (19:00–21:00) tối nay',
+      'Chị Linh hẹn tập PT buổi thứ 5 lúc 17h30',
+      'CLB Giao Hữu đặt 2 sân Pickleball sáng Chủ nhật',
+      'Bạn Nam hẹn lấy vợt mới căng cước lúc 18h',
+    ],
+  },
+  books_stationery: {
+    catIdx: 22,
+    defaultChannel: 'Tại cửa hàng (POS)',
+    channels: ['Tại cửa hàng (POS)', 'Đơn in ấn Zalo', 'Shopee', 'Khách trường học / Công ty'],
+    area: 'Quầy VPP & Máy in Photocopy',
+    suppliers: ['NPP Giấy Double A & Thiên Long', 'NXB Trẻ & Nhã Nam', 'Kho Mực In & Vật Tư Quảng Cáo'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Minh Tuấn', role: 'Kỹ thuật in ấn & Thiết kế', payPerShift: 230000, otRate: 45000, allowance: 500000 },
+      { id: 'EMP-200002', name: 'Phạm Ngọc Hân', role: 'Thu ngân & Bán VPP', payPerShift: 190000, otRate: 35000, allowance: 400000 },
+      { id: 'EMP-200003', name: 'Lê Thanh Bình', role: 'Đóng gáy & Giao hồ sơ', payPerShift: 180000, otRate: 35000, allowance: 350000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Giấy In Double A A4 80gsm (Ram 500 Tờ)', cat: 'Giấy & VPP', unit: 'Ram', price: 89000, cost: 72000, stock: 45, minStock: 10 },
+      { name: 'Bút Bi Thiên Long TL-027 (Hộp 20 Cây)', cat: 'Giấy & VPP', unit: 'Hộp', price: 78000, cost: 58000, stock: 30, minStock: 6 },
+      { name: 'Sổ Tay Bìa Da A5 Khắc Tên', cat: 'Sách & Sổ tay', unit: 'Cuốn', price: 115000, cost: 62000, stock: 22, minStock: 5 },
+      { name: 'Photocopy Đen Trắng A4 (Lô 100 Trang)', cat: 'In ấn & Photocopy', unit: 'Lô', price: 35000, cost: 14000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 0.2 }, { idx: 1, qty: 0.05 }] },
+      { name: 'In Màu 2 Mặt Giấy Couche A4 (10 Tờ)', cat: 'In ấn & Photocopy', unit: 'Lô', price: 40000, cost: 18000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 0.04 }, { idx: 1, qty: 0.1 }] },
+      { name: 'In Tờ Rơi Quảng Cáo A5 (Combo 500 Tờ)', cat: 'In ấn & Photocopy', unit: 'Combo', price: 350000, cost: 165000, stock: 50, minStock: 5, recipe: [{ idx: 0, qty: 0.5 }, { idx: 1, qty: 0.4 }] },
+      { name: 'Đóng Gáy Xoắn + Bìa Kính Tài Liệu', cat: 'In ấn & Photocopy', unit: 'Cuốn', price: 18000, cost: 7000, stock: 80, minStock: 15, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Sách Kỹ Năng Quản Trị Kinh Doanh', cat: 'Sách & Sổ tay', unit: 'Cuốn', price: 165000, cost: 112000, stock: 4, minStock: 5 },
+      { name: 'Balo Học Sinh Chống Gù Tiểu Học', cat: 'Dụng cụ học tập', unit: 'Chiếc', price: 390000, cost: 245000, stock: 12, minStock: 3 },
+      { name: 'Bìa Còng Lưu Hồ Sơ A4 7cm', cat: 'Giấy & VPP', unit: 'Chiếc', price: 48000, cost: 31000, stock: 3, minStock: 8 },
+      { name: 'Combo VPP Văn Phòng Cơ Bản (Giấy + Bút + Bìa)', cat: 'Combo VPP', unit: 'Bộ', price: 210000, cost: 145000, stock: 15, minStock: 3, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { kind: 'PRD', idx: 1, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Giấy In Công Nghiệp A4/A3 (Ram 500 Tờ)', unit: 'Ram', cost: 65000, stock: 60, minStock: 15 },
+      { name: 'Mực In Laser & Màu Chính Hãng (Hộp)', unit: 'Hộp', cost: 320000, stock: 10, minStock: 3 },
+      { name: 'Lò Xo Nhựa + Bìa Kiếng Đóng Cuốn (Bộ)', unit: 'Bộ', cost: 6500, stock: 90, minStock: 20 },
+    ],
+    semis: [
+      { name: 'Tập Tài Liệu In Sẵn Chưa Đóng Gáy', unit: 'Cuốn', cost: 22000, stock: 12, minStock: 3, recipe: [{ idx: 0, qty: 0.2 }, { idx: 1, qty: 0.05 }] },
+      { name: 'Bộ Catalogue Mẫu Đã Cán Màng', unit: 'Bộ', cost: 45000, stock: 10, minStock: 3, recipe: [{ idx: 0, qty: 0.1 }] },
+    ],
+    bookings: [
+      'Công ty Minh Phát đặt in 500 tờ rơi A5 lấy chiều nay',
+      'Sinh viên hẹn nhận 12 cuốn luận văn đóng bìa cứng mạ vàng',
+      'Trường Tiểu học đặt 20 ram giấy A4 & 10 hộp bút bi',
+      'Khách hẹn lấy 200 thiệp mời in màu sáng mai',
+    ],
+  },
+  jewelry_watch: {
+    catIdx: 23,
+    defaultChannel: 'Tại cửa hàng (POS)',
+    channels: ['Tại cửa hàng (POS)', 'Zalo / Facebook', 'Shopee Mall', 'Khách đặt chế tác'],
+    area: 'Quầy trang sức & Kính mắt',
+    suppliers: ['Xưởng Chế Tác Bạc & Đá Quý PN', 'NPP Gọng Kính & Tròng Hàn Quốc', 'Kho Đồng Hồ Chính Hãng'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Ngọc Trân', role: 'Tư vấn trang sức & Đo thị lực', payPerShift: 260000, otRate: 50000, allowance: 600000 },
+      { id: 'EMP-200002', name: 'Trần Quốc Bảo', role: 'Kỹ thuật cắt tròng & Sửa đồng hồ', payPerShift: 280000, otRate: 55000, allowance: 700000 },
+      { id: 'EMP-200003', name: 'Lê Thanh Tâm', role: 'Thu ngân & Bảo hành', payPerShift: 210000, otRate: 40000, allowance: 450000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Dây Chuyền Bạc 925 Đính Đá CZ', cat: 'Trang sức bạc', unit: 'Chiếc', price: 680000, cost: 340000, stock: 16, minStock: 4, recipe: [{ idx: 0, qty: 1 }, { idx: 2, qty: 1 }] },
+      { name: 'Nhẫn Bạc Đôi Khắc Tên Theo Yêu Cầu', cat: 'Trang sức bạc', unit: 'Cặp', price: 950000, cost: 480000, stock: 12, minStock: 3, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Vòng Tay Đá Phong Thủy Thạch Anh Tím', cat: 'Phong thủy', unit: 'Chiếc', price: 540000, cost: 260000, stock: 18, minStock: 4 },
+      { name: 'Gọng Kính Titan Siêu Nhẹ + Tròng Chống Ánh Sáng Xanh', cat: 'Mắt kính', unit: 'Chiếc', price: 890000, cost: 430000, stock: 14, minStock: 4, recipe: [{ idx: 1, qty: 2 }, { idx: 2, qty: 1 }] },
+      { name: 'Kính Mát Phân Cực Chống Tia UV400', cat: 'Mắt kính', unit: 'Chiếc', price: 620000, cost: 310000, stock: 15, minStock: 4 },
+      { name: 'Đồng Hồ Nam Dây Thép Chống Nước 5ATM', cat: 'Đồng hồ', unit: 'Chiếc', price: 2450000, cost: 1480000, stock: 4, minStock: 5 },
+      { name: 'Đồng Hồ Nữ Dây Da Mặt Vuông Tối Giản', cat: 'Đồng hồ', unit: 'Chiếc', price: 1850000, cost: 1120000, stock: 6, minStock: 2 },
+      { name: 'Thay Pin Đồng Hồ Thụy Sĩ + Vệ Sinh Máy', cat: 'Dịch vụ sửa chữa', unit: 'Lần', price: 180000, cost: 45000, stock: 50, minStock: 8 },
+      { name: 'Đánh Bóng & Xi Mới Trang Sức Bạc', cat: 'Dịch vụ sửa chữa', unit: 'Lần', price: 90000, cost: 20000, stock: 50, minStock: 8 },
+      { name: 'Bông Tai Bạc Khuyên Tròn Tối Giản', cat: 'Trang sức bạc', unit: 'Đôi', price: 320000, cost: 155000, stock: 3, minStock: 6 },
+      { name: 'Combo Quà Tặng Dây Chuyền + Bông Tai Hộp Nhung', cat: 'Trang sức bạc', unit: 'Bộ', price: 920000, cost: 470000, stock: 8, minStock: 2, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { idx: 2, kind: 'MAT', qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Phôi Đá CZ & Móc Khóa Bạc 925 (Bộ)', unit: 'Bộ', cost: 110000, stock: 24, minStock: 6 },
+      { name: 'Phôi Tròng Kính Chiết Suất 1.61 Chống UV (Cái)', unit: 'Cái', cost: 135000, stock: 30, minStock: 8 },
+      { name: 'Hộp Nhung Trang Sức + Khăn Lau Bạc', unit: 'Bộ', cost: 28000, stock: 50, minStock: 10 },
+    ],
+    semis: [
+      { name: 'Tròng Kính Đã Mài Theo Số Độ Khách', unit: 'Cặp', cost: 280000, stock: 6, minStock: 2, recipe: [{ idx: 1, qty: 2 }] },
+      { name: 'Dây Chuyền Bạc Đã Gắn Đá Chờ Khắc Tên', unit: 'Chiếc', cost: 310000, stock: 8, minStock: 2, recipe: [{ idx: 0, qty: 1 }] },
+    ],
+    bookings: [
+      'Anh Hải hẹn đo mắt & cắt tròng kính cận mới lúc 16h',
+      'Chị Vy hẹn lấy cặp nhẫn bạc khắc tên kỷ niệm',
+      'Khách hẹn thay pin & kiểm tra chống nước đồng hồ',
+      'Khách đặt xem mẫu dây chuyền quà sinh nhật',
+    ],
+  },
+  pet_agri: {
+    catIdx: 24,
+    defaultChannel: 'Tại cửa hàng (POS)',
+    channels: ['Tại cửa hàng (POS)', 'Đặt lịch Pet Spa', 'Zalo / Shopee', 'Giao sỉ nông hộ'],
+    area: 'Quầy Pet Shop & Vật tư nông nghiệp',
+    suppliers: ['NPP Thức Ăn Chó Mèo Royal Canin', 'Công Ty Phân Bón & Hạt Giống Miền Tây', 'Kho Phụ Kiện Thú Cưng'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Ngọc Huyền', role: 'Groomer tắm cắt tỉa thú cưng', payPerShift: 240000, otRate: 45000, allowance: 550000 },
+      { id: 'EMP-200002', name: 'Trần Văn Lộc', role: 'Tư vấn vật tư & Giao bao', payPerShift: 210000, otRate: 40000, allowance: 450000 },
+      { id: 'EMP-200003', name: 'Lê Thị Mỹ Dung', role: 'Thu ngân & Đặt lịch Spa', payPerShift: 190000, otRate: 35000, allowance: 350000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Hạt Royal Canin Poodle Adult 1.5kg', cat: 'Thức ăn thú cưng', unit: 'Túi', price: 365000, cost: 285000, stock: 18, minStock: 5 },
+      { name: 'Pate Mèo Whiskas Cá Ngừ (Thùng 24 Gói)', cat: 'Thức ăn thú cưng', unit: 'Thùng', price: 290000, cost: 228000, stock: 14, minStock: 4 },
+      { name: 'Cát Vệ Sinh Mèo Đậu Nành 6L', cat: 'Phụ kiện thú cưng', unit: 'Túi', price: 115000, cost: 78000, stock: 26, minStock: 6 },
+      { name: 'Combo Tắm Sấy + Vệ Sinh Tai Móng (< 5kg)', cat: 'Pet Spa & Grooming', unit: 'Lần', price: 180000, cost: 45000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 1 }] },
+      { name: 'Cắt Tỉa Tạo Kiểu Thú Cưng Trọn Gói', cat: 'Pet Spa & Grooming', unit: 'Lần', price: 350000, cost: 85000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 1 }] },
+      { name: 'Vòng Cổ Kèm Chuông + Dây Dắt Chó Mèo', cat: 'Phụ kiện thú cưng', unit: 'Bộ', price: 125000, cost: 68000, stock: 4, minStock: 6 },
+      { name: 'Phân Bón Hữu Cơ Vi Sinh (Bao 25kg)', cat: 'Vật tư nông nghiệp', unit: 'Bao', price: 185000, cost: 142000, stock: 35, minStock: 8 },
+      { name: 'Thuốc Dưỡng Rễ & Kích Hoa NPK (Chai 500ml)', cat: 'Vật tư nông nghiệp', unit: 'Chai', price: 95000, cost: 62000, stock: 28, minStock: 6 },
+      { name: 'Hạt Giống Rau Sạch Gia Đình (Combo 5 Gói)', cat: 'Vật tư nông nghiệp', unit: 'Combo', price: 65000, cost: 34000, stock: 3, minStock: 6, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Thức Ăn Cá Koi Nhật Bản (Túi 5kg)', cat: 'Thức ăn thú cưng', unit: 'Túi', price: 420000, cost: 325000, stock: 10, minStock: 3 },
+      { name: 'Combo Chăm Sóc Cún Mới Nuôi (Hạt + Sữa Tắm + Dây)', cat: 'Combo chăm sóc', unit: 'Bộ', price: 540000, cost: 375000, stock: 8, minStock: 2, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { idx: 0, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Sữa Tắm Khử Mùi SOS Cho Chó Mèo (Lượt)', unit: 'Lượt', cost: 22000, stock: 40, minStock: 10 },
+      { name: 'Chế Phẩm Sinh Học Ủ Phân & Xử Lý Đất (kg)', unit: 'kg', cost: 48000, stock: 24, minStock: 6 },
+      { name: 'Hạt Giống + Viên Nén Xơ Dừa Ươm Cây', unit: 'Bộ', cost: 28000, stock: 30, minStock: 8 },
+    ],
+    semis: [
+      { name: 'Giá Thể Trồng Rau Hữu Cơ Trộn Sẵn (Bao 10kg)', unit: 'Bao', cost: 38000, stock: 16, minStock: 4, recipe: [{ idx: 1, qty: 0.4 }] },
+      { name: 'Set Bánh Thưởng + Xương Gặm Sạch Răng', unit: 'Túi', cost: 45000, stock: 12, minStock: 3, recipe: [{ idx: 0, qty: 0.2 }] },
+    ],
+    bookings: [
+      'Bé Corgi Milo hẹn tắm sấy & cắt tỉa lúc 15h00',
+      'Bé Mèo Anh Lông Ngắn hẹn cạo lông & vệ sinh tai',
+      'Bác Ba đặt giao 10 bao phân hữu cơ về vườn sáng mai',
+      'Chị Thảo hẹn gửi bé Poodle khách sạn thú cưng 2 ngày',
+    ],
+  },
+  textile_garment: {
+    catIdx: 25,
+    defaultChannel: 'Xưởng & Khách sỉ',
+    channels: ['Xưởng & Khách sỉ', 'Đơn đặt may đồng phục', 'Chành xe giao tỉnh', 'Tại kho vải'],
+    area: 'Kho vải & Chuyền may gia công',
+    suppliers: ['Nhà Máy Dệt Nhuộm Bình Dương', 'Kho Phụ Liệu Chỉ May & Cúc Tân Bình', 'Xưởng In Thêu Logo'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Thị Hạnh', role: 'Tổ trưởng chuyền may', payPerShift: 290000, otRate: 55000, allowance: 700000 },
+      { id: 'EMP-200002', name: 'Trần Văn Sơn', role: 'Thợ cắt rập & Kiểm vải', payPerShift: 270000, otRate: 50000, allowance: 600000 },
+      { id: 'EMP-200003', name: 'Lê Ngọc Phương', role: 'Kế toán kho & Đơn may', payPerShift: 220000, otRate: 40000, allowance: 450000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Vải Cotton 100% 2 Chiều (Cây 22kg)', cat: 'Vải cây bán sỉ', unit: 'Cây', price: 3150000, cost: 2480000, stock: 16, minStock: 4 },
+      { name: 'Vải Thun Cá Sấu Poly May Polo (Kg)', cat: 'Vải cây bán sỉ', unit: 'kg', price: 118000, cost: 88000, stock: 120, minStock: 25 },
+      { name: 'Vải Kaki Thành Công Bảo Hộ (Mét)', cat: 'Vải cây bán sỉ', unit: 'Mét', price: 65000, cost: 46000, stock: 240, minStock: 40 },
+      { name: 'Gia Công Áo Thun Đồng Phục Cổ Tròn', cat: 'Đơn gia công', unit: 'Cái', price: 85000, cost: 48000, stock: 150, minStock: 20, recipe: [{ idx: 0, qty: 0.25 }, { idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
+      { name: 'Gia Công Áo Polo Đồng Phục Thêu Logo', cat: 'Đơn gia công', unit: 'Cái', price: 125000, cost: 72000, stock: 100, minStock: 20, recipe: [{ idx: 0, qty: 0.3 }, { idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
+      { name: 'Quần Tây Công Sở May Sẵn (Lô 10 Cái)', cat: 'Thành phẩm may mặc', unit: 'Lô', price: 1850000, cost: 1250000, stock: 12, minStock: 3 },
+      { name: 'Áo Khoác Gió 2 Lớp Đồng Phục Shipper', cat: 'Đơn gia công', unit: 'Cái', price: 165000, cost: 105000, stock: 4, minStock: 10 },
+      { name: 'Tạp Dề Kaki Quán Cà Phê In Logo', cat: 'Thành phẩm may mặc', unit: 'Cái', price: 75000, cost: 38000, stock: 45, minStock: 10 },
+      { name: 'Chỉ May Công Nghiệp 5000m (Thùng 12 Cuộn)', cat: 'Phụ liệu may', unit: 'Thùng', price: 240000, cost: 175000, stock: 3, minStock: 5 },
+      { name: 'Dây Kéo & Cúc Nhựa Áo Polo (Túi 500)', cat: 'Phụ liệu may', unit: 'Túi', price: 195000, cost: 135000, stock: 18, minStock: 4 },
+      { name: 'Combo 20 Áo Đồng Phục Quán + Tạp Dề', cat: 'Đơn gia công', unit: 'Bộ', price: 3200000, cost: 1880000, stock: 10, minStock: 2, recipe: [{ kind: 'SEM', idx: 0, qty: 20 }, { idx: 2, qty: 20 }] },
+    ],
+    materials: [
+      { name: 'Vải Mộc Cotton / Cá Sấu Nguyên Cuộn (kg)', unit: 'kg', cost: 92000, stock: 180, minStock: 40 },
+      { name: 'Chỉ May + Cổ Bo + Cúc Áo (Bộ/Áo)', unit: 'Bộ', cost: 11000, stock: 300, minStock: 60 },
+      { name: 'Mực In Lụa / Decal Nhiệt & Túi OPP', unit: 'Bộ', cost: 7500, stock: 250, minStock: 50 },
+    ],
+    semis: [
+      { name: 'Thân Áo Đã Cắt Rập & In Logo Sẵn', unit: 'Cái', cost: 38000, stock: 60, minStock: 15, recipe: [{ idx: 0, qty: 0.25 }, { idx: 2, qty: 1 }] },
+      { name: 'Bo Cổ & Bo Tay Dệt Sẵn Theo Màu (Bộ)', unit: 'Bộ', cost: 12000, stock: 80, minStock: 20, recipe: [{ idx: 1, qty: 1 }] },
+    ],
+    bookings: [
+      'Công ty ABC hẹn duyệt mẫu vải & chốt đơn 200 áo Polo',
+      'Chuỗi Trà Sữa XYZ đặt gia công 50 tạp dề in logo',
+      'Khách sỉ chợ Tân Bình hẹn lấy 5 cây vải Cotton 100%',
+      'Xưởng in hẹn giao 150 thân áo đã ép nhiệt chiều nay',
+    ],
+  },
+  manufacturing_craft: {
+    catIdx: 26,
+    defaultChannel: 'Tại xưởng & Đại lý',
+    channels: ['Tại xưởng & Đại lý', 'Đơn hàng công trình', 'Zalo báo giá B2B', 'Giao chành xe'],
+    area: 'Xưởng cơ khí CNC & Gia công',
+    suppliers: ['Kho Thép Inox 304 Posco', 'NPP Que Hàn, Đá Cắt & Phụ Kiện', 'Kho Hạt Nhựa & Bao Bì Công Nghiệp'],
+    staff: [
+      { id: 'EMP-200001', name: 'Nguyễn Tấn Dũng', role: 'Tổ trưởng cơ khí CNC', payPerShift: 340000, otRate: 65000, allowance: 800000 },
+      { id: 'EMP-200002', name: 'Phạm Văn Cường', role: 'Thợ hàn Inox & Lắp ráp', payPerShift: 290000, otRate: 55000, allowance: 650000 },
+      { id: 'EMP-200003', name: 'Trần Thị Ngọc', role: 'Thủ kho vật tư & Xuất hàng', payPerShift: 220000, otRate: 40000, allowance: 450000, loginEnabled: false },
+    ],
+    products: [
+      { name: 'Bàn Thao Tác Inox 304 Công Nghiệp 1m5', cat: 'Thành phẩm gia công', unit: 'Cái', price: 2850000, cost: 1680000, stock: 8, minStock: 2, recipe: [{ idx: 0, qty: 18 }, { idx: 1, qty: 2 }] },
+      { name: 'Kệ Kho Hàng Sắt V Lỗ 5 Tầng', cat: 'Thành phẩm gia công', unit: 'Bộ', price: 1150000, cost: 690000, stock: 16, minStock: 4 },
+      { name: 'Gia Công Cắt Laser CNC Bản Mã Thép', cat: 'Gia công CNC', unit: 'Lô', price: 950000, cost: 480000, stock: 30, minStock: 5, recipe: [{ idx: 0, qty: 8 }] },
+      { name: 'Xe Đẩy Hàng Inox 4 Bánh Tải 300kg', cat: 'Thành phẩm gia công', unit: 'Chiếc', price: 1650000, cost: 980000, stock: 4, minStock: 5 },
+      { name: 'Thùng Nhựa Công Nghiệp Đựng Linh Kiện', cat: 'Bao bì & Nhựa', unit: 'Cái', price: 145000, cost: 88000, stock: 45, minStock: 10 },
+      { name: 'Hộp Quà Nến Thơm Thủ Công Sáp Đậu Nành', cat: 'Sản phẩm thủ công', unit: 'Hộp', price: 245000, cost: 115000, stock: 24, minStock: 6, recipe: [{ idx: 2, qty: 1 }] },
+      { name: 'Cửa Cổng Sắt Hộp Sơn Tĩnh Điện (m²)', cat: 'Gia công cơ khí', unit: 'm²', price: 1450000, cost: 890000, stock: 20, minStock: 4 },
+      { name: 'Tủ Điện Công Nghiệp Vỏ Sơn Tĩnh Điện', cat: 'Gia công CNC', unit: 'Chiếc', price: 1950000, cost: 1220000, stock: 3, minStock: 4 },
+      { name: 'Máng Rửa Tay Inox 3 Vòi Trường Học', cat: 'Thành phẩm gia công', unit: 'Chiếc', price: 4200000, cost: 2650000, stock: 5, minStock: 2, recipe: [{ idx: 0, qty: 24 }, { idx: 1, qty: 3 }] },
+      { name: 'Đá Cắt & Que Hàn Inox (Hộp)', cat: 'Vật tư tiêu hao', unit: 'Hộp', price: 165000, cost: 110000, stock: 22, minStock: 6 },
+      { name: 'Combo 2 Kệ Kho + 1 Xe Đẩy Hàng Xưởng', cat: 'Thành phẩm gia công', unit: 'Bộ', price: 3750000, cost: 2250000, stock: 6, minStock: 2, recipe: [{ kind: 'SEM', idx: 0, qty: 2 }, { kind: 'PRD', idx: 3, qty: 1 }] },
+    ],
+    materials: [
+      { name: 'Tấm & Ống Inox 304 Nguyên Liệu (kg)', unit: 'kg', cost: 72000, stock: 240, minStock: 50 },
+      { name: 'Que Hàn, Đá Mài & Sơn Tĩnh Điện (Bộ)', unit: 'Bộ', cost: 65000, stock: 45, minStock: 10 },
+      { name: 'Phụ Kiện Đóng Gói + Màng Bọc Công Nghiệp', unit: 'Bộ', cost: 35000, stock: 60, minStock: 12 },
+    ],
+    semis: [
+      { name: 'Khung Chân Kệ / Bàn Cắt Hàn Thô Sẵn', unit: 'Bộ', cost: 520000, stock: 10, minStock: 3, recipe: [{ idx: 0, qty: 6 }, { idx: 1, qty: 1 }] },
+      { name: 'Mặt Bàn Inox Đã Gấp Mép Đánh Bóng', unit: 'Tấm', cost: 680000, stock: 8, minStock: 2, recipe: [{ idx: 0, qty: 8 }] },
+    ],
+    bookings: [
+      'Đại lý Bình Dương hẹn nghiệm thu lô 10 bàn thao tác Inox',
+      'Xưởng Cơ Khí Q.12 đặt cắt CNC 40 bản mã thép 8mm',
+      'Nhà máy Thực phẩm hẹn lắp đặt máng rửa tay Inox sáng mai',
+      'Khách hàng đặt gia công 15 bộ kệ kho tải nặng',
+    ],
+  },
+};
+
+function generateSeededIndustryDataset(l1Key, seed, preset) {
+  const cc = String(seed.catIdx).padStart(2, '0');
+  const rng = createDeterministicRng(1000 + seed.catIdx * 137);
   const now = Date.now();
-  const fmtDate = (daysAgo) => {
+
+  const fmtDate = (daysAgo, hour = 10, minute = 15) => {
     const d = new Date(now - daysAgo * 86400000);
     const dd = String(d.getDate()).padStart(2, '0');
     const mm = String(d.getMonth() + 1).padStart(2, '0');
-    return { ts: d.getTime(), dateStr: `${dd}/${mm}/${d.getFullYear()}`, timeStr: `${dd}/${mm}/${d.getFullYear()} 10:15` };
-  };
-  const products = cfg.products.map((p, i) => ({
-    id: p.id || `PRD-${indKey.slice(0, 3).toUpperCase()}${101 + i}`,
-    name: p.name,
-    category: p.category,
-    unit: p.unit || 'Cái',
-    price: p.price || 0,
-    cost: p.cost || 0,
-    stock: p.stock ?? 20,
-    minStock: p.minStock ?? 5,
-    ...(p.isMaterial ? { isMaterial: true } : {}),
-    ...(p.isSemiFinished ? { isSemiFinished: true } : {}),
-    ...(p.recipe ? { recipe: p.recipe, deductMode: p.deductMode || 'recipe' } : {}),
-  }));
-  const sellable = products.filter((p) => !p.isMaterial && !p.isSemiFinished);
-  const materials = products.filter((p) => p.isMaterial || p.isSemiFinished);
-  const recipeProds = sellable.filter((p) => Array.isArray(p.recipe) && p.recipe.length > 0);
-
-  const orders = (cfg.orders || []).map((o, idx) => {
-    const dt = fmtDate(o.daysAgo ?? idx);
-    const item = sellable[o.prodIdx % sellable.length] || products[0];
-    const qty = o.qty || 1;
-    const total = (item?.price || 100000) * qty;
-    const custName = o.customerName || o.table || 'Khách lẻ';
+    const yyyy = d.getFullYear();
+    const hh = String(hour).padStart(2, '0');
+    const mi = String(minute).padStart(2, '0');
     return {
-      id: o.id || `POS-${820001 + idx + indKey.length * 10}`,
-      table: custName,
-      customerName: custName,
-      channel: o.channel || cfg.defaultChannel || 'Tại quầy (POS)',
-      paymentMethod: o.paymentMethod || (idx % 2 === 0 ? 'transfer' : 'cash'),
-      items: [{ id: item.id, name: item.name, price: item.price, qty }],
+      ts: d.getTime(),
+      iso: `${yyyy}-${mm}-${dd}`,
+      dateStr: `${dd}/${mm}/${yyyy}`,
+      timeStr: `${hh}:${mi}`,
+      fullTimeStr: `${dd}/${mm}/${yyyy} ${hh}:${mi}`,
+    };
+  };
+
+  // 1. 16 Products / Materials / Semi-finished
+  const products = buildSeededProducts(seed.catIdx, seed.products, seed.materials, seed.semis);
+  const sellable = products.filter((p) => !p.isMaterial && !p.isSemiFinished);
+  const materials = products.filter((p) => p.isMaterial);
+
+  // 2. Staff (3)
+  const rawStaff = seed.staff || DEMO_STAFF;
+  const staff = rawStaff.map((s, idx) => ({
+    id: s.id || `EMP-20000${idx + 1}`,
+    name: s.name,
+    phone: s.phone || `090${seed.catIdx % 10}${111222 + idx * 111111}`,
+    role: s.role || 'Nhân viên',
+    payPerShift: Number(s.payPerShift ?? s.shiftRate) || 200000,
+    otRate: Number(s.otRate) || 40000,
+    allowance: Number(s.allowance) || 500000,
+    bonus: Number(s.bonus) || 200000,
+    deduction: Number(s.deduction) || 0,
+    loginEnabled: s.loginEnabled !== undefined ? Boolean(s.loginEnabled) : idx < 2,
+    loginEmail:
+      s.loginEmail !== undefined
+        ? s.loginEmail
+        : idx === 0
+        ? `${l1Key}.thungan@gmail.com`
+        : idx === 1
+        ? `${l1Key}.quanly@gmail.com`
+        : '',
+    accessRole: s.accessRole || (idx === 1 ? 'manager' : 'staff'),
+    status: s.status || 'active',
+  }));
+
+  const customers = seed.customers || DEFAULT_CUSTOMERS_POOL;
+  const suppliers = seed.suppliers || ['Nhà cung cấp chính', 'Đại lý phân phối', 'Kho tổng vật tư'];
+  const channels = seed.channels && seed.channels.length ? seed.channels : [seed.defaultChannel || 'Tại quầy (POS)'];
+  const supportsShipping = Boolean(preset?.enableShipping) || channels.some((c) => /Shopee|TikTok|Zalo|Online|Giao/i.test(c));
+
+  // 3. 26 Orders across Today (6), 7 days (8), 30 days (12)
+  const daysDistribution = [
+    0, 0, 0, 0, 0, 0,
+    1, 1, 2, 2, 3, 4, 5, 6,
+    8, 10, 12, 14, 16, 18, 20, 22, 24, 25, 27, 28,
+  ];
+  const carrierByChannel = {
+    Shopee: 'Shopee Express (SPX)',
+    'TikTok Shop': 'J&T Express',
+    Lazada: 'GHN',
+    'Zalo / FB': 'GHTK',
+    'Khách sỉ / Đại lý': 'GHN',
+  };
+
+  const orders = daysDistribution.map((daysAgo, idx) => {
+    const hour = 8 + ((idx * 3 + Math.floor(rng() * 3)) % 13);
+    const minute = (idx * 17 + 10) % 60;
+    const dt = fmtDate(daysAgo, hour, minute);
+
+    const item1 = sellable[idx % sellable.length];
+    const item2 = idx % 3 === 0 ? sellable[(idx + 2) % sellable.length] : null;
+    const qty1 = 1 + (idx % 3);
+    const qty2 = item2 ? 1 + ((idx + 1) % 2) : 0;
+    const items = [
+      { id: item1.id, name: item1.name, price: item1.price, qty: qty1 },
+      ...(item2 ? [{ id: item2.id, name: item2.name, price: item2.price, qty: qty2 }] : []),
+    ];
+    const subtotal = items.reduce((sum, it) => sum + it.price * it.qty, 0);
+    const discount = idx % 5 === 0 ? Math.round((subtotal * 0.05) / 1000) * 1000 : 0;
+    const total = Math.max(0, subtotal - discount);
+
+    const cust = idx % 4 !== 3 ? customers[(idx + seed.catIdx) % customers.length] : null;
+    const channel = channels[idx % channels.length];
+
+    let paymentMethod = 'cash';
+    if (supportsShipping && idx % 5 === 1) paymentMethod = 'cod';
+    else if (idx % 5 === 2) paymentMethod = 'vietqr';
+    else if (idx % 5 === 3) paymentMethod = 'split';
+    else if (idx % 9 === 4) paymentMethod = 'debt';
+
+    const splitCashAmount = paymentMethod === 'split' ? Math.round((total * 0.4) / 1000) * 1000 : 0;
+    const splitQrAmount = paymentMethod === 'split' ? total - splitCashAmount : 0;
+    const debtAmount = paymentMethod === 'debt' ? total : 0;
+
+    let shippingStatus = 'completed';
+    let codStatus = 'none';
+    let expectedCodDate = '';
+    const carrier = carrierByChannel[channel] || (paymentMethod === 'cod' ? 'GHTK' : '');
+    let trackingCode = '';
+
+    if (paymentMethod === 'cod' || (supportsShipping && /Shopee|TikTok|Zalo/i.test(channel))) {
+      trackingCode = `FDL${cc}${String(8201 + idx).padStart(5, '0')}`;
+      if (daysAgo === 0) {
+        shippingStatus = idx % 2 === 0 ? 'new' : 'shipping';
+        if (paymentMethod === 'cod') {
+          codStatus = 'pending';
+          expectedCodDate = fmtDate(-3).iso;
+        }
+      } else if (daysAgo <= 3) {
+        shippingStatus = 'shipping';
+        if (paymentMethod === 'cod') {
+          codStatus = 'pending';
+          expectedCodDate = fmtDate(1).iso; // overdue COD
+        }
+      } else {
+        shippingStatus = 'completed';
+        if (paymentMethod === 'cod') {
+          codStatus = 'received';
+          expectedCodDate = fmtDate(daysAgo - 2).iso;
+        }
+      }
+    }
+
+    const emp = staff[idx % staff.length];
+    return {
+      id: `POS-82${cc}${String(idx + 1).padStart(2, '0')}`,
+      table: cust ? cust.name : 'Khách lẻ',
+      ...(cust ? { customerName: cust.name, customerPhone: cust.phone } : { customerName: 'Khách lẻ' }),
+      channel,
+      ...(carrier ? { carrier } : {}),
+      ...(trackingCode ? { trackingCode } : {}),
+      shippingStatus,
+      paymentMethod,
+      codStatus,
+      ...(expectedCodDate ? { expectedCodDate } : {}),
+      ...(debtAmount > 0 ? { debtAmount, status: 'unpaid' } : { status: 'completed' }),
+      splitCashAmount,
+      splitQrAmount,
+      items,
+      subtotal,
+      discount,
       total,
-      status: 'completed',
+      cashierId: emp?.id || '',
+      cashierName: emp?.name || '',
+      date: dt.iso,
       dateStr: dt.dateStr,
       timeStr: dt.timeStr,
       createdAt: dt.ts,
     };
   });
 
-  const cashbook = (cfg.cashbook || []).map((c, idx) => {
-    const dt = fmtDate(c.daysAgo ?? idx);
+  // 4. 16 Cashbook & Debt entries (6 out + 3 in + 4 customer debt + 3 supplier debt)
+  const cashbook = [
+    {
+      id: `TXN-61${cc}01`,
+      type: 'out',
+      expenseGroup: 'Mặt bằng',
+      title: 'Tiền thuê mặt bằng & kho bãi tháng này',
+      partner: 'Chủ mặt bằng',
+      amount: 6500000 + seed.catIdx * 200000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(22, 9, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}02`,
+      type: 'out',
+      expenseGroup: 'Điện nước',
+      title: 'Tiền điện, nước & Internet cửa hàng',
+      partner: 'EVN & VNPT',
+      amount: 1450000 + seed.catIdx * 50000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(15, 10, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}03`,
+      type: 'out',
+      expenseGroup: 'Nhân viên',
+      title: 'Tạm ứng lương & phụ cấp nhân sự giữa kỳ',
+      partner: staff[0]?.name || 'Nhân sự',
+      amount: 3200000 + seed.catIdx * 100000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(10, 17, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}04`,
+      type: 'out',
+      expenseGroup: 'Nhập hàng',
+      title: `Nhập hàng & vật tư đợt 1 từ ${suppliers[0]}`,
+      partner: suppliers[0],
+      amount: 2800000 + seed.catIdx * 120000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(6, 8, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}05`,
+      type: 'out',
+      expenseGroup: 'Bao bì & Tiêu hao',
+      title: 'Mua vật tư tiêu hao, bao bì & đóng gói',
+      partner: suppliers[2] || suppliers[0],
+      amount: 480000,
+      paymentMethod: 'cash',
+      ...(() => { const dt = fmtDate(2, 14, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}06`,
+      type: 'out',
+      expenseGroup: 'Marketing & KM',
+      title: 'Chi phí quảng cáo & khuyến mãi khách mới',
+      partner: 'Facebook / Zalo Ads',
+      amount: 650000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(0, 11, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}07`,
+      type: 'in',
+      title: `${customers[0].name} thanh toán công nợ đơn trước`,
+      partner: customers[0].name,
+      phone: customers[0].phone,
+      amount: 420000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(4, 15, 20); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}08`,
+      type: 'in',
+      title: `Thu tiền cọc đặt trước từ ${customers[1].name}`,
+      partner: customers[1].name,
+      phone: customers[1].phone,
+      amount: 500000,
+      paymentMethod: 'cash',
+      ...(() => { const dt = fmtDate(1, 16, 10); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}09`,
+      type: 'in',
+      title: supportsShipping ? 'Đối soát tiền COD đơn giao thành công' : `Hoàn tiền chiết khấu từ ${suppliers[0]}`,
+      partner: supportsShipping ? 'ĐVVC / Sàn TMĐT' : suppliers[0],
+      amount: 780000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(0, 9, 45); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `DEB-61${cc}10`,
+      type: 'debt',
+      debtType: 'customer',
+      title: `Ghi nợ đơn ${sellable[0]?.name || 'hàng hóa'}`,
+      partner: customers[0].name,
+      phone: customers[0].phone,
+      amount: Math.max(180000, (sellable[0]?.price || 100000) * 2),
+      paymentMethod: 'debt',
+      ...(() => { const dt = fmtDate(0, 10, 20); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `DEB-61${cc}11`,
+      type: 'debt',
+      debtType: 'customer',
+      title: `Khách quen ${customers[2].name} hẹn cuối tuần chuyển khoản`,
+      partner: customers[2].name,
+      phone: customers[2].phone,
+      amount: Math.max(240000, (sellable[1]?.price || 120000) * 2),
+      paymentMethod: 'debt',
+      ...(() => { const dt = fmtDate(2, 17, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `DEB-61${cc}12`,
+      type: 'debt',
+      debtType: 'customer',
+      title: `Công nợ đơn sỉ ${customers[3].name}`,
+      partner: customers[3].name,
+      phone: customers[3].phone,
+      amount: Math.max(350000, (sellable[2]?.price || 150000) * 3),
+      paymentMethod: 'debt',
+      ...(() => { const dt = fmtDate(5, 14, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `DEB-61${cc}13`,
+      type: 'debt',
+      debtType: 'customer',
+      title: `${customers[4].name} đặt cọc giữ hàng phần còn lại`,
+      partner: customers[4].name,
+      phone: customers[4].phone,
+      amount: Math.max(290000, sellable[3]?.price || 200000),
+      paymentMethod: 'debt',
+      ...(() => { const dt = fmtDate(9, 11, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `SUP-71${cc}14`,
+      type: 'debt',
+      debtType: 'supplier',
+      title: `Nhập hàng ${sellable[4]?.name || 'lô mới'} ghi nợ NCC`,
+      partner: suppliers[0],
+      amount: Math.max(450000, (sellable[4]?.cost || 100000) * 5),
+      paymentMethod: 'debt',
+      ...(() => { const dt = fmtDate(1, 9, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `SUP-71${cc}15`,
+      type: 'debt',
+      debtType: 'supplier',
+      title: `Công nợ nhập nguyên liệu ${materials[0]?.name || 'vật tư'}`,
+      partner: suppliers[1] || suppliers[0],
+      amount: Math.max(520000, (materials[0]?.cost || 80000) * 6),
+      paymentMethod: 'debt',
+      ...(() => { const dt = fmtDate(4, 15, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `SUP-71${cc}16`,
+      type: 'debt',
+      debtType: 'supplier',
+      title: `Công nợ bao bì & phụ liệu từ ${suppliers[2] || suppliers[0]}`,
+      partner: suppliers[2] || suppliers[0],
+      amount: Math.max(360000, (materials[2]?.cost || 40000) * 8),
+      paymentMethod: 'debt',
+      ...(() => { const dt = fmtDate(12, 10, 45); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+  ];
+
+  // 5. 7 Stock-In slips (STK-41{cc}01..07)
+  const stockTargets = [
+    { item: sellable[0], qty: 20, sup: suppliers[0], payMode: 'transfer', daysAgo: 18 },
+    { item: materials[0], qty: 15, sup: suppliers[1] || suppliers[0], payMode: 'cash', daysAgo: 14 },
+    { item: sellable[1], qty: 12, sup: suppliers[0], payMode: 'cash', daysAgo: 10 },
+    { item: materials[1], qty: 25, sup: suppliers[1] || suppliers[0], payMode: 'transfer', daysAgo: 6 },
+    { item: sellable[4], qty: 10, sup: suppliers[0], payMode: 'debt', daysAgo: 4 },
+    { item: materials[2], qty: 30, sup: suppliers[2] || suppliers[0], payMode: 'cash', daysAgo: 2 },
+    { item: sellable[2], qty: 8, sup: suppliers[0], payMode: 'cash', daysAgo: 0 },
+  ];
+  const stockIns = stockTargets.map((st, idx) => {
+    const dt = fmtDate(st.daysAgo, 9 + idx, 10);
+    const target = st.item || sellable[0];
+    const unitCost = Number(target.cost) || 50000;
+    const totalAmount = unitCost * st.qty;
     return {
-      id: c.id || `${c.type === 'debt' ? 'DEB' : 'TXN'}-${610001 + idx}`,
-      type: c.type || 'out',
-      ...(c.debtType ? { debtType: c.debtType } : {}),
-      ...(c.expenseGroup ? { expenseGroup: c.expenseGroup } : {}),
-      paymentMethod: c.paymentMethod || 'transfer',
-      title: c.title,
-      partner: c.partner || 'Đối tác',
-      amount: c.amount || 0,
+      id: `STK-41${cc}${String(idx + 1).padStart(2, '0')}`,
+      slipType: 'NHAP',
+      warehouseName: 'Kho chính cửa hàng',
+      productId: target.id,
+      productName: target.name,
+      unit: target.unit,
+      qty: st.qty,
+      deltaQty: st.qty,
+      unitCost,
+      totalCost: totalAmount,
+      totalAmount,
+      supplier: st.sup,
+      payMode: st.payMode,
+      paidAmount: st.payMode === 'debt' ? 0 : totalAmount,
+      debtAmount: st.payMode === 'debt' ? totalAmount : 0,
       date: dt.dateStr,
+      dateStr: dt.dateStr,
+      timeStr: dt.fullTimeStr,
       createdAt: dt.ts,
     };
   });
 
-  const baseIdx = indKey.length * 100;
-  const stockIns = [];
-  const p0 = sellable[0] || products[0];
-  const m0 = materials[0] || sellable[1] || p0;
-  const m1 = materials[1] || sellable[2] || p0;
-  if (p0) {
-    const d1 = fmtDate(2);
-    stockIns.push({
-      id: `STK-${420001 + baseIdx}`,
-      slipType: 'NHAP',
-      warehouseName: 'Kho chính cửa hàng',
-      productId: p0.id,
-      productName: p0.name,
-      unit: p0.unit,
-      qty: 15,
-      deltaQty: 15,
-      unitCost: p0.cost || 50000,
-      totalAmount: (p0.cost || 50000) * 15,
-      supplier: cfg.supplier || 'Nhà cung cấp chính',
-      payMode: 'transfer',
-      date: d1.dateStr,
-      timeStr: d1.timeStr,
-      createdAt: d1.ts,
-    });
-  }
-  if (m0) {
-    const d2 = fmtDate(1);
-    stockIns.push({
-      id: `STK-${420002 + baseIdx}`,
-      slipType: 'NHAP',
-      warehouseName: 'Kho chính cửa hàng',
-      productId: m0.id,
-      productName: m0.name,
-      unit: m0.unit,
-      qty: 20,
-      deltaQty: 20,
-      unitCost: m0.cost || 25000,
-      totalAmount: (m0.cost || 25000) * 20,
-      supplier: cfg.supplier || 'Nhà cung cấp vật tư',
-      payMode: 'cash',
-      date: d2.dateStr,
-      timeStr: d2.timeStr,
-      createdAt: d2.ts,
-    });
-  }
-  if (m1) {
-    const d3 = fmtDate(1);
-    stockIns.push({
-      id: `EXP-${420003 + baseIdx}`,
-      slipType: 'XUAT',
-      warehouseName: 'Kho chính cửa hàng',
-      productId: m1.id,
-      productName: m1.name,
-      unit: m1.unit,
-      qty: 2,
-      deltaQty: -2,
-      unitCost: m1.cost || 20000,
-      totalAmount: (m1.cost || 20000) * 2,
-      supplier: 'Xuất dùng nội bộ / Mẫu thử',
-      payMode: 'internal',
-      date: d3.dateStr,
-      timeStr: d3.timeStr,
-      createdAt: d3.ts,
-    });
-  }
-  if (recipeProds[0]) {
-    const d4 = fmtDate(0);
-    const rp = recipeProds[0];
-    stockIns.push({
-      id: `MFG-${420004 + baseIdx}`,
-      slipType: 'SAN_XUAT',
-      warehouseName: 'Kho chính cửa hàng',
-      productId: rp.id,
-      productName: rp.name,
-      unit: rp.unit,
-      qty: 5,
-      deltaQty: 5,
-      unitCost: rp.cost || 100000,
-      totalAmount: (rp.cost || 100000) * 5,
-      supplier: `Sản xuất từ ${rp.recipe.length} NL`,
-      payMode: 'internal',
-      date: d4.dateStr,
-      timeStr: d4.timeStr,
-      createdAt: d4.ts,
-    });
-  }
-
-  const rawStaff = cfg.staff || DEMO_STAFF;
-  const staff = rawStaff.map((s, idx) => ({
-    id: s.id || `EMP-${200001 + idx}`,
-    name: s.name,
-    phone: s.phone || '',
-    role: s.role || 'Nhân viên',
-    payPerShift: Number(s.payPerShift ?? s.shiftRate) || 200000,
-    otRate: Number(s.otRate) || 35000,
-    allowance: Number(s.allowance) || 500000,
-    bonus: Number(s.bonus) || 0,
-    deduction: Number(s.deduction) || 0,
-    loginEnabled: s.loginEnabled !== undefined ? Boolean(s.loginEnabled) : idx < 2,
-    loginEmail: s.loginEmail !== undefined ? s.loginEmail : (idx === 0 ? `${indKey}.thungan@gmail.com` : idx === 1 ? `${indKey}.quanly@gmail.com` : ''),
-    accessRole: s.accessRole || (idx === 1 ? 'manager' : 'staff'),
-    status: s.status || 'active',
-  }));
-
-  const isoFromDaysAgo = (daysAgo) => {
-    const d = new Date(now - daysAgo * 86400000);
-    return d.toISOString().slice(0, 10);
-  };
-
-  const shifts = (cfg.shifts && cfg.shifts.length ? cfg.shifts : [{ slot: 'Sáng', openCash: 500000 }, { slot: 'Chiều', openCash: 500000 }]).map((s, idx) => {
-    const dt = fmtDate(idx);
-    const isoDate = isoFromDaysAgo(idx);
-    const openAmt = Number(s.openingCash ?? s.openCash) || 500000;
-    const dayOrds = orders.filter((o) => o.dateStr === dt.dateStr);
-    const dayCash = dayOrds.filter((o) => o.paymentMethod === 'cash').reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-    const dayQr = dayOrds.filter((o) => o.paymentMethod !== 'cash' && o.paymentMethod !== 'debt').reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+  // 6. 6 Shifts (SHF-31{cc}01..06 — 1 open today + 5 closed)
+  const shifts = [0, 1, 2, 3, 4, 5].map((daysAgo, idx) => {
+    const dt = fmtDate(daysAgo, 8, 0);
     const isClosed = idx > 0;
-    const cashSales = isClosed ? (dayCash || 850000) : dayCash;
-    const qrSales = isClosed ? (dayQr || 640000) : dayQr;
+    const openAmt = 500000;
+    const dayOrds = orders.filter((o) => o.dateStr === dt.dateStr);
+    const dayCash = dayOrds
+      .filter((o) => o.paymentMethod === 'cash')
+      .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const dayQr = dayOrds
+      .filter((o) => o.paymentMethod === 'vietqr' || o.paymentMethod === 'split')
+      .reduce((sum, o) => sum + (Number(o.splitQrAmount || o.total) || 0), 0);
+    const cashSales = isClosed ? (dayCash || 650000 + idx * 80000) : dayCash;
+    const qrSales = isClosed ? (dayQr || 820000 + idx * 95000) : dayQr;
     const expectedCash = openAmt + cashSales;
     const emp = staff[idx % staff.length];
     return {
-      id: `SHF-${310001 + idx}`,
+      id: `SHF-31${cc}${String(idx + 1).padStart(2, '0')}`,
       staffId: emp?.id || '',
       staffName: emp?.name || 'Nhân viên ca',
-      shiftSlot: s.slot === 'Chiều' ? 'Ca Chiều (14:00–22:00)' : 'Ca Sáng (08:00–14:00)',
-      slot: s.slot || (idx === 0 ? 'Sáng' : 'Chiều'),
-      area: s.area || cfg.area || 'Quầy chính',
+      shiftSlot: idx % 2 === 0 ? 'Ca Sáng (08:00–14:00)' : 'Ca Chiều (14:00–21:30)',
+      slot: idx % 2 === 0 ? 'Sáng' : 'Chiều',
+      area: seed.area || 'Quầy chính',
       openingCash: openAmt,
       openCash: openAmt,
       cashSales,
@@ -737,23 +2104,106 @@ function buildIndustryDataset(indKey, cfg) {
       expectedCash,
       closingCash: isClosed ? expectedCash : undefined,
       diff: isClosed ? 0 : undefined,
-      checklistDoneIds: isClosed ? ['CHKL-100001', 'CHKL-100002', 'CHKL-100003', 'CHKL-100004', 'CHKL-100005'] : ['CHKL-100001', 'CHKL-100002'],
+      checklistDoneIds: isClosed
+        ? ['CHKL-100001', 'CHKL-100002', 'CHKL-100003', 'CHKL-100004', 'CHKL-100005']
+        : ['CHKL-100001', 'CHKL-100002'],
       status: isClosed ? 'closed' : 'open',
-      date: isoDate,
+      date: dt.iso,
       dateStr: dt.dateStr,
-      openedAtStr: `${dt.dateStr} ${idx === 0 ? '08:00' : '14:00'}`,
+      openedAtStr: `${dt.dateStr} ${idx % 2 === 0 ? '08:00' : '14:00'}`,
       closedAtStr: isClosed ? `${dt.dateStr} 21:30` : '',
       createdAt: dt.ts,
     };
   });
 
+  // 7. 6 Attendance records (ATD-61{cc}01..06)
   const attendance = [
-    { id: `ATD-${610001 + baseIdx}`, staffId: staff[0]?.id, staffName: staff[0]?.name, shiftId: shifts[0]?.id, date: isoFromDaysAgo(0), dateStr: fmtDate(0).dateStr, shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '07:55', checkOut: '', hours: 0, otHours: 0, note: 'Đang trực ca hiện tại', status: 'working' },
-    { id: `ATD-${610002 + baseIdx}`, staffId: staff[1]?.id || staff[0]?.id, staffName: staff[1]?.name || staff[0]?.name, shiftId: shifts[1]?.id, date: isoFromDaysAgo(1), dateStr: fmtDate(1).dateStr, shiftName: 'Ca Chiều (14:00–22:00)', checkIn: '13:56', checkOut: '22:10', hours: 8.2, otHours: 0.5, note: 'Hoàn tất bàn giao ca', status: 'checked_out' },
-    { id: `ATD-${610003 + baseIdx}`, staffId: staff[0]?.id, staffName: staff[0]?.name, date: isoFromDaysAgo(1), dateStr: fmtDate(1).dateStr, shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '07:58', checkOut: '14:05', hours: 6.1, otHours: 0, note: 'Đúng giờ', status: 'checked_out' },
-    { id: `ATD-${610004 + baseIdx}`, staffId: staff[2]?.id || staff[0]?.id, staffName: staff[2]?.name || staff[0]?.name, date: isoFromDaysAgo(2), dateStr: fmtDate(2).dateStr, shiftName: 'Ca Chiều (14:00–22:00)', checkIn: '14:00', checkOut: '22:30', hours: 8.5, otHours: 0.5, note: 'Hỗ trợ kiểm kho cuối ngày', status: 'checked_out' },
-    { id: `ATD-${610005 + baseIdx}`, staffId: staff[1]?.id || staff[0]?.id, staffName: staff[1]?.name || staff[0]?.name, date: isoFromDaysAgo(2), dateStr: fmtDate(2).dateStr, shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '08:00', checkOut: '17:00', hours: 9.0, otHours: 1, note: 'Tăng ca 1h', status: 'checked_out' },
-    { id: `ATD-${610006 + baseIdx}`, staffId: staff[0]?.id, staffName: staff[0]?.name, date: isoFromDaysAgo(3), dateStr: fmtDate(3).dateStr, shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '07:52', checkOut: '14:00', hours: 6.1, otHours: 0, note: 'Đúng giờ', status: 'checked_out' },
+    {
+      id: `ATD-61${cc}01`,
+      staffId: staff[0]?.id,
+      staffName: staff[0]?.name,
+      shiftId: shifts[0]?.id,
+      date: fmtDate(0).iso,
+      dateStr: fmtDate(0).dateStr,
+      shiftName: 'Ca Sáng (08:00–14:00)',
+      checkIn: '07:55',
+      checkOut: '',
+      hours: 0,
+      otHours: 0,
+      note: 'Đang trực ca hiện tại',
+      status: 'working',
+    },
+    {
+      id: `ATD-61${cc}02`,
+      staffId: staff[1]?.id || staff[0]?.id,
+      staffName: staff[1]?.name || staff[0]?.name,
+      shiftId: shifts[1]?.id,
+      date: fmtDate(1).iso,
+      dateStr: fmtDate(1).dateStr,
+      shiftName: 'Ca Chiều (14:00–22:00)',
+      checkIn: '13:56',
+      checkOut: '22:10',
+      hours: 8.2,
+      otHours: 0.5,
+      note: 'Hoàn tất bàn giao ca',
+      status: 'checked_out',
+    },
+    {
+      id: `ATD-61${cc}03`,
+      staffId: staff[0]?.id,
+      staffName: staff[0]?.name,
+      date: fmtDate(1).iso,
+      dateStr: fmtDate(1).dateStr,
+      shiftName: 'Ca Sáng (08:00–14:00)',
+      checkIn: '07:58',
+      checkOut: '14:05',
+      hours: 6.1,
+      otHours: 0,
+      note: 'Đúng giờ',
+      status: 'checked_out',
+    },
+    {
+      id: `ATD-61${cc}04`,
+      staffId: staff[2]?.id || staff[0]?.id,
+      staffName: staff[2]?.name || staff[0]?.name,
+      date: fmtDate(2).iso,
+      dateStr: fmtDate(2).dateStr,
+      shiftName: 'Ca Chiều (14:00–22:00)',
+      checkIn: '14:00',
+      checkOut: '22:30',
+      hours: 8.5,
+      otHours: 0.5,
+      note: 'Hỗ trợ kiểm kho cuối ngày',
+      status: 'checked_out',
+    },
+    {
+      id: `ATD-61${cc}05`,
+      staffId: staff[1]?.id || staff[0]?.id,
+      staffName: staff[1]?.name || staff[0]?.name,
+      date: fmtDate(2).iso,
+      dateStr: fmtDate(2).dateStr,
+      shiftName: 'Ca Sáng (08:00–17:00)',
+      checkIn: '08:00',
+      checkOut: '17:00',
+      hours: 9.0,
+      otHours: 1,
+      note: 'Tăng ca 1h',
+      status: 'checked_out',
+    },
+    {
+      id: `ATD-61${cc}06`,
+      staffId: staff[0]?.id,
+      staffName: staff[0]?.name,
+      date: fmtDate(3).iso,
+      dateStr: fmtDate(3).dateStr,
+      shiftName: 'Ca Sáng (08:00–14:00)',
+      checkIn: '07:52',
+      checkOut: '14:00',
+      hours: 6.1,
+      otHours: 0,
+      note: 'Đúng giờ',
+      status: 'checked_out',
+    },
   ];
 
   const roster = {
@@ -768,354 +2218,25 @@ function buildIndustryDataset(indKey, cfg) {
     'Sáng_T6': staff[0]?.name || '',
     'Chiều_T6': staff[2]?.name || '',
   };
+
   return { products, orders, cashbook, shifts, stockIns, staff, roster, attendance };
 }
 
-const INDUSTRY_DEMO_CONFIGS = {
-  fashion: {
-    defaultChannel: 'Tại cửa hàng (POS)',
-    supplier: 'Xưởng May An Đông',
-    area: 'Quầy thu ngân',
-    products: [
-      { id: 'MAT-201011', name: 'Vải Linen Tưng Cao Cấp (Mét)', category: 'Nguyên liệu', unit: 'Mét', price: 0, cost: 85000, stock: 45, isMaterial: true },
-      { id: 'MAT-201012', name: 'Cúc Ngọc Trai & Nhãn Dệt', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 12000, stock: 120, isMaterial: true },
-      { id: 'MAT-201013', name: 'Hộp Quà Cứng & Túi Giấy Thương Hiệu', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 18000, stock: 60, isMaterial: true },
-      { id: 'SEM-201014', name: 'Phôi Áo Sơ Mi Cắt Rập Sẵn (Size M)', category: 'Bán thành phẩm', unit: 'Cái', price: 0, cost: 115000, stock: 10, isSemiFinished: true },
-      { id: 'PRD-201001', name: 'Áo Sơ Mi Linen Trắng (M)', category: 'Áo', unit: 'Cái', price: 320000, cost: 165000, stock: 18 },
-      { id: 'PRD-201002', name: 'Chân Váy Midi Xếp Ly Đen', category: 'Quần / Váy', unit: 'Cái', price: 380000, cost: 195000, stock: 14 },
-      { id: 'PRD-201003', name: 'Quần Jean Ống Suông Classic', category: 'Quần / Váy', unit: 'Cái', price: 450000, cost: 240000, stock: 12 },
-      { id: 'PRD-201004', name: 'Son Dưỡng Có Màu Berry', category: 'Mỹ phẩm', unit: 'Cái', price: 210000, cost: 110000, stock: 25 },
-      { id: 'PRD-201005', name: 'Túi Tote Canvas Cao Cấp', category: 'Phụ kiện', unit: 'Cái', price: 185000, cost: 90000, stock: 4 },
-      { id: 'PRD-201007', name: 'Đầm Linen Cổ Vuông Kem (S/M)', category: 'Quần / Váy', unit: 'Cái', price: 490000, cost: 182000, stock: 10, deductMode: 'finished', recipe: [{ materialId: 'MAT-201011', qty: 2 }, { materialId: 'MAT-201012', qty: 1 }] },
-      { id: 'PRD-201008', name: 'Áo Blazer 2 Lớp Be Nhạt', category: 'Áo', unit: 'Cái', price: 620000, cost: 340000, stock: 9 },
-      { id: 'PRD-201009', name: 'Nước Hoa Mini 15ml Hương Hoa Cỏ', category: 'Mỹ phẩm', unit: 'Chai', price: 290000, cost: 145000, stock: 16 },
-      { id: 'PRD-201006', name: 'Set Công Sở (Áo Linen + Chân Váy + Hộp Quà)', category: 'Set / Combo', unit: 'Bộ', price: 680000, cost: 378000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'PRD-201001', qty: 1 }, { materialId: 'PRD-201002', qty: 1 }, { materialId: 'MAT-201013', qty: 1 }] },
-    ],
-    orders: [
-      { prodIdx: 0, qty: 1, table: 'Chị Ngọc - 0909112233', daysAgo: 0 },
-      { prodIdx: 8, qty: 1, table: 'Chị Thảo (Facebook)', daysAgo: 0 },
-      { prodIdx: 2, qty: 2, table: 'Khách thử đồ 02', daysAgo: 1 },
-      { prodIdx: 3, qty: 2, table: 'Bạn Linh (TikTok)', daysAgo: 2 },
-      { prodIdx: 5, qty: 1, table: 'Chị Hương Q.3', daysAgo: 3 },
-    ],
-    cashbook: [
-      { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập lô Áo Linen & Váy Midi từ Xưởng', partner: 'Xưởng May An Đông', amount: 1850000, daysAgo: 2 },
-      { type: 'out', expenseGroup: 'Marketing & KM', title: 'Chạy quảng cáo BST Thu Đông', partner: 'Facebook Ads', amount: 450000, daysAgo: 1 },
-      { type: 'debt', title: 'Khách Ngọc cọc giữ Set Công Sở', partner: 'Chị Ngọc', amount: 300000, daysAgo: 1 },
-      { type: 'in', title: 'Hoàn tiền hàng lỗi từ xưởng', partner: 'Xưởng May An Đông', amount: 220000, daysAgo: 0 },
-    ],
-    shifts: [{ slot: 'Sáng', openCash: 500000 }, { slot: 'Chiều', openCash: 500000 }],
-    staff: [
-      { id: 'EMP-200001', name: 'Nguyễn Thảo Vy', role: 'Tư vấn bán hàng', phone: '0909111222', shiftRate: 180000, allowance: 500000 },
-      { id: 'EMP-200002', name: 'Trần Minh Anh', role: 'Thu ngân & Đóng đơn', phone: '0918333444', shiftRate: 190000, allowance: 400000 },
-      { id: 'EMP-200003', name: 'Lê Bảo Ngọc', role: 'Kiểm kho & Trưng bày', phone: '0938555666', shiftRate: 175000, allowance: 350000 },
-    ],
-  },
-  grocery: {
-    defaultChannel: 'Tại quầy (POS)',
-    supplier: 'NPP Minh Phát',
-    area: 'Quầy tính tiền',
-    products: [
-      { id: 'MAT-202011', name: 'Túi Nilon Xốp 5kg (Kg)', category: 'Nguyên liệu', unit: 'kg', price: 0, cost: 38000, stock: 15, isMaterial: true },
-      { id: 'MAT-202012', name: 'Giỏ Quà Tết Rỗng + Nơ Ruy Băng', category: 'Nguyên liệu', unit: 'Cái', price: 0, cost: 45000, stock: 25, isMaterial: true },
-      { id: 'MAT-202013', name: 'Băng Keo Đóng Thùng (Cuộn)', category: 'Nguyên liệu', unit: 'Cuộn', price: 0, cost: 14000, stock: 30, isMaterial: true },
-      { id: 'PRD-202001', name: 'Gạo ST25 Túi 5kg', category: 'Đồ khô & Gia vị', unit: 'Túi', price: 165000, cost: 135000, stock: 30 },
-      { id: 'PRD-202002', name: 'Nước Suối Aquafina (Thùng 24)', category: 'Nước giải khát', unit: 'Thùng', price: 115000, cost: 92000, stock: 22 },
-      { id: 'PRD-202003', name: 'Mì Hảo Hảo Tôm Chua Cay (Thùng)', category: 'Đồ khô & Gia vị', unit: 'Thùng', price: 128000, cost: 108000, stock: 16 },
-      { id: 'PRD-202004', name: 'Dầu Ăn Neptune Light 1L', category: 'Đồ khô & Gia vị', unit: 'Chai', price: 58000, cost: 47000, stock: 4 },
-      { id: 'PRD-202005', name: 'Nước Giặt OMO Matic 3.6kg', category: 'Hóa mỹ phẩm', unit: 'Túi', price: 195000, cost: 162000, stock: 12 },
-      { id: 'PRD-202006', name: 'Sữa Tươi Vinamilk Ít Đường (Lốc)', category: 'Nước giải khát', unit: 'Lốc', price: 32000, cost: 26000, stock: 35 },
-      { id: 'PRD-202007', name: 'Nước Mắm Nam Ngư Đệ Nhị 900ml', category: 'Đồ khô & Gia vị', unit: 'Chai', price: 42000, cost: 34000, stock: 28 },
-      { id: 'PRD-202008', name: 'Bánh Quy Bơ Danisa Hộp 454g', category: 'Bánh kẹo', unit: 'Hộp', price: 145000, cost: 118000, stock: 14 },
-      { id: 'PRD-202009', name: 'Giỏ Quà Gia Đình (Gạo + Dầu + Bánh)', category: 'Bánh kẹo', unit: 'Giỏ', price: 420000, cost: 345000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'MAT-202012', qty: 1 }, { materialId: 'PRD-202001', qty: 1 }, { materialId: 'PRD-202004', qty: 1 }, { materialId: 'PRD-202008', qty: 1 }] },
-    ],
-    orders: [
-      { prodIdx: 0, qty: 2, table: 'Cô Tư - Giao tận nhà', daysAgo: 0 },
-      { prodIdx: 1, qty: 3, table: 'Khách lẻ', daysAgo: 0 },
-      { prodIdx: 4, qty: 1, table: 'Chị Hạnh', daysAgo: 1 },
-      { prodIdx: 2, qty: 2, table: 'Quán cơm kế bên', daysAgo: 2 },
-      { prodIdx: 8, qty: 1, table: 'Anh Nam mua biếu', daysAgo: 3 },
-    ],
-    cashbook: [
-      { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập hàng tiêu dùng tuần này', partner: 'NPP Minh Phát', amount: 2400000, daysAgo: 2 },
-      { type: 'out', expenseGroup: 'Điện nước', title: 'Tiền điện tủ mát tháng này', partner: 'EVN', amount: 850000, daysAgo: 1 },
-      { type: 'debt', title: 'Quán cơm chú Bảy lấy gạo chịu', partner: 'Chú Bảy', amount: 330000, daysAgo: 0 },
-      { type: 'in', title: 'Thưởng trưng bày nhãn hàng', partner: 'NPP Minh Phát', amount: 300000, daysAgo: 1 },
-    ],
-    shifts: [{ slot: 'Sáng', openCash: 800000 }, { slot: 'Chiều', openCash: 800000 }],
-    staff: [
-      { id: 'EMP-200001', name: 'Phạm Thị Hoa', role: 'Thu ngân', phone: '0909111222', shiftRate: 170000, allowance: 300000 },
-      { id: 'EMP-200002', name: 'Nguyễn Văn Tùng', role: 'Sắp hàng & Giao lẻ', phone: '0918333444', shiftRate: 180000, allowance: 400000 },
-      { id: 'EMP-200003', name: 'Lê Thị Mai', role: 'Kiểm hạn dùng', phone: '0938555666', shiftRate: 165000, allowance: 300000 },
-    ],
-  },
-  construction: {
-    defaultChannel: 'Chủ thầu / Công trình',
-    supplier: 'Nhà máy Hà Tiên',
-    area: 'Kho vật tư',
-    products: [
-      { id: 'MAT-203011', name: 'Cát Vàng Bê Tông Rửa Sạch (m³)', category: 'Xi măng & Cát đá', unit: 'm³', price: 0, cost: 340000, stock: 35, isMaterial: true },
-      { id: 'MAT-203012', name: 'Đá 1x2 Xanh Đồng Nai (m³)', category: 'Xi măng & Cát đá', unit: 'm³', price: 0, cost: 360000, stock: 28, isMaterial: true },
-      { id: 'MAT-203013', name: 'Phụ Gia Chống Thấm Sika Latex (Lít)', category: 'Sơn & Chống thấm', unit: 'Lít', price: 0, cost: 115000, stock: 40, isMaterial: true },
-      { id: 'PRD-203001', name: 'Xi Măng Hà Tiên PCB40 (Bao 50kg)', category: 'Xi măng & Cát đá', unit: 'Bao', price: 94000, cost: 81000, stock: 180 },
-      { id: 'PRD-203002', name: 'Thép Cây Pomina Ø10 (Cây 11.7m)', category: 'Sắt thép', unit: 'Cây', price: 118000, cost: 103000, stock: 95 },
-      { id: 'PRD-203003', name: 'Gạch Lát Nền Granite 60x60', category: 'Gạch ốp lát', unit: 'm²', price: 185000, cost: 145000, stock: 120 },
-      { id: 'PRD-203004', name: 'Sơn Nước Nội Thất Dulux 18L', category: 'Sơn & Chống thấm', unit: 'Thùng', price: 1650000, cost: 1320000, stock: 4 },
-      { id: 'PRD-203005', name: 'Cát Xây Tô Sạch (Khối)', category: 'Xi măng & Cát đá', unit: 'm³', price: 420000, cost: 340000, stock: 32 },
-      { id: 'PRD-203007', name: 'Ống Nhựa Bình Minh Ø90 (Cây 4m)', category: 'Điện nước', unit: 'Cây', price: 165000, cost: 132000, stock: 45 },
-      { id: 'PRD-203008', name: 'Gạch Ống Tuynel Đồng Nai (Thiên)', category: 'Gạch ốp lát', unit: 'Thiên', price: 1350000, cost: 1120000, stock: 18 },
-      { id: 'PRD-203006', name: 'Combo Vật Tư Đổ Bê Tông (10 Bao XM + 1m³ Cát + 1m³ Đá)', category: 'Xi măng & Cát đá', unit: 'Bộ', price: 1750000, cost: 1510000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'PRD-203001', qty: 10 }, { materialId: 'MAT-203011', qty: 1 }, { materialId: 'MAT-203012', qty: 1 }] },
-    ],
-    orders: [
-      { prodIdx: 0, qty: 20, table: 'Công trình Q.7 - Thầu Hùng', daysAgo: 0 },
-      { prodIdx: 3, qty: 2, table: 'Nhà anh Sơn Bình Chánh', daysAgo: 0 },
-      { prodIdx: 2, qty: 15, table: 'Công trình Nhà Bè', daysAgo: 1 },
-      { prodIdx: 1, qty: 25, table: 'Thầu Hùng', daysAgo: 2 },
-      { prodIdx: 7, qty: 2, table: 'Công trình Q.7', daysAgo: 3 },
-    ],
-    cashbook: [
-      { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập xi măng & thép đợt 2', partner: 'Nhà máy Hà Tiên', amount: 6500000, daysAgo: 2 },
-      { type: 'out', expenseGroup: 'Thuê xe & Bốc xếp', title: 'Tiền xe ben giao cát gạch Q.7', partner: 'Đội xe tải Thành Đạt', amount: 450000, daysAgo: 1 },
-      { type: 'debt', title: 'Thầu Hùng nợ tiền gạch ốp lát', partner: 'Thầu Hùng', amount: 2775000, daysAgo: 0 },
-      { type: 'in', title: 'Tạm ứng công trình Nhà Bè', partner: 'Anh Tuấn Chủ nhà', amount: 3000000, daysAgo: 1 },
-    ],
-    shifts: [{ slot: 'Sáng', openCash: 1000000 }, { slot: 'Chiều', openCash: 1000000 }],
-    staff: [
-      { id: 'EMP-200001', name: 'Trần Văn Dũng', role: 'Thủ kho vật tư', phone: '0909111222', shiftRate: 230000, allowance: 600000 },
-      { id: 'EMP-200002', name: 'Nguyễn Hoàng Nam', role: 'Tài xế xe tải', phone: '0918333444', shiftRate: 260000, allowance: 800000 },
-      { id: 'EMP-200003', name: 'Lê Thị Thu', role: 'Kế toán công nợ', phone: '0938555666', shiftRate: 210000, allowance: 500000 },
-    ],
-  },
-  transport: {
-    defaultChannel: 'Tại bến / Chành',
-    supplier: 'Trạm Nhiên Liệu Petrolimex',
-    area: 'Bãi xe & Kho nhận hàng',
-    products: [
-      { id: 'MAT-204011', name: 'Màng PE Quấn Kiện Hàng (Cuộn)', category: 'Nguyên liệu', unit: 'Cuộn', price: 0, cost: 75000, stock: 24, isMaterial: true },
-      { id: 'MAT-204012', name: 'Thùng Carton 5 Lớp Đóng Chành', category: 'Nguyên liệu', unit: 'Thùng', price: 0, cost: 18000, stock: 80, isMaterial: true },
-      { id: 'MAT-204013', name: 'Tem Mã Vận Đơn Nhiệt (Cuộn)', category: 'Nguyên liệu', unit: 'Cuộn', price: 0, cost: 32000, stock: 18, isMaterial: true },
-      { id: 'PRD-204001', name: 'Cước Chành SG – Cần Thơ (Kiện < 20kg)', category: 'Tuyến cố định', unit: 'Kiện', price: 65000, cost: 35000, stock: 999 },
-      { id: 'PRD-204002', name: 'Cước Chành SG – Đà Lạt (Kiện < 20kg)', category: 'Tuyến cố định', unit: 'Kiện', price: 85000, cost: 45000, stock: 999 },
-      { id: 'PRD-204003', name: 'Giao Hàng Nội Thành Hỏa Tốc', category: 'Giao hàng chành', unit: 'Chuyến', price: 120000, cost: 65000, stock: 999 },
-      { id: 'PRD-204004', name: 'Bao Nguyên Xe Tải 1.5 Tấn (Nội Tỉnh)', category: 'Tuyến cố định', unit: 'Chuyến', price: 1450000, cost: 850000, stock: 999 },
-      { id: 'PRD-204005', name: 'Phí Thu Hộ COD & Chuyển Hoàn', category: 'Thu hộ COD', unit: 'Kiện', price: 25000, cost: 10000, stock: 999 },
-      { id: 'PRD-204006', name: 'Cước Chành SG – Nha Trang (Kiện < 20kg)', category: 'Tuyến cố định', unit: 'Kiện', price: 95000, cost: 52000, stock: 999 },
-      { id: 'PRD-204007', name: 'Gói Đóng Kiện + Gửi Chành Cần Thơ', category: 'Giao hàng chành', unit: 'Kiện', price: 110000, cost: 53000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'MAT-204012', qty: 1 }] },
-    ],
-    orders: [
-      { prodIdx: 0, qty: 6, table: '51C-456.78 • Shop Hoa Tươi', daysAgo: 0 },
-      { prodIdx: 3, qty: 1, table: '51D-889.10 • Xưởng Gỗ', daysAgo: 0 },
-      { prodIdx: 1, qty: 4, table: 'Chị Lan gửi Đà Lạt', daysAgo: 1 },
-      { prodIdx: 2, qty: 3, table: 'Đối tác Nội thất', daysAgo: 2 },
-      { prodIdx: 5, qty: 5, table: 'Khách sỉ Nha Trang', daysAgo: 3 },
-    ],
-    cashbook: [
-      { type: 'out', expenseGroup: 'Dầu & Nhiên liệu', title: 'Đổ dầu xe tải 51C-456.78', partner: 'Cây xăng Petrolimex', amount: 1350000, daysAgo: 1 },
-      { type: 'out', expenseGroup: 'Phí cầu đường / Bến bãi', title: 'Phí cao tốc & bến bãi tuần', partner: 'BOT Trung Lương', amount: 480000, daysAgo: 0 },
-      { type: 'debt', title: 'Xưởng Gỗ công nợ cước chuyến xe', partner: 'Xưởng Gỗ Thành Công', amount: 1450000, daysAgo: 0 },
-      { type: 'in', title: 'Thu tiền cước hợp đồng tháng', partner: 'Công ty Thực Phẩm Sạch', amount: 2200000, daysAgo: 2 },
-    ],
-    shifts: [{ slot: 'Sáng', openCash: 500000 }, { slot: 'Tối', openCash: 500000 }],
-    staff: [
-      { id: 'EMP-200001', name: 'Võ Minh Tài', role: 'Điều phối vận đơn', phone: '0909111222', shiftRate: 220000, allowance: 500000 },
-      { id: 'EMP-200002', name: 'Huỳnh Quốc Khánh', role: 'Tài xế tuyến Cần Thơ', phone: '0918333444', shiftRate: 300000, allowance: 900000 },
-      { id: 'EMP-200003', name: 'Đặng Thanh Bình', role: 'Bốc xếp & Kiểm kiện', phone: '0938555666', shiftRate: 200000, allowance: 400000 },
-    ],
-  },
-  rental: {
-    defaultChannel: 'Thu trực tiếp',
-    supplier: 'Vật Tư Bảo Trì Điện Nước',
-    area: 'Văn phòng quản lý',
-    products: [
-      { id: 'MAT-205011', name: 'Bóng Đèn LED 18W Dự Phòng', category: 'Nguyên liệu', unit: 'Cái', price: 0, cost: 45000, stock: 20, isMaterial: true },
-      { id: 'MAT-205012', name: 'Ổ Khóa Chống Cắt & Chìa Từ', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 120000, stock: 12, isMaterial: true },
-      { id: 'MAT-205013', name: 'Bộ Ga Gối Cotton Thay Mới', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 260000, stock: 8, isMaterial: true },
-      { id: 'PRD-205001', name: 'Tiền Phòng Đơn Có Máy Lạnh (Tháng)', category: 'Tiền phòng', unit: 'Phòng', price: 2800000, cost: 0, stock: 12 },
-      { id: 'PRD-205002', name: 'Tiền Phòng Đôi Có Gác Lửng (Tháng)', category: 'Tiền phòng', unit: 'Phòng', price: 3500000, cost: 0, stock: 8 },
-      { id: 'PRD-205003', name: 'Tiền Điện Sinh Hoạt (kWh)', category: 'Điện / Nước', unit: 'kWh', price: 3800, cost: 3100, stock: 9999 },
-      { id: 'PRD-205004', name: 'Tiền Nước Máy (m³)', category: 'Điện / Nước', unit: 'm³', price: 18000, cost: 14000, stock: 9999 },
-      { id: 'PRD-205005', name: 'Phí Wifi, Rác & Giữ Xe (Tháng)', category: 'Dịch vụ chung', unit: 'Phòng', price: 150000, cost: 50000, stock: 20 },
-      { id: 'PRD-205006', name: 'Phí Vệ Sinh & Bàn Giao Phòng Mới', category: 'Cọc & Phí khác', unit: 'Lần', price: 350000, cost: 150000, stock: 20 },
-      { id: 'PRD-205007', name: 'Combo Nhận Phòng Mới (Khóa + Ga Gối)', category: 'Cọc & Phí khác', unit: 'Bộ', price: 550000, cost: 380000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'MAT-205012', qty: 1 }, { materialId: 'MAT-205013', qty: 1 }] },
-    ],
-    orders: [
-      { prodIdx: 0, qty: 1, table: 'Phòng 201 - Anh Minh', daysAgo: 0 },
-      { prodIdx: 1, qty: 1, table: 'Phòng 302 - Chị Linh', daysAgo: 0 },
-      { prodIdx: 2, qty: 120, table: 'Phòng 201 - Tiền điện', daysAgo: 1 },
-      { prodIdx: 4, qty: 2, table: 'Phòng 201 & 302', daysAgo: 1 },
-      { prodIdx: 0, qty: 1, table: 'Phòng 105 - Bạn Khoa', daysAgo: 3 },
-    ],
-    cashbook: [
-      { type: 'out', expenseGroup: 'Điện nước', title: 'Đóng tiền điện tổng khu trọ', partner: 'EVN', amount: 3200000, daysAgo: 2 },
-      { type: 'out', expenseGroup: 'Bảo trì & Vệ sinh', title: 'Vệ sinh máy lạnh & sửa ống nước P.204', partner: 'Thợ điện lạnh Minh', amount: 450000, daysAgo: 1 },
-      { type: 'debt', title: 'Phòng 108 hẹn cuối tuần đóng tiền phòng', partner: 'Anh Long P.108', amount: 2800000, daysAgo: 0 },
-      { type: 'in', title: 'Nhận tiền cọc giữ phòng P.305', partner: 'Chị Trang', amount: 3000000, daysAgo: 1 },
-    ],
-    shifts: [{ slot: 'Sáng', openCash: 500000 }],
-    staff: [
-      { id: 'EMP-200001', name: 'Cô Tư Quản Gia', role: 'Quản lý & Ghi điện nước', phone: '0909111222', shiftRate: 200000, allowance: 500000 },
-      { id: 'EMP-200002', name: 'Anh Ba Bảo Vệ', role: 'Trực cổng & An ninh', phone: '0918333444', shiftRate: 180000, allowance: 400000 },
-      { id: 'EMP-200003', name: 'Nguyễn Minh Quân', role: 'Bảo trì điện nước', phone: '0938555666', shiftRate: 220000, allowance: 300000 },
-    ],
-  },
-  spa_salon: {
-    defaultChannel: 'Tại tiệm (POS)',
-    supplier: 'NPP Mỹ Phẩm Dermacare',
-    area: 'Quầy lễ tân Spa',
-    products: [
-      { id: 'MAT-206001', name: 'Tinh Chất Serum B5 Phục Hồi (Lần dùng)', category: 'Nguyên liệu', unit: 'Lần', price: 0, cost: 18000, stock: 45, isMaterial: true },
-      { id: 'MAT-206002', name: 'Thảo Dược Gội Đầu (Gói)', category: 'Nguyên liệu', unit: 'Gói', price: 0, cost: 22000, stock: 30, isMaterial: true },
-      { id: 'MAT-206013', name: 'Mặt Nạ Dẻo Vàng 24K (Gói)', category: 'Nguyên liệu', unit: 'Gói', price: 0, cost: 28000, stock: 35, isMaterial: true },
-      { id: 'PRD-206003', name: 'Gội Đầu Dưỡng Sinh 60 Phút', category: 'Tóc & Tạo kiểu', unit: 'Lần', price: 180000, cost: 22000, stock: 99, deductMode: 'recipe', recipe: [{ materialId: 'MAT-206002', qty: 1 }] },
-      { id: 'PRD-206004', name: 'Chăm Sóc Da Chuyên Sâu + B5', category: 'Chăm sóc da', unit: 'Buổi', price: 450000, cost: 64000, stock: 99, deductMode: 'recipe', recipe: [{ materialId: 'MAT-206001', qty: 2 }, { materialId: 'MAT-206013', qty: 1 }] },
-      { id: 'PRD-206005', name: 'Sơn Gel Mắt Mèo + Design', category: 'Nail & Mi', unit: 'Lần', price: 220000, cost: 35000, stock: 99 },
-      { id: 'PRD-206006', name: 'Kem Chống Nắng Nâng Tông 50ml', category: 'Mỹ phẩm bán lẻ', unit: 'Hộp', price: 480000, cost: 260000, stock: 4 },
-      { id: 'PRD-206007', name: 'Nối Mi Classic Tự Nhiên', category: 'Nail & Mi', unit: 'Lần', price: 280000, cost: 45000, stock: 99 },
-      { id: 'PRD-206008', name: 'Uốn / Nhuộm Phục Hồi Keratin', category: 'Tóc & Tạo kiểu', unit: 'Lần', price: 750000, cost: 190000, stock: 99 },
-      { id: 'PRD-206009', name: 'Liệu Trình 5 Buổi Trẻ Hóa Da', category: 'Liệu trình', unit: 'Gói', price: 1950000, cost: 320000, stock: 20 },
-    ],
-    orders: [
-      { prodIdx: 0, qty: 1, table: 'Chị My (Giường 2)', daysAgo: 0 },
-      { prodIdx: 1, qty: 1, table: 'Chị Hằng (Đặt lịch Zalo)', daysAgo: 0 },
-      { prodIdx: 2, qty: 1, table: 'Bạn Trâm (Ghế Nail 1)', daysAgo: 1 },
-      { prodIdx: 5, qty: 1, table: 'Chị Thảo', daysAgo: 1 },
-      { prodIdx: 6, qty: 1, table: 'Chị Loan mua thẻ liệu trình', daysAgo: 2 },
-    ],
-    cashbook: [
-      { type: 'out', expenseGroup: 'Hoa hồng KTV', title: 'Chi hoa hồng dịch vụ tuần cho KTV', partner: 'Team KTV Spa', amount: 1250000, daysAgo: 1 },
-      { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập mỹ phẩm & tinh chất B5', partner: 'NPP Dermacare', amount: 1600000, daysAgo: 2 },
-      { type: 'debt', title: 'Chị Loan hẹn trả phần còn lại gói liệu trình', partner: 'Chị Loan', amount: 900000, daysAgo: 0 },
-      { type: 'in', title: 'Thu cọc giữ lịch cô dâu cuối tuần', partner: 'Chị Nhi', amount: 500000, daysAgo: 1 },
-    ],
-    shifts: [{ slot: 'Sáng', openCash: 500000 }, { slot: 'Chiều', openCash: 500000 }],
-    staff: [
-      { id: 'EMP-200001', name: 'Nguyễn Bảo Trâm', role: 'KTV Chăm sóc da', phone: '0909111222', shiftRate: 220000, allowance: 600000 },
-      { id: 'EMP-200002', name: 'Trần Yến Nhi', role: 'Thợ Nail & Mi', phone: '0918333444', shiftRate: 200000, allowance: 500000 },
-      { id: 'EMP-200003', name: 'Lê Thanh Thảo', role: 'Lễ tân & Thu ngân', phone: '0938555666', shiftRate: 185000, allowance: 400000 },
-    ],
-  },
-  garage: {
-    defaultChannel: 'Tại xưởng',
-    supplier: 'NPP Phụ Tùng Miền Nam',
-    area: 'Xưởng dịch vụ',
-    products: [
-      { id: 'MAT-207001', name: 'Nhớt Tổng Hợp Castrol 5W-30 (Bình 4L)', category: 'Nguyên liệu', unit: 'Bình', price: 0, cost: 420000, stock: 16, isMaterial: true },
-      { id: 'MAT-207002', name: 'Lọc Nhớt Chính Hãng Toyota', category: 'Nguyên liệu', unit: 'Cái', price: 0, cost: 95000, stock: 24, isMaterial: true },
-      { id: 'MAT-207013', name: 'Nước Làm Mát Động Cơ Đỏ (Bình 4L)', category: 'Nguyên liệu', unit: 'Bình', price: 0, cost: 165000, stock: 18, isMaterial: true },
-      { id: 'PRD-207003', name: 'Combo Thay Nhớt + Lọc Nhớt (Trọn Gói)', category: 'Bảo dưỡng', unit: 'Lần', price: 780000, cost: 515000, stock: 99, deductMode: 'recipe', recipe: [{ materialId: 'MAT-207001', qty: 1 }, { materialId: 'MAT-207002', qty: 1 }] },
-      { id: 'PRD-207004', name: 'Vệ Sinh Kim Phun & Buồng Đốt', category: 'Bảo dưỡng', unit: 'Lần', price: 650000, cost: 180000, stock: 99 },
-      { id: 'PRD-207005', name: 'Bộ Má Phanh Trước Brembo', category: 'Phụ tùng', unit: 'Bộ', price: 1350000, cost: 890000, stock: 4 },
-      { id: 'PRD-207006', name: 'Lốp Michelin Primacy 205/55R16', category: 'Lốp & Ắc quy', unit: 'Cái', price: 2450000, cost: 1980000, stock: 8 },
-      { id: 'PRD-207007', name: 'Ắc Quy Varta 65Ah (Bảo hành 12T)', category: 'Lốp & Ắc quy', unit: 'Bình', price: 1750000, cost: 1380000, stock: 6 },
-      { id: 'PRD-207008', name: 'Cân Chỉnh Thước Lái & Góc Đặt Bánh Xe', category: 'Công thợ', unit: 'Lần', price: 450000, cost: 80000, stock: 99 },
-      { id: 'PRD-207009', name: 'Vệ Sinh Dàn Lạnh Nội Soi + Nạp Gas', category: 'Bảo dưỡng', unit: 'Lần', price: 850000, cost: 240000, stock: 99 },
-    ],
-    orders: [
-      { prodIdx: 0, qty: 1, table: '51A-888.99 (Vios - Anh Tuấn)', daysAgo: 0 },
-      { prodIdx: 2, qty: 1, table: '51G-234.56 (Mazda 3)', daysAgo: 0 },
-      { prodIdx: 3, qty: 2, table: '51H-771.22 (Accent)', daysAgo: 1 },
-      { prodIdx: 4, qty: 1, table: '51F-556.11 (City)', daysAgo: 2 },
-      { prodIdx: 6, qty: 1, table: '51K-991.02 (CX-5)', daysAgo: 3 },
-    ],
-    cashbook: [
-      { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập lô nhớt Castrol & lọc nhớt', partner: 'NPP Phụ Tùng Miền Nam', amount: 3800000, daysAgo: 2 },
-      { type: 'out', expenseGroup: 'Bảo trì & Vệ sinh', title: 'Bảo trì cầu nâng & máy nén khí', partner: 'Kỹ thuật Cơ khí', amount: 650000, daysAgo: 1 },
-      { type: 'debt', title: 'Công ty Vận Tải Xanh chốt thanh toán cuối tháng', partner: 'Công ty Vận Tải Xanh', amount: 2450000, daysAgo: 0 },
-      { type: 'in', title: 'Bảo hiểm thanh toán hồ sơ sửa chữa', partner: 'Bảo Việt', amount: 1850000, daysAgo: 1 },
-    ],
-    shifts: [{ slot: 'Sáng', openCash: 1000000 }],
-    staff: [
-      { id: 'EMP-200001', name: 'Nguyễn Văn Hùng', role: 'Thợ máy chính', phone: '0909111222', shiftRate: 320000, allowance: 800000 },
-      { id: 'EMP-200002', name: 'Phạm Quốc Đạt', role: 'Thợ gầm & Điện lạnh', phone: '0918333444', shiftRate: 280000, allowance: 600000 },
-      { id: 'EMP-200003', name: 'Trần Thị Lan', role: 'Cố vấn dịch vụ & Thu ngân', phone: '0938555666', shiftRate: 230000, allowance: 500000 },
-    ],
-  },
-  wedding: {
-    defaultChannel: 'Tại Studio',
-    supplier: 'Xưởng Váy Cưới & Hoa Tươi',
-    area: 'Phòng thử váy & Tư vấn',
-    products: [
-      { id: 'MAT-208011', name: 'Hoa Tươi Nhập Khẩu (Bó Nguyên Liệu)', category: 'Nguyên liệu', unit: 'Bó', price: 0, cost: 320000, stock: 12, isMaterial: true },
-      { id: 'MAT-208012', name: 'Ruy Băng Lụa & Phụ Kiện Cài Tóc', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 85000, stock: 30, isMaterial: true },
-      { id: 'MAT-208013', name: 'Phôi Album Photobook Cao Cấp 30x30', category: 'Nguyên liệu', unit: 'Cuốn', price: 0, cost: 480000, stock: 15, isMaterial: true },
-      { id: 'PRD-208001', name: 'Thuê Váy Cưới Đuôi Cá Luxury', category: 'Váy cưới & Vest', unit: 'Bộ', price: 4500000, cost: 450000, stock: 6 },
-      { id: 'PRD-208002', name: 'Thuê Vest Chú Rể Bespoke', category: 'Váy cưới & Vest', unit: 'Bộ', price: 1500000, cost: 150000, stock: 10 },
-      { id: 'PRD-208003', name: 'Gói Chụp Pre-Wedding Phim Trường', category: 'Chụp ảnh Studio / Ngoại cảnh', unit: 'Gói', price: 6800000, cost: 2100000, stock: 99 },
-      { id: 'PRD-208004', name: 'Trang Điểm Cô Dâu Ngày Cưới (Tại Nhà)', category: 'Trang điểm & Hoa', unit: 'Lần', price: 2500000, cost: 900000, stock: 99 },
-      { id: 'PRD-208005', name: 'Hoa Cầm Tay Cô Dâu Tươi Nhập Khẩu', category: 'Trang điểm & Hoa', unit: 'Bó', price: 850000, cost: 405000, stock: 4, deductMode: 'recipe', recipe: [{ materialId: 'MAT-208011', qty: 1 }, { materialId: 'MAT-208012', qty: 1 }] },
-      { id: 'PRD-208007', name: 'Thuê Áo Dài Ăn Hỏi Cặp Đôi (Lụa Tơ Tằm)', category: 'Váy cưới & Vest', unit: 'Cặp', price: 2200000, cost: 250000, stock: 8 },
-      { id: 'PRD-208008', name: 'Gói Chụp Phóng Sự Cưới 2 Máy (Full Ngày)', category: 'Phóng sự cưới', unit: 'Gói', price: 8500000, cost: 3200000, stock: 99 },
-      { id: 'PRD-208006', name: 'Combo Ngày Cưới (Váy + Vest + Makeup + Hoa)', category: 'Gói cưới trọn gói', unit: 'Gói', price: 8500000, cost: 1900000, stock: 0, deductMode: 'recipe', recipe: [{ materialId: 'PRD-208001', qty: 1 }, { materialId: 'PRD-208002', qty: 1 }, { materialId: 'MAT-208011', qty: 1 }] },
-    ],
-    orders: [
-      { prodIdx: 7, qty: 1, table: 'Anh Minh & Chị Hoa (Cưới 15/01)', daysAgo: 0 },
-      { prodIdx: 2, qty: 1, table: 'Anh Khoa & Chị Linh', daysAgo: 0 },
-      { prodIdx: 0, qty: 1, table: 'Chị Thảo - Thuê váy tiệc', daysAgo: 1 },
-      { prodIdx: 6, qty: 1, table: 'Anh Duy & Chị Phương', daysAgo: 2 },
-      { prodIdx: 4, qty: 2, table: 'Tiệc cưới Nhà hàng Gem', daysAgo: 3 },
-    ],
-    cashbook: [
-      { type: 'out', expenseGroup: 'Thù lao Ekip / Makeup', title: 'Thanh toán ekip chụp Pre-wedding & Makeup', partner: 'Ekip Photographer Tuấn', amount: 2600000, daysAgo: 1 },
-      { type: 'out', expenseGroup: 'Giặt ủi & Bảo quản váy', title: 'Giặt hấp 5 váy cưới cao cấp', partner: 'Tiệm giặt hấp Cao Cấp', amount: 550000, daysAgo: 0 },
-      { type: 'debt', title: 'Anh Minh & Chị Hoa còn thanh toán phần tất toán', partner: 'Anh Minh & Chị Hoa', amount: 3900000, daysAgo: 0 },
-      { type: 'in', title: 'Thu tiền cọc giữ lịch chụp tháng sau', partner: 'Chị Phương & Anh Duy', amount: 2000000, daysAgo: 2 },
-    ],
-    shifts: [{ slot: 'Sáng', openCash: 1000000 }, { slot: 'Chiều', openCash: 1000000 }],
-    staff: [
-      { id: 'EMP-200001', name: 'Nguyễn Khánh Vy', role: 'Tư vấn & Thử váy cưới', phone: '0909111222', shiftRate: 250000, allowance: 700000 },
-      { id: 'EMP-200002', name: 'Lê Minh Tuấn', role: 'Photographer chính', phone: '0918333444', shiftRate: 450000, allowance: 1000000 },
-      { id: 'EMP-200003', name: 'Trần Ngọc Hân', role: 'Makeup Artist', phone: '0938555666', shiftRate: 380000, allowance: 800000 },
-    ],
-  },
-  interior: {
-    defaultChannel: 'Showroom',
-    supplier: 'Kho Gỗ An Cường',
-    area: 'Showroom & Xưởng',
-    products: [
-      { id: 'MAT-209001', name: 'Ván MDF Chống Ẩm An Cường 17mm (Tấm)', category: 'Nguyên liệu', unit: 'Tấm', price: 0, cost: 520000, stock: 24, isMaterial: true },
-      { id: 'MAT-209002', name: 'Bộ Bản Lề Giảm Chấn Blum', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 165000, stock: 40, isMaterial: true },
-      { id: 'MAT-209013', name: 'Ray Trượt Bi 3 Tầng Hafele (Cặp)', category: 'Nguyên liệu', unit: 'Bộ', price: 0, cost: 195000, stock: 32, isMaterial: true },
-      { id: 'SEM-209014', name: 'Khung Thùng Tủ Bếp Cắt CNC Sẵn', category: 'Bán thành phẩm', unit: 'md', price: 0, cost: 1450000, stock: 6, isSemiFinished: true },
-      { id: 'PRD-209003', name: 'Tủ Bếp Acrylic An Cường (md)', category: 'Tủ bếp & Phụ kiện', unit: 'md', price: 4800000, cost: 1700000, stock: 4, deductMode: 'finished', recipe: [{ materialId: 'MAT-209001', qty: 2 }, { materialId: 'MAT-209002', qty: 4 }] },
-      { id: 'PRD-209004', name: 'Giường Ngủ Gỗ Sồi 1m8x2m', category: 'Nội thất phòng ngủ', unit: 'Cái', price: 8900000, cost: 5600000, stock: 3 },
-      { id: 'PRD-209005', name: 'Bộ Bàn Ăn 6 Ghế Mặt Đá Ceramic', category: 'Nội thất phòng khách', unit: 'Bộ', price: 11500000, cost: 7400000, stock: 4 },
-      { id: 'PRD-209006', name: 'Thi Công Vách TV Lam Sóng (m²)', category: 'Thi công trọn gói', unit: 'm²', price: 1350000, cost: 720000, stock: 99 },
-      { id: 'PRD-209007', name: 'Tủ Quần Áo Cánh Kính Khung Nhôm (m²)', category: 'Nội thất phòng ngủ', unit: 'm²', price: 3200000, cost: 1950000, stock: 12 },
-      { id: 'PRD-209008', name: 'Sofa Băng Da Microfiber 2m4', category: 'Nội thất phòng khách', unit: 'Bộ', price: 14500000, cost: 9200000, stock: 3 },
-    ],
-    orders: [
-      { prodIdx: 0, qty: 3, table: 'Căn hộ Vinhomes A12 - Chị Mai', daysAgo: 0 },
-      { prodIdx: 1, qty: 1, table: 'Nhà phố Thảo Điền - Anh Nam', daysAgo: 0 },
-      { prodIdx: 2, qty: 1, table: 'Biệt thự Sala - Anh Hải', daysAgo: 1 },
-      { prodIdx: 3, qty: 6, table: 'Căn hộ Vinhomes A12', daysAgo: 2 },
-      { prodIdx: 5, qty: 1, table: 'Showroom - Chị Hạnh', daysAgo: 3 },
-    ],
-    cashbook: [
-      { type: 'out', expenseGroup: 'Nhập hàng', title: 'Nhập ván MDF An Cường & phụ kiện Blum', partner: 'Kho Gỗ An Cường', amount: 8400000, daysAgo: 2 },
-      { type: 'out', expenseGroup: 'Nhân công lắp đặt / Xưởng', title: 'Chi công thợ lắp đặt công trình Vinhomes', partner: 'Đội thợ Mộc Thành', amount: 2200000, daysAgo: 1 },
-      { type: 'debt', title: 'Chị Mai hẹn nghiệm thu thanh toán đợt cuối', partner: 'Chị Mai Vinhomes A12', amount: 6500000, daysAgo: 0 },
-      { type: 'in', title: 'Nhận tạm ứng 50% hợp đồng tủ bếp', partner: 'Anh Nam Thảo Điền', amount: 7200000, daysAgo: 1 },
-    ],
-    shifts: [{ slot: 'Sáng', openCash: 1000000 }],
-    staff: [
-      { id: 'EMP-200001', name: 'Lê Hoàng Long', role: 'Kiến trúc sư & Khảo sát', phone: '0909111222', shiftRate: 380000, allowance: 1000000 },
-      { id: 'EMP-200002', name: 'Nguyễn Tấn Phát', role: 'Thợ mộc trưởng xưởng', phone: '0918333444', shiftRate: 340000, allowance: 800000 },
-      { id: 'EMP-200003', name: 'Phạm Thùy Dương', role: 'Tư vấn Showroom & Thu ngân', phone: '0938555666', shiftRate: 240000, allowance: 500000 },
-    ],
-  },
-};
-
-import { getIndustryPreset, normalizeIndustryId } from './industryPresets.js';
-import {
-  DEFAULT_CASHBOOK_CATEGORIES,
-  DEFAULT_CUSTOMER_GROUPS,
-  DEFAULT_LOYALTY_CONFIG,
-  getDefaultCatalogs,
-} from './masterCatalogs.js';
+function resolveCanonicalSeedKey(industryId = 'retail_fnb') {
+  const resolved = resolveIndustryPreset(industryId || 'retail_fnb');
+  if (resolved?.l1Id && SEED_CATALOG_27[resolved.l1Id]) return resolved.l1Id;
+  if (resolved?.demoBaseId && SEED_CATALOG_27[resolved.demoBaseId]) return resolved.demoBaseId;
+  if (resolved?.id && SEED_CATALOG_27[resolved.id]) return resolved.id;
+  const norm = normalizeIndustryId(industryId);
+  if (SEED_CATALOG_27[norm]) return norm;
+  return 'retail_fnb';
+}
 
 export function getExtraDemoCollections(industryId = 'retail_fnb') {
-  const normInd = normalizeIndustryId(industryId);
-  const catalogs = getDefaultCatalogs(normInd, {});
+  const l1Key = resolveCanonicalSeedKey(industryId);
+  const preset = resolveIndustryPreset(industryId || l1Key);
+  const seed = SEED_CATALOG_27[l1Key] || SEED_CATALOG_27.retail_fnb;
+  const catalogs = getDefaultCatalogs(industryId || l1Key, {});
   const productCategories = (catalogs.productCategories || []).map((name, idx) => ({
     id: `CAT-${910001 + idx}`,
     name,
@@ -1123,8 +2244,17 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     active: true,
   }));
 
-  const isServiceInd = ['spa_salon', 'garage', 'wedding', 'rental', 'hotel_homestay', 'clinic'].includes(normInd);
-  const isEcomInd = normInd === 'ecom';
+  const isServiceInd = [
+    'spa_salon',
+    'medical_clinic',
+    'wedding',
+    'rental',
+    'equipment_rental',
+    'garage',
+    'sports_fitness',
+  ].includes(l1Key);
+  const isEcomInd = l1Key === 'retail_general' || industryId === 'ecom';
+
   const optionGroups = isEcomInd
     ? [
         {
@@ -1168,118 +2298,99 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     : [
         {
           id: 'OPT-910001',
-          name: 'Kích cỡ (Size)',
+          name: 'Kích cỡ / Quy cách',
           multiSelect: false,
           required: true,
           options: [
-            { id: 'opt_m', name: 'Size M (Tiêu chuẩn)', priceDelta: 0 },
-            { id: 'opt_l', name: 'Size L (Lớn)', priceDelta: 6000 },
+            { id: 'opt_m', name: 'Tiêu chuẩn', priceDelta: 0 },
+            { id: 'opt_l', name: 'Cỡ lớn / Đóng gói thêm', priceDelta: 10000 },
           ],
           active: true,
         },
         {
           id: 'OPT-910002',
-          name: 'Topping / Tùy chọn thêm',
+          name: 'Dịch vụ kèm thêm',
           multiSelect: true,
           required: false,
           options: [
-            { id: 'opt_tc', name: 'Trân châu đường đen', priceDelta: 8000 },
-            { id: 'opt_kc', name: 'Kem cheese béo', priceDelta: 10000 },
+            { id: 'opt_gift', name: 'Gói quà / Đóng thùng', priceDelta: 15000 },
+            { id: 'opt_fast', name: 'Ưu tiên chuẩn bị nhanh', priceDelta: 10000 },
           ],
           active: true,
         },
       ];
 
   const todayIso = new Date().toISOString().slice(0, 10);
-  const bookings = isEcomInd
-    ? [
-        {
-          id: 'BOK-910001',
-          customerName: 'Chị Ngọc Hân (CTV)',
-          customerPhone: '0977112233',
-          date: todayIso,
-          time: '14:30',
-          serviceSummary: 'Đặt trước 10 Set Hoa Tulip + Túi kính (Nhận tại kho)',
-          items: [],
-          staffId: 'EMP-200001',
-          staffName: 'Nguyễn Ngọc Trâm',
-          depositAmount: 300000,
-          depositTxnId: 'TXN-910001',
-          status: 'confirmed',
-          note: 'Đóng gói sẵn theo thùng sỉ để khách qua lấy chiều nay',
-        },
-        {
-          id: 'BOK-910002',
-          customerName: 'Anh Minh Hoàng',
-          customerPhone: '0913445782',
-          date: todayIso,
-          time: '16:00',
-          serviceSummary: 'Hẹn xem mẫu Kẽm nhung ánh kim & Chốt đơn sỉ',
-          items: [],
-          staffId: 'EMP-200002',
-          staffName: 'Phạm Hoàng Nam',
-          depositAmount: 0,
-          status: 'pending',
-          note: 'Chờ xác nhận khung giờ ghé kho',
-        },
-      ]
-    : [
-        {
-          id: 'BOK-910001',
-          customerName: 'Chị Ngọc Hân',
-          customerPhone: '0977112233',
-          date: todayIso,
-          time: '14:30',
-          serviceSummary: isServiceInd ? 'Gói dịch vụ tiêu chuẩn (Đặt trước)' : 'Đặt bàn 4 người + 2 phần nước',
-          items: [],
-          staffId: 'EMP-100001',
-          staffName: 'Nguyễn Minh Anh',
-          depositAmount: 200000,
-          depositTxnId: 'TXN-910001',
-          status: 'confirmed',
-          note: 'Khách hẹn đúng giờ chiều nay',
-        },
-        {
-          id: 'BOK-910002',
-          customerName: 'Anh Minh Hoàng',
-          customerPhone: '0913445782',
-          date: todayIso,
-          time: '16:00',
-          serviceSummary: isServiceInd ? 'Lịch hẹn tư vấn / bảo dưỡng' : 'Đặt trước đơn mang về',
-          items: [],
-          staffId: 'EMP-100002',
-          staffName: 'Trần Quốc Bảo',
-          depositAmount: 0,
-          status: 'pending',
-          note: 'Chờ xác nhận khung giờ',
-        },
-      ];
+  const tomorrowIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const staffPool = seed.staff || DEMO_STAFF;
+  const custPool = seed.customers || DEFAULT_CUSTOMERS_POOL;
+  const summaries = seed.bookingSummaries || seed.bookings || [
+    `Đặt trước sản phẩm ${preset.name}`,
+    'Lịch hẹn tư vấn & chốt đơn',
+    'Khách quen đặt lịch ghé cửa hàng',
+    'Đơn hẹn giao nhận đúng giờ',
+  ];
 
-  const combos = isEcomInd
+  const bookings = summaries.slice(0, 4).map((summary, idx) => {
+    const cust = custPool[idx % custPool.length];
+    const emp = staffPool[idx % staffPool.length];
+    const depositAmount = idx % 2 === 0 ? 200000 + idx * 100000 : 0;
+    const status = idx === 0 ? 'confirmed' : idx === 1 ? 'pending' : idx === 2 ? 'confirmed' : 'arrived';
+    const times = ['09:30', '14:30', '16:00', '18:00'];
+    return {
+      id: `BOK-${910001 + idx}`,
+      customerName: cust.name,
+      customerPhone: cust.phone,
+      date: idx < 2 ? todayIso : tomorrowIso,
+      time: times[idx % times.length],
+      serviceSummary: summary,
+      items: [],
+      staffId: emp?.id || 'EMP-200001',
+      staffName: emp?.name || 'Nhân viên phụ trách',
+      depositAmount,
+      ...(depositAmount > 0 ? { depositTxnId: `TXN-${910001 + idx}` } : {}),
+      status,
+      note: 'Lịch hẹn mẫu theo ngành',
+    };
+  });
+
+  const firstProd = buildSeededProducts(seed.catIdx, seed.products, seed.materials, seed.semis)[0];
+  const secondProd = buildSeededProducts(seed.catIdx, seed.products, seed.materials, seed.semis)[1];
+  const combos = firstProd && secondProd
     ? [
         {
           id: 'CMB-910001',
-          name: 'Combo Set Tulip + Túi Kính & Thiệp Chúc Mừng',
-          price: 89000,
+          name: `Combo ${firstProd.name} + ${secondProd.name}`,
+          price: Math.max(0, Math.round(((firstProd.price + secondProd.price) * 0.9) / 1000) * 1000),
           items: [
-            { productId: 'PRD-200002', name: 'Set Làm Hoa Tulip Kẽm Nhung (Đủ Phụ Kiện)', qty: 1 },
-            { productId: 'PRD-200012', name: 'Túi Kính Trong Đựng Bó Hoa + Thiệp Chúc Mừng (10 Cái)', qty: 1 },
+            { productId: firstProd.id, name: firstProd.name, qty: 1 },
+            { productId: secondProd.id, name: secondProd.name, qty: 1 },
           ],
           active: true,
         },
       ]
     : [];
 
-  const priceBooks = isEcomInd
-    ? [
-        { id: 'PRB-910001', name: 'Bảng giá Bán lẻ chuẩn', channel: 'Tại kho (POS)', adjustmentType: 'percent', adjustmentVal: 0, active: true, isDefault: true },
-        { id: 'PRB-910002', name: 'Bảng giá Online / Livestream', channel: 'Online', adjustmentType: 'percent', adjustmentVal: -5, active: true, isDefault: false },
-        { id: 'PRB-910003', name: 'Bảng giá Khách sỉ / CTV', channel: 'Khách sỉ / Đại lý', adjustmentType: 'percent', adjustmentVal: -15, active: true, isDefault: false },
-      ]
-    : [
-        { id: 'PRB-910001', name: 'Bảng giá tiêu chuẩn', channel: 'Tại quán (POS)', adjustmentType: 'percent', adjustmentVal: 0, active: true, isDefault: true },
-        { id: 'PRB-910002', name: 'Bảng giá Khách sỉ / Đặt nhóm', channel: 'Khách sỉ', adjustmentType: 'percent', adjustmentVal: -10, active: true, isDefault: false },
-      ];
+  const priceBooks = [
+    {
+      id: 'PRB-910001',
+      name: 'Bảng giá Bán lẻ chuẩn',
+      channel: seed.defaultChannel || 'Tại quầy (POS)',
+      adjustmentType: 'percent',
+      adjustmentVal: 0,
+      active: true,
+      isDefault: true,
+    },
+    {
+      id: 'PRB-910002',
+      name: 'Bảng giá Khách sỉ / Đặt nhóm',
+      channel: 'Khách sỉ / Đại lý',
+      adjustmentType: 'percent',
+      adjustmentVal: -10,
+      active: true,
+      isDefault: false,
+    },
+  ];
 
   return {
     bookings,
@@ -1293,53 +2404,9 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
   };
 }
 
-export function getDemoDataset(industryId) {
-  if (industryId === 'ecom') {
-    const ecomStaff = [
-      { id: 'EMP-200001', name: 'Nguyễn Ngọc Trâm', phone: '0909111222', role: 'Trực Live & Chốt đơn', payPerShift: 240000, otRate: 45000, allowance: 600000, bonus: 300000, deduction: 0, loginEnabled: true, loginEmail: 'ngoctram.sale@gmail.com', accessRole: 'staff', status: 'active' },
-      { id: 'EMP-200002', name: 'Phạm Hoàng Nam', phone: '0918333444', role: 'Quản lý Kho & Đối soát COD', payPerShift: 260000, otRate: 50000, allowance: 700000, bonus: 400000, deduction: 0, loginEnabled: true, loginEmail: 'hoangnam.kho@gmail.com', accessRole: 'manager', status: 'active' },
-      { id: 'EMP-200003', name: 'Lê Văn Tùng', phone: '0938555666', role: 'Đóng gói & Bàn giao ĐVVC', payPerShift: 190000, otRate: 35000, allowance: 400000, bonus: 150000, deduction: 0, loginEnabled: false, loginEmail: '', accessRole: 'staff', status: 'active' },
-    ];
-    const ecomShifts = [
-      { id: 'SHF-910001', staffId: 'EMP-200001', staffName: 'Nguyễn Ngọc Trâm', shiftSlot: 'Ca Sáng (08:00–14:00)', slot: 'Sáng', area: 'Kho đóng hàng & Live', openingCash: 500000, openCash: 500000, cashSales: 485000, qrSales: 1240000, expectedCash: 985000, checklistDoneIds: ['CHKL-100001', 'CHKL-100002'], status: 'open', date: '2026-02-28', dateStr: '28/02/2026', openedAtStr: '28/02/2026 08:00' },
-      { id: 'SHF-910002', staffId: 'EMP-200002', staffName: 'Phạm Hoàng Nam', shiftSlot: 'Ca Chiều (14:00–21:00)', slot: 'Chiều', area: 'Kho đóng hàng & Live', openingCash: 500000, openCash: 500000, cashSales: 720000, qrSales: 1950000, expectedCash: 1220000, closingCash: 1220000, diff: 0, checklistDoneIds: ['CHKL-100001', 'CHKL-100002', 'CHKL-100003', 'CHKL-100004', 'CHKL-100005'], status: 'closed', date: '2026-02-27', dateStr: '27/02/2026', openedAtStr: '27/02/2026 14:00', closedAtStr: '27/02/2026 21:05' },
-    ];
-    const ecomAttendance = [
-      { id: 'ATD-910001', staffId: 'EMP-200001', staffName: 'Nguyễn Ngọc Trâm', shiftId: 'SHF-910001', date: '2026-02-28', dateStr: '28/02/2026', shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '07:56', checkOut: '', hours: 0, otHours: 0, note: 'Đang trực ca live sáng', status: 'working' },
-      { id: 'ATD-910002', staffId: 'EMP-200002', staffName: 'Phạm Hoàng Nam', shiftId: 'SHF-910002', date: '2026-02-27', dateStr: '27/02/2026', shiftName: 'Ca Chiều (14:00–21:00)', checkIn: '13:55', checkOut: '21:10', hours: 7.3, otHours: 0.5, note: 'Đối soát COD & bàn giao SPX', status: 'checked_out' },
-      { id: 'ATD-910003', staffId: 'EMP-200003', staffName: 'Lê Văn Tùng', date: '2026-02-27', dateStr: '27/02/2026', shiftName: 'Ca Sáng (08:00–17:00)', checkIn: '08:00', checkOut: '18:00', hours: 10.0, otHours: 1, note: 'Đóng gói đơn sale ngày đôi', status: 'checked_out' },
-      { id: 'ATD-910004', staffId: 'EMP-200001', staffName: 'Nguyễn Ngọc Trâm', date: '2026-02-26', dateStr: '26/02/2026', shiftName: 'Ca Sáng (08:00–14:00)', checkIn: '07:58', checkOut: '14:15', hours: 6.3, otHours: 0, note: 'Chốt đơn TikTok', status: 'checked_out' },
-    ];
-    const ecomRoster = {
-      'Sáng_T2': 'Nguyễn Ngọc Trâm', 'Chiều_T2': 'Phạm Hoàng Nam', 'Sáng_T3': 'Nguyễn Ngọc Trâm', 'Chiều_T3': 'Lê Văn Tùng',
-      'Sáng_T4': 'Phạm Hoàng Nam', 'Chiều_T4': 'Lê Văn Tùng', 'Sáng_T5': 'Nguyễn Ngọc Trâm', 'Chiều_T5': 'Phạm Hoàng Nam',
-    };
-    return {
-      products: ECOM_DEMO_PRODUCTS,
-      orders: ECOM_DEMO_ORDERS,
-      cashbook: ECOM_DEMO_CASHBOOK,
-      shifts: ecomShifts,
-      stockIns: ECOM_DEMO_STOCK_INS,
-      staff: ecomStaff,
-      roster: ecomRoster,
-      attendance: ecomAttendance,
-    };
-  }
-  const resolvedId = INDUSTRY_DEMO_CONFIGS[industryId]
-    ? industryId
-    : (getIndustryPreset(industryId)?.demoBaseId || industryId);
-  const cfg = INDUSTRY_DEMO_CONFIGS[resolvedId];
-  if (cfg) {
-    return buildIndustryDataset(resolvedId, cfg);
-  }
-  return {
-    products: DEMO_PRODUCTS,
-    orders: DEMO_ORDERS,
-    cashbook: DEMO_CASHBOOK,
-    shifts: DEMO_SHIFTS,
-    stockIns: DEMO_STOCK_INS,
-    staff: DEMO_STAFF,
-    roster: DEMO_ROSTER,
-    attendance: DEMO_ATTENDANCE,
-  };
+export function getDemoDataset(industryId = 'retail_fnb') {
+  const l1Key = resolveCanonicalSeedKey(industryId);
+  const preset = resolveIndustryPreset(industryId || l1Key);
+  const seed = SEED_CATALOG_27[l1Key] || SEED_CATALOG_27.retail_fnb;
+  return generateSeededIndustryDataset(l1Key, seed, preset);
 }

@@ -3,6 +3,7 @@ import { EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopu
 import { Eye, EyeOff, Lock, ShieldCheck, X } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import { formatUserIdentity } from '../services/quota';
+import { translateAppError } from '../services/errorMessages';
 
 function mapAuthError(err) {
   const code = String(err?.code || '');
@@ -25,7 +26,7 @@ function mapAuthError(err) {
   if (code === 'auth/requires-recent-login') {
     return 'Phiên đăng nhập đã cũ. Vui lòng xác thực lại để tiếp tục.';
   }
-  return err?.message ? String(err.message) : 'Không thể xác thực tài khoản lúc này.';
+  return translateAppError(err, 'Không thể xác thực tài khoản lúc này.');
 }
 
 export default function PasswordConfirmDialog({

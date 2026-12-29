@@ -6,6 +6,8 @@ import { EXPENSE_GROUPS } from './CoreOperationsPages';
 import { isDateLocked, loadSecurityConfig, normalizeDateToYmd } from '../services/auditLog';
 import { DEFAULT_CASHBOOK_CATEGORIES } from '../services/masterCatalogs';
 import { deleteWorkspaceSubdoc, generateRecordId, saveWorkspaceSubdoc } from '../services/posStore';
+import { translateAppError } from '../services/errorMessages';
+import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
 import SaasSelect from '../components/SaaSSelect';
 import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
@@ -169,7 +171,6 @@ export default function CashbookPage({
   const [confirmDeleteRow, setConfirmDeleteRow] = useState(null);
   const [printCashTx, setPrintCashTx] = useState(null);
   const [pageError, setPageError] = useState('');
-  const [selectedCashbookCatId, setSelectedCashbookCatId] = useState('');
 
   // Cashbook Categories CRUD state
   const [catDrawerOpen, setCatDrawerOpen] = useState(false);
@@ -185,33 +186,77 @@ export default function CashbookPage({
   const [localCatsFallback, setLocalCatsFallback] = useState(() =>
     DEFAULT_CASHBOOK_CATEGORIES.map((c) => ({ ...c }))
   );
+  const paymentAccounts = useMemo(
+    () =>
+      Array.isArray(catalogs?.paymentAccounts) && catalogs.paymentAccounts.length
+        ? catalogs.paymentAccounts
+        : [
+            { id: 'cash', label: 'Tiền mặt tại két' },
+            { id: 'bank', label: 'Tài khoản VietQR chính' },
+          ],
+    [catalogs]
+  );
 
-  const [type, setType] = useState('in');
-  const [expenseGroup, setExpenseGroup] = useState('Nhập hàng');
-  const [accountLabel, setAccountLabel] = useState(() => {
+  const defaultAccountLabel = useMemo(() => {
     const defAcc = (catalogs?.paymentAccounts || []).find((a) => a.isDefault) || (catalogs?.paymentAccounts || [])[0];
     return defAcc?.label || 'Tiền mặt tại két';
-  });
-  const [title, setTitle] = useState('');
-  const [amount, setAmount] = useState('');
-  const [partnerType, setPartnerType] = useState('customer');
-  const [partnerId, setPartnerId] = useState('');
-  const [partner, setPartner] = useState('');
-  const [includeInPnl, setIncludeInPnl] = useState(true);
+  }, [catalogs]);
+
+  const initialCashbookDraft = useMemo(
+    () => ({
+      selectedCashbookCatId: '',
+      type: 'in',
+      expenseGroup: 'Nhập hàng',
+      accountLabel: defaultAccountLabel,
+      title: '',
+      amount: '',
+      partnerType: 'customer',
+      partnerId: '',
+      partner: '',
+      includeInPnl: true,
+      docDate: getTodayDmy(),
+      collectorName: resolvedDefaultCollector,
+      refCode: '',
+      txnNote: '',
+    }),
+    [defaultAccountLabel, resolvedDefaultCollector]
+  );
+
+  const {
+    value: cbDraft,
+    setValue: setCbDraft,
+    hasDraft: hasCbDraft,
+    clearDraft: clearCbDraft,
+  } = useFormDraft(
+    getDraftStorageKey('cashbook_create', wsId || 'demo'),
+    initialCashbookDraft,
+    { enabled: drawerOpen, debounceMs: 0 }
+  );
+
+  const selectedCashbookCatId = cbDraft.selectedCashbookCatId || '';
+  const type = cbDraft.type === 'out' ? 'out' : 'in';
+  const expenseGroup = cbDraft.expenseGroup || 'Nhập hàng';
+  const accountLabel = cbDraft.accountLabel || defaultAccountLabel;
+  const title = cbDraft.title || '';
+  const amount = cbDraft.amount || '';
+  const partnerType = cbDraft.partnerType || 'customer';
+  const partnerId = cbDraft.partnerId || '';
+  const partner = cbDraft.partner || '';
+  const includeInPnl = cbDraft.includeInPnl !== false;
+  const docDate = cbDraft.docDate ?? getTodayDmy();
+  const collectorName = cbDraft.collectorName ?? resolvedDefaultCollector;
+  const refCode = cbDraft.refCode || '';
+  const txnNote = cbDraft.txnNote || '';
+
+  const updateCbDraft = (patchOrFn) => {
+    setCbDraft((prev) =>
+      typeof patchOrFn === 'function' ? patchOrFn(prev) : { ...prev, ...patchOrFn }
+    );
+  };
 
   const [showExtended, setShowExtended] = useState(false);
-  const [docDate, setDocDate] = useState(() => getTodayDmy());
-  const [collectorName, setCollectorName] = useState(resolvedDefaultCollector);
-  const [refCode, setRefCode] = useState('');
-  const [txnNote, setTxnNote] = useState('');
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!drawerOpen) {
-      setCollectorName(resolvedDefaultCollector);
-    }
-  }, [resolvedDefaultCollector, drawerOpen]);
 
   const dynamicExpenses = useMemo(() => {
     if (Array.isArray(catalogs?.expenseCategories) && catalogs.expenseCategories.length) {
@@ -231,16 +276,6 @@ export default function CashbookPage({
       Array.isArray(catalogs?.incomeSources) && catalogs.incomeSources.length
         ? catalogs.incomeSources
         : ['Thu nợ khách', 'Thu đặt tiệc / ship', 'Hoàn tiền NCC', 'Thu khác'],
-    [catalogs]
-  );
-  const paymentAccounts = useMemo(
-    () =>
-      Array.isArray(catalogs?.paymentAccounts) && catalogs.paymentAccounts.length
-        ? catalogs.paymentAccounts
-        : [
-            { id: 'cash', label: 'Tiền mặt tại két' },
-            { id: 'bank', label: 'Tài khoản VietQR chính' },
-          ],
     [catalogs]
   );
 
@@ -400,7 +435,7 @@ export default function CashbookPage({
       );
       setCatDrawerOpen(false);
     } catch (err) {
-      setCatFormError(`Không thể lưu loại phiếu: ${err?.message || 'Vui lòng thử lại.'}`);
+      setCatFormError(`Không thể lưu loại phiếu: ${translateAppError(err)}`);
     } finally {
       setCatSaving(false);
     }
@@ -435,32 +470,20 @@ export default function CashbookPage({
         'success'
       );
     } catch (err) {
-      onToast?.(`Lỗi cập nhật loại phiếu: ${err?.message || 'Thử lại sau'}`, 'error');
+      onToast?.(`Lỗi cập nhật loại phiếu: ${translateAppError(err)}`, 'error');
     } finally {
       setCatSaving(false);
     }
   };
 
   const resetForm = () => {
-    setSelectedCashbookCatId('');
-    setTitle('');
-    setAmount('');
-    setPartnerType('customer');
-    setPartnerId('');
-    setPartner('');
-    setIncludeInPnl(true);
+    clearCbDraft();
     setShowExtended(false);
-    setDocDate(getTodayDmy());
-    setCollectorName(resolvedDefaultCollector);
-    setRefCode('');
-    setTxnNote('');
     setFormError('');
   };
 
   const openNewDrawer = () => {
     setFormError('');
-    setDocDate((prev) => prev || getTodayDmy());
-    setCollectorName(resolvedDefaultCollector);
     setShowExtended(false);
     setDrawerOpen(true);
   };
@@ -552,7 +575,7 @@ export default function CashbookPage({
       resetForm();
       setDrawerOpen(false);
     } catch (err) {
-      setFormError('Không thể lưu giao dịch: ' + (err?.message || 'Thử lại sau'));
+      setFormError(`Không thể lưu giao dịch: ${translateAppError(err)}`);
     } finally {
       setSaving(false);
     }
@@ -1105,6 +1128,25 @@ export default function CashbookPage({
           </>
         }
       >
+        {hasCbDraft && (
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+              <span>Đã lưu nháp</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                clearCbDraft();
+                setFormError('');
+              }}
+              className="text-[11px] font-semibold text-rose-600 hover:underline"
+            >
+              Xóa nháp
+            </button>
+          </div>
+        )}
+
         {formError && (
           <div className="border-l-2 border-rose-600 pl-3 py-1 text-xs font-medium text-rose-700">
             {formError}
@@ -1122,7 +1164,7 @@ export default function CashbookPage({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setType(opt.id)}
+                onClick={() => updateCbDraft({ type: opt.id })}
                 className={`h-8 rounded-md text-xs font-semibold transition ${
                   type === opt.id
                     ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
@@ -1143,12 +1185,17 @@ export default function CashbookPage({
               size="md"
               placeholder="Chọn loại phiếu Thu – Chi..."
               onChange={(cid) => {
-                setSelectedCashbookCatId(cid);
                 const found = activeCategories.find((c) => c.id === cid);
-                if (found) {
-                  setIncludeInPnl(found.includeInPnl !== false);
-                  if (!title.trim()) setTitle(found.name);
-                }
+                updateCbDraft((prev) => ({
+                  ...prev,
+                  selectedCashbookCatId: cid,
+                  ...(found
+                    ? {
+                        includeInPnl: found.includeInPnl !== false,
+                        title: !String(prev.title || '').trim() ? found.name : prev.title,
+                      }
+                    : {}),
+                }));
               }}
               options={[
                 { value: '', label: '-- Chọn loại phiếu --' },
@@ -1169,7 +1216,7 @@ export default function CashbookPage({
             <SaasSelect
               value={expenseGroup}
               size="md"
-              onChange={setExpenseGroup}
+              onChange={(v) => updateCbDraft({ expenseGroup: v })}
               options={[
                 ...variableExpenses.map((grp) => ({ value: grp.name, label: `Biến phí • ${grp.name}` })),
                 ...fixedExpenses.map((grp) => ({ value: grp.name, label: `Định phí • ${grp.name}` })),
@@ -1185,7 +1232,7 @@ export default function CashbookPage({
               value={incomeSources.includes(title) ? title : ''}
               size="md"
               placeholder="Chọn nguồn thu..."
-              onChange={setTitle}
+              onChange={(v) => updateCbDraft({ title: v })}
               options={incomeSources.map((src) => ({ value: src, label: src }))}
             />
           </div>
@@ -1198,7 +1245,7 @@ export default function CashbookPage({
               type="text"
               required
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => updateCbDraft({ title: e.target.value })}
               placeholder={type === 'in' ? 'VD: Thu tiền đặt cọc, hoàn tiền...' : 'VD: Trả tiền điện, mua nguyên liệu...'}
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
             />
@@ -1210,7 +1257,7 @@ export default function CashbookPage({
               required
               min="1"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => updateCbDraft({ amount: e.target.value })}
               placeholder="0"
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
             />
@@ -1223,10 +1270,7 @@ export default function CashbookPage({
             <SaasSelect
               value={partnerType}
               size="md"
-              onChange={(val) => {
-                setPartnerType(val);
-                setPartnerId('');
-              }}
+              onChange={(val) => updateCbDraft({ partnerType: val, partnerId: '' })}
               options={PARTNER_TYPE_OPTIONS}
             />
           </div>
@@ -1235,10 +1279,7 @@ export default function CashbookPage({
             <input
               type="text"
               value={partner}
-              onChange={(e) => {
-                setPartner(e.target.value);
-                setPartnerId('');
-              }}
+              onChange={(e) => updateCbDraft({ partner: e.target.value, partnerId: '' })}
               placeholder={PARTNER_DEFAULT_NAMES[partnerType] || 'Nhập tên đối tượng'}
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
             />
@@ -1250,9 +1291,12 @@ export default function CashbookPage({
                     size="sm"
                     placeholder="Chọn từ danh bạ..."
                     onChange={(pid) => {
-                      setPartnerId(pid);
                       const found = (partners || []).find((p) => p.id === pid);
-                      if (found) setPartner(found.name || '');
+                      updateCbDraft((prev) => ({
+                        ...prev,
+                        partnerId: pid,
+                        ...(found ? { partner: found.name || '' } : {}),
+                      }));
                     }}
                     options={(partners || [])
                       .filter((p) => (partnerType === 'supplier' ? p.kind === 'supplier' : p.kind !== 'supplier'))
@@ -1267,7 +1311,7 @@ export default function CashbookPage({
           <input
             type="checkbox"
             checked={includeInPnl}
-            onChange={(e) => setIncludeInPnl(e.target.checked)}
+            onChange={(e) => updateCbDraft({ includeInPnl: e.target.checked })}
             className="w-4 h-4 rounded border-slate-300 accent-[var(--fdl-primary)]"
           />
           <span className="text-xs font-medium text-slate-900">Hạch toán vào Báo cáo Lãi / Lỗ</span>
@@ -1296,7 +1340,7 @@ export default function CashbookPage({
                 <SaasSelect
                   value={accountLabel}
                   size="md"
-                  onChange={setAccountLabel}
+                  onChange={(v) => updateCbDraft({ accountLabel: v })}
                   options={paymentAccounts.map((acc) => ({ value: acc.label, label: acc.label }))}
                 />
               </div>
@@ -1308,10 +1352,10 @@ export default function CashbookPage({
                     type="text"
                     value={docDate}
                     maxLength={10}
-                    onChange={(e) => setDocDate(e.target.value)}
+                    onChange={(e) => updateCbDraft({ docDate: e.target.value })}
                     onBlur={() => {
                       const parsed = parseDmyStrict(docDate);
-                      if (parsed) setDocDate(parsed);
+                      if (parsed) updateCbDraft({ docDate: parsed });
                     }}
                     placeholder="dd/mm/yyyy"
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
@@ -1322,7 +1366,7 @@ export default function CashbookPage({
                   <input
                     type="text"
                     value={collectorName}
-                    onChange={(e) => setCollectorName(e.target.value)}
+                    onChange={(e) => updateCbDraft({ collectorName: e.target.value })}
                     placeholder="Chủ cửa hàng"
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
@@ -1335,7 +1379,7 @@ export default function CashbookPage({
                   <input
                     type="text"
                     value={refCode}
-                    onChange={(e) => setRefCode(e.target.value)}
+                    onChange={(e) => updateCbDraft({ refCode: e.target.value })}
                     placeholder="VD: HD-0012"
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
@@ -1345,7 +1389,7 @@ export default function CashbookPage({
                   <input
                     type="text"
                     value={txnNote}
-                    onChange={(e) => setTxnNote(e.target.value)}
+                    onChange={(e) => updateCbDraft({ txnNote: e.target.value })}
                     placeholder="Ghi chú thêm..."
                     className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
@@ -1482,7 +1526,7 @@ export default function CashbookPage({
               onLogAudit?.('CANCEL', 'Loại phiếu Thu – Chi', `Hủy / Ngừng áp dụng loại phiếu "${confirmDeleteCat.name}" (${confirmDeleteCat.id})`);
               onToast?.(`Đã hủy loại phiếu "${confirmDeleteCat.name}".`, 'success');
             } catch (err) {
-              onToast?.(`Không thể hủy loại phiếu: ${err?.message || 'Thử lại sau'}`, 'error');
+              onToast?.(`Không thể hủy loại phiếu: ${translateAppError(err)}`, 'error');
             }
           }
         }}

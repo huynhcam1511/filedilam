@@ -15,6 +15,7 @@ import SpotlightTour from '../components/SpotlightTour';
 import { loadSecurityConfig } from '../services/auditLog';
 import { getShopTheme } from '../services/shopTheme';
 import {
+  computeStockDeductions,
   filterByPeriod,
   hasPermission,
   loadPromotions,
@@ -519,7 +520,12 @@ export default function ReportsCatalogPage({
     );
     const validOrders = periodOrdersRaw.filter((o) => !isOrderCancelledOrReturned(o));
     const periodCashbook = filterByPeriod(cashbook || [], activePeriodKey, anchorDate);
-    const periodStockIns = filterByPeriod(stockIns || [], activePeriodKey, anchorDate);
+    const periodStockIns = filterByPeriod(stockIns || [], activePeriodKey, anchorDate).filter(
+      (s) => s && s.status !== 'cancelled'
+    );
+    const activeProducts = (products || []).filter(
+      (p) => p && p.active !== false && p.status !== 'cancelled'
+    );
     const periodBookings = filterByPeriod(bookings || [], activePeriodKey, anchorDate);
     const periodAttendance = filterByPeriod(attendance || [], activePeriodKey, anchorDate);
     const periodShifts = filterByPeriod(shifts || [], activePeriodKey, anchorDate);
@@ -892,6 +898,7 @@ export default function ReportsCatalogPage({
       if (subReportId === 'xnt') {
         const inMap = new Map();
         const outMap = new Map();
+        const prodByIdObj = Object.fromEntries((products || []).filter((p) => p?.id).map((p) => [p.id, p]));
         periodStockIns.forEach((s) => {
           const pid = s.productId;
           if (!pid) return;
@@ -900,13 +907,14 @@ export default function ReportsCatalogPage({
           else inMap.set(pid, (inMap.get(pid) || 0) + q);
         });
         validOrders.forEach((o) => {
-          (o.items || []).forEach((it) => {
-            if (!it.id) return;
-            outMap.set(it.id, (outMap.get(it.id) || 0) + (Number(it.qty) || 0));
+          const deltas = computeStockDeductions(o.items || [], prodByIdObj);
+          Object.entries(deltas).forEach(([targetId, qty]) => {
+            if (!targetId || !qty) return;
+            outMap.set(targetId, (outMap.get(targetId) || 0) + qty);
           });
         });
 
-        const rows = (products || []).map((p) => {
+        const rows = activeProducts.map((p) => {
           const closing = Number(p.stock) || 0;
           const inQty = inMap.get(p.id) || 0;
           const outQty = outMap.get(p.id) || 0;
@@ -963,7 +971,7 @@ export default function ReportsCatalogPage({
       }
 
       const isLow = subReportId === 'low_stock';
-      const rows = (products || [])
+      const rows = activeProducts
         .filter((p) => (isLow ? Number(p.stock || 0) <= Number(p.minStock ?? 5) : true))
         .map((p) => {
           const stock = Number(p.stock || 0);

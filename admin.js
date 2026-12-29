@@ -11872,16 +11872,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const entSearchInput = document.getElementById('waEntSearchInput');
   const entTierFilter = document.getElementById('waEntTierFilter');
   const betaToggle = document.getElementById('waFreeBetaToggle');
-  const btnMatrixViewTable = document.getElementById('btnWaMatrixViewTable');
-  const btnMatrixViewIndustry = document.getElementById('btnWaMatrixViewIndustry');
   const btnMatrixViewPlan = document.getElementById('btnWaMatrixViewPlan');
   const btnMatrixViewVersions = document.getElementById('btnWaMatrixViewVersions');
-  const matrixTableWrap = document.getElementById('waMatrixTableWrap');
-  const matrixIndustryWrap = document.getElementById('waMatrixIndustryWrap');
   const matrixVersionsWrap = document.getElementById('waMatrixVersionsWrap');
   const matrixPlanWrap = document.getElementById('waMatrixPlanWrap');
-  const matrixIndustrySelect = document.getElementById('waMatrixIndustrySelect');
-  const btnOpenIndustryPreview = document.getElementById('btnWaOpenIndustryPreview');
 
   function getSelectedAppId() {
     return (appFilter && appFilter.value) || (entAppFilter && entAppFilter.value) || 'pos';
@@ -11926,24 +11920,23 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     { id: 'service', label: 'Dịch vụ', shortLabel: 'DV', color: '#059669' },
   ];
 
-  function inferDefaultBusinessTypes(ind) {
-    const id = String((typeof ind === 'string' ? ind : ind?.id) || '').trim().toLowerCase();
-    const macro = String((typeof ind === 'object' ? ind?.macroId : '') || '').trim().toLowerCase();
-    if (['retail_fnb', 'coffee_tea', 'restaurant', 'central_kitchen'].includes(id)) return ['commerce', 'production'];
-    if (['grocery', 'fashion', 'ecom', 'cosmetics', 'pharmacy', 'electronics', 'mom_baby'].includes(id)) return ['commerce'];
-    if (['spa_salon', 'garage', 'rental', 'wedding', 'hotel_homestay', 'clinic', 'transport'].includes(id)) return ['service', 'commerce'];
-    if (['construction', 'interior', 'workshop'].includes(id)) return ['commerce', 'production'];
-    if (macro === 'production') return ['commerce', 'production'];
-    if (macro === 'service') return ['service', 'commerce'];
-    return ['commerce'];
+  function inferDefaultBusinessTypes() {
+    return ['commerce', 'production', 'service'];
   }
 
   function normalizeIndustryCatalogItem(ind, defItem = null) {
     const base = { ...(defItem || {}), ...(ind || {}) };
-    const validIds = BUSINESS_TYPE_DEFS.map((b) => b.id);
-    const rawBt = Array.isArray(ind?.businessTypes) ? ind.businessTypes : (Array.isArray(defItem?.businessTypes) ? defItem.businessTypes : []);
-    const cleanBt = Array.from(new Set(rawBt.map((x) => String(x || '').trim().toLowerCase()).filter((x) => validIds.includes(x))));
-    base.businessTypes = cleanBt.length > 0 ? cleanBt : inferDefaultBusinessTypes(base);
+    if (defItem) {
+      base.name = defItem.name;
+      base.indCode = defItem.indCode || FIXED_IND_CODES[defItem.id] || base.indCode;
+      base.unit = defItem.unit || base.unit;
+      base.l2Names = Array.isArray(defItem.l2Names) ? [...defItem.l2Names] : (Array.isArray(base.l2Names) ? base.l2Names : []);
+    } else {
+      base.l2Names = Array.isArray(base.l2Names) ? base.l2Names : [];
+    }
+    base.l2Count = base.l2Names.length;
+    base.businessTypes = ['commerce', 'production', 'service'];
+    base.disabledModules = [];
     return base;
   }
 
@@ -11962,27 +11955,38 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   ];
 
   const FIXED_IND_CODES = {
+    // 15 nhóm kế thừa trực tiếp (giữ nguyên mã IND-)
     retail_fnb: 'IND-482910',
-    fashion: 'IND-739204',
-    grocery: 'IND-195482',
-    construction: 'IND-604173',
-    transport: 'IND-851390',
-    rental: 'IND-274618',
-    spa_salon: 'IND-519037',
-    garage: 'IND-936284',
-    wedding: 'IND-368145',
-    interior: 'IND-742859',
-    ecom: 'IND-105726',
-    cosmetics: 'IND-629481',
-    pharmacy: 'IND-417935',
-    electronics: 'IND-883512',
-    mom_baby: 'IND-250647',
     restaurant: 'IND-594820',
-    hotel_homestay: 'IND-716309',
-    clinic: 'IND-340916',
-    workshop: 'IND-972463',
     central_kitchen: 'IND-681504',
+    grocery: 'IND-195482',
+    fashion: 'IND-739204',
+    mom_baby: 'IND-250647',
+    pharmacy: 'IND-417935',
+    spa_salon: 'IND-519037',
+    wedding: 'IND-368145',
+    electronics: 'IND-883512',
+    garage: 'IND-936284',
+    transport: 'IND-851390',
+    construction: 'IND-604173',
+    interior: 'IND-742859',
+    rental: 'IND-274618',
+    // 12 nhóm mới cố định mã IND-
+    seafood_fresh: 'IND-314820',
+    retail_general: 'IND-427190',
+    textile_garment: 'IND-538640',
+    flower_gift: 'IND-649270',
+    beauty_cosmetics: 'IND-752310',
+    medical_clinic: 'IND-863420',
+    sports_fitness: 'IND-917530',
+    books_stationery: 'IND-246810',
+    jewelry_watch: 'IND-357920',
+    pet_agri: 'IND-468130',
+    equipment_rental: 'IND-579240',
+    manufacturing_craft: 'IND-680350',
   };
+
+  const MERGED_LEGACY_INDUSTRY_IDS = new Set(['ecom', 'cosmetics', 'clinic', 'hotel_homestay', 'workshop']);
 
   const ADMIN_MACRO_PILLARS = [
     { id: 'commerce', name: 'Thương mại', accent: '#0284c7' },
@@ -11991,26 +11995,174 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   ];
 
   const DEFAULT_INDUSTRIES = [
-    { id: 'retail_fnb', macroId: 'service', name: 'Bán lẻ & F&B', version: 'v1.2.0', plusPrice: 49000, proPrice: 139000, fullPrice: 690000, stage: 'Kế hoạch', active: true, disabledModules: [], extensions: ['Sơ đồ Bàn / Mang về', 'Topping & Ghi chú nhanh', 'In tem dán ly / Bếp'] },
-    { id: 'fashion', macroId: 'commerce', name: 'Thời trang & Mỹ phẩm', version: 'v1.1.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Kế hoạch', active: true, disabledModules: ['expenses'], extensions: ['Biến thể Size / Màu sắc', 'In tem mã vạch quần áo', 'Đổi trả & Tích điểm'] },
-    { id: 'grocery', macroId: 'commerce', name: 'Tạp hóa & Siêu thị mini', version: 'v1.1.0', plusPrice: 39000, proPrice: 119000, fullPrice: 590000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'expenses'], extensions: ['Quét mã vạch (Barcode)', 'Cảnh báo Hạn sử dụng', 'Giá sỉ / Giá lẻ theo SL'] },
-    { id: 'construction', macroId: 'production', name: 'Xây dựng & Vật tư', version: 'v1.0.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Theo dõi Công trình', 'Công nợ Chủ thầu theo đợt', 'Xuất giao hàng nhiều chuyến'] },
-    { id: 'transport', macroId: 'production', name: 'Vận tải & Chành xe', version: 'v1.0.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['inventory', 'stock_in'], extensions: ['Phiếu Vận đơn & Tuyến', 'Sổ Dầu & Phí cầu đường', 'Thu hộ COD & Giao nhận'] },
-    { id: 'rental', macroId: 'service', name: 'Nhà trọ & Phòng cho thuê', version: 'v1.0.0', plusPrice: 49000, proPrice: 129000, fullPrice: 650000, stage: 'Kế hoạch', active: true, disabledModules: ['pos', 'shifts', 'stock_in', 'inventory'], extensions: ['Chốt số Điện / Nước', 'Hợp đồng & Tiền cọc', 'Nhắc tiền phòng Zalo', 'Sổ sửa chữa & Tài sản phòng'] },
-    { id: 'spa_salon', macroId: 'service', name: 'Spa / Tiệm tóc / Nail', version: 'v0.9.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Kế hoạch', active: true, disabledModules: ['stock_in'], extensions: ['Lịch hẹn & Giường/Ghế', 'Hoa hồng Kỹ thuật viên', 'Thẻ liệu trình trả trước'] },
-    { id: 'garage', macroId: 'service', name: 'Gara & Sửa xe', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Phiếu Biển số xe', 'Nhắc lịch bảo dưỡng', 'Kho phụ tùng & Công thợ'] },
-    { id: 'wedding', macroId: 'service', name: 'Cưới hỏi & Studio', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts', 'stock_in'], extensions: ['Lịch chụp & Trả váy cưới', 'Thu cọc theo giai đoạn', 'Checklist Ekip & Trang điểm'] },
-    { id: 'interior', macroId: 'production', name: 'Nội thất & Thi công', version: 'v0.9.0', plusPrice: 59000, proPrice: 169000, fullPrice: 890000, stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Báo giá & Nghiệm thu', 'Tiến độ & Bảo hành', 'Định mức Gỗ / Phụ kiện'] },
-    { id: 'ecom', macroId: 'commerce', name: 'Bán hàng Online & Sàn TMĐT', version: 'v1.5.0', plusPrice: 49000, proPrice: 149000, fullPrice: 750000, stage: 'Đang chạy', active: true, disabledModules: [], extensions: ['Kênh Shopee / TikTok / Zalo', 'ĐVVC & Đối soát tiền COD', 'Hoàn kho tự động khi Hoàn/Hủy'] },
-    { id: 'cosmetics', macroId: 'commerce', name: 'Mỹ phẩm & Nước hoa', version: 'v1.0.0', stage: 'Kế hoạch', active: true, disabledModules: ['expenses'], extensions: ['Quản lý Lô & Hạn dùng', 'Size / Mùi hương', 'Tích điểm & Đổi quà'] },
-    { id: 'pharmacy', macroId: 'commerce', name: 'Nhà thuốc & Quầy thuốc', version: 'v1.0.0', stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Lô & Hạn dùng (FEFO)', 'Cảnh báo thuốc cận date', 'Đơn vị Viên / Vỉ / Hộp'] },
-    { id: 'electronics', macroId: 'commerce', name: 'Điện tử & Điện máy', version: 'v1.0.0', stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Quản lý IMEI / Serial', 'Phiếu bảo hành điện tử', 'Công nợ & Trả góp'] },
-    { id: 'mom_baby', macroId: 'commerce', name: 'Mẹ & Bé', version: 'v1.0.0', stage: 'Kế hoạch', active: true, disabledModules: ['expenses'], extensions: ['Sữa tã theo độ tuổi/size', 'Nhắc mua định kỳ Zalo', 'Giá sỉ / Giá lẻ theo thùng'] },
-    { id: 'restaurant', macroId: 'service', name: 'Quán ăn & Nhà hàng', version: 'v1.0.0', stage: 'Kế hoạch', active: true, disabledModules: [], extensions: ['Sơ đồ bàn & Tách/gộp bàn', 'In phiếu bếp / bar tự động', 'Định lượng BOM trừ bếp'] },
-    { id: 'hotel_homestay', macroId: 'service', name: 'Khách sạn & Homestay', version: 'v1.0.0', stage: 'Kế hoạch', active: true, disabledModules: ['stock_in'], extensions: ['Check-in / Check-out phòng', 'Tính tiền giờ / đêm & Cọc', 'Minibar & Dịch vụ phòng'] },
-    { id: 'clinic', macroId: 'service', name: 'Phòng khám & Nha khoa', version: 'v1.0.0', stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Hồ sơ bệnh nhân & Lịch tái khám', 'Định mức vật tư tiêu hao', 'Hoa hồng Bác sĩ / KTV'] },
-    { id: 'workshop', macroId: 'production', name: 'Xưởng sản xuất & Gia công', version: 'v1.0.0', stage: 'Kế hoạch', active: true, disabledModules: ['shifts'], extensions: ['Lệnh sản xuất & Gia công', 'Định mức NVL (BOM) tự trừ', 'Tính giá thành theo lô'] },
-    { id: 'central_kitchen', macroId: 'production', name: 'Xưởng bánh & Bếp trung tâm', version: 'v1.0.0', stage: 'Kế hoạch', active: true, disabledModules: [], extensions: ['Công thức mẻ bánh (BOM)', 'Trừ bột/bơ/sữa tự động', 'Giao sỉ & Chia chi nhánh'] },
+    {
+      id: 'retail_fnb', indCode: 'IND-482910', name: 'Cà phê, Trà sữa & Đồ uống', version: 'v2.2.0', unit: 'Ly / Phần',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Quán Cà phê / Espresso', 'Trà sữa & Trà trái cây', 'Nước ép / Sinh tố / Matcha', 'Xe đẩy / Take-away vỉa hè', 'Quán Trà chanh / Trà đá', 'Phòng trà / Acoustic Cafe', 'Cà phê rang xay & Đóng chai', 'Kiosk Đồ uống văn phòng'],
+    },
+    {
+      id: 'restaurant', indCode: 'IND-594820', name: 'Quán ăn & Nhà hàng', version: 'v2.2.0', unit: 'Đĩa / Nồi / Phần',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Quán cơm / Bún / Phở / Mì', 'Nhà hàng Hải sản / Lẩu nướng', 'Quán Nhậu / Bia hơi / Ốc', 'Đồ ăn nhanh / Gà rán / Burger', 'Bếp Ăn chay / Thực dưỡng', 'Quán Ăn vặt / Xiên que', 'Buffet / Tiệc bàn', 'Bếp Online / Giao đồ ăn'],
+    },
+    {
+      id: 'central_kitchen', indCode: 'IND-681504', name: 'Tiệm bánh & Bếp trung tâm', version: 'v2.2.0', unit: 'Ổ / Hộp / Mẻ',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Tiệm Bánh kem / Bánh sinh nhật', 'Tiệm Bánh mì / Bánh ngọt Âu', 'Bếp trung tâm / Chia chi nhánh', 'Sản xuất Bánh trung thu / Bánh kẹo', 'Cơ sở Giò chả / Chà bông / Xúc xích', 'Xưởng Đồ ăn chế biến sẵn / Meal prep', 'Xưởng Kem tươi / Gelato', 'Cung cấp Suất ăn công nghiệp'],
+    },
+    {
+      id: 'grocery', indCode: 'IND-195482', name: 'Tạp hóa, Siêu thị mini & Thực phẩm', version: 'v2.2.0', unit: 'Cái / Thùng / Gói',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Tiệm Tạp hóa truyền thống', 'Siêu thị mini / Cửa hàng tiện lợi', 'Cửa hàng Thực phẩm nhập khẩu / Hàn-Nhật', 'Đại lý Sữa / Nước ngọt / Bia', 'Cửa hàng Đồ khô / Gia vị / Gạo', 'Cửa hàng Thực phẩm chay / Ngũ cốc', 'Đại lý Bánh kẹo / Đồ ăn vặt', 'Cửa hàng Thực phẩm sạch / Organic'],
+    },
+    {
+      id: 'fashion', indCode: 'IND-739204', name: 'Thời trang, Giày dép & Phụ kiện', version: 'v2.2.0', unit: 'Cái / Đôi / Bộ',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Shop Quần áo Nam / Nữ', 'Shop Giày dép / Sneaker', 'Shop Túi xách / Ví / Thắt lưng', 'Shop Thời trang Trẻ em', 'Cửa hàng Đồ lót / Đồ ngủ / Pyjama', 'Shop Thời trang Thể thao / Streetwear', 'Shop Phụ kiện tóc / Khăn / Mũ', 'Tiệm May đo / Sửa quần áo'],
+    },
+    {
+      id: 'mom_baby', indCode: 'IND-250647', name: 'Mẹ & Bé', version: 'v2.2.0', unit: 'Lon / Bịch / Bộ',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Shop Sữa, Bỉm, Tã & Bình sữa', 'Thời trang Bầu & Sau sinh', 'Đồ dùng Sơ sinh & Trẻ nhỏ', 'Đồ chơi Giáo dục & Xe đẩy', 'Thực phẩm Ăn dặm & Vitamin cho bé', 'Dịch vụ Tắm bé & Chăm sóc sau sinh', 'Siêu thị Mẹ & Bé tổng hợp', 'Ký gửi & Thanh lý đồ Mẹ & Bé'],
+    },
+    {
+      id: 'pharmacy', indCode: 'IND-417935', name: 'Nhà thuốc & Chăm sóc sức khỏe', version: 'v2.2.0', unit: 'Viên / Vỉ / Hộp',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Nhà thuốc Tây / Quầy thuốc GPP', 'Nhà thuốc Đông y / Thuốc Bắc / Thuốc Nam', 'Cửa hàng Thực phẩm chức năng / Sâm yến', 'Thiết bị Y tế gia đình', 'Quầy Vật tư tiêu hao y tế / Khẩu trang', 'Dược mỹ phẩm / Chăm sóc da liễu', 'Trung tâm Dinh dưỡng & Thực phẩm bổ sung', 'Cửa hàng Mắt kính thuốc / Kính áp tròng'],
+    },
+    {
+      id: 'spa_salon', indCode: 'IND-519037', name: 'Spa, Tiệm tóc, Nail & Thẩm mỹ', version: 'v2.2.0', unit: 'Lượt / Gói / Liệu trình',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Hair Salon / Tiệm cắt tóc Nam - Nữ', 'Barber Shop / Cắt tóc nam', 'Tiệm Nail / Nối mi / Phun xăm', 'Spa Chăm sóc da / Trị liệu', 'Gội đầu dưỡng sinh & Massage body', 'Thẩm mỹ viện / Clinic làm đẹp', 'Dịch vụ Triệt lông / Giảm béo', 'Tiệm Chăm sóc chân / Tẩy da chết'],
+    },
+    {
+      id: 'wedding', indCode: 'IND-368145', name: 'Cưới hỏi, Studio & Sự kiện', version: 'v2.2.0', unit: 'Gói / Bộ / Hợp đồng',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Studio Chụp ảnh Cưới / Pre-wedding', 'Photobooth / Chụp ảnh tự động / Kỷ yếu', 'Cho thuê Váy cưới / Vest / Áo dài', 'Trang điểm Cô dâu / Dự tiệc', 'Dịch vụ Rạp cưới & Trang trí Gia tiên', 'Tổ chức Sự kiện / Sinh nhật / Khai trương', 'Âm thanh, Ánh sáng & MC tiệc', 'Dịch vụ Tráp ăn hỏi & Hoa cưới'],
+    },
+    {
+      id: 'electronics', indCode: 'IND-883512', name: 'Điện tử, Điện thoại & Điện máy', version: 'v2.2.0', unit: 'Chiếc / Bộ',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Cửa hàng Điện thoại & Phụ kiện', 'Laptop, PC & Linh kiện máy tính', 'Tiệm Sửa chữa Điện thoại / Ép kính / Laptop', 'Cửa hàng Điện máy / Tivi / Tủ lạnh / Máy giặt', 'Cửa hàng Camera an ninh & Smarthome', 'Cửa hàng Âm thanh / Loa kéo / Micro', 'Cửa hàng Máy in / Thiết bị văn phòng', 'Cửa hàng Máy game / Phụ kiện công nghệ'],
+    },
+    {
+      id: 'garage', indCode: 'IND-936284', name: 'Gara Ô tô & Sửa chữa xe máy', version: 'v2.2.0', unit: 'Lần / Cái / Bộ',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Gara Sửa chữa & Bảo dưỡng Ô tô', 'Tiệm Sửa xe máy & Thay nhớt', 'Trung tâm Rửa xe & Chăm sóc xe (Detailing)', 'Cửa hàng Phụ tùng / Vỏ lốp / Ắc quy', 'Xưởng Sơn, Gò hàn & Đồng sơn', 'Dịch vụ Dán phim cách nhiệt / Đồ chơi xe', 'Cửa hàng Xe máy / Xe đạp điện & Bảo trì', 'Cứu hộ & Sửa xe lưu động'],
+    },
+    {
+      id: 'transport', indCode: 'IND-851390', name: 'Vận tải, Chành xe & Logistics', version: 'v2.2.0', unit: 'Chuyến / Kiện / Tấn',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Chành xe gửi hàng liên tỉnh', 'Vận tải Xe tải / Xe ben / Container', 'Dịch vụ Chuyển nhà & Văn phòng trọn gói', 'Đội xe Du lịch / Hợp đồng / Tự lái', 'Bưu cục / Điểm giao nhận hàng hóa', 'Vận chuyển Hàng lạnh / Nông sản', 'Kho bãi & Thuê kho lưu trữ', 'Dịch vụ Khai báo Hải quan & Giao nhận'],
+    },
+    {
+      id: 'construction', indCode: 'IND-604173', name: 'Vật liệu xây dựng & Điện nước', version: 'v2.2.0', unit: 'Bao / Cây / m³',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Đại lý Xi măng, Cát, Đá, Gạch, Sắt thép', 'Cửa hàng Điện nước dân dụng & Công nghiệp', 'Đại lý Sơn nước & Chống thấm', 'Cửa hàng Gạch men & Thiết bị vệ sinh', 'Cửa hàng Kim khí, Ốc vít & Dụng cụ cầm tay', 'Xưởng Cửa nhôm kính / Cửa cuốn / Sắt', 'Tư vấn & Thi công Điện mặt trời / Nước nóng', 'Cửa hàng Vật tư PCCC & Bảo hộ lao động'],
+    },
+    {
+      id: 'interior', indCode: 'IND-742859', name: 'Nội thất, Gỗ & Thi công', version: 'v2.2.0', unit: 'Bộ / m² / Hạng mục',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Showroom Nội thất Gia đình (Sofa, Giường tủ)', 'Xưởng Mộc / Đóng Tủ bếp & Nội thất gỗ', 'Cửa hàng Chăn ga gối nệm', 'Cửa hàng Rèm cửa, Giấy dán tường & Sàn gỗ', 'Cửa hàng Đèn trang trí & Chiếu sáng', 'Thiết kế & Thi công Nội thất trọn gói', 'Cửa hàng Đồ decor / Tranh treo tường / Gương', 'Cửa hàng Bàn ghế Văn phòng & Quán cafe'],
+    },
+    {
+      id: 'rental', indCode: 'IND-274618', name: 'Lưu trú, Nhà trọ & Cho thuê mặt bằng', version: 'v2.2.0', unit: 'Phòng / Đêm / Tháng',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Nhà trọ / Phòng trọ cho thuê', 'Căn hộ dịch vụ / Chung cư mini', 'Khách sạn / Nhà nghỉ theo giờ & đêm', 'Homestay / Villa / Farmstay nghỉ dưỡng', 'Ký túc xá / Sleepbox sinh viên', 'Cho thuê Văn phòng / Coworking Space', 'Cho thuê Kiot / Mặt bằng / Kho bãi', 'Bãi giữ xe Ô tô / Xe máy theo tháng'],
+    },
+    {
+      id: 'seafood_fresh', indCode: 'IND-314820', name: 'Thực phẩm tươi sống, Vựa cá – Hải sản & Nông sản', version: 'v2.2.0', unit: 'Kg / Con / Thùng',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Vựa Hải sản tươi sống / Tôm cua cá mực', 'Cửa hàng Thịt sạch (Heo, Bò, Gà)', 'Cửa hàng Rau củ quả & Trái cây sạch', 'Vựa Trái cây sỉ / Trái cây nhập khẩu', 'Cơ sở Hải sản khô / Nước mắm / Mắm', 'Đại lý Trứng gia cầm & Đậu phụ', 'Sạp Chợ / Thực phẩm tươi giao tận nhà', 'Nông sản đặc sản vùng miền / Cà phê nhân'],
+    },
+    {
+      id: 'retail_general', indCode: 'IND-427190', name: 'Shop bán lẻ tổng hợp, Hàng theo trend & Gia dụng', version: 'v2.2.0', unit: 'Cái / Bộ / Kiện',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Shop Bán hàng Online / Livestream (Shopee, TikTok)', 'Cửa hàng Đồ gia dụng thông minh & Nhà bếp', 'Shop Hàng theo trend / Phụ kiện hot / Blindbox', 'Cửa hàng Đồng giá 10k / 39k / Tiện ích', 'Shop Hàng xách tay / Nội địa Trung - Nhật - Hàn', 'Cửa hàng Nhựa gia dụng / Hộp đựng / Ly bình', 'Cửa hàng Đồ dùng phòng tắm & Vệ sinh', 'Kho Tổng bán sỉ / CTV Drop-shipping'],
+    },
+    {
+      id: 'textile_garment', indCode: 'IND-538640', name: 'Xưởng dệt may, Vải vóc & Gia công hàng mặc', version: 'v2.2.0', unit: 'Mét / Kg / Cái',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Cửa hàng Vải cây / Vải khúc / Vải thời trang', 'Cửa hàng Phụ liệu may mặc (Chỉ, Cúc, Khóa, Ren)', 'Xưởng May gia công theo đơn (CMT / FOB)', 'Xưởng In ấn & Thêu vi tính lên áo', 'Xưởng Sản xuất Đồng phục công ty / Học sinh', 'Xưởng Dệt kim / Dệt len / Tất vớ', 'Xưởng Gia công Túi vải / Balo / Nón', 'Cửa hàng Máy may công nghiệp & Linh kiện'],
+    },
+    {
+      id: 'flower_gift', indCode: 'IND-649270', name: 'Hoa tươi, Cây cảnh & Quà tặng', version: 'v2.2.0', unit: 'Bó / Chậu / Hộp',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Shop Hoa tươi / Hoa bó / Kệ hoa khai trương', 'Hoa sáp, Hoa kẽm nhung & Hoa khô nghệ thuật', 'Vườn Cây cảnh / Cây văn phòng / Sen đá', 'Cửa hàng Quà tặng, Gấu bông & Thiệp', 'Cửa hàng Đồ lưu niệm & Thủ công mỹ nghệ', 'Dịch vụ Giỏ quà Tết / Quà doanh nghiệp', 'Cửa hàng Chậu cây, Đất trồng & Phân bón kiểng', 'Dịch vụ Trang trí Hoa sự kiện & Bàn thờ'],
+    },
+    {
+      id: 'beauty_cosmetics', indCode: 'IND-752310', name: 'Mỹ phẩm, Nước hoa & Chăm sóc cá nhân', version: 'v2.2.0', unit: 'Chai / Hộp / Set',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Shop Mỹ phẩm Skincare & Trang điểm', 'Shop Nước hoa chính hãng & Chiết', 'Cửa hàng Dầu gội, Sữa tắm & Chăm sóc tóc', 'Đại lý Mỹ phẩm sỉ & CTV', 'Shop Son môi & Phụ kiện trang điểm', 'Cửa hàng Mặt nạ, Bông tẩy trang & Đồ skincare', 'Cửa hàng Dụng cụ làm đẹp', 'Shop Tinh dầu thiên nhiên & Nến thơm'],
+    },
+    {
+      id: 'medical_clinic', indCode: 'IND-863420', name: 'Phòng khám, Nha khoa & Thú y', version: 'v2.2.0', unit: 'Lượt / Ca / Gói',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Phòng khám Đa khoa / Chuyên khoa', 'Phòng khám Nha khoa & Răng hàm mặt', 'Phòng khám Thú y & Tiêm phòng vật nuôi', 'Phòng khám Nhi / Tai mũi họng / Da liễu', 'Phòng khám Y học cổ truyền / Vật lý trị liệu', 'Phòng Xét nghiệm / Siêu âm / Chẩn đoán', 'Phòng khám Mắt & Đo khúc xạ', 'Dịch vụ Y tá / Chăm sóc sức khỏe tại nhà'],
+    },
+    {
+      id: 'sports_fitness', indCode: 'IND-917530', name: 'Thể thao, Gym, Yoga & Dã ngoại', version: 'v2.2.0', unit: 'Gói / Tháng / Bộ',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Phòng tập Gym / Fitness & PT 1-1', 'Studio Yoga / Pilates / Dance', 'Sân Cầu lông / Pickleball / Bóng đá mini', 'Hồ bơi & Trung tâm Dạy bơi', 'Cửa hàng Dụng cụ & Quần áo thể thao', 'Shop Đồ Cắm trại / Dã ngoại / Leo núi', 'Cửa hàng Xe đạp thể thao & Phụ kiện', 'Câu lạc bộ Bida / Bowling / Võ thuật'],
+    },
+    {
+      id: 'books_stationery', indCode: 'IND-246810', name: 'Sách, Văn phòng phẩm & In ấn – Photocopy', version: 'v2.2.0', unit: 'Cuốn / Xấp / Trang',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Nhà sách & Truyện tranh / Sách giáo khoa', 'Cửa hàng Văn phòng phẩm & Dụng cụ học sinh', 'Tiệm Photocopy / In màu / Đóng cuốn', 'Xưởng In nhanh / Catalogue / Tem nhãn / Decal', 'Xưởng In Quảng cáo / Băng rôn / Bảng hiệu', 'Cửa hàng Họa cụ / Màu vẽ / Đất nặn', 'Dịch vụ Khắc dấu / Ép plastic / Scan tài liệu', 'Đại lý Giấy in & Mực in văn phòng'],
+    },
+    {
+      id: 'jewelry_watch', indCode: 'IND-357920', name: 'Vàng bạc, Trang sức, Đồng hồ & Mắt kính', version: 'v2.2.0', unit: 'Chiếc / Chỉ / Bộ',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Tiệm Vàng bạc & Đá quý', 'Shop Trang sức Bạc / Titan / Phụ kiện cao cấp', 'Cửa hàng Đồng hồ đeo tay & Sửa đồng hồ', 'Cửa hàng Mắt kính thời trang & Kính mát', 'Tiệm Gia công / Đánh bóng / Xi mạ trang sức', 'Shop Phong thủy / Vòng trầm / Đá tự nhiên', 'Cửa hàng Đồng hồ treo tường & Quà tặng', 'Dịch vụ Thu mua & Kiểm định trang sức'],
+    },
+    {
+      id: 'pet_agri', indCode: 'IND-468130', name: 'Thú cưng (Pet Shop) & Vật tư Nông nghiệp', version: 'v2.2.0', unit: 'Bao / Chai / Lượt',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Pet Shop Thức ăn, Cát vệ sinh & Phụ kiện', 'Dịch vụ Pet Grooming & Khách sạn thú cưng', 'Shop Cá cảnh / Thủy sinh / Chim cảnh', 'Cửa hàng Phân bón, Thuốc BVTV & Hạt giống', 'Đại lý Thức ăn gia súc, gia cầm & Thủy sản', 'Cửa hàng Máy nông nghiệp & Dụng cụ vườn', 'Trang trại / Vườn ươm cây giống', 'Cửa hàng Thuốc thú y & Chế phẩm sinh học'],
+    },
+    {
+      id: 'equipment_rental', indCode: 'IND-579240', name: 'Cho thuê Thiết bị, Máy ảnh, Trang phục & Xe', version: 'v2.2.0', unit: 'Ngày / Ca / Hợp đồng',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Cho thuê Máy ảnh, Ống kính & Thiết bị quay', 'Cho thuê Xe máy / Xe du lịch tự lái', 'Cho thuê Trang phục biểu diễn, Cosplay & Áo dài', 'Cho thuê Giàn giáo, Máy đục, Máy phát điện', 'Cho thuê Loa kéo, Máy chiếu & Thiết bị sự kiện', 'Cho thuê Lều trại, Bàn ghế & Dụng cụ dã ngoại', 'Cho thuê Xe nâng, Máy công trình & Cẩu', 'Cho thuê Đồ chơi trẻ em, Xe đẩy & Ghế ăn dặm'],
+    },
+    {
+      id: 'manufacturing_craft', indCode: 'IND-680350', name: 'Xưởng sản xuất, Cơ khí & Gia công tổng hợp', version: 'v2.2.0', unit: 'Lô / Chiếc / Kg',
+      plusPrice: 49000, proPrice: 99000, fullPrice: 1188000, stage: 'Sẵn sàng', active: true,
+      businessTypes: ['commerce', 'production', 'service'], disabledModules: [],
+      l2Names: ['Xưởng Cơ khí / Tiện CNC / Hàn cắt kim loại', 'Xưởng Sản xuất Bao bì / Hộp giấy / Túi nilon', 'Xưởng Gia công Nhựa / Ép khuôn / Mica', 'Xưởng Handmade / Nến thơm / Xà phòng / Đồ da', 'Xưởng Lắp ráp Thiết bị điện / Tủ điện', 'Xưởng Sản xuất Mỹ phẩm / Tinh dầu (OEM)', 'Xưởng Gốm sứ / Thủy tinh / Quà tặng khắc laser', 'Xưởng Gia công Nhôm kính / Inox gia dụng'],
+    },
+  ];
+
+  const DEFAULT_INDUSTRY_EXTENSIONS = [
+    'Full 8 Core dùng chung',
+    'BOM định lượng nguyên liệu',
+    'Đặt lịch & Tiền cọc linh hoạt',
   ];
 
   const INDUSTRY_PLAN_BLUEPRINT = [
@@ -12062,7 +12214,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (!matrixPlanWrap) return;
     const totalMods = catalogModules.length;
     const activeModsCount = catalogModules.filter(m => m.active !== false).length;
-    const readyIndCount = catalogIndustries.filter(i => (i.stage || (INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === i.id)?.stage)) === 'Sẵn sàng').length;
+    const totalL2Count = catalogIndustries.reduce((sum, rawInd) => {
+      const def = DEFAULT_INDUSTRIES.find(d => d.id === rawInd.id);
+      const list = Array.isArray(rawInd.l2Names) && rawInd.l2Names.length
+        ? rawInd.l2Names
+        : (def && Array.isArray(def.l2Names) ? def.l2Names : []);
+      return sum + list.length;
+    }, 0);
 
     const groupsMap = {};
     catalogModules.forEach(m => {
@@ -12182,7 +12340,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   <div class="wa-org-stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 12px;">
                     <div><div class="wa-org-stat-lbl">Phân hệ Core</div><div class="wa-org-stat-val">${groupEntries.length} phân hệ</div></div>
                     <div><div class="wa-org-stat-lbl">Module Core</div><div class="wa-org-stat-val">${activeModsCount} module</div></div>
-                    <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} ngành</div></div>
+                    <div><div class="wa-org-stat-lbl">Ngành áp dụng</div><div class="wa-org-stat-val">${catalogIndustries.length} L1 &bull; ${totalL2Count} L2</div></div>
                   </div>
                   <div style="margin-top: 10px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center;">
                     <div><div style="font-size:10px; color:#64748b; font-weight:600;">Miễn phí</div><div style="font-size:11.5px; font-weight:700; color:#0f172a;">0đ</div></div>
@@ -12252,71 +12410,39 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             const ind = normalizeIndustryCatalogItem(rawInd, defaultInd);
             const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
             const stage = ind.stage || bp.stage || 'Sẵn sàng';
-            const isReady = stage === 'Sẵn sàng';
-            const activeForInd = catalogModules.filter(m => getIndustryModuleMeta(ind, m).enabled);
-            const disabledMods = catalogModules.filter(m => !getIndustryModuleMeta(ind, m).enabled);
-            const extList = Array.isArray(ind.extensions) && ind.extensions.length
-              ? ind.extensions
-              : (defaultInd && Array.isArray(defaultInd.extensions) ? defaultInd.extensions : []);
-            const btypesHtml = ind.businessTypes.map((bt) => {
-              const defBt = BUSINESS_TYPE_DEFS.find((b) => b.id === bt);
-              if (!defBt) return '';
-              return `<span style="display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:4px; border:1px solid ${defBt.color}33; background:${defBt.color}12; color:${defBt.color}; font-size:10.5px; font-weight:700;">${escapeHtml(defBt.label)}</span>`;
-            }).join('');
-            const customModules = catalogModules
-              .map(m => ({ mod: m, meta: getIndustryModuleMeta(ind, m) }))
-              .filter(({ mod, meta }) => meta.enabled && meta.label !== mod.name);
+            const isReady = stage === 'Sẵn sàng' || stage === 'Đang chạy';
+            const indCode = FIXED_IND_CODES[ind.id] || ind.indCode || 'IND-990001';
+            const l2List = Array.isArray(ind.l2Names) && ind.l2Names.length
+              ? ind.l2Names
+              : (defaultInd && Array.isArray(defaultInd.l2Names) ? defaultInd.l2Names : []);
+            const unitText = ind.unit || bp.unit || 'Cái / Phần';
             return `
               <div class="wa-org-branch" style="display:flex; flex-direction:column;">
-                <div class="wa-org-card" style="border-bottom: 3px solid ${isReady ? '#059669' : '#f59e0b'}; flex:1; min-height:430px; display:flex; flex-direction:column;">
+                <div class="wa-org-card" style="border-bottom: 3px solid ${isReady ? '#059669' : '#f59e0b'}; flex:1; min-height:390px; display:flex; flex-direction:column;">
                   <div class="wa-org-code">
-                    <span>${escapeHtml(FIXED_IND_CODES[ind.id] || 'IND-990001')} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
+                    <span>${escapeHtml(indCode)} &bull; ${escapeHtml(ind.version || 'v2.2.0')}</span>
                     <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#64748b'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
                   </div>
                   <div class="wa-org-title">${escapeHtml(ind.name)}</div>
-                  <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:7px;">${btypesHtml}</div>
+                  <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:7px;">
+                    <span style="display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:4px; border:1px solid #a7f3d0; background:#ecfdf5; color:#047857; font-size:10.5px; font-weight:700;">Full 8 Core &bull; TM + BOM + DV</span>
+                    <span style="display:inline-flex; align-items:center; padding:2px 7px; border-radius:4px; border:1px solid #e2e8f0; background:#f8fafc; color:#334155; font-size:10.5px; font-weight:600;">${l2List.length} ngành Cấp 2</span>
+                  </div>
                   <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px; flex: 1;">
-                    <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
-                      <span style="color:#64748b;">Phạm vi:</span>
-                      <span style="font-weight:600; color:#0f172a;">${activeForInd.length} Core &bull; ${extList.length} riêng</span>
+                    <div style="font-size: 12px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
+                      <span style="color:#64748b;">Khả năng lõi:</span>
+                      <span style="font-weight:600; color:#059669;">Bán hàng &bull; BOM &bull; Dịch vụ</span>
                     </div>
-                    <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
-                      <span style="color:#64748b;">Đơn vị:</span>
-                      <span style="font-weight:500; color:#0f172a;">${escapeHtml(bp.unit || 'Cái / Lần')}</span>
+                    <div style="font-size: 12px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
+                      <span style="color:#64748b;">Đơn vị mẫu:</span>
+                      <span style="font-weight:500; color:#0f172a;">${escapeHtml(unitText)}</span>
                     </div>
-                    <div style="font-size: 12.5px; color: #334155; display: flex; justify-content: space-between; gap: 6px;">
-                      <span style="color:#64748b;">BOM:</span>
-                      <span style="font-weight:${ind.businessTypes.includes('production') || String(bp.bom || '').startsWith('Bật') ? '600' : '500'}; color:${ind.businessTypes.includes('production') || String(bp.bom || '').startsWith('Bật') ? '#059669' : '#64748b'}; text-align:right;">${escapeHtml(bp.bom || (ind.businessTypes.includes('production') ? 'Bật (Sản xuất)' : 'Tắt'))}</span>
+                    <div style="padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 4px; flex: 1;">
+                      <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em;">Ngành Cấp 2 trực thuộc (${l2List.length} ngành)</div>
+                      ${l2List.length > 0
+                        ? l2List.map((l2Name) => `<div style="font-size: 11.5px; font-weight: 500; color: #334155; line-height: 1.38;">&bull; ${escapeHtml(l2Name)}</div>`).join('')
+                        : '<div style="font-size: 11.5px; color: #94a3b8;">Dùng chung bộ từ ngữ &amp; dữ liệu chuẩn Lõi</div>'}
                     </div>
-                    ${extList.length > 0 ? `
-                      <div style="padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 4px;">
-                        <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em;">Phân hệ riêng (${extList.length} • Kế hoạch)</div>
-                        ${extList.map(ext => `<div style="font-size: 12.5px; font-weight: 600; color: #059669; line-height: 1.35;">+ ${escapeHtml(ext)}</div>`).join('')}
-                      </div>
-                    ` : ''}
-                    ${customModules.length > 0 ? `
-                      <div style="padding-top: 6px; border-top: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 4px;">
-                        ${customModules.map(({ mod, meta }) => {
-                          const shortKey =
-                            mod.id === 'pos' ? 'POS' :
-                            mod.id === 'orders' ? 'HĐ' :
-                            mod.id === 'inventory' ? 'Kho' :
-                            mod.id === 'stock_in' ? 'Nhập' :
-                            mod.id === 'customers' ? 'Khách' : mod.name;
-                          return `
-                            <div style="font-size: 12.5px; display: flex; justify-content: space-between; gap: 6px; line-height: 1.35;">
-                              <span style="color: #64748b; flex-shrink: 0;">${escapeHtml(shortKey)}:</span>
-                              <span style="font-weight: 500; color: #0f172a; text-align: right;">${escapeHtml(meta.label)}</span>
-                            </div>
-                          `;
-                        }).join('')}
-                      </div>
-                    ` : ''}
-                    ${disabledMods.length > 0 ? `
-                      <div style="margin-top: auto; padding-top: 6px; border-top: 1px dashed #e2e8f0; font-size: 11px; color: #94a3b8; font-weight: 500; line-height: 1.4;">
-                        Tắt Core: ${escapeHtml(disabledMods.map(d => d.name).join(', '))}
-                      </div>
-                    ` : ''}
                   </div>
                 </div>
               </div>
@@ -12327,9 +12453,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     `;
 
     const hubSatellites = [
-      { angle: -152, radius: 270, color: '#059669', tag: 'TRỤC 1 • NGÀNH HÀNG', title: 'Thương mại', lines: ['Tạp hóa & Siêu thị mini', 'Thời trang & Mỹ phẩm', 'Bán hàng Online & Sàn TMĐT'] },
-      { angle: -112, radius: 270, color: '#059669', tag: 'TRỤC 1 • NGÀNH HÀNG', title: 'Dịch vụ', lines: ['Bán lẻ & F&B • Spa / Nail', 'Nhà trọ • Gara • Studio'] },
-      { angle: -68, radius: 270, color: '#059669', tag: 'TRỤC 1 • NGÀNH HÀNG', title: 'Sản xuất & Xây dựng', lines: ['Xây dựng & Vật tư', 'Nội thất • Vận tải & Chành xe'] },
+      { angle: -152, radius: 270, color: '#059669', tag: 'TRỤC 1 • 27 NHÓM NGÀNH', title: 'F&B, Thực phẩm & Bán lẻ', lines: ['Cà phê, Quán ăn, Tiệm bánh, Hải sản', 'Tạp hóa, Thời trang, Mỹ phẩm, Mẹ & Bé', 'Full 8 Core • TM + BOM + DV'] },
+      { angle: -112, radius: 270, color: '#059669', tag: 'TRỤC 1 • 27 NHÓM NGÀNH', title: 'Dịch vụ, Sức khỏe & Lưu trú', lines: ['Spa/Salon, Phòng khám, Nhà thuốc', 'Cưới hỏi, Nhà trọ, Cho thuê thiết bị', 'Full 8 Core • TM + BOM + DV'] },
+      { angle: -68, radius: 270, color: '#059669', tag: 'TRỤC 1 • 27 NHÓM NGÀNH', title: 'Xây dựng, Xưởng SX & Vận tải', lines: ['VLXD, Nội thất, Cơ khí, Dệt may, In ấn', 'Gara ô tô, Vận tải chành xe, Pet/Nông nghiệp', 'Full 8 Core • TM + BOM + DV'] },
       { angle: -25, radius: 290, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Phòng Nhân sự (HR)', lines: ['Tuyển dụng (ATS) & Hồ sơ', 'Chấm công, Ca & Tính lương'] },
       { angle: 12, radius: 300, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Kinh doanh & CSKH', lines: ['CRM & Phễu bán hàng', 'Báo giá B2B, Hoa hồng & BH'] },
       { angle: 48, radius: 290, color: '#d97706', tag: 'TRỤC 2 • PHÒNG BAN (GĐ 2)', title: 'Kế toán & Tài chính', lines: ['Sổ quỹ & Đối soát NH', 'Công nợ, HĐĐT & Thuế'] },
@@ -12396,7 +12522,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const btnModeHub = document.getElementById('btnOrgModeHub');
     const btnModeCore = document.getElementById('btnOrgModeCore');
     if (btnModeUnified) {
-      btnModeUnified.textContent = `1 Core → ${catalogIndustries.length} Ngành & TM/SX/DV`;
+      btnModeUnified.textContent = `1 Core → ${catalogIndustries.length} Nhóm Ngành (${totalL2Count >= 200 ? '200+' : totalL2Count} Cấp 2)`;
       btnModeUnified.style.background = orgChartMode === 'unified' ? '#059669' : '#fff';
       btnModeUnified.style.color = orgChartMode === 'unified' ? '#fff' : '#475569';
       btnModeUnified.onclick = () => { orgChartMode = 'unified'; renderMatrixPlanView(); };
@@ -12417,228 +12543,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
 
   let catalogModules = DEFAULT_CORE_MODULES;
   let catalogIndustries = DEFAULT_INDUSTRIES;
-
-  function renderMatrixCatalog() {
-    const headEl = document.getElementById('waMatrixHead');
-    const bodyEl = document.getElementById('waMatrixBody');
-    if (!headEl || !bodyEl) return;
-
-    const webAppProds = getCurrentProducts().filter(p => p.type === 'web_app');
-
-    headEl.innerHTML = `
-      <tr>
-        <th style="min-width: 260px; vertical-align: top; position: sticky; left: 0; z-index: 20; background: #fff;">
-          <div style="font-weight:700; color:#0f172a;">Trục Core &amp; Phân hệ con (Rows)</div>
-          <div style="font-size:0.72rem; font-weight:500; color:#64748b;">Core Version &amp; danh sách tính năng bên trong</div>
-        </th>
-        ${catalogIndustries.map((rawInd, j) => {
-          const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === rawInd.id);
-          const ind = normalizeIndustryCatalogItem(rawInd, defaultInd);
-          const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
-          const existingFull = webAppProds.find(p =>
-            p.webapp_industry === ind.id &&
-            Array.isArray(p.webapp_modules) &&
-            p.webapp_modules.length > 1
-          );
-          const btChips = BUSINESS_TYPE_DEFS.map((bt) => {
-            const on = ind.businessTypes.includes(bt.id);
-            return `<label style="display:inline-flex; align-items:center; gap:3px; padding:2px 5px; border-radius:4px; border:1px solid ${on ? bt.color : '#e2e8f0'}; background:${on ? `${bt.color}12` : '#fff'}; color:${on ? bt.color : '#64748b'}; font-size:10.5px; font-weight:700; cursor:pointer; margin:0;" title="Loại hình ${escapeHtml(bt.label)}">
-              <input type="checkbox" class="wa-ind-btype" data-idx="${j}" data-btype="${bt.id}" ${on ? 'checked' : ''} style="width:11px; height:11px; accent-color:${bt.color}; cursor:pointer;" />
-              <span>${bt.shortLabel}</span>
-            </label>`;
-          }).join('');
-          return `
-          <th style="min-width: 165px; vertical-align: top; text-align: center; padding: 10px 8px;">
-            <label style="display:inline-flex; align-items:center; gap:5px; font-weight:700; font-size:12.5px; color:#0f172a; cursor:pointer; margin:0;">
-              <input type="checkbox" class="wa-ind-active" data-idx="${j}" ${ind.active !== false ? 'checked' : ''} style="accent-color:#059669;" />
-              <span>${escapeHtml(ind.name)}</span>
-            </label>
-            <div style="font-size:11px; margin-top:3px; color:#64748b; font-weight:500;">
-              ${escapeHtml(ind.version || 'v1.0.0')} &bull; ${Math.round((Number(ind.fullPrice) || 0) / 1000)}k
-            </div>
-            <div style="display:flex; justify-content:center; gap:4px; flex-wrap:wrap; margin-top:5px;">
-              ${btChips}
-            </div>
-            <div style="margin-top:6px;">
-              ${existingFull
-                ? `<span style="font-size:11px; font-weight:600; color:#059669;">● Đã lên /ecom</span>`
-                : `<button type="button" class="btn-matrix-publish" data-mode="full" data-ind="${escapeHtml(ind.id)}" style="padding:3px 9px; border:1px solid #a7f3d0; background:#ecfdf5; color:#047857; border-radius:6px; font-size:11px; font-weight:600; cursor:pointer;">+ Đẩy lên /ecom</button>`
-              }
-            </div>
-          </th>
-          `;
-        }).join('')}
-      </tr>
-    `;
-
-    let lastGroup = '';
-    const moduleRows = catalogModules.map((m, i) => {
-      const grp = m.group || 'Core Mở rộng';
-      const groupRow = grp !== lastGroup
-        ? `<tr style="background:#f8fafc;"><td colspan="${catalogIndustries.length + 1}" style="padding:7px 12px; font-size:0.72rem; font-weight:800; color:#475569; text-transform:uppercase; letter-spacing:0.04em;">${escapeHtml(grp)}</td></tr>`
-        : '';
-      lastGroup = grp;
-      const subs = Array.isArray(m.subfeatures) && m.subfeatures.length ? m.subfeatures.join(' • ') : '';
-      return groupRow + `
-      <tr>
-        <td style="position: sticky; left: 0; z-index: 10; background: #fff;">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-            <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:0.82rem; color:#0f172a; margin:0; cursor:pointer;">
-              <input type="checkbox" class="wa-mod-active" data-idx="${i}" ${m.active !== false ? 'checked' : ''} style="accent-color:#059669;" />
-              <span>${escapeHtml(m.name)}</span>
-            </label>
-          </div>
-          ${subs ? `<div style="font-size:0.7rem; color:#64748b; margin-top:4px; line-height:1.35;">${escapeHtml(subs)}</div>` : ''}
-        </td>
-        ${catalogIndustries.map((ind, j) => {
-          const meta = getIndustryModuleMeta(ind, m);
-          const hasCustomName = meta.label !== m.name;
-          return `
-            <td style="text-align:center; vertical-align:middle; padding:8px 6px;">
-              <button type="button" class="btn-matrix-toggle-cell" data-ind-idx="${j}" data-mod-id="${escapeHtml(m.id)}" title="${escapeHtml(meta.label)}" style="background:transparent; border:none; cursor:pointer; padding:4px 6px; border-radius:6px; display:inline-flex; flex-direction:column; align-items:center; gap:2px;">
-                <span style="font-size:14px; font-weight:700; color:${meta.enabled ? '#059669' : '#cbd5e1'};">
-                  ${meta.enabled ? '✓' : '—'}
-                </span>
-                ${meta.enabled && hasCustomName ? `<span style="font-size:11px; font-weight:500; color:#475569; max-width:125px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(meta.label)}</span>` : ''}
-              </button>
-            </td>
-          `;
-        }).join('')}
-      </tr>
-    `;
-    }).join('');
-
-    const extensionsRow = `
-      <tr style="background:#f8fafc;">
-        <td style="position: sticky; left: 0; z-index: 10; background: #f8fafc;">
-          <div style="font-weight:700; font-size:0.82rem; color:#059669;">Phân hệ riêng theo Ngành</div>
-          <div style="font-size:0.7rem; color:#64748b; margin-top:2px;">Tính năng mở rộng đặc thù chỉ có ở từng ngành</div>
-        </td>
-        ${catalogIndustries.map((ind) => {
-          const defInd = DEFAULT_INDUSTRIES.find(d => d.id === ind.id);
-          const exts = Array.isArray(ind.extensions) && ind.extensions.length
-            ? ind.extensions
-            : (defInd && Array.isArray(defInd.extensions) ? defInd.extensions : []);
-          return `
-            <td style="vertical-align:top; text-align:left;">
-              ${exts.length ? exts.map(x => `<div style="font-size:0.72rem; font-weight:600; color:#059669; line-height:1.45;">+ ${escapeHtml(x)}</div>`).join('') : '<span style="font-size:0.72rem; color:#94a3b8;">—</span>'}
-            </td>
-          `;
-        }).join('')}
-      </tr>
-    `;
-
-    bodyEl.innerHTML = moduleRows + extensionsRow;
-
-    headEl.querySelectorAll('.wa-ind-btype').forEach(chk => {
-      chk.addEventListener('change', () => {
-        const indIdx = Number(chk.getAttribute('data-idx'));
-        const btId = chk.getAttribute('data-btype');
-        const targetInd = catalogIndustries[indIdx];
-        if (!targetInd || !btId) return;
-        const normalized = normalizeIndustryCatalogItem(targetInd, DEFAULT_INDUSTRIES.find(d => d.id === targetInd.id));
-        const cur = new Set(normalized.businessTypes || []);
-        if (chk.checked) cur.add(btId);
-        else if (cur.size > 1) cur.delete(btId); // Luôn giữ tối thiểu 1 loại hình
-        targetInd.businessTypes = Array.from(cur);
-        renderMatrixCatalog();
-        if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
-      });
-    });
-
-    bodyEl.querySelectorAll('.btn-matrix-toggle-cell').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const indIdx = Number(btn.getAttribute('data-ind-idx'));
-        const modId = btn.getAttribute('data-mod-id');
-        const targetInd = catalogIndustries[indIdx];
-        if (!targetInd || !modId) return;
-        const disabled = Array.isArray(targetInd.disabledModules) ? [...targetInd.disabledModules] : [];
-        const pos = disabled.indexOf(modId);
-        if (pos >= 0) disabled.splice(pos, 1);
-        else disabled.push(modId);
-        targetInd.disabledModules = disabled;
-        renderMatrixCatalog();
-        if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
-      });
-    });
-
-    renderMatrixIndustryView();
-  }
-
-  function renderMatrixIndustryView() {
-    if (!matrixIndustrySelect) return;
-    const prevVal = matrixIndustrySelect.value;
-    matrixIndustrySelect.innerHTML = catalogIndustries.map(ind =>
-      `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)} (${escapeHtml(ind.version)})</option>`
-    ).join('');
-    if (prevVal && catalogIndustries.some(i => i.id === prevVal)) {
-      matrixIndustrySelect.value = prevVal;
-    }
-
-    const indId = matrixIndustrySelect.value || (catalogIndustries[0] && catalogIndustries[0].id);
-    if (btnOpenIndustryPreview && indId) {
-      btnOpenIndustryPreview.href = `/?industry=${encodeURIComponent(indId)}`;
-    }
-    const indObj = catalogIndustries.find(i => i.id === indId);
-    const cardsEl = document.getElementById('waMatrixIndustryCards');
-    const bundleActionEl = document.getElementById('waMatrixIndustryBundleAction');
-    if (!indObj || !cardsEl) return;
-
-    const webAppProds = getCurrentProducts().filter(p => p.type === 'web_app');
-    const existingFull = webAppProds.find(p =>
-      p.webapp_industry === indObj.id &&
-      Array.isArray(p.webapp_modules) &&
-      p.webapp_modules.length > 1
-    );
-    if (bundleActionEl) {
-      bundleActionEl.innerHTML = existingFull
-        ? `<span style="font-size:0.8rem; font-weight:700; color:#059669;">● Đang bán Trọn bộ (${new Intl.NumberFormat('vi-VN').format(existingFull.price || 0)}đ)</span>`
-        : `<button type="button" class="btn-matrix-publish" data-mode="full" data-ind="${escapeHtml(indObj.id)}" style="padding:6px 12px; border:none; background:#059669; color:#ffffff; border-radius:6px; font-size:0.78rem; font-weight:700; cursor:pointer;">+ Bán Trọn Bộ ${new Intl.NumberFormat('vi-VN').format(indObj.fullPrice || 0)}đ</button>`;
-    }
-
-    const defInd = DEFAULT_INDUSTRIES.find(d => d.id === indObj.id);
-    const extList = Array.isArray(indObj.extensions) && indObj.extensions.length
-      ? indObj.extensions
-      : (defInd && Array.isArray(defInd.extensions) ? defInd.extensions : []);
-    const bpInd = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === indObj.id) || {};
-    const fmt = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + 'đ';
-
-    const summaryBanner = `
-      <div style="grid-column: 1 / -1; border:1px solid #e2e8f0; border-radius:12px; padding:14px 16px; background:#f8fafc; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
-        <div>
-          <div style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase;">${escapeHtml(indObj.version || 'v1.0.0')} &bull; Đơn vị: ${escapeHtml(bpInd.unit || 'Cái / Lần')} &bull; BOM: ${escapeHtml(bpInd.bom || 'Tắt')}</div>
-          <div style="font-size:15px; font-weight:700; color:#0f172a; margin-top:2px;">${escapeHtml(indObj.name)} — ${extList.length} Phân hệ riêng</div>
-          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
-            ${extList.map(x => `<span style="font-size:12px; font-weight:600; color:#059669;">+ ${escapeHtml(x)}</span>`).join('')}
-          </div>
-        </div>
-        <div style="display:flex; gap:16px; flex-wrap:wrap;">
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">MIỄN PHÍ</div><div style="font-size:15px; font-weight:700; color:#0f172a;">0đ</div></div>
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">CƠ BẢN</div><div style="font-size:15px; font-weight:700; color:#0f172a;">19.000đ/th</div></div>
-          <div><div style="font-size:11px; color:#64748b; font-weight:600;">NÂNG CAO</div><div style="font-size:15px; font-weight:700; color:#0f172a;">49.000đ/th</div></div>
-          <div><div style="font-size:11px; color:#059669; font-weight:600;">CHUYÊN NGHIỆP</div><div style="font-size:15px; font-weight:700; color:#059669;">99.000đ/th</div></div>
-        </div>
-      </div>
-    `;
-
-    cardsEl.innerHTML = summaryBanner + catalogModules.map(m => {
-      const meta = getIndustryModuleMeta(indObj, m);
-      const subs = Array.isArray(m.subfeatures) && m.subfeatures.length ? m.subfeatures.join(' • ') : '';
-      return `
-        <div style="border:1px solid #e2e8f0; border-radius:10px; padding:14px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
-          <div>
-            <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">${escapeHtml(m.group || 'Core')}</div>
-            <div style="font-weight:700; font-size:0.88rem; color:#0f172a; margin-top:2px;">${escapeHtml(meta.label)}</div>
-            ${subs ? `<div style="font-size:0.74rem; color:#475569; margin-top:4px; line-height:1.4;">${escapeHtml(subs)}</div>` : ''}
-          </div>
-          <div style="font-size:0.76rem; font-weight:700; color:${meta.enabled ? '#059669' : '#94a3b8'};">
-            ${meta.enabled ? '● Đang bật trong gói ngành' : '○ Đang tắt ở ngành này'}
-            ${meta.subNote ? `<span style="color:#64748b; font-weight:500;"> • ${escapeHtml(meta.subNote)}</span>` : ''}
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
 
   let cachedEntitlements = [];
 
@@ -13318,16 +13222,22 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   function mergeWithDefaultIndustries(list) {
     const arr = Array.isArray(list) ? list : [];
     const defMap = new Map(DEFAULT_INDUSTRIES.map((d) => [d.id, d]));
-    const normalized = arr.map((item) => {
+    const seen = new Set();
+    const normalized = [];
+    arr.forEach((item) => {
+      if (!item || !item.id || MERGED_LEGACY_INDUSTRY_IDS.has(item.id) || seen.has(item.id)) return;
+      seen.add(item.id);
       const def = defMap.get(item.id);
       const baseItem = normalizeIndustryCatalogItem(item, def);
-      if (!def) return baseItem;
-      const isLegacyPricing = Number(baseItem.proPrice || 0) < 100000;
-      return isLegacyPricing
+      if (!def) {
+        normalized.push(baseItem);
+        return;
+      }
+      const isLegacyPricing = Number(baseItem.proPrice || 0) < 99000;
+      normalized.push(isLegacyPricing
         ? { ...baseItem, plusPrice: def.plusPrice, proPrice: def.proPrice, fullPrice: def.fullPrice }
-        : baseItem;
+        : baseItem);
     });
-    const seen = new Set(normalized.map((x) => x.id));
     const missing = DEFAULT_INDUSTRIES.filter((d) => !seen.has(d.id)).map((d) => normalizeIndustryCatalogItem(d, d));
     return [...normalized, ...missing];
   }
@@ -13335,13 +13245,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   async function loadWebAppMatrixTab() {
     // 1. Render ngay lập tức từ cache hoặc danh sách mặc định (0ms, không chờ mạng)
     try {
-      const cached = JSON.parse(localStorage.getItem('fdl_admin_wa_catalog_v4') || 'null');
+      const cached = JSON.parse(localStorage.getItem('fdl_admin_wa_catalog_v5') || 'null');
       if (cached && Array.isArray(cached.modules) && cached.modules.length) catalogModules = cached.modules;
       if (cached && Array.isArray(cached.industries) && cached.industries.length) {
         catalogIndustries = mergeWithDefaultIndustries(cached.industries);
       }
     } catch {}
-    renderMatrixCatalog();
     if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
 
     if (typeof firebase === 'undefined' || !firebase.firestore) return;
@@ -13382,9 +13291,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         } catch {}
       }
       try {
-        localStorage.setItem('fdl_admin_wa_catalog_v4', JSON.stringify({ modules: catalogModules, industries: catalogIndustries }));
+        localStorage.setItem('fdl_admin_wa_catalog_v5', JSON.stringify({ modules: catalogModules, industries: catalogIndustries }));
       } catch {}
-      renderMatrixCatalog();
+      if (typeof populateGrantIndustryOptions === 'function') populateGrantIndustryOptions();
       if (typeof renderWebAppPricingTab === 'function') renderWebAppPricingTab();
       if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
       if (matrixVersionsWrap && matrixVersionsWrap.style.display !== 'none') renderMatrixVersionsView();
@@ -14338,61 +14247,63 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     btnSaveMatrixCatalog.addEventListener('click', async () => {
       if (typeof firebase === 'undefined' || !firebase.firestore) return;
       const db = firebase.firestore();
-      const updatedMods = catalogModules.map((m, i) => ({
+      const updatedMods = catalogModules.map((m) => ({
         ...m,
-        active: document.querySelector(`.wa-mod-active[data-idx="${i}"]`)?.checked ?? m.active,
+        active: m.active !== false,
       }));
-      const updatedInds = catalogIndustries.map((rawInd, i) => {
-        const ind = normalizeIndustryCatalogItem(rawInd, DEFAULT_INDUSTRIES.find(d => d.id === rawInd.id));
-        const checkedBts = Array.from(document.querySelectorAll(`.wa-ind-btype[data-idx="${i}"]:checked`)).map((el) => el.getAttribute('data-btype')).filter(Boolean);
-        return {
-          ...ind,
-          active: document.querySelector(`.wa-ind-active[data-idx="${i}"]`)?.checked ?? ind.active,
-          businessTypes: checkedBts.length > 0 ? checkedBts : ind.businessTypes,
-          version: document.querySelector(`.wa-ind-ver[data-idx="${i}"]`)?.value.trim() || ind.version,
-          fullPrice: parseInt(document.querySelector(`.wa-ind-price[data-idx="${i}"]`)?.value, 10) || 0,
-          plusPrice: parseInt(document.querySelector(`.wa-ind-plus-price[data-idx="${i}"]`)?.value, 10) || 49000,
-          proPrice: parseInt(document.querySelector(`.wa-ind-pro-price[data-idx="${i}"]`)?.value, 10) || 99000,
-        };
-      });
+      const updatedInds = mergeWithDefaultIndustries(catalogIndustries).map((ind) => ({
+        ...ind,
+        active: ind.active !== false,
+        businessTypes: ['commerce', 'production', 'service'],
+        disabledModules: [],
+        version: ind.version || 'v2.2.0',
+        fullPrice: Number(ind.fullPrice) || 1188000,
+        plusPrice: Number(ind.plusPrice) || 49000,
+        proPrice: Number(ind.proPrice) || 99000,
+      }));
       catalogModules = updatedMods;
       catalogIndustries = updatedInds;
       const appId = getSelectedAppId();
       const industryVersions = {};
-      updatedInds.forEach((ind) => { industryVersions[ind.id] = ind.version || 'v1.0.0'; });
-      await Promise.all([
-        db.collection('webapp_catalog').doc('core_modules').set({ items: updatedMods, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
-        db.collection('webapp_catalog').doc('industries').set({ items: updatedInds, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
-        db.collection('webapp_industry_matrix').doc('default').set({
-          appId,
-          schemaVersion: 'v2_business_types',
-          industries: updatedInds.map((ind) => ({
-            id: ind.id,
-            name: ind.name,
-            active: ind.active !== false,
-            businessTypes: ind.businessTypes,
-            version: ind.version || 'v1.0.0',
-            disabledModules: ind.disabledModules || [],
-          })),
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-        }, { merge: true }),
-        db.collection('webapp_config').doc(appId).set({
-          coreVersion: coreMasterVersion,
-          industryVersions,
-          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-        }, { merge: true }),
-      ]);
+      updatedInds.forEach((ind) => { industryVersions[ind.id] = ind.version || 'v2.2.0'; });
       try {
-        localStorage.setItem('fdl_admin_wa_catalog_v4', JSON.stringify({ modules: updatedMods, industries: updatedInds }));
-      } catch {}
-      logAdminAction({
-        action: 'UPDATE_INDUSTRY_MATRIX',
-        summary: `Cập nhật ${updatedInds.length} ngành (TM/SX/DV) & ${updatedMods.length} module Core`,
-      });
-      renderMatrixCatalog();
-      if (typeof renderWebAppPricingTab === 'function') renderWebAppPricingTab();
-      if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
-      if (typeof showToast === 'function') showToast('Đã lưu Ma trận Ngành & Loại hình (TM/SX/DV)!');
+        await Promise.all([
+          db.collection('webapp_catalog').doc('core_modules').set({ items: updatedMods, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
+          db.collection('webapp_catalog').doc('industries').set({ items: updatedInds, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
+          db.collection('webapp_industry_matrix').doc('default').set({
+            appId,
+            schemaVersion: 'v3_27_groups_l2',
+            industries: updatedInds.map((ind) => ({
+              id: ind.id,
+              indCode: ind.indCode || FIXED_IND_CODES[ind.id] || 'IND-990001',
+              name: ind.name,
+              active: ind.active !== false,
+              businessTypes: ['commerce', 'production', 'service'],
+              version: ind.version || 'v2.2.0',
+              l2Count: ind.l2Count || (Array.isArray(ind.l2Names) ? ind.l2Names.length : 0),
+              disabledModules: [],
+            })),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          }, { merge: true }),
+          db.collection('webapp_config').doc(appId).set({
+            coreVersion: coreMasterVersion,
+            industryVersions,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          }, { merge: true }),
+        ]);
+        try {
+          localStorage.setItem('fdl_admin_wa_catalog_v5', JSON.stringify({ modules: updatedMods, industries: updatedInds }));
+        } catch {}
+        logAdminAction({
+          action: 'UPDATE_INDUSTRY_MATRIX',
+          summary: `Cập nhật ${updatedInds.length} nhóm ngành (200+ Cấp 2) & ${updatedMods.length} module Core`,
+        });
+        if (typeof renderWebAppPricingTab === 'function') renderWebAppPricingTab();
+        if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+        if (typeof showToast === 'function') showToast(`Đã lưu danh mục ${updatedInds.length} Nhóm Ngành & Core!`);
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('Lỗi lưu danh mục Ngành & Core: ' + (err?.message || err), true);
+      }
     });
   }
 
@@ -14435,7 +14346,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       webapp_url: '/',
       webapp_industry: indObj.id,
       webapp_modules: selectedMods,
-      webapp_version: indObj.version || 'v1.0.0',
+      webapp_version: indObj.version || 'v2.2.0',
       sheetUrl: '/',
       delivery_link: '/',
       delivery: 'Mở khóa trực tiếp trên Web App sau khi thanh toán',
@@ -14445,7 +14356,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     });
     if (typeof showToast === 'function') showToast(`Đã đăng bán "${pName}" (${skuId}) lên /ecom!`);
     if (typeof loadProducts === 'function') await loadProducts();
-    renderMatrixCatalog();
+    if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
   });
 
   if (appFilter) appFilter.addEventListener('change', () => { syncAppFilters(appFilter); loadWebAppTelemetryTab(); });
@@ -14455,27 +14366,34 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const entIndustryFilter = document.getElementById('waEntIndustryFilter');
   if (entIndustryFilter) entIndustryFilter.addEventListener('change', renderEntitlementsTable);
 
+  const DEFAULT_RELEASE_CHANGELOG = [
+    {
+      id: 'REL-CORE-220',
+      target: 'core',
+      targetName: 'Core Platform & 27 Nhóm Ngành',
+      version: 'v2.2.0',
+      notes: 'Chuẩn hóa 27 Nhóm Ngành 2 cấp (200+ Cấp 2), bỏ phân hóa TM/SX/DV, đồng bộ Full 8 Core & Auto-save Drafts.',
+      releasedAtLabel: 'Mặc định hệ thống',
+      releasedBy: 'Mã nguồn Core',
+    },
+    {
+      id: 'REL-CORE-210',
+      target: 'core',
+      targetName: 'Core Platform',
+      version: 'v2.1.0',
+      notes: 'Hybrid Auth SĐT + Gmail, Nhật ký Hệ thống LOG-XXXXXX chi tiết Trước → Sau & Khóa tọa độ GPS.',
+      releasedAtLabel: 'Mặc định hệ thống',
+      releasedBy: 'Mã nguồn Core',
+    },
+  ];
+
   function renderMatrixVersionsView() {
-    const targetSel = document.getElementById('waVerTargetSelect');
-    const verInput = document.getElementById('waVerInput');
     const filterSel = document.getElementById('waVerFilterSelect');
     const tbody = document.getElementById('waVerHistoryBody');
-    if (targetSel) {
-      const prev = targetSel.value || 'core';
-      targetSel.innerHTML = [
-        `<option value="core">Core Platform (${escapeHtml(coreMasterVersion)})</option>`,
-        ...catalogIndustries.map((ind) => `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)} (${escapeHtml(ind.version || 'v1.0.0')})</option>`),
-      ].join('');
-      if ([...targetSel.options].some((o) => o.value === prev)) targetSel.value = prev;
-      if (verInput && !verInput.value.trim()) {
-        const selId = targetSel.value;
-        verInput.value = selId === 'core' ? coreMasterVersion : (catalogIndustries.find((i) => i.id === selId)?.version || 'v1.0.0');
-      }
-    }
     if (filterSel) {
       const prevF = filterSel.value || 'all';
       filterSel.innerHTML = [
-        '<option value="all">Tất cả (Core &amp; Ngành)</option>',
+        '<option value="all">Tất cả (Core &amp; 27 Nhóm Ngành)</option>',
         '<option value="core">Chỉ Core Platform</option>',
         ...catalogIndustries.map((ind) => `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)}</option>`),
       ].join('');
@@ -14483,7 +14401,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
     if (tbody) {
       const filterVal = (filterSel && filterSel.value) || 'all';
-      const rows = (releaseHistory || []).filter((r) => filterVal === 'all' || r.target === filterVal);
+      const sourceRows = Array.isArray(releaseHistory) && releaseHistory.length > 0
+        ? releaseHistory
+        : DEFAULT_RELEASE_CHANGELOG;
+      const rows = sourceRows.filter((r) => filterVal === 'all' || r.target === filterVal);
       if (!rows.length) {
         tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px; color:#64748b;">Chưa có nhật ký phiên bản nào cho mục này.</td></tr>';
       } else {
@@ -14493,7 +14414,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <td style="font-weight:600; font-size:0.82rem; color:#0f172a;">${escapeHtml(r.targetName || r.target)}</td>
             <td><span style="display:inline-block; padding:2px 8px; border-radius:99px; background:#ecfdf5; color:#047857; font-family:monospace; font-size:0.76rem; font-weight:700;">${escapeHtml(r.version)}</span></td>
             <td style="font-size:0.82rem; color:#334155;">${escapeHtml(r.notes || '-')}</td>
-            <td style="font-size:0.78rem; color:#64748b;">${escapeHtml(r.releasedBy || 'Admin')}</td>
+            <td style="font-size:0.78rem; color:#64748b;">${escapeHtml(r.releasedBy || 'Hệ thống')}</td>
           </tr>
         `).join('');
       }
@@ -14501,108 +14422,31 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   }
 
   function switchMatrixView(mode) {
+    const safeMode = mode === 'versions' ? 'versions' : 'plan';
     const cardWrap = document.getElementById('waMatrixCardWrap');
     const subModeWrap = document.getElementById('waOrgSubModeWrap');
-    if (cardWrap) cardWrap.style.display = mode === 'plan' ? 'none' : 'flex';
-    if (subModeWrap) subModeWrap.style.display = mode === 'plan' ? 'inline-flex' : 'none';
-    if (matrixTableWrap) matrixTableWrap.style.display = mode === 'table' ? 'block' : 'none';
-    if (matrixIndustryWrap) matrixIndustryWrap.style.display = mode === 'industry' ? 'block' : 'none';
-    if (matrixVersionsWrap) matrixVersionsWrap.style.display = mode === 'versions' ? 'block' : 'none';
-    if (matrixPlanWrap) matrixPlanWrap.style.display = mode === 'plan' ? 'flex' : 'none';
+    if (cardWrap) cardWrap.style.display = safeMode === 'plan' ? 'none' : 'flex';
+    if (subModeWrap) subModeWrap.style.display = safeMode === 'plan' ? 'inline-flex' : 'none';
+    if (matrixVersionsWrap) matrixVersionsWrap.style.display = safeMode === 'versions' ? 'block' : 'none';
+    if (matrixPlanWrap) matrixPlanWrap.style.display = safeMode === 'plan' ? 'flex' : 'none';
     const pairs = [
-      [btnMatrixViewTable, mode === 'table'],
-      [btnMatrixViewIndustry, mode === 'industry'],
-      [btnMatrixViewVersions, mode === 'versions'],
-      [btnMatrixViewPlan, mode === 'plan'],
+      [btnMatrixViewVersions, safeMode === 'versions'],
+      [btnMatrixViewPlan, safeMode === 'plan'],
     ];
     pairs.forEach(([btn, active]) => {
       if (!btn) return;
       btn.style.background = active ? '#0f172a' : '#ffffff';
       btn.style.color = active ? '#ffffff' : '#475569';
     });
-    if (mode === 'industry') renderMatrixIndustryView();
-    if (mode === 'versions') renderMatrixVersionsView();
-    if (mode === 'plan') renderMatrixPlanView();
+    if (safeMode === 'versions') renderMatrixVersionsView();
+    if (safeMode === 'plan') renderMatrixPlanView();
   }
 
-  if (btnMatrixViewTable) btnMatrixViewTable.addEventListener('click', () => switchMatrixView('table'));
-  if (btnMatrixViewIndustry) btnMatrixViewIndustry.addEventListener('click', () => switchMatrixView('industry'));
   if (btnMatrixViewVersions) btnMatrixViewVersions.addEventListener('click', () => switchMatrixView('versions'));
   if (btnMatrixViewPlan) btnMatrixViewPlan.addEventListener('click', () => switchMatrixView('plan'));
-  if (matrixIndustrySelect) matrixIndustrySelect.addEventListener('change', renderMatrixIndustryView);
 
-  const waVerTargetSelect = document.getElementById('waVerTargetSelect');
   const waVerFilterSelect = document.getElementById('waVerFilterSelect');
-  const btnWaPublishVersion = document.getElementById('btnWaPublishVersion');
-  if (waVerTargetSelect) {
-    waVerTargetSelect.addEventListener('change', () => {
-      const verInput = document.getElementById('waVerInput');
-      if (!verInput) return;
-      const selId = waVerTargetSelect.value;
-      verInput.value = selId === 'core' ? coreMasterVersion : (catalogIndustries.find((i) => i.id === selId)?.version || 'v1.0.0');
-    });
-  }
   if (waVerFilterSelect) waVerFilterSelect.addEventListener('change', renderMatrixVersionsView);
-  if (btnWaPublishVersion) {
-    btnWaPublishVersion.addEventListener('click', async () => {
-      const target = document.getElementById('waVerTargetSelect')?.value || 'core';
-      const version = (document.getElementById('waVerInput')?.value || '').trim();
-      const notes = (document.getElementById('waVerNotesInput')?.value || '').trim();
-      if (!version) {
-        if (typeof showToast === 'function') showToast('Vui lòng nhập số phiên bản (VD: v1.4.1)', true);
-        return;
-      }
-      const indObj = target === 'core' ? null : catalogIndustries.find((i) => i.id === target);
-      const targetName = target === 'core' ? 'Core Platform' : (indObj?.name || target);
-      const userEmail = (typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser?.email) || 'Admin';
-      const entry = {
-        id: 'REL-' + Date.now(),
-        target,
-        targetName,
-        version,
-        notes: notes || 'Cập nhật phiên bản',
-        releasedAt: new Date().toISOString(),
-        releasedAtLabel: new Date().toLocaleString('vi-VN'),
-        releasedBy: userEmail,
-      };
-      if (target === 'core') {
-        coreMasterVersion = version;
-      } else {
-        catalogIndustries = catalogIndustries.map((ind) => (ind.id === target ? { ...ind, version } : ind));
-      }
-      releaseHistory = [entry, ...(releaseHistory || [])].slice(0, 100);
-      try {
-        localStorage.setItem('fdl_admin_wa_versions_v1', JSON.stringify({ coreVersion: coreMasterVersion, releaseHistory }));
-        localStorage.setItem('fdl_admin_wa_catalog_v3', JSON.stringify({ modules: catalogModules, industries: catalogIndustries }));
-      } catch {}
-      if (typeof firebase !== 'undefined' && firebase.firestore) {
-        const db = firebase.firestore();
-        const appId = getSelectedAppId();
-        const industryVersions = {};
-        catalogIndustries.forEach((ind) => { industryVersions[ind.id] = ind.version || 'v1.0.0'; });
-        try {
-          await Promise.all([
-            db.collection('webapp_config').doc(appId).set({
-              coreVersion: coreMasterVersion,
-              industryVersions,
-              releaseHistory,
-              updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-            }, { merge: true }),
-            target !== 'core'
-              ? db.collection('webapp_catalog').doc('industries').set({ items: catalogIndustries, updatedAt: firebase.firestore.FieldValue.serverTimestamp() })
-              : Promise.resolve(),
-          ]);
-        } catch (err) {
-          console.warn('[Version Publish] Lưu Firestore lỗi:', err?.message || err);
-        }
-      }
-      const notesEl = document.getElementById('waVerNotesInput');
-      if (notesEl) notesEl.value = '';
-      renderMatrixCatalog();
-      renderMatrixVersionsView();
-      if (typeof showToast === 'function') showToast(`Đã ghi nhận ${targetName} ${version}!`);
-    });
-  }
 
   const btnAddWaModule = document.getElementById('btnAddWaModule');
   if (btnAddWaModule) {
@@ -14617,8 +14461,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       if (!name) return;
       const price = parseInt(prompt('Giá bán lẻ mặc định (VNĐ):', '49000') || '49000', 10) || 49000;
       catalogModules.push({ id, name, version: 'v1.0.0', price, active: true });
-      renderMatrixCatalog();
-      if (typeof showToast === 'function') showToast('Đã thêm tính năng mới vào bảng. Bấm "Lưu Phiên Bản & Giá Ma Trận" để lưu!');
+      if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+      if (typeof showToast === 'function') showToast('Đã thêm tính năng mới. Bấm "Lưu Phiên Bản & Giá" để lưu!');
     });
   }
 
@@ -14633,10 +14477,23 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       }
       const name = (prompt('Nhập tên Ngành nghề (VD: Spa & Salon Tóc):') || '').trim();
       if (!name) return;
-      const fullPrice = parseInt(prompt('Giá gói Trọn bộ Ngành (VNĐ):', '129000') || '129000', 10) || 129000;
-      catalogIndustries.push({ id, name, version: 'v1.0.0', fullPrice, active: true });
-      renderMatrixCatalog();
-      if (typeof showToast === 'function') showToast('Đã thêm ngành mới vào bảng. Bấm "Lưu Phiên Bản & Giá Ma Trận" để lưu!');
+      const fullPrice = parseInt(prompt('Giá gói Trọn bộ Ngành (VNĐ):', '1188000') || '1188000', 10) || 1188000;
+      catalogIndustries.push({
+        id,
+        indCode: FIXED_IND_CODES[id] || 'IND-990001',
+        name,
+        version: 'v2.2.0',
+        fullPrice,
+        plusPrice: 49000,
+        proPrice: 99000,
+        active: true,
+        businessTypes: ['commerce', 'production', 'service'],
+        disabledModules: [],
+        l2Names: [],
+        l2Count: 0,
+      });
+      if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+      if (typeof showToast === 'function') showToast('Đã thêm ngành mới. Bấm "Lưu Phiên Bản & Giá" để lưu!');
     });
   }
 
@@ -15793,7 +15650,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   window.renderWebAppMarketingTab = renderWebAppMarketingTab;
   window.loadWebAppMatrixTab = loadWebAppMatrixTab;
   window.loadWebAppTelemetryTab = loadWebAppTelemetryTab;
-  window.__fdlRefreshMatrixCatalog = renderMatrixCatalog;
+  window.__fdlRefreshMatrixCatalog = renderMatrixPlanView;
   window.loadWebAppEntitlementsTab = loadWebAppEntitlementsTab;
   window.loadWebAppPricingTab = renderWebAppPricingTab;
   window.loadWebAppAffiliatesTab = loadWebAppAffiliatesTab;
@@ -15803,7 +15660,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   window.loadWebAppSystemTab = loadWebAppSystemTab;
 
   // Render sẵn Sơ đồ Org Chart & Bảng Pricing mặc định ngay khi khởi tạo
-  renderMatrixCatalog();
   renderWebAppPricingTab();
   switchMatrixView('plan');
 })();

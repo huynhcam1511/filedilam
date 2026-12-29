@@ -27,15 +27,18 @@ import {
   Factory,
   BookOpen,
   PhoneCall,
+  WifiOff,
 } from 'lucide-react';
 import { auth, db, googleProvider } from './firebase';
 import SideDrawer from './components/SideDrawer';
-import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, formatUserIdentity, getEffectiveLimits, getLocationKind, getMonthKey, getTierDisplayName, hasPermission, loadNavPrefs, resolveEffectiveTier, resolveIndustryEntitlement, resolveWeekIsoInfo, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
+import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, formatUserIdentity, getEffectiveLimits, getLocationKind, getMonthKey, getTierDisplayName, hasPermission, hasTierFeature, loadNavPrefs, resolveEffectiveTier, resolveIndustryEntitlement, resolveWeekIsoInfo, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
 import { getDefaultBusinessTypesForIndustry, getIndustryPreset, INDUSTRY_PRESETS, resolveIndustryPreset, resolveWorkspaceBusinessTypes } from './services/industryPresets';
 import { DEFAULT_CASHBOOK_CATEGORIES, DEFAULT_CUSTOMER_GROUPS, DEFAULT_LOYALTY_CONFIG, loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import {
   calculateDistanceMeters,
   loadAuditLogs,
+  buildFieldDiffs,
+  ORDER_AUDIT_LABELS,
   loadSecurityConfig,
   recordAuditLog,
   saveSecurityConfig,
@@ -95,9 +98,11 @@ import MobileBottomBar from './components/MobileBottomBar';
 import OnboardingModal from './components/OnboardingModal';
 import SpotlightTour, { hasSeenTour } from './components/SpotlightTour';
 import HelpChatDrawer from './components/HelpChatDrawer';
+import ChatCenterPage from './pages/ChatCenterPage';
 import WeeklyFeedbackModal from './components/WeeklyFeedbackModal';
 import WhatsNewModal from './components/WhatsNewModal';
 import { buildBlankWorkspaceState, isDemoRecordId } from './services/setupProgress';
+import { translateAppError } from './services/errorMessages';
 import { Agentation } from 'agentation';
 
 if (typeof window !== 'undefined') {
@@ -112,7 +117,10 @@ class TabErrorBoundary extends React.Component {
     this.state = { hasError: false, errorMsg: '' };
   }
   static getDerivedStateFromError(err) {
-    return { hasError: true, errorMsg: err?.message || 'Lỗi hiển thị' };
+    return {
+      hasError: true,
+      errorMsg: translateAppError(err, 'Có lỗi nhỏ khi tải mục này. Vui lòng thử lại.'),
+    };
   }
   componentDidUpdate(prevProps) {
     if (prevProps.tabKey !== this.props.tabKey && this.state.hasError) {
@@ -124,7 +132,7 @@ class TabErrorBoundary extends React.Component {
       return (
         <div className="p-8 text-center space-y-3">
           <div className="text-sm font-bold text-slate-900">Có lỗi nhỏ khi tải mục này</div>
-          <div className="text-xs text-slate-500 font-mono">{this.state.errorMsg}</div>
+          <div className="text-xs text-slate-600">{this.state.errorMsg}</div>
           <button
             type="button"
             onClick={() => {
@@ -334,6 +342,10 @@ export default function App() {
   const weeklyFeedbackAutoShownRef = useRef('');
   const [staffAccessDeniedMsg, setStaffAccessDeniedMsg] = useState('');
   const [globalToast, setGlobalToast] = useState({ text: '', tone: 'success' });
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true
+  );
+  const wasOfflineRef = useRef(false);
   const [privacyPin, setPrivacyPin] = useState('');
   const [showFeedback, setShowFeedback] = useState(false);
   const [fbTopics, setFbTopics] = useState([]);
@@ -474,6 +486,42 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (import.meta.env?.DEV) return;
+    const { pathname, search, hash } = window.location;
+    if (!pathname.startsWith('/pos')) return;
+    if (pathname === '/pos/admin' || pathname.startsWith('/pos/admin/')) {
+      window.location.replace('/admin' + search + hash);
+    } else if (pathname === '/pos/ecom' || pathname.startsWith('/pos/ecom/')) {
+      window.location.replace('/ecom' + search + hash);
+    } else {
+      window.history.replaceState({}, '', '/' + search + hash);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleOffline = () => {
+      wasOfflineRef.current = true;
+      setIsOnline(false);
+    };
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (wasOfflineRef.current) {
+        wasOfflineRef.current = false;
+        setGlobalToast({ text: 'Đã có mạng trở lại — Đang đồng bộ dữ liệu...', tone: 'info' });
+        setTimeout(() => setGlobalToast({ text: '', tone: 'success' }), 3500);
+      }
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!wsId) return;
     try {
       localStorage.setItem(LAST_WS_STORAGE_KEY, wsId);
@@ -512,8 +560,8 @@ export default function App() {
 
   const activeTheme = useMemo(() => getShopTheme(shopBrand.themeId), [shopBrand.themeId]);
   const themeVars = useMemo(
-    () => buildThemeCssVars(shopBrand.themeId, shopBrand.secondaryThemeId),
-    [shopBrand.themeId, shopBrand.secondaryThemeId]
+    () => buildThemeCssVars(shopBrand.themeId, shopBrand.secondaryThemeId, shopBrand.tertiaryThemeId),
+    [shopBrand.themeId, shopBrand.secondaryThemeId, shopBrand.tertiaryThemeId]
   );
 
   useEffect(() => {
@@ -798,14 +846,14 @@ export default function App() {
     }
     demoClearedRef.current = flag;
     if (flag) {
-      setRawProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !/^sp-\d+$/i.test(x.id)));
-      setProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !/^sp-\d+$/i.test(x.id)));
-      setOrders((prev) => prev.filter((x) => !allDemoIds.orders.has(x.id)));
-      setCashbook((prev) => prev.filter((x) => !allDemoIds.cashbook.has(x.id)));
+      setRawProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !isDemoRecordId(x.id, 'product') && !/^sp-\d+$/i.test(x.id)));
+      setProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !isDemoRecordId(x.id, 'product') && !/^sp-\d+$/i.test(x.id)));
+      setOrders((prev) => prev.filter((x) => !allDemoIds.orders.has(x.id) && !isDemoRecordId(x.id, 'order')));
+      setCashbook((prev) => prev.filter((x) => !allDemoIds.cashbook.has(x.id) && !isDemoRecordId(x.id, 'cashbook')));
       setShifts((prev) => prev.filter((x) => !allDemoIds.shifts.has(x.id)));
       setStockIns((prev) => prev.filter((x) => !allDemoIds.stockIns.has(x.id)));
-      setAttendance((prev) => prev.filter((x) => !allDemoIds.attendance.has(x.id)));
-      setStaffList((prev) => prev.filter((x) => !/^EMP-[12]0000[123]$/.test(String(x.id || ''))));
+      setAttendance((prev) => prev.filter((x) => !allDemoIds.attendance.has(x.id) && !isDemoRecordId(x.id, 'attendance')));
+      setStaffList((prev) => prev.filter((x) => !isDemoRecordId(x.id, 'staff') && !/^EMP-[12]0000[123]$/.test(String(x.id || ''))));
       setRosterByWeek({});
     }
   }, [workspace?.demoCleared, wsId, brandScopeKey, isDemoMode, allDemoIds]);
@@ -869,7 +917,7 @@ export default function App() {
   }, [stockIns, workspace?.cancelledDemoStockIds, wsId]);
 
   useEffect(() => {
-    if (!syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook) return;
+    if (!syncedFlags.workspace || !syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook) return;
     if (demoClearedRef.current || rawProducts.length > 0 || orders.length > 0 || cashbook.length > 0) return;
     const ds = getDemoDataset(launchContext?.industry);
     setProducts(ds.products.map((p) => ({ ...p, displayName: p.name })));
@@ -879,7 +927,7 @@ export default function App() {
     setStockIns(ds.stockIns);
     if (Array.isArray(ds.staff) && ds.staff.length) setStaffList(ds.staff);
     if (ds.roster) setRosterByWeek({ default: ds.roster });
-  }, [launchContext?.industry, rawProducts.length, orders.length, cashbook.length, syncedFlags.products, syncedFlags.orders, syncedFlags.cashbook]);
+  }, [launchContext?.industry, rawProducts.length, orders.length, cashbook.length, syncedFlags.workspace, syncedFlags.products, syncedFlags.orders, syncedFlags.cashbook]);
 
   useEffect(() => {
     if (!user || !wsId) {
@@ -986,6 +1034,7 @@ export default function App() {
       setSyncedFlags((prev) => (prev.workspace ? prev : { ...prev, workspace: true }));
       if (snap.exists()) {
         const remote = snap.data() || {};
+        demoClearedRef.current = Boolean(remote.demoCleared);
         if (
           !staffSession &&
           !previewTier &&
@@ -1025,6 +1074,7 @@ export default function App() {
           remote.name ||
           remote.themeId ||
           remote.secondaryThemeId ||
+          remote.tertiaryThemeId ||
           remote.logoUrl !== undefined ||
           syncedProvince !== undefined ||
           syncedWard !== undefined ||
@@ -1037,6 +1087,7 @@ export default function App() {
             ...(remote.logoUrl !== undefined ? { logoUrl: remote.logoUrl || '' } : {}),
             ...(remote.themeId ? { themeId: remote.themeId } : {}),
             ...(remote.secondaryThemeId ? { secondaryThemeId: remote.secondaryThemeId } : {}),
+            ...(remote.tertiaryThemeId ? { tertiaryThemeId: remote.tertiaryThemeId } : {}),
             ...(syncedProvince !== undefined ? { province: syncedProvince || '' } : {}),
             ...(syncedWard !== undefined ? { ward: syncedWard || '' } : {}),
             ...(syncedAddress !== undefined ? { address: syncedAddress || '' } : {}),
@@ -1681,7 +1732,10 @@ export default function App() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data?.ok === false || data?.error) {
-          return { ok: false, error: data?.error || data?.message || 'Không thể gửi email xác minh lúc này.' };
+          return {
+            ok: false,
+            error: translateAppError(data?.error || data?.message, 'Không thể gửi email xác minh lúc này.'),
+          };
         }
         setGlobalToast({
           text: data?.mode === 'link' ? 'Đã tạo liên kết xác minh Gmail!' : 'Đã gửi email xác minh! Vui lòng kiểm tra hộp thư.',
@@ -1694,7 +1748,7 @@ export default function App() {
           verificationLink: data?.verificationLink || '',
         };
       } catch (err) {
-        return { ok: false, error: err?.message || 'Không thể gửi email xác minh lúc này.' };
+        return { ok: false, error: translateAppError(err, 'Không thể gửi email xác minh lúc này.') };
       }
     }
     try {
@@ -1703,7 +1757,7 @@ export default function App() {
       setTimeout(() => setGlobalToast({ text: '', tone: 'success' }), 3500);
       return { ok: true, mode: 'firebase_auth', verificationLink: '' };
     } catch (err) {
-      return { ok: false, error: err?.message || 'Không thể gửi email xác minh lúc này.' };
+      return { ok: false, error: translateAppError(err, 'Không thể gửi email xác minh lúc này.') };
     }
   };
 
@@ -1738,8 +1792,12 @@ export default function App() {
     } catch {}
   };
 
+  const customIndustryName = String(
+    workspace?.customIndustryName || launchContext?.customIndustryName || ''
+  ).trim();
   const preset = resolveIndustryPreset(
-    launchContext?.industry || workspace?.industryId || workspace?.industry || 'retail_fnb'
+    launchContext?.industry || workspace?.industryId || workspace?.industry || 'retail_fnb',
+    customIndustryName
   );
   const industryId = preset.id || launchContext?.industry || 'retail_fnb';
   const businessTypes = useMemo(
@@ -1769,11 +1827,37 @@ export default function App() {
     []
   );
 
+  const subcolStateRef = useRef({});
+  subcolStateRef.current = {
+    bookings,
+    productCategories,
+    optionGroups,
+    combos,
+    priceBooks,
+    customerGroups,
+    cashbookCategories,
+    roles,
+    loyaltyConfig,
+  };
+
   const handleSaveSubdoc = async (subcol, record) => {
     if (!subcol || !record) return null;
     const isGuestOrDemo = !user || isDemoMode || !wsId;
     const normalizedRecord =
       subcol === 'loyaltyConfig' ? { ...record, id: record.id || 'default' } : { ...record };
+
+    const targetId = normalizedRecord.id || '';
+    const currentSnapshot = subcolStateRef.current[subcol];
+    const prevConfig = subcol === 'loyaltyConfig' ? currentSnapshot : null;
+    const prevList = subcol !== 'loyaltyConfig' && Array.isArray(currentSnapshot) ? currentSnapshot : [];
+    const prevItem =
+      subcol !== 'loyaltyConfig' && targetId
+        ? prevList.find((item) => item && item.id === targetId) || null
+        : null;
+    const localScopeKey = !user ? brandScopeKey : (wsId || brandScopeKey);
+    const prevLocalSnapshot = isGuestOrDemo
+      ? loadDemoSubcollection(localScopeKey, subcol, [])
+      : null;
 
     if (subcol === 'loyaltyConfig') {
       setLoyaltyConfig((prev) => ({ ...(prev || DEFAULT_LOYALTY_CONFIG), ...normalizedRecord }));
@@ -1785,9 +1869,9 @@ export default function App() {
       if (setter) {
         setter((prev) => {
           const list = Array.isArray(prev) ? prev : [];
-          const exists = normalizedRecord.id && list.some((item) => item.id === normalizedRecord.id);
+          const exists = targetId && list.some((item) => item.id === targetId);
           const next = exists
-            ? list.map((item) => (item.id === normalizedRecord.id ? { ...item, ...normalizedRecord } : item))
+            ? list.map((item) => (item.id === targetId ? { ...item, ...normalizedRecord } : item))
             : [normalizedRecord, ...list];
           if (!user) {
             saveDemoSubcollection(brandScopeKey, subcol, next);
@@ -1802,8 +1886,40 @@ export default function App() {
         isDemoMode: isGuestOrDemo,
       });
     } catch (err) {
-      reportClientError?.('handleSaveSubdoc', err, { subcol, wsId });
-      showGlobalToast?.('Không thể lưu dữ liệu lên hệ thống. Vui lòng thử lại.', 'error');
+      if (subcol === 'loyaltyConfig') {
+        setLoyaltyConfig(prevConfig || DEFAULT_LOYALTY_CONFIG);
+      } else {
+        const setter = subcolSetterMap[subcol];
+        if (setter) {
+          setter((prev) => {
+            const list = Array.isArray(prev) ? prev : [];
+            if (prevItem && targetId) {
+              const hasRow = list.some((item) => item && item.id === targetId);
+              return hasRow
+                ? list.map((item) => (item && item.id === targetId ? prevItem : item))
+                : [prevItem, ...list];
+            }
+            if (targetId) {
+              return list.filter((item) => item && item.id !== targetId);
+            }
+            return list.filter((item) => item !== normalizedRecord);
+          });
+        }
+      }
+      if (prevLocalSnapshot !== null) {
+        saveDemoSubcollection(localScopeKey, subcol, prevLocalSnapshot);
+      }
+      reportClientError?.({
+        uid: user?.uid || '',
+        email: user?.email || '',
+        page: tab || 'app',
+        action: 'handleSaveSubdoc',
+        message: err?.message || String(err || ''),
+      });
+      showGlobalToast?.(
+        translateAppError(err, 'Không thể lưu dữ liệu lên hệ thống. Vui lòng thử lại.'),
+        'error'
+      );
       throw err;
     }
   };
@@ -1813,6 +1929,14 @@ export default function App() {
     const isGuestOrDemo = !user || isDemoMode || !wsId;
     const softArchive = Boolean(options?.softArchive);
     const setter = subcolSetterMap[subcol];
+    const currentSnapshot = subcolStateRef.current[subcol];
+    const prevList = Array.isArray(currentSnapshot) ? currentSnapshot : [];
+    const prevItem = prevList.find((item) => item && item.id === docId) || null;
+    const localScopeKey = !user ? brandScopeKey : (wsId || brandScopeKey);
+    const prevLocalSnapshot = isGuestOrDemo
+      ? loadDemoSubcollection(localScopeKey, subcol, [])
+      : null;
+
     if (setter) {
       setter((prev) => {
         const list = Array.isArray(prev) ? prev : [];
@@ -1833,8 +1957,29 @@ export default function App() {
       });
       return true;
     } catch (err) {
-      reportClientError?.('handleDeleteSubdoc', err, { subcol, docId, wsId });
-      showGlobalToast?.('Không thể xóa dữ liệu. Vui lòng thử lại.', 'error');
+      if (setter && prevItem) {
+        setter((prev) => {
+          const list = Array.isArray(prev) ? prev : [];
+          const hasRow = list.some((item) => item && item.id === docId);
+          return hasRow
+            ? list.map((item) => (item && item.id === docId ? prevItem : item))
+            : [prevItem, ...list];
+        });
+      }
+      if (prevLocalSnapshot !== null) {
+        saveDemoSubcollection(localScopeKey, subcol, prevLocalSnapshot);
+      }
+      reportClientError?.({
+        uid: user?.uid || '',
+        email: user?.email || '',
+        page: tab || 'app',
+        action: 'handleDeleteSubdoc',
+        message: err?.message || String(err || ''),
+      });
+      showGlobalToast?.(
+        translateAppError(err, 'Không thể xóa dữ liệu. Vui lòng thử lại.'),
+        'error'
+      );
       throw err;
     }
   };
@@ -1982,15 +2127,28 @@ export default function App() {
     }
   }, [wsId, workspace?.securityConfig, user?.email]);
 
-  const logAudit = (action, module, summary) => {
+  const logAudit = (action, module, summary, meta = null) => {
+    const activeBranch =
+      (Array.isArray(workspace?.branches) ? workspace.branches : []).find(
+        (b) => b.id === (currentStaffRecord?.branchId || workspace?.defaultBranchId)
+      ) ||
+      (Array.isArray(workspace?.branches) ? workspace.branches[0] : null);
+    const memberCode =
+      roleMode === 'owner'
+        ? workspace?.ownerCode || ''
+        : currentStaffRecord?.id || '';
     const { entry, next } = recordAuditLog(wsId, {
       actorEmail: formatUserIdentity(user?.email) || securityConfig?.ownerEmail || 'chu-tiem@filedilam.vn',
       actorName: user?.displayName || formatUserIdentity(user?.email) || (roleMode === 'owner' ? (preset.ownerTitle || 'Chủ cửa hàng') : roleMode === 'manager' ? 'Quản lý' : 'Thu ngân'),
       actorRole: roleMode,
+      memberCode,
+      branchId: activeBranch?.id || 'BR-MAIN',
+      branchName: activeBranch?.name || 'Cửa hàng chính',
       action,
       module,
       summary,
       geoNote: gpsStatus?.distance != null ? `Cách điểm bán ${gpsStatus.distance}m` : '',
+      meta,
     });
     setAuditLogs(next);
     if (!isDemoMode && wsId) {
@@ -2003,7 +2161,7 @@ export default function App() {
 
   useEffect(() => {
     const activeLocs = (securityConfig?.storeLocations || []).filter((l) => l.active !== false && l.lat && l.lng);
-    if (!securityConfig?.requireGpsForStaff || roleMode === 'owner' || activeLocs.length === 0) {
+    if (!hasTierFeature(limits, 'gpsLock') || !securityConfig?.requireGpsForStaff || roleMode === 'owner' || activeLocs.length === 0) {
       setGpsStatus({ checked: true, allowed: true, distance: null, nearestName: '', error: '' });
       return;
     }
@@ -2242,7 +2400,7 @@ export default function App() {
   );
 
   const resolveManagementExitTab = (preferredTab) => {
-    const ctx = { hiddenNavSet, preset, industryId, businessTypes, navPrefs, roleMode, rolePermissions };
+    const ctx = { hiddenNavSet, preset, industryId, businessTypes, navPrefs, roleMode, rolePermissions, hybridMode: true };
     if (preferredTab && !['pos', 'settings', 'account'].includes(preferredTab) && canAccessNavTab(preferredTab, ctx)) {
       return preferredTab;
     }
@@ -2252,7 +2410,7 @@ export default function App() {
   useEffect(() => {
     if (roleMode === 'owner') return;
     if (tab === 'account' && user) return;
-    const ctx = { hiddenNavSet, preset, industryId, businessTypes, navPrefs, roleMode, rolePermissions };
+    const ctx = { hiddenNavSet, preset, industryId, businessTypes, navPrefs, roleMode, rolePermissions, hybridMode: true };
     if (canAccessNavTab(tab, ctx)) return;
     const firstAllowed =
       managementPriorityTabs.find((id) => canAccessNavTab(id, ctx)) || 'pos';
@@ -2309,6 +2467,7 @@ export default function App() {
     salutation = '',
     ownerName = '',
     industryId: nextInd,
+    customIndustryName: nextCustomIndustryName = '',
     businessTypes: nextBusinessTypes,
     openHours = '',
     channels = [],
@@ -2323,10 +2482,11 @@ export default function App() {
     setShowOnboarding(false);
 
     const resolvedInd = nextInd || industryId || 'retail_fnb';
+    const resolvedCustomIndustryName = String(nextCustomIndustryName || '').trim();
     const resolvedBusinessTypes =
       Array.isArray(nextBusinessTypes) && nextBusinessTypes.length
         ? nextBusinessTypes
-        : getDefaultBusinessTypesForIndustry(resolvedInd);
+        : ['commerce', 'production', 'service'];
     let targetWsId = wsId;
     if (user && !staffSession && !previewTier) {
       const expectedWsId = `${user.uid}_${APP_ID}${resolvedInd && resolvedInd !== 'retail_fnb' && resolvedInd !== 'core' ? `_${resolvedInd}` : ''}`;
@@ -2417,11 +2577,16 @@ export default function App() {
       }
     }
 
-    if (resolvedInd !== launchContext?.industry || JSON.stringify(resolvedBusinessTypes) !== JSON.stringify(launchContext?.businessTypes || [])) {
+    if (
+      resolvedInd !== launchContext?.industry ||
+      resolvedCustomIndustryName !== (launchContext?.customIndustryName || '') ||
+      JSON.stringify(resolvedBusinessTypes) !== JSON.stringify(launchContext?.businessTypes || [])
+    ) {
       const nextCtx = {
         ...(launchContext || {}),
         appId: APP_ID,
         industry: resolvedInd,
+        customIndustryName: resolvedCustomIndustryName,
         businessTypes: resolvedBusinessTypes,
         guestTrial: !user,
       };
@@ -2473,6 +2638,7 @@ export default function App() {
         demoCleared: false,
         industry: resolvedInd,
         industryId: resolvedInd,
+        customIndustryName: resolvedCustomIndustryName,
         businessTypes: resolvedBusinessTypes,
         ...(resolvedShopName ? { shopName: resolvedShopName, name: resolvedShopName } : {}),
         ...(resolvedSlug ? { shopSlug: resolvedSlug } : {}),
@@ -2501,6 +2667,7 @@ export default function App() {
     });
     const blankPatch = {
       ...blank.workspacePatch,
+      customIndustryName: resolvedCustomIndustryName,
       ownerName: resolvedOwnerName,
       openHours: String(openHours || '').trim(),
       ...(resolvedSlug ? { shopSlug: resolvedSlug } : {}),
@@ -2684,7 +2851,7 @@ export default function App() {
       } catch {}
       setWeeklyFeedbackOpen(false);
     } catch (err) {
-      showGlobalToast('Chưa gửi được đánh giá: ' + (err?.message || 'Thử lại sau'), 'error');
+      showGlobalToast(translateAppError(err, 'Chưa gửi được đánh giá. Vui lòng thử lại sau.'), 'error');
     } finally {
       setWeeklyFeedbackSubmitting(false);
     }
@@ -2990,6 +3157,8 @@ export default function App() {
         setFbSent(false);
         setShowFeedback(false);
       }, 1500);
+    } catch (err) {
+      showGlobalToast(translateAppError(err, 'Chưa gửi được góp ý. Vui lòng thử lại.'), 'error');
     } finally {
       setFbSubmitting(false);
     }
@@ -3008,7 +3177,7 @@ export default function App() {
   };
 
   const navItems = orderedNavCatalog.filter((it) =>
-    canAccessNavTab(it.id, { hiddenNavSet, preset, navPrefs, roleMode, rolePermissions })
+    canAccessNavTab(it.id, { hiddenNavSet, preset, navPrefs, roleMode, rolePermissions, hybridMode: true })
   );
 
   const handleUpdateNavPrefs = (nextPrefs) => {
@@ -3116,6 +3285,15 @@ export default function App() {
       style={themeVars}
       className={tab === 'pos' ? 'h-[100dvh] w-screen overflow-hidden flex flex-col bg-white' : 'h-[100dvh] w-full overflow-hidden bg-white flex flex-col'}
     >
+      {!isOnline && (
+        <div
+          role="status"
+          className="flex-shrink-0 z-50 bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-1.5 text-xs font-medium flex items-center justify-center gap-2"
+        >
+          <WifiOff className="w-3.5 h-3.5 shrink-0" />
+          <span>Đang mất kết nối mạng — Kiểm tra Wi-Fi/4G</span>
+        </div>
+      )}
       {previewTier && (
         <div className="h-9 px-4 bg-slate-900 text-white text-xs font-medium flex items-center justify-between gap-3 flex-shrink-0 z-50">
           <span>
@@ -3191,12 +3369,19 @@ export default function App() {
                 logAudit('CREATE', 'Đơn hàng', `Bán POS đơn ${newOrder.id} (${new Intl.NumberFormat('vi-VN').format(Number(newOrder.total) || 0)} đ)`);
               }}
               onLocalOrderPatch={(orderId, patch) => {
+                const prevOrder = (orders || []).find((o) => o.id === orderId) || {};
+                const diff = buildFieldDiffs(prevOrder, patch, ORDER_AUDIT_LABELS);
                 setOrders((prev) => {
                   const next = prev.map((o) => (o.id === orderId ? { ...o, ...patch } : o));
                   persistGuestList('orders', next);
                   return next;
                 });
-                logAudit('UPDATE', 'Đơn hàng', `Cập nhật đơn ${orderId}${patch.shippingStatus ? ` → ${patch.shippingStatus}` : patch.codStatus ? ` (COD: ${patch.codStatus})` : ''}`);
+                if (diff.changes.length > 0) {
+                  logAudit('UPDATE', 'Đơn hàng', `Đơn ${orderId}: ${diff.summaryText}`, {
+                    targetId: orderId,
+                    changes: diff.changes,
+                  });
+                }
               }}
               onLocalProductPatch={handleLocalProductPatch}
               onLocalCashbookAdd={(entry) => {
@@ -3299,6 +3484,7 @@ export default function App() {
               preset={preset}
               industryId={industryId}
               businessTypes={businessTypes}
+              hybridMode={true}
               tab={tab}
               ordersPreset={ordersPreset}
               customersInitialKind={customersInitialKind}
@@ -3319,6 +3505,7 @@ export default function App() {
               id="fdl-workspace-main"
               className={`flex-1 min-w-0 min-h-0 bg-white ${
                 [
+                  'chat_center',
                   'dashboard',
                   'pos',
                   'orders',
@@ -3370,6 +3557,36 @@ export default function App() {
               }`}
             >
           <TabErrorBoundary tabKey={tab} onReset={() => setTab('dashboard')}>
+          {tab === 'chat_center' && (
+            <ChatCenterPage
+              user={user}
+              wsId={wsId}
+              context={{
+                roleMode,
+                preset,
+                businessTypes,
+                products,
+                orders,
+                cashbook,
+                partners,
+                shifts,
+              }}
+              onNavigate={(targetTab, settingsSubTab) => {
+                if (targetTab === 'settings') {
+                  setSettingsInitialTab(settingsSubTab || 'hub');
+                  setSettingsNavSeq((n) => n + 1);
+                  setTab('settings');
+                } else if (targetTab) {
+                  handleNavigateTab(targetTab);
+                }
+              }}
+              onOpenTour={(ctx) => {
+                setTourContext(ctx);
+                setTourAllowDismiss(false);
+                setTourOpen(true);
+              }}
+            />
+          )}
           {tab === 'account' && (
             user ? (
             <AccountPage
@@ -3383,6 +3600,11 @@ export default function App() {
               onRemoteRevokeSession={handleRemoteRevokeSession}
               linkedEmailStatus={linkedEmailStatus}
               onRefreshEmailStatus={handleRefreshEmailStatus}
+              onBackToSettings={() => {
+                setSettingsInitialTab('hub');
+                setSettingsNavSeq((n) => n + 1);
+                setTab('settings');
+              }}
               onProfileUpdated={(patch) => {
                 if (patch && typeof patch === 'object') {
                   if (roleMode === 'owner') {
@@ -3468,7 +3690,7 @@ export default function App() {
               preset={preset}
               tier={effectiveTier}
               period={reportPeriod}
-              isLoading={Boolean(user) && (!wsId || !syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook)}
+              isLoading={user !== null && (!wsId || !syncedFlags.workspace || !syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook)}
               onChangePeriod={setReportPeriod}
               onGoPos={() => setTab('pos')}
               onGoOrders={(presetFilter) => {
@@ -3502,6 +3724,7 @@ export default function App() {
               wsId={wsId}
               branchId={workspace?.activeBranchId || masterCatalogs?.warehouses?.[0]?.id || 'main'}
               isDemoMode={isDemoMode}
+              roleMode={roleMode}
               preset={preset}
               isLoading={Boolean(user) && (!wsId || !syncedFlags.orders)}
               initialFilterPreset={ordersPreset}
@@ -3516,17 +3739,33 @@ export default function App() {
                 logAudit('CREATE', 'Đơn hàng', `Tạo đơn ${newOrder.id} (${new Intl.NumberFormat('vi-VN').format(Number(newOrder.total) || 0)} đ)`);
               }}
               onLocalOrderPatch={(orderId, patch) => {
+                const prevOrder = (orders || []).find((o) => o.id === orderId) || {};
+                const diff = buildFieldDiffs(prevOrder, patch, ORDER_AUDIT_LABELS);
                 setOrders((prev) => {
                   const next = prev.map((o) => (o.id === orderId ? { ...o, ...patch } : o));
                   persistGuestList('orders', next);
                   return next;
                 });
-                logAudit('UPDATE', 'Đơn hàng', `Cập nhật đơn ${orderId}${patch.shippingStatus ? ` → ${patch.shippingStatus}` : patch.codStatus ? ` (COD: ${patch.codStatus})` : ''}`);
+                if (diff.changes.length > 0) {
+                  logAudit('UPDATE', 'Đơn hàng', `Đơn ${orderId}: ${diff.summaryText}`, {
+                    targetId: orderId,
+                    changes: diff.changes,
+                  });
+                }
               }}
               onLocalCashbookAdd={(entry) => {
                 handleLocalCashbookAdd(entry);
                 logAudit('CREATE', 'Thu – Chi', `${entry.title} (${new Intl.NumberFormat('vi-VN').format(Number(entry.amount) || 0)} đ)`);
               }}
+              onLocalOrderDelete={(orderId) => {
+                setOrders((prev) => {
+                  const next = prev.filter((o) => o.id !== orderId);
+                  persistGuestList('orders', next);
+                  return next;
+                });
+                logAudit('DELETE', 'Đơn hàng', `Xóa đơn ${orderId}`);
+              }}
+              onLocalCashbookDelete={handleLocalCashbookDelete}
               onLocalProductPatch={handleLocalProductPatch}
             />
           )}
@@ -3568,6 +3807,7 @@ export default function App() {
               wsId={wsId}
               workspace={workspace}
               isDemoMode={isDemoMode}
+              roleMode={roleMode}
               preset={preset}
               industryId={industryId}
               businessTypes={businessTypes}
@@ -4706,6 +4946,7 @@ export default function App() {
         hasTrialSetup={Boolean(trialMeta?.shopName && (trialMeta?.industryId || launchContext?.industry))}
         initialShopName={trialMeta?.shopName || shopBrand?.shopName || workspace?.shopName || ''}
         initialIndustryId={trialMeta?.industryId || launchContext?.industry || workspace?.industry || 'retail_fnb'}
+        initialCustomIndustryName={workspace?.customIndustryName || launchContext?.customIndustryName || ''}
         initialBusinessTypes={
           Array.isArray(trialMeta?.businessTypes) && trialMeta.businessTypes.length
             ? trialMeta.businessTypes

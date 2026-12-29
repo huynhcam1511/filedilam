@@ -35,6 +35,31 @@
         "type": 301
       },
       {
+        "source": "/pos/admin",
+        "destination": "/admin",
+        "type": 301
+      },
+      {
+        "source": "/pos/admin/**",
+        "destination": "/admin",
+        "type": 301
+      },
+      {
+        "source": "/pos/ecom",
+        "destination": "/ecom",
+        "type": 301
+      },
+      {
+        "source": "/pos/ecom/**",
+        "destination": "/ecom",
+        "type": 301
+      },
+      {
+        "regex": "^/pos/([^a].*|a([^s].*)?|as([^s].*)?|ass([^e].*)?|asse([^t].*)?|asset([^s].*)?|assets[^/].*)$",
+        "destination": "/",
+        "type": 301
+      },
+      {
         "source": "/filedilam",
         "destination": "/",
         "type": 301

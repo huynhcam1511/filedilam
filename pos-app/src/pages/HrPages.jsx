@@ -49,6 +49,7 @@ import {
 } from '../services/quota';
 import { deleteWorkspaceSubdoc, generateRecordId, saveWorkspaceSubdoc } from '../services/posStore';
 import { loadSecurityConfig } from '../services/auditLog';
+import { translateAppError } from '../services/errorMessages';
 import FilterDropdown from '../components/FilterDropdown';
 import SaaSSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
@@ -451,7 +452,7 @@ export function HrStaffPage({
       onToast?.(editingRoleDoc ? `Đã cập nhật vai trò "${cleanName}".` : `Đã tạo vai trò "${cleanName}".`, 'success');
       setRoleDrawerOpen(false);
     } catch (err) {
-      setRoleFormError(`Không thể lưu vai trò: ${err?.message || 'Thử lại sau.'}`);
+      setRoleFormError(`Không thể lưu vai trò: ${translateAppError(err)}`);
     } finally {
       setRoleSaving(false);
     }
@@ -784,13 +785,20 @@ export function HrStaffPage({
         if (err.status === 409 || err.code === 'STAFF_ACCOUNT_CONFLICT') {
           setDrawerError(
             err.message && err.message !== 'STAFF_ACCOUNT_CONFLICT'
-              ? err.message
+              ? translateAppError(
+                  err,
+                  'Số điện thoại này đang thuộc một cửa hàng khác hoặc tài khoản Chủ cửa hàng.'
+                )
               : 'Số điện thoại này đang thuộc một cửa hàng khác hoặc tài khoản Chủ cửa hàng.'
           );
         } else if (err.status === 403 && /QUOTA/i.test(String(err.code || err.message))) {
-          setDrawerError(err.message || loginQuotaCheck.reason || 'Đã đạt giới hạn nhân viên của gói hiện tại.');
+          setDrawerError(
+            translateAppError(err, loginQuotaCheck.reason || 'Đã đạt giới hạn nhân viên của gói hiện tại.')
+          );
         } else {
-          setDrawerError(err.message || 'Không thể đồng bộ tài khoản nhân viên. Vui lòng thử lại.');
+          setDrawerError(
+            translateAppError(err, 'Không thể đồng bộ tài khoản nhân viên. Vui lòng thử lại.')
+          );
         }
         setSavingStaff(false);
         return;
@@ -918,7 +926,9 @@ export function HrStaffPage({
                 accountLocked: false,
               });
             } catch (postErr) {
-              setResetPwdError(postErr.message || 'Không thể cấp lại tài khoản nhân viên.');
+              setResetPwdError(
+                translateAppError(postErr, 'Không thể cấp lại tài khoản nhân viên.')
+              );
               setResetPwdBusy(false);
               return;
             }
@@ -928,7 +938,7 @@ export function HrStaffPage({
             return;
           }
         } else {
-          setResetPwdError(err.message || 'Không thể đổi mật khẩu nhân viên.');
+          setResetPwdError(translateAppError(err, 'Không thể đổi mật khẩu nhân viên.'));
           setResetPwdBusy(false);
           return;
         }
@@ -952,7 +962,10 @@ export function HrStaffPage({
           locked: nextLocked,
         });
       } catch (err) {
-        showToastMsg(err.message || 'Không thể cập nhật trạng thái khóa tài khoản.', 'err');
+        showToastMsg(
+          translateAppError(err, 'Không thể cập nhật trạng thái khóa tài khoản.'),
+          'err'
+        );
         return;
       }
     }
@@ -1010,7 +1023,7 @@ export function HrStaffPage({
           action: 'revoke',
         });
       } catch (err) {
-        showToastMsg(err.message || 'Không thể thu hồi quyền đăng nhập.', 'err');
+        showToastMsg(translateAppError(err, 'Không thể thu hồi quyền đăng nhập.'), 'err');
         return;
       }
     }
@@ -2817,7 +2830,7 @@ export function HrStaffPage({
               onLogAudit?.('DELETE', 'Vai trò & Phân quyền', `Xóa vai trò "${confirmDeleteRole.name}" (${confirmDeleteRole.id})`);
               showToastMsg(`Đã xóa vai trò "${confirmDeleteRole.name}".`);
             } catch (err) {
-              showToastMsg(`Không thể xóa vai trò: ${err?.message || 'Thử lại sau'}`, 'err');
+              showToastMsg(`Không thể xóa vai trò: ${translateAppError(err)}`, 'err');
             }
           }
         }}

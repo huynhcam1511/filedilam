@@ -6,12 +6,12 @@ import {
   LogOut,
   Menu,
   MessageSquarePlus,
+  MessageSquareText,
   Monitor,
   Palette,
   PhoneCall,
   Printer,
   Settings,
-  Sparkles,
   Store,
   User,
 } from 'lucide-react';
@@ -114,15 +114,16 @@ export default function TopNavBar({
       ? workspace.shopName
       : preset?.defaultShopName || 'File Đi Làm';
 
-  const shopLogoUrl = shopBrand?.logoUrl || workspace?.logoUrl || '/assets/logo.jpg';
+  const defaultLogoUrl = `${String(import.meta?.env?.BASE_URL || '/').replace(/\/+$/, '')}/assets/logo.jpg`;
+  const shopLogoUrl = shopBrand?.logoUrl || workspace?.logoUrl || defaultLogoUrl;
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [shopLogoUrl]);
 
   const shopSubtitle =
     shopBrand?.tagline ||
     workspace?.tagline ||
-    shopBrand?.address ||
-    shopBrand?.phone ||
-    workspace?.address ||
-    workspace?.phone ||
     preset?.shortDesc ||
     'Quản lý bán hàng, kho và tài chính';
 
@@ -216,12 +217,19 @@ export default function TopNavBar({
             <img
               src={shopLogoUrl}
               alt={displayShopName}
-              onError={() => setLogoError(true)}
+              onError={(e) => {
+                if (e.currentTarget.dataset.fallbackTried !== '1' && shopLogoUrl !== defaultLogoUrl) {
+                  e.currentTarget.dataset.fallbackTried = '1';
+                  e.currentTarget.src = defaultLogoUrl;
+                  return;
+                }
+                setLogoError(true);
+              }}
               className="w-7 h-7 rounded-md object-cover border border-slate-200/80 shrink-0"
             />
           ) : (
             <div className="w-7 h-7 rounded-md bg-slate-100 border border-slate-200/80 text-slate-600 flex items-center justify-center shrink-0">
-              <Store className="w-3.5 h-3.5" />
+              <Store className="w-3.5 h-3.5" strokeWidth={1.6} />
             </div>
           )}
 
@@ -290,7 +298,7 @@ export default function TopNavBar({
                   className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
                   <span className="inline-flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                    <MessageSquareText className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
                     <span>Hỏi nhanh Trợ lý</span>
                   </span>
                   <kbd className="px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-mono font-medium text-slate-600">
@@ -464,32 +472,29 @@ export default function TopNavBar({
                         <span>{roleLabel}</span>
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        if (onOpenAccount) onOpenAccount();
-                        else handleNavigate('account');
-                      }}
-                      className="w-full flex items-center gap-1.5 pt-0.5 text-left hover:opacity-80 transition"
-                    >
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium min-w-0">
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            resolvedEmailStatus.verified ? 'bg-emerald-500' : 'bg-amber-500' // semantic-status
-                          }`}
-                        />
-                        <span
-                          className={`truncate ${
-                            resolvedEmailStatus.verified ? 'text-emerald-700' : 'text-amber-700' // semantic-status
-                          }`}
-                        >
-                          {resolvedEmailStatus.verified
-                            ? 'Đã xác thực Email'
-                            : 'Chưa xác thực Email'}
+                    {resolvedEmailStatus.verified ? (
+                      <div className="w-full flex items-center gap-1.5 pt-0.5 text-left">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium min-w-0">
+                          <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--fdl-primary)]" />
+                          <span className="truncate text-[var(--fdl-primary-text)]">Đã xác thực Email</span>
                         </span>
-                      </span>
-                    </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          if (onOpenAccount) onOpenAccount();
+                          else handleNavigate('account');
+                        }}
+                        className="w-full flex items-center gap-1.5 pt-0.5 text-left hover:opacity-80 transition cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium min-w-0">
+                          <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-amber-500" />
+                          <span className="truncate text-amber-700">Chưa xác thực Email • Nhấn để xác thực</span>
+                        </span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="border-t border-slate-100 pt-1 space-y-0.5">

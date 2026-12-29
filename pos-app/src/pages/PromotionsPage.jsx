@@ -8,6 +8,7 @@ import SaasSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import { loadPromotions, savePromotions } from '../services/quota';
+import { translateAppError } from '../services/errorMessages';
 
 const TARGET_OPTIONS = ['Toàn đơn hàng', 'Khách VIP / Sỉ', 'Theo Nhóm SP', 'Theo Kênh bán'];
 
@@ -150,7 +151,7 @@ export default function PromotionsPage({
       return true;
     } catch (err) {
       onToast?.(
-        `Không thể lưu khuyến mãi lên máy chủ: ${err?.message || 'Vui lòng thử lại.'}`,
+        `Không thể lưu khuyến mãi lên máy chủ: ${translateAppError(err)}`,
         'error'
       );
       return false;

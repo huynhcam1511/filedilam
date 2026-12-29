@@ -3061,8 +3061,7 @@
       border-color: #2e2e34 !important;
     }
     html.admin-dark #btnWaMatrixViewPlan[style*="background: #0f172a"],
-    html.admin-dark #btnWaMatrixViewTable[style*="background: #0f172a"],
-    html.admin-dark #btnWaMatrixViewIndustry[style*="background: #0f172a"],
+    html.admin-dark #btnWaMatrixViewVersions[style*="background: #0f172a"],
     html.admin-dark #btnOrgModeUnified[style*="background:#0f172a"],
     html.admin-dark #btnOrgModeCore[style*="background:#0f172a"] {
       background: #059669 !important;
@@ -5395,19 +5394,17 @@
         </div>
       </div>
 
-      <!-- MODULE 1: MA TRẬN NGÀNH & LOẠI HÌNH (TM / SX / DV) -->
+      <!-- MODULE 1: MA TRẬN 1 CORE → 27 NHÓM NGÀNH (200+ CẤP 2) -->
       <div id="webappMatrixTab" class="tab-pane" style="padding: 14px 24px 10px;">
         <div class="tab-header-bar" style="position: sticky; top: 0; z-index: 25; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0;">
           <div id="waOrgSubModeWrap" style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
-            <button type="button" id="btnOrgModeUnified" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #059669; color: #fff; cursor: pointer;">1 Core &rarr; Ngành &amp; TM/SX/DV</button>
+            <button type="button" id="btnOrgModeUnified" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #059669; color: #fff; cursor: pointer;">1 Core &rarr; 27 Nhóm Ngành (200+ Cấp 2)</button>
             <button type="button" id="btnOrgModeHub" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Tâm tròn Vệ tinh</button>
             <button type="button" id="btnOrgModeCore" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Chi tiết 8 Core</button>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto;">
             <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
               <button type="button" id="btnWaMatrixViewPlan" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 600; border: none; background: #0f172a; color: #fff; cursor: pointer;">Sơ đồ Org Chart</button>
-              <button type="button" id="btnWaMatrixViewTable" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Bảng 2 chiều</button>
-              <button type="button" id="btnWaMatrixViewIndustry" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Xem theo Ngành</button>
               <button type="button" id="btnWaMatrixViewVersions" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 600; border: none; background: #fff; color: #475569; cursor: pointer;">Nhật ký Phiên bản</button>
             </div>
             <button type="button" id="btnAddWaModule" class="btn-create-pill" style="background: #fff; color: #334155; border: 1px solid #cbd5e1; padding: 6px 11px; font-size: 0.78rem;">+ Module</button>
@@ -5474,41 +5471,12 @@
         </style>
 
         <div id="waMatrixCardWrap" class="data-table-card" style="display: none; border: none; box-shadow: none; background: transparent;">
-          <div id="waMatrixTableWrap" class="table-responsive" style="display: none; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;">
-            <table class="alocal-table" id="waMatrixTable">
-              <thead id="waMatrixHead"></thead>
-              <tbody id="waMatrixBody">
-                <tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Đang tải bảng ma trận...</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div id="waMatrixIndustryWrap" style="display: none; padding: 16px;">
-            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
-              <label for="waMatrixIndustrySelect" style="font-size: 0.85rem; font-weight: 700; color: #0f172a;">Chọn Ngành nghề:</label>
-              <select id="waMatrixIndustrySelect" class="pill-select"></select>
-              <a id="btnWaOpenIndustryPreview" href="/?industry=retail_fnb" target="_blank" rel="noopener" class="btn-create-pill" style="background: #0f172a; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">Mở xem Web App ↗</a>
-              <span id="waMatrixIndustryBundleAction"></span>
-            </div>
-            <div id="waMatrixIndustryCards" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;"></div>
-          </div>
           <div id="waMatrixVersionsWrap" style="display: none; padding: 16px; overflow: auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;">
-            <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; margin-bottom: 14px;">
-              <div>
-                <label for="waVerTargetSelect" style="display:block; font-size:0.72rem; font-weight:700; color:#64748b; margin-bottom:4px;">Đối tượng</label>
-                <select id="waVerTargetSelect" class="pill-select" style="min-width: 210px;"></select>
-              </div>
-              <div>
-                <label for="waVerInput" style="display:block; font-size:0.72rem; font-weight:700; color:#64748b; margin-bottom:4px;">Phiên bản mới</label>
-                <input id="waVerInput" type="text" placeholder="VD: v1.4.1" style="height:34px; width:110px; padding:0 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.82rem; font-family:monospace;" />
-              </div>
-              <div style="flex:1; min-width: 220px;">
-                <label for="waVerNotesInput" style="display:block; font-size:0.72rem; font-weight:700; color:#64748b; margin-bottom:4px;">Nội dung nâng cấp / sửa lỗi</label>
-                <input id="waVerNotesInput" type="text" placeholder="VD: Đồng bộ dữ liệu Kẽm Nhung &amp; đối soát COD cho ngành ecom..." style="height:34px; width:100%; padding:0 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.82rem;" />
-              </div>
-              <button type="button" id="btnWaPublishVersion" class="btn-create-pill" style="background:#059669; height:34px; padding:0 14px; font-size:0.8rem;">Lưu &amp; Ghi Nhật Ký</button>
-            </div>
             <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
-              <div style="font-size:0.84rem; font-weight:700; color:#0f172a;">Lịch sử phát hành Core &amp; Từng Ngành</div>
+              <div>
+                <div style="font-size:0.86rem; font-weight:700; color:#0f172a;">Lịch sử phát hành Core &amp; Từng Ngành (Changelog chỉ đọc)</div>
+                <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">Đồng bộ tự động từ mã nguồn Core và danh mục 27 Nhóm Ngành (200+ Cấp 2)</div>
+              </div>
               <select id="waVerFilterSelect" class="pill-select" style="font-size:0.78rem;"></select>
             </div>
             <div class="table-responsive">
@@ -5519,7 +5487,7 @@
                     <th style="width:200px;">Đối tượng</th>
                     <th style="width:100px;">Phiên bản</th>
                     <th>Nội dung thay đổi</th>
-                    <th style="width:150px;">Người ghi</th>
+                    <th style="width:150px;">Nguồn</th>
                   </tr>
                 </thead>
                 <tbody id="waVerHistoryBody">

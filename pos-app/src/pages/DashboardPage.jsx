@@ -785,8 +785,28 @@ export default function DashboardPage({
               </div>
               <div className="h-80 rounded-xl border border-slate-200 bg-white p-4" />
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <div className="h-64 rounded-xl border border-slate-200 bg-white p-4" />
-                <div className="h-64 rounded-xl border border-slate-200 bg-white p-4" />
+                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                  <div className="h-4 w-36 rounded bg-slate-200/70" />
+                  <div className="space-y-2.5 pt-1">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <div key={i} className="flex items-center justify-between gap-3">
+                        <div className="h-3.5 w-40 rounded bg-slate-100" />
+                        <div className="h-3.5 w-16 rounded bg-slate-100" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                  <div className="h-4 w-40 rounded bg-slate-200/70" />
+                  <div className="space-y-2.5 pt-1">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <div key={i} className="flex items-center justify-between gap-3">
+                        <div className="h-3.5 w-36 rounded bg-slate-100" />
+                        <div className="h-3.5 w-20 rounded bg-slate-100" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
             <div className="space-y-4">
@@ -827,98 +847,62 @@ export default function DashboardPage({
                 <div className="grid grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 xl:divide-x divide-slate-100">
                   <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Doanh thu hôm nay</div>
-                    {isLoading && orders.length === 0 ? (
-                      <>
-                        <div className="h-6 w-28 rounded bg-slate-200 animate-pulse" />
-                        <div className="h-3.5 w-24 rounded bg-slate-100 animate-pulse" />
-                      </>
-                    ) : (
-                      <>
-                        <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
-                          {formatVnd(todayStats.todayRevenue)}
-                        </div>
-                        <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
-                          QR {formatShort(todayStats.todayQr)} • Mặt {formatShort(todayStats.todayCash)}
-                        </div>
-                      </>
-                    )}
+                    <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
+                      {formatVnd(todayStats.todayRevenue)}
+                    </div>
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
+                      QR {formatShort(todayStats.todayQr)} • Mặt {formatShort(todayStats.todayCash)}
+                    </div>
                   </div>
 
                   <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Số đơn</div>
-                    {isLoading && orders.length === 0 ? (
-                      <>
-                        <div className="h-6 w-20 rounded bg-slate-200 animate-pulse" />
-                        <div className="h-3.5 w-24 rounded bg-slate-100 animate-pulse" />
-                      </>
-                    ) : (
-                      <>
-                        <div className="font-heading text-lg font-bold text-slate-900 tabular-nums">
-                          {todayStats.todayOrderCount} đơn
-                        </div>
-                        <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
-                          TB/đơn: {formatVnd(todayStats.todayAvgOrder)}
-                        </div>
-                      </>
-                    )}
+                    <div className="font-heading text-lg font-bold text-slate-900 tabular-nums">
+                      {todayStats.todayOrderCount} đơn
+                    </div>
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
+                      TB/đơn: {formatVnd(todayStats.todayAvgOrder)}
+                    </div>
                   </div>
 
                   <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">Lãi ròng ước tính</div>
-                    {isLoading && orders.length === 0 ? (
-                      <>
-                        <div className="h-6 w-28 rounded bg-slate-200 animate-pulse" />
-                        <div className="h-3.5 w-24 rounded bg-slate-100 animate-pulse" />
-                      </>
-                    ) : (
-                      <>
-                        <div
-                          className={`font-heading text-lg font-bold tabular-nums truncate ${
-                            todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-emerald-700' // semantic-status
-                          }`}
-                        >
-                          {formatVnd(todayStats.todayNetProfit)}
-                        </div>
-                        <div className="text-[11px] font-light text-slate-900 tabular-nums">
-                          Biên ước tính: {todayStats.todayMarginPct}%
-                        </div>
-                      </>
-                    )}
+                    <div
+                      className={`font-heading text-lg font-bold tabular-nums truncate ${
+                        todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-emerald-700' // semantic-status
+                      }`}
+                    >
+                      {formatVnd(todayStats.todayNetProfit)}
+                    </div>
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums">
+                      Biên ước tính: {todayStats.todayMarginPct}%
+                    </div>
                   </div>
 
                   <div className="px-4 py-3.5 space-y-1">
                     <div className="text-xs font-normal text-slate-900">So sánh kỳ trước</div>
-                    {isLoading && orders.length === 0 ? (
-                      <>
-                        <div className="h-6 w-16 rounded bg-slate-200 animate-pulse" />
-                        <div className="h-3.5 w-24 rounded bg-slate-100 animate-pulse" />
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`font-heading text-lg font-bold tabular-nums ${
-                              todayStats.vsPriorState === 'up' || todayStats.vsPriorState === 'new'
-                                ? 'text-emerald-700' // semantic-status
-                                : todayStats.vsPriorState === 'down'
-                                ? 'text-rose-600'
-                                : 'text-slate-700'
-                            }`}
-                          >
-                            {todayStats.vsPriorText}
-                          </span>
-                          {todayStats.vsPriorState === 'new' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                              <span>Phát sinh mới</span>
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
-                          Hôm qua: {formatVnd(todayStats.priorRevenue)}
-                        </div>
-                      </>
-                    )}
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`font-heading text-lg font-bold tabular-nums ${
+                          todayStats.vsPriorState === 'up' || todayStats.vsPriorState === 'new'
+                            ? 'text-emerald-700' // semantic-status
+                            : todayStats.vsPriorState === 'down'
+                            ? 'text-rose-600'
+                            : 'text-slate-700'
+                        }`}
+                      >
+                        {todayStats.vsPriorText}
+                      </span>
+                      {todayStats.vsPriorState === 'new' && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                          <span>Phát sinh mới</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
+                      Hôm qua: {formatVnd(todayStats.priorRevenue)}
+                    </div>
                   </div>
                 </div>
               </section>
@@ -1097,9 +1081,9 @@ export default function DashboardPage({
               </section>
 
               {/* 3. Top 10 hàng bán chạy & Top 10 khách mua nhiều nhất */}
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
                 {/* Top 10 hàng bán chạy */}
-                <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <section className="rounded-xl border border-slate-200 bg-white overflow-hidden h-full flex flex-col">
                   <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
                     <div>
                       <h2 className="font-heading text-[13px] font-semibold text-slate-900">
@@ -1168,7 +1152,7 @@ export default function DashboardPage({
                 </section>
 
                 {/* Top 10 khách mua nhiều nhất */}
-                <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <section className="rounded-xl border border-slate-200 bg-white overflow-hidden h-full flex flex-col">
                   <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
                     <div>
                       <h2 className="font-heading text-[13px] font-semibold text-slate-900">
@@ -1240,17 +1224,12 @@ export default function DashboardPage({
                   <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">Trực tiếp</span>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-[var(--fdl-primary-soft)] border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0">
-                    <Headphones className="w-4 h-4" />
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 truncate">
+                    Chuyên viên hỗ trợ: Huỳnh Kiến Cẩm
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-900 truncate">
-                      Chuyên viên hỗ trợ: Huỳnh Kiến Cẩm
-                    </div>
-                    <div className="text-[11px] font-light text-slate-900 truncate">
-                      Cài đặt menu, máy in &amp; sổ sách cửa hàng
-                    </div>
+                  <div className="text-[11px] font-light text-slate-900 truncate">
+                    Cài đặt menu, máy in &amp; sổ sách cửa hàng
                   </div>
                 </div>
 
@@ -1433,7 +1412,7 @@ export default function DashboardPage({
                 ) : (
                   <div className="p-4">
                     <div className="relative pl-4 space-y-3.5 before:content-[''] before:absolute before:left-[3px] before:top-1.5 before:bottom-1.5 before:w-px before:bg-slate-200">
-                      {liveFeed.map((ev) => (
+                      {liveFeed.slice(0, 10).map((ev) => (
                         <div key={ev.id} className="relative">
                           <span
                             className={`w-1.5 h-1.5 rounded-full absolute -left-4 top-1.5 ${

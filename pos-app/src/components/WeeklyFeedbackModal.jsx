@@ -7,6 +7,9 @@ export const SATISFIED_REASONS = [
   'Tốc độ nhanh',
   'Số liệu chính xác',
   'Hỗ trợ nhiệt tình',
+  'In bill / VietQR tiện',
+  'Quản lý kho & ĐVVC gọn',
+  'Dùng mượt trên điện thoại',
 ];
 
 export const UNSATISFIED_REASONS = [
@@ -14,6 +17,8 @@ export const UNSATISFIED_REASONS = [
   'Khó tìm tính năng',
   'Thiếu báo cáo',
   'Kết nối vận chuyển / In bill chưa tiện',
+  'Giao diện điện thoại chưa gọn',
+  'Cần thêm mẫu / tùy chỉnh',
 ];
 
 export default function WeeklyFeedbackModal({
@@ -110,27 +115,17 @@ export default function WeeklyFeedbackModal({
         className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden animate-popover-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 bg-gradient-to-b from-[var(--fdl-primary-soft)] to-white border-b border-slate-100 flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-white border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0 shadow-xs">
-              <MessageSquareHeart className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2
-                  id="weekly-feedback-title"
-                  className="text-sm font-bold font-heading text-slate-900"
-                >
-                  Đánh giá tuần {effectiveWeek.weekLabel}
-                </h2>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)]">
-                  15 giây
-                </span>
-              </div>
-              <p className="text-xs font-light text-slate-700 mt-0.5 leading-relaxed">
-                {roleHint}
-              </p>
-            </div>
+        <div className="px-5 py-4 bg-white border-b border-slate-100 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2
+              id="weekly-feedback-title"
+              className="text-sm font-bold font-heading text-slate-900"
+            >
+              Đánh giá tuần {effectiveWeek.weekLabel}
+            </h2>
+            <p className="text-xs font-light text-slate-700 mt-0.5 leading-relaxed">
+              {roleHint}
+            </p>
           </div>
           <button
             type="button"
@@ -250,7 +245,7 @@ export default function WeeklyFeedbackModal({
                 className="w-3.5 h-3.5 rounded accent-[var(--fdl-primary)] shrink-0"
               />
               <span className="text-xs font-medium text-slate-600">
-                Không hỏi lại tuần này
+                Không đánh giá tuần này
               </span>
             </label>
 

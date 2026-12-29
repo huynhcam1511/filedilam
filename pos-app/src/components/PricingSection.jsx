@@ -24,6 +24,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { getIndustryPreset } from '../services/industryPresets';
 import { formatUserIdentity, getEffectiveLimits, getTierDisplayName } from '../services/quota';
+import { translateAppError } from '../services/errorMessages';
 
 const BANK_CODE = 'TPB';
 const BANK_NAME = 'TPBank';
@@ -634,7 +635,9 @@ export default function PricingSection({
           return;
         }
         if (res && res.ok === false && !isSyntheticAuth) {
-          throw new Error(res.message || res.error || 'Không thể gửi email xác thực lúc này.');
+          const e = new Error(res.message || res.error || 'Không thể gửi email xác thực lúc này.');
+          e.code = res.error || '';
+          throw e;
         }
       }
       if (!isSyntheticAuth && auth.currentUser && String(auth.currentUser.email || '').trim().toLowerCase() === activeRealEmail) {
@@ -656,7 +659,10 @@ export default function PricingSection({
       });
       const json = await resp.json().catch(() => ({}));
       if (!resp.ok || json.ok === false) {
-        throw new Error(json.message || json.error || 'Không thể gửi email xác thực lúc này.');
+        const e = new Error(json.message || json.error || `HTTP_${resp.status}`);
+        e.status = resp.status;
+        e.code = json.error || '';
+        throw e;
       }
       if (json.verificationLink) setVerifyLink(json.verificationLink);
       setEmailNotice(
@@ -666,7 +672,7 @@ export default function PricingSection({
             : `Đã gửi email xác thực tới ${json.maskedEmail || activeRealEmail}.`)
       );
     } catch (err) {
-      setOrderError(err?.message || 'Lỗi gửi email xác thực.');
+      setOrderError(translateAppError(err, 'Không thể gửi email xác thực lúc này.'));
     } finally {
       setSendingVerify(false);
     }
@@ -764,7 +770,10 @@ export default function PricingSection({
             INVALID_LINKED_EMAIL: 'Địa chỉ Email không hợp lệ.',
             INVALID_EMAIL: 'Địa chỉ Email không hợp lệ.',
           };
-          throw new Error(errMap[saveJson.error] || saveJson.message || saveJson.error || 'Không thể lưu Email nhận hóa đơn.');
+          const e = new Error(errMap[saveJson.error] || saveJson.message || saveJson.error || `HTTP_${saveResp.status}`);
+          e.status = saveResp.status;
+          e.code = saveJson.error || '';
+          throw e;
         }
         setSavedEmail(cleanEmail);
         setEmailInput(cleanEmail);
@@ -795,11 +804,14 @@ export default function PricingSection({
       });
       const json = await resp.json().catch(() => ({}));
       if (!resp.ok || !json.order_id) {
-        throw new Error(json.error || 'Không thể khởi tạo đơn thanh toán. Vui lòng thử lại.');
+        const e = new Error(json.message || json.error || `HTTP_${resp.status}`);
+        e.status = resp.status;
+        e.code = json.error || '';
+        throw e;
       }
       setActiveOrder(json);
     } catch (err) {
-      setOrderError(err?.message || 'Lỗi kết nối máy chủ thanh toán.');
+      setOrderError(translateAppError(err, 'Lỗi kết nối máy chủ thanh toán.'));
     } finally {
       setCreatingOrder(false);
     }

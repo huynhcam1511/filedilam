@@ -1,3 +1,5 @@
+import { resolveIndustryPreset } from './industryPresets.js';
+
 const BASE_EXPENSE_CATEGORIES = [
   { id: 'EXP-100001', name: 'Mặt bằng', kind: 'fixed', color: 'bg-indigo-500' },
   { id: 'EXP-100002', name: 'Nhân viên', kind: 'fixed', color: 'bg-emerald-500' },
@@ -18,17 +20,85 @@ const INDUSTRY_CATALOG_OVERRIDES = {
     salesChannels: ['Tại quán (POS)', 'Mang đi', 'Giao tận nơi', 'Đặt lịch / Đặt bàn', 'Online (Facebook / Zalo)', 'Khách sỉ / Đặt tiệc'],
     incomeSources: ['Thu nợ khách', 'Thu đặt cọc / đặt tiệc', 'Hoàn tiền NCC', 'Thu khác'],
   },
+  restaurant: {
+    productCategories: ['Món chính', 'Khai vị & Món kèm', 'Lẩu / Nướng', 'Đồ uống', 'Combo nhóm', 'Nguyên liệu bếp'],
+    units: ['Phần', 'Tô', 'Nồi', 'Đĩa', 'Lon', 'Chai', 'kg'],
+    salesChannels: ['Tại bàn (POS)', 'Mang về', 'Đặt bàn trước', 'Giao tận nơi', 'Đặt tiệc / Khách đoàn'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Gas & Than đá bếp', kind: 'variable', color: 'bg-amber-600' },
+    ],
+    incomeSources: ['Thu tiền bàn', 'Thu cọc đặt tiệc', 'Thu nợ khách quen', 'Thu khác'],
+  },
+  central_kitchen: {
+    productCategories: ['Bánh kem & Bánh ngọt', 'Bánh mì & Đồ sáng', 'Mẻ bán thành phẩm', 'Suất ăn / Set quà', 'Nguyên liệu làm bánh'],
+    units: ['Ổ', 'Cái', 'Hộp', 'Mẻ', 'Kg', 'Suất', 'g'],
+    salesChannels: ['Tại tiệm (POS)', 'Đặt bánh theo lịch', 'Giao chi nhánh', 'Online (Facebook / Zalo)', 'Khách sỉ / Doanh nghiệp'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Hộp bánh & Nến trang trí', kind: 'variable', color: 'bg-orange-500' },
+    ],
+    incomeSources: ['Thu cọc đặt bánh', 'Thu giao hàng chi nhánh', 'Thu nợ đại lý', 'Thu khác'],
+  },
   fashion: {
-    productCategories: ['Áo', 'Quần / Váy', 'Phụ kiện', 'Mỹ phẩm', 'Set / Combo'],
+    productCategories: ['Áo', 'Quần / Váy', 'Giày dép', 'Phụ kiện', 'Set / Combo'],
     units: ['Cái', 'Bộ', 'Đôi', 'Hộp', 'Chai', 'Túi'],
     salesChannels: ['Tại cửa hàng (POS)', 'Online', 'Facebook / Zalo', 'Giao tận nơi', 'Khách sỉ'],
     incomeSources: ['Thu nợ khách', 'Thu cọc giữ hàng', 'Hoàn tiền xưởng / NCC', 'Thu khác'],
+  },
+  beauty_cosmetics: {
+    productCategories: ['Chăm sóc da (Skincare)', 'Trang điểm (Makeup)', 'Nước hoa', 'Chăm sóc tóc & Body', 'Combo / Quà tặng'],
+    units: ['Chai', 'Hộp', 'Tuýp', 'Lọ', 'Ống', 'Set'],
+    salesChannels: ['Tại cửa hàng (POS)', 'Shopee', 'TikTok Shop', 'Zalo / FB', 'Khách sỉ / CTV'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Hàng mẫu / Quà tặng kèm', kind: 'variable', color: 'bg-pink-500' },
+    ],
+    incomeSources: ['Thu tiền COD sàn', 'Thu nợ CTV / Sỉ', 'Hoàn tiền hãng / NCC', 'Thu khác'],
+  },
+  mom_baby: {
+    productCategories: ['Sữa bột & Dinh dưỡng', 'Tã bỉm', 'Quần áo sơ sinh', 'Đồ dùng ăn dặm & Bình sữa', 'Xe đẩy & Nôi cũi', 'Combo Đi sinh'],
+    units: ['Lon', 'Bịch', 'Bộ', 'Hộp', 'Chiếc', 'Thùng'],
+    salesChannels: ['Tại cửa hàng (POS)', 'Zalo / FB', 'Shopee', 'Giao tận nhà', 'Khách thân thiết'],
+    incomeSources: ['Thu cọc giữ đồ sơ sinh', 'Thu tiền giao tận nhà', 'Thu chiết khấu hãng sữa', 'Thu khác'],
+  },
+  pharmacy: {
+    productCategories: ['Thuốc kê đơn & Không kê đơn', 'Thực phẩm chức năng', 'Vitamin & Khoáng chất', 'Thiết bị y tế', 'Chăm sóc mẹ & bé', 'Vật tư tiêu hao'],
+    units: ['Hộp', 'Vỉ', 'Viên', 'Chai', 'Lọ', 'Tuýp', 'Chiếc'],
+    salesChannels: ['Tại quầy thuốc (POS)', 'Tư vấn Zalo / Hotline', 'Giao tận nhà', 'Khách quen định kỳ'],
+    incomeSources: ['Thu bán thuốc tại quầy', 'Thu nợ phòng khám / khách quen', 'Chiết khấu hãng dược', 'Thu khác'],
+  },
+  medical_clinic: {
+    productCategories: ['Khám & Tư vấn', 'Thủ thuật / Điều trị', 'Gói liệu trình', 'Thuốc & Dược phẩm', 'Vật tư y tế tiêu hao'],
+    units: ['Lượt', 'Gói', 'Răng', 'Mũi', 'Buổi', 'Hộp'],
+    salesChannels: ['Tại phòng khám', 'Đặt lịch Zalo / Hotline', 'Facebook / Fanpage', 'Giới thiệu'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Thù lao Bác sĩ / KTV', kind: 'variable', color: 'bg-sky-600' },
+      { id: 'EXP-200007', name: 'Xử lý rác thải y tế & Labo', kind: 'variable', color: 'bg-amber-600' },
+    ],
+    incomeSources: ['Thu phí khám & điều trị', 'Thu cọc liệu trình', 'Thu trả góp / công nợ', 'Thu khác'],
   },
   grocery: {
     productCategories: ['Đồ khô & Gia vị', 'Nước giải khát', 'Bánh kẹo', 'Hóa mỹ phẩm', 'Tươi sống'],
     units: ['Cái', 'Gói', 'Thùng', 'Chai', 'Lon', 'Hộp', 'kg'],
     salesChannels: ['Tại quầy (POS)', 'Giao tận nhà (Zalo)', 'Khách sỉ / Tạp hóa con'],
     incomeSources: ['Thu nợ khách', 'Chiết khấu / Thưởng NCC', 'Thu khác'],
+  },
+  seafood_fresh: {
+    productCategories: ['Hải sản tươi sống', 'Hải sản khô & Đặc sản', 'Thịt tươi & Gia cầm', 'Rau củ & Trái cây', 'Đóng khay / Combo lẩu'],
+    units: ['Kg', 'Con', 'Khay', 'Thùng', 'Túi', 'Lạng'],
+    salesChannels: ['Tại vựa / Sạp (POS)', 'Giao sỉ Nhà hàng', 'Zalo / FB đặt hàng', 'Giao hỏa tốc nội thành'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Đá lạnh, Thùng xốp & Oxy', kind: 'variable', color: 'bg-cyan-600' },
+    ],
+    incomeSources: ['Thu nợ nhà hàng / mối sỉ', 'Thu cọc hàng đặt trước', 'Thu bán lẻ tại vựa', 'Thu khác'],
+  },
+  retail_general: {
+    productCategories: ['Hàng theo trend', 'Đồ gia dụng & Bếp', 'Combo Set quà tặng', 'Phụ kiện tiện ích', 'Bao bì & Vật tư', 'Nguyên liệu'],
+    units: ['Cái', 'Bó', 'Bộ', 'Hộp', 'Cuộn', 'Xấp', 'Thùng', 'Túi', 'Kiện'],
+    salesChannels: ['Tại kho (POS)', 'Shopee', 'TikTok Shop', 'Zalo / FB', 'Khách sỉ / Đại lý'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Phí giao hàng / Chiết khấu kênh', kind: 'variable', color: 'bg-rose-500' },
+      { id: 'EXP-200007', name: 'Quảng cáo & Livestream', kind: 'variable', color: 'bg-pink-500' },
+    ],
+    incomeSources: ['Thu tiền giao hàng / COD', 'Hoàn phí vận chuyển', 'Thu nợ CTV / Khách sỉ', 'Thu khác'],
   },
   construction: {
     productCategories: ['Xi măng & Cát đá', 'Sắt thép', 'Gạch ốp lát', 'Sơn & Chống thấm', 'Điện nước'],
@@ -51,9 +121,18 @@ const INDUSTRY_CATALOG_OVERRIDES = {
   },
   rental: {
     productCategories: ['Tiền phòng', 'Điện / Nước', 'Dịch vụ chung', 'Cọc & Phí khác'],
-    units: ['Phòng', 'Tháng', 'kWh', 'm³', 'Lần'],
-    salesChannels: ['Thu trực tiếp', 'Chuyển khoản hàng tháng', 'Môi giới / Ký gửi'],
+    units: ['Phòng', 'Tháng', 'Đêm', 'kWh', 'm³', 'Lần'],
+    salesChannels: ['Thu trực tiếp', 'Chuyển khoản hàng tháng', 'Đặt phòng Online', 'Môi giới / Ký gửi'],
     incomeSources: ['Thu tiền phòng', 'Thu tiền cọc', 'Thu điện nước dịch vụ', 'Thu khác'],
+  },
+  equipment_rental: {
+    productCategories: ['Máy ảnh & Ống kính', 'Trang phục & Phụ kiện', 'Xe tự lái & Xe máy', 'Đồ cắm trại & Sự kiện', 'Phụ thu & Bồi thường'],
+    units: ['Ngày', 'Bộ', 'Chiếc', 'Giờ', 'Combo'],
+    salesChannels: ['Tại cửa hàng', 'Đặt lịch Zalo / FB', 'Website', 'Khách đoàn / Ekip'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Bảo trì, Vệ sinh & Khấu hao thiết bị', kind: 'variable', color: 'bg-amber-600' },
+    ],
+    incomeSources: ['Thu tiền thuê thiết bị', 'Thu tiền cọc thế chân', 'Thu phụ phí quá giờ', 'Thu khác'],
   },
   spa_salon: {
     productCategories: ['Chăm sóc da', 'Tóc & Tạo kiểu', 'Nail & Mi', 'Liệu trình', 'Mỹ phẩm bán lẻ'],
@@ -63,6 +142,24 @@ const INDUSTRY_CATALOG_OVERRIDES = {
       { id: 'EXP-200006', name: 'Hoa hồng KTV', kind: 'variable', color: 'bg-emerald-600' },
     ],
     incomeSources: ['Thu thẻ liệu trình', 'Thu đặt lịch / Cọc', 'Thu nợ khách', 'Thu khác'],
+  },
+  flower_gift: {
+    productCategories: ['Hoa bó & Giỏ hoa tươi', 'Kệ hoa khai trương', 'Cây cảnh & Bonsai', 'Hoa sáp & Hoa kẽm nhung', 'Giỏ quà & Phụ liệu gói'],
+    units: ['Bó', 'Chậu', 'Kệ', 'Giỏ', 'Cành', 'Hộp'],
+    salesChannels: ['Tại shop (POS)', 'Đặt giao Zalo / FB', 'Website', 'Shopee', 'Khách doanh nghiệp'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Giao hoa hỏa tốc & Chăm sóc vườn', kind: 'variable', color: 'bg-rose-500' },
+    ],
+    incomeSources: ['Thu cọc đặt hoa / kệ', 'Thu đơn giao tận nơi', 'Thu nợ khách doanh nghiệp', 'Thu khác'],
+  },
+  electronics: {
+    productCategories: ['Điện thoại & Laptop', 'Phụ kiện công nghệ', 'Điện máy & Gia dụng', 'Camera & Smart Home', 'Dịch vụ sửa chữa & Linh kiện'],
+    units: ['Chiếc', 'Bộ', 'Cái', 'Lần', 'Mắt'],
+    salesChannels: ['Tại cửa hàng (POS)', 'Zalo / Hotline', 'Shopee', 'TikTok Shop', 'Khách công trình'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Chi phí bảo hành & Đổi trả', kind: 'variable', color: 'bg-sky-600' },
+    ],
+    incomeSources: ['Thu bán máy & phụ kiện', 'Thu công sửa chữa', 'Thu trả góp / công nợ', 'Thu khác'],
   },
   garage: {
     productCategories: ['Bảo dưỡng', 'Phụ tùng', 'Dầu nhớt', 'Lốp & Ắc quy', 'Công thợ'],
@@ -89,6 +186,62 @@ const INDUSTRY_CATALOG_OVERRIDES = {
       { id: 'EXP-200007', name: 'Vận chuyển công trình', kind: 'variable', color: 'bg-cyan-500' },
     ],
     incomeSources: ['Thu tạm ứng đợt 1', 'Thu nghiệm thu bàn giao', 'Thu công nợ công trình', 'Thu khác'],
+  },
+  sports_fitness: {
+    productCategories: ['Thẻ hội viên & Gói PT', 'Thuê sân theo giờ', 'Dụng cụ & Trang phục thể thao', 'Thực phẩm bổ sung', 'Nước & Phụ kiện tại sân'],
+    units: ['Gói', 'Tháng', 'Giờ', 'Buổi', 'Cái', 'Hũ'],
+    salesChannels: ['Tại quầy CLB (POS)', 'Đặt sân Zalo / Hotline', 'Facebook / Fanpage', 'Khách đoàn / Giải đấu'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Hoa hồng PT / HLV & Bảo trì sân', kind: 'variable', color: 'bg-amber-600' },
+    ],
+    incomeSources: ['Thu phí hội viên / PT', 'Thu tiền đặt sân', 'Thu bán đồ thể thao', 'Thu khác'],
+  },
+  books_stationery: {
+    productCategories: ['Sách & Truyện', 'Văn phòng phẩm', 'In ấn & Photocopy', 'Bảng hiệu & Tem nhãn', 'Họa cụ & Nhạc cụ'],
+    units: ['Cuốn', 'Ram', 'Trang', 'Cái', 'Hộp', 'm²'],
+    salesChannels: ['Tại tiệm (POS)', 'Zalo gửi file in', 'Shopee', 'Khách công ty / Trường học'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Mực in, Giấy & Vật tư gia công', kind: 'variable', color: 'bg-indigo-500' },
+    ],
+    incomeSources: ['Thu tiền in ấn / VPP', 'Thu cọc đơn in số lượng lớn', 'Thu công nợ doanh nghiệp', 'Thu khác'],
+  },
+  jewelry_watch: {
+    productCategories: ['Trang sức Vàng / Bạc', 'Nhẫn cưới & Đá quý', 'Đồng hồ chính hãng', 'Mắt kính & Tròng thuốc', 'Dịch vụ sửa chữa & Xi mạ'],
+    units: ['Chiếc', 'Chỉ', 'Cặp', 'Vòng', 'Bộ', 'Lần'],
+    salesChannels: ['Tại cửa hàng (POS)', 'Zalo / FB tư vấn', 'Shopee', 'Đặt chế tác riêng'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Tiền công thợ kim hoàn & Kiểm định', kind: 'variable', color: 'bg-amber-600' },
+    ],
+    incomeSources: ['Thu bán trang sức / đồng hồ', 'Thu cọc chế tác / cắt kính', 'Thu đổi & chênh lệch', 'Thu khác'],
+  },
+  pet_agri: {
+    productCategories: ['Thức ăn & Pate thú cưng', 'Spa Tắm tỉa & Khách sạn Pet', 'Cá cảnh & Thủy sinh', 'Phân bón & Hạt giống', 'Thức ăn chăn nuôi & Vật tư'],
+    units: ['Bao', 'Túi', 'Lần', 'Ngày', 'Chai', 'Con'],
+    salesChannels: ['Tại cửa hàng (POS)', 'Đặt lịch Spa Zalo', 'Shopee', 'Giao sỉ nhà vườn / Trại'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Bốc xếp & Vận chuyển hàng bao', kind: 'variable', color: 'bg-amber-600' },
+    ],
+    incomeSources: ['Thu bán hàng & Dịch vụ Pet', 'Thu công nợ mùa vụ nông nghiệp', 'Thu cọc khách sạn Pet', 'Thu khác'],
+  },
+  textile_garment: {
+    productCategories: ['Vải cây & Vải khúc', 'Đơn hàng may gia công', 'Đồng phục & Áo thun', 'Phụ liệu may mặc', 'Dịch vụ In / Thêu'],
+    units: ['Kg', 'Mét', 'Cái', 'Bộ', 'Cuộn', 'Lô'],
+    salesChannels: ['Tại kho / Xưởng', 'Khách sỉ / Brand đặt may', 'Zalo / Hotline', 'Bán lẻ Online'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Lương thợ may / Cắt / Ủi theo sản phẩm', kind: 'variable', color: 'bg-amber-600' },
+      { id: 'EXP-200007', name: 'Gia công In / Thêu / Nhuộm ngoài', kind: 'variable', color: 'bg-indigo-500' },
+    ],
+    incomeSources: ['Thu cọc đơn đặt may', 'Thu nghiệm thu giao hàng', 'Thu công nợ sỉ vải', 'Thu khác'],
+  },
+  manufacturing_craft: {
+    productCategories: ['Thành phẩm sản xuất', 'Đơn gia công theo yêu cầu', 'Bán thành phẩm', 'Nguyên vật liệu đầu vào', 'Phụ kiện & Bao bì đóng gói'],
+    units: ['Cái', 'Bộ', 'Lô', 'Kg', 'Mét', 'Thùng'],
+    salesChannels: ['Tại xưởng', 'Đại lý / Nhà phân phối', 'Zalo / Hợp đồng B2B', 'Online / TMĐT'],
+    extraExpenses: [
+      { id: 'EXP-200006', name: 'Nhân công xưởng & Gia công ngoài', kind: 'variable', color: 'bg-amber-600' },
+      { id: 'EXP-200007', name: 'Khấu hao máy móc & Điện 3 pha', kind: 'variable', color: 'bg-sky-600' },
+    ],
+    incomeSources: ['Thu tạm ứng lệnh sản xuất', 'Thu tất toán xuất xưởng', 'Thu công nợ đại lý', 'Thu khác'],
   },
   ecom: {
     productCategories: ['Kẽm nhung', 'Combo Set', 'Phụ kiện', 'Giá sỉ', 'Nguyên liệu', 'Bán thành phẩm', 'Quà tặng'],
@@ -175,7 +328,13 @@ export const DEFAULT_SHIFT_CHECKLISTS = [
 ];
 
 export function getDefaultCatalogs(industryId = 'retail_fnb', workspace = {}) {
-  const ov = INDUSTRY_CATALOG_OVERRIDES[industryId] || INDUSTRY_CATALOG_OVERRIDES.retail_fnb;
+  const cleanId = String(industryId || '').trim().toLowerCase();
+  const resolved = cleanId ? resolveIndustryPreset(cleanId) : null;
+  const ov =
+    INDUSTRY_CATALOG_OVERRIDES[cleanId] ||
+    (resolved?.l1Id && INDUSTRY_CATALOG_OVERRIDES[resolved.l1Id]) ||
+    (resolved?.demoBaseId && INDUSTRY_CATALOG_OVERRIDES[resolved.demoBaseId]) ||
+    INDUSTRY_CATALOG_OVERRIDES.retail_fnb;
   const expenseCategories = [
     ...BASE_EXPENSE_CATEGORIES,
     ...(ov.extraExpenses || []),

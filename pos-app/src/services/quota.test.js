@@ -46,6 +46,7 @@ import {
 } from './quota.js';
 import { VN_PROVINCES } from './vnProvinces.js';
 import {
+  INDUSTRY_CATEGORIES_L1,
   getIndustryPreset,
   resolveIndustryPreset,
   normalizeIndustryId,
@@ -2679,5 +2680,84 @@ describe('Phase XVII & XVIII M1 helpers (legacy address parser, loadPromotions f
     } finally {
       globalThis.localStorage = origLs;
     }
+  });
+});
+
+describe('Phase XVI.3: 27 L1 demo datasets, demo ID matching & preset/catalog resolution', () => {
+  it('generates 60–90 core demo records across all 27 L1 groups with valid isDemoRecordId prefixes', () => {
+    assert.equal(INDUSTRY_CATEGORIES_L1.length, 27);
+
+    for (const l1 of INDUSTRY_CATEGORIES_L1) {
+      const ds = getDemoDataset(l1.id);
+      const extra = getExtraDemoCollections(l1.id);
+
+      const coreCollections = [
+        ['products', 'product', ds.products, 15],
+        ['orders', 'order', ds.orders, 25],
+        ['cashbook', 'cashbook', ds.cashbook, 15],
+        ['stockIns', 'stockIn', ds.stockIns, 6],
+        ['shifts', 'shift', ds.shifts, 6],
+        ['bookings', 'booking', extra.bookings, 3],
+      ];
+
+      let totalCoreRecords = 0;
+      for (const [label, kind, rows, minExpected] of coreCollections) {
+        assert.ok(Array.isArray(rows) && rows.length >= minExpected, `${l1.id} ${label} count (${rows?.length})`);
+        totalCoreRecords += rows.length;
+        for (const row of rows) {
+          assert.ok(row?.id, `${l1.id} ${label} row missing id`);
+          assert.equal(
+            isDemoRecordId(row.id, kind),
+            true,
+            `${l1.id} ${label} id "${row.id}" failed isDemoRecordId(..., '${kind}')`
+          );
+        }
+      }
+
+      assert.ok(
+        totalCoreRecords >= 60 && totalCoreRecords <= 90,
+        `${l1.id} core demo record count expected 60..90, got ${totalCoreRecords}`
+      );
+
+      for (const emp of ds.staff || []) {
+        assert.equal(isDemoRecordId(emp.id, 'staff'), true, `${l1.id} staff id "${emp.id}" failed isDemoRecordId`);
+      }
+      for (const att of ds.attendance || []) {
+        assert.equal(isDemoRecordId(att.id, 'attendance'), true, `${l1.id} attendance id "${att.id}" failed isDemoRecordId`);
+      }
+    }
+  });
+
+  it('resolves presets and default catalogs cleanly for all 27 L1 groups and custom industries', () => {
+    for (const l1 of INDUSTRY_CATEGORIES_L1) {
+      const preset = resolveIndustryPreset(l1.id);
+      assert.equal(preset.id, l1.id);
+      assert.equal(preset.enableRecipe, true);
+      assert.equal(preset.enableShifts, true);
+      assert.equal(preset.hasBom, true);
+      assert.ok(preset.defaultShopName);
+      assert.ok(preset.posLabel);
+
+      const catalogs = getDefaultCatalogs(l1.id, { accountNo: '0123456789', bankShort: 'VCB' });
+      assert.ok(Array.isArray(catalogs.productCategories) && catalogs.productCategories.length >= 3, `${l1.id} productCategories`);
+      assert.ok(Array.isArray(catalogs.salesChannels) && catalogs.salesChannels.length >= 3, `${l1.id} salesChannels`);
+      assert.ok(Array.isArray(catalogs.paymentMethods) && catalogs.paymentMethods.length >= 4, `${l1.id} paymentMethods`);
+      assert.ok(Array.isArray(catalogs.warehouses) && catalogs.warehouses.length >= 1, `${l1.id} warehouses`);
+    }
+
+    const customOnly = resolveIndustryPreset('custom', '  Tiệm Sửa Đồng Hồ Cổ  ');
+    assert.equal(customOnly.name, 'Tiệm Sửa Đồng Hồ Cổ');
+    assert.equal(customOnly.defaultShopName, 'Tiệm Sửa Đồng Hồ Cổ');
+    assert.equal(customOnly.isCustom, true);
+    assert.equal(customOnly.customIndustryName, 'Tiệm Sửa Đồng Hồ Cổ');
+    const customCatalogs = getDefaultCatalogs('custom', {});
+    assert.ok(Array.isArray(customCatalogs.productCategories) && customCatalogs.productCategories.length >= 3);
+    assert.ok(Array.isArray(customCatalogs.salesChannels) && customCatalogs.salesChannels.length >= 3);
+
+    const l1WithCustom = resolveIndustryPreset('fashion', 'Boutique Áo Dài Thiết Kế');
+    assert.equal(l1WithCustom.id, 'fashion');
+    assert.equal(l1WithCustom.name, 'Boutique Áo Dài Thiết Kế');
+    assert.equal(l1WithCustom.isCustom, true);
+    assert.equal(l1WithCustom.customIndustryName, 'Boutique Áo Dài Thiết Kế');
   });
 });

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, CheckCircle2, ChevronDown, Eye, FileSpreadsheet, HelpCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Truck, Wallet, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, CheckCircle2, ChevronDown, Eye, FileSpreadsheet, HelpCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Trash2, Truck, Wallet, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -13,6 +13,8 @@ import AddressPicker2Level, { composeFullAddress } from '../components/AddressPi
 import { isDateLocked, loadSecurityConfig, normalizeDateToYmd } from '../services/auditLog';
 import { ECOM_CHANNELS, SHIPPING_STATUSES, getCodStatusInfo } from '../services/industryPresets';
 import { extractAddressDetailFromFull, parseLegacyShippingAddress } from '../services/vnAddressData';
+import { translateAppError } from '../services/errorMessages';
+import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
 
 const INTERNAL_DEFAULT_CHANNELS = [
   'Tại quầy',
@@ -121,6 +123,7 @@ import {
   cancelGhtkOrder,
   cancelVtpOrder,
   confirmOrderCodReceived,
+  deleteOrderTransaction,
   pushOrderToGhn,
   pushOrderToGhtk,
   pushOrderToVtp,
@@ -174,6 +177,7 @@ export default function OrdersPage({
   wsId = '',
   branchId = '',
   isDemoMode = false,
+  roleMode = 'owner',
   preset = null,
   isLoading,
   initialFilterPreset = 'all',
@@ -181,7 +185,9 @@ export default function OrdersPage({
   onPrintOrder,
   onLocalOrderAdd,
   onLocalOrderPatch,
+  onLocalOrderDelete,
   onLocalCashbookAdd,
+  onLocalCashbookDelete,
   onLocalProductPatch,
   onOpenTour,
 }) {
@@ -262,6 +268,7 @@ export default function OrdersPage({
   const [printOrderModal, setPrintOrderModal] = useState(null);
   const [confirmReturnOrder, setConfirmReturnOrder] = useState(null);
   const [confirmCancelOrder, setConfirmCancelOrder] = useState(null);
+  const [confirmDeleteOrder, setConfirmDeleteOrder] = useState(null);
   const [confirmCodOrder, setConfirmCodOrder] = useState(null);
 
   // Carrier Excel Export Drawer
@@ -319,30 +326,100 @@ export default function OrdersPage({
 
   // Quick-Create Online Order Drawer
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false);
-  const [cChannel, setCChannel] = useState(() => internalChannels[0] || 'Giao tận nơi');
-  const [cCarrier, setCCarrier] = useState(() => resolveOrdersDefaultCarrierLabel(workspace?.defaultCarrier));
-  const [cTracking, setCTracking] = useState('');
-  const [cPlatformId, setCPlatformId] = useState('');
-  const [cCustName, setCCustName] = useState('');
-  const [cCustPhone, setCCustPhone] = useState('');
-  const [cProvince, setCProvince] = useState('');
-  const [cWard, setCWard] = useState('');
-  const [cAddress, setCAddress] = useState('');
-  const [cProdId, setCProdId] = useState('');
-  const [cQty, setCQty] = useState('1');
-  const [cCart, setCCart] = useState([]);
-  const [cPayMethod, setCPayMethod] = useState('cod');
-  const [cShippingStatus, setCShippingStatus] = useState('new');
-  const [cDiscount, setCDiscount] = useState('');
-  const [cSurcharge, setCSurcharge] = useState('');
-  const [cPlatformFee, setCPlatformFee] = useState('');
-  const [cExpectedCod, setCExpectedCod] = useState(() => {
+
+  const sellableProducts = useMemo(
+    () => (products || []).filter((p) => !p.isMaterial && !p.isSemiFinished && !String(p.id || '').startsWith('MAT-') && !String(p.id || '').startsWith('SEM-')),
+    [products]
+  );
+
+  const defaultExpectedCod = useMemo(() => {
     const d = new Date(Date.now() + 3 * 86400000);
     return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-  });
-  const [cNote, setCNote] = useState('');
-  const [cWeightGram, setCWeightGram] = useState('');
-  const [cWeightManual, setCWeightManual] = useState(false);
+  }, []);
+
+  const initialQuickOrderDraft = useMemo(() => {
+    const first = sellableProducts[0];
+    const defChannel =
+      internalChannels.find((c) => /giao|online/i.test(c)) ||
+      internalChannels[0] ||
+      'Giao tận nơi';
+    const firstPrice = Number(first?.price) || 0;
+    const firstWeight = Number(first?.weightGram) > 0 ? Number(first.weightGram) : 250;
+    const initCart = first
+      ? [
+          {
+            id: first.id,
+            name: first.displayName || first.name,
+            price: firstPrice,
+            qty: 1,
+            weightGram: firstWeight,
+          },
+        ]
+      : [];
+    const initWeight = initCart.length ? String(computeCartWeightGram(initCart)) : '250';
+    return {
+      cChannel: defChannel,
+      cCarrier: resolveOrdersDefaultCarrierLabel(workspace?.defaultCarrier),
+      cTracking: '',
+      cPlatformId: '',
+      cCustName: '',
+      cCustPhone: '',
+      cProvince: '',
+      cWard: '',
+      cAddress: '',
+      cProdId: first?.id || '',
+      cQty: '1',
+      cCart: initCart,
+      cPayMethod: 'cod',
+      cShippingStatus: 'new',
+      cDiscount: '',
+      cSurcharge: '',
+      cPlatformFee: '',
+      cExpectedCod: defaultExpectedCod,
+      cNote: '',
+      cWeightGram: initWeight,
+      cWeightManual: false,
+    };
+  }, [sellableProducts, internalChannels, workspace?.defaultCarrier, defaultExpectedCod]);
+
+  const {
+    value: quickOrderDraft,
+    setValue: setQuickOrderDraft,
+    hasDraft: hasQuickOrderDraft,
+    clearDraft: clearQuickOrderDraft,
+  } = useFormDraft(
+    getDraftStorageKey('order_create', wsId || 'demo'),
+    initialQuickOrderDraft,
+    { enabled: createDrawerOpen, debounceMs: 0 }
+  );
+
+  const cChannel = quickOrderDraft.cChannel || internalChannels[0] || 'Giao tận nơi';
+  const cCarrier = quickOrderDraft.cCarrier || resolveOrdersDefaultCarrierLabel(workspace?.defaultCarrier);
+  const cTracking = quickOrderDraft.cTracking || '';
+  const cPlatformId = quickOrderDraft.cPlatformId || '';
+  const cCustName = quickOrderDraft.cCustName || '';
+  const cCustPhone = quickOrderDraft.cCustPhone || '';
+  const cProvince = quickOrderDraft.cProvince || '';
+  const cWard = quickOrderDraft.cWard || '';
+  const cAddress = quickOrderDraft.cAddress || '';
+  const cProdId = quickOrderDraft.cProdId || '';
+  const cQty = quickOrderDraft.cQty ?? '1';
+  const cCart = Array.isArray(quickOrderDraft.cCart) ? quickOrderDraft.cCart : [];
+  const cPayMethod = quickOrderDraft.cPayMethod || 'cod';
+  const cShippingStatus = quickOrderDraft.cShippingStatus || 'new';
+  const cDiscount = quickOrderDraft.cDiscount ?? '';
+  const cSurcharge = quickOrderDraft.cSurcharge ?? '';
+  const cPlatformFee = quickOrderDraft.cPlatformFee ?? '';
+  const cExpectedCod = quickOrderDraft.cExpectedCod ?? defaultExpectedCod;
+  const cNote = quickOrderDraft.cNote || '';
+  const cWeightGram = quickOrderDraft.cWeightGram ?? '';
+  const cWeightManual = Boolean(quickOrderDraft.cWeightManual);
+
+  const updateQuickOrderDraft = (patchOrFn) => {
+    setQuickOrderDraft((prev) =>
+      typeof patchOrFn === 'function' ? patchOrFn(prev) : { ...prev, ...patchOrFn }
+    );
+  };
 
   const hasConnectedCarrier = Boolean(
     workspace?.vtpConnected || workspace?.ghnConnected || workspace?.ghtkConnected
@@ -523,13 +600,17 @@ export default function OrdersPage({
       }));
       showToast(`Đã đẩy đơn ${order.id} sang ${meta.fullName} (${res.trackingCode}).`);
     } catch (err) {
+      const errMsg = translateAppError(
+        err,
+        'Đơn vị vận chuyển từ chối tạo vận đơn. Vui lòng kiểm tra thông tin người nhận/địa chỉ rồi thử lại.'
+      );
       const errPatch = {
         carrierPushStatus: 'failed',
-        carrierPushError: err?.message || `${meta.shortLabel}_PUSH_FAILED`,
+        carrierPushError: errMsg,
       };
       onLocalOrderPatch?.(order.id, errPatch);
       setDetailOrder((prev) => (prev && prev.id === order.id ? { ...prev, ...errPatch } : prev));
-      showToast(`Không thể đẩy ${meta.fullName}: ${err?.message || 'Vui lòng thử lại sau.'}`, 'err');
+      showToast(`Không thể đẩy ${meta.fullName}: ${errMsg}`, 'err');
     } finally {
       setCarrierPushingId('');
     }
@@ -576,7 +657,7 @@ export default function OrdersPage({
         `Đã đồng bộ ${res?.synced ?? syncedList.length} đơn ${meta.fullName}${errCount > 0 ? ` (${errCount} lỗi)` : ''}.`
       );
     } catch (err) {
-      showToast(`Lỗi đồng bộ ${meta.fullName}: ${err?.message || 'Vui lòng thử lại sau.'}`, 'err');
+      showToast(`Lỗi đồng bộ ${meta.fullName}: ${translateAppError(err)}`, 'err');
     } finally {
       setCarrierSyncing('');
     }
@@ -648,7 +729,7 @@ export default function OrdersPage({
             carrierCancelNote = ` & ${cMeta.shortLabel}`;
           } catch (cancelErr) {
             carrierCancelFailed = true;
-            carrierCancelNote = ` (chưa hủy được bên ${cMeta.shortLabel}: ${cancelErr?.message || 'Thử hủy trực tiếp trên ĐVVC'})`;
+            carrierCancelNote = ` (chưa hủy được bên ${cMeta.shortLabel}: ${translateAppError(cancelErr, 'Thử hủy trực tiếp trên ĐVVC')})`;
           }
         }
       }
@@ -662,7 +743,67 @@ export default function OrdersPage({
         carrierCancelFailed ? 'err' : 'ok'
       );
     } catch (err) {
-      showToast('Lỗi cập nhật đơn: ' + (err?.message || 'Thử lại sau'));
+      showToast(`Lỗi cập nhật đơn: ${translateAppError(err)}`, 'err');
+    } finally {
+      setBusyOrderId('');
+    }
+  };
+
+  const canDeleteOrders = roleMode === 'owner' || isDemoMode;
+
+  const handleDeleteOrder = async (order) => {
+    if (!order || !canDeleteOrders || busyOrderId) return;
+    if (isDateLocked(order.date || order.dateStr || order.createdAt, resolvedSecurityConfig)) {
+      showToast(
+        `Kỳ dữ liệu trước ngày ${formatLockYmdToDmy(resolvedSecurityConfig.lockBeforeDate)} đã được khóa sổ kế toán.`,
+        'err'
+      );
+      return;
+    }
+    setBusyOrderId(order.id);
+    const shouldRestoreLocal = !order.stockRestored && Array.isArray(order.items) && order.items.length > 0;
+    const linkedCashbookIds = (cashbook || [])
+      .filter(
+        (c) =>
+          c &&
+          (c.refOrderId === order.id ||
+            c.orderId === order.id ||
+            (order.cashbookEntryId && c.id === order.cashbookEntryId))
+      )
+      .map((c) => c.id);
+
+    try {
+      await deleteOrderTransaction({
+        wsId,
+        order,
+        linkedCashbookIds,
+        isDemoMode,
+      });
+
+      if (shouldRestoreLocal && typeof onLocalProductPatch === 'function') {
+        const byId = Object.fromEntries((products || []).map((p) => [p.id, p]));
+        const additions = computeStockDeductions(order.items || [], byId);
+        Object.entries(additions).forEach(([targetId, addQty]) => {
+          const target = byId[targetId];
+          if (target) {
+            onLocalProductPatch(targetId, {
+              stock: Math.round((Number(target.stock || 0) + addQty) * 10000) / 10000,
+            });
+          }
+        });
+      }
+
+      linkedCashbookIds.forEach((cid) => onLocalCashbookDelete?.(cid));
+      onLocalOrderDelete?.(order.id);
+      if (detailOrder?.id === order.id) setDetailOrder(null);
+      showToast(
+        shouldRestoreLocal
+          ? `Đã xóa đơn ${order.id} và tự động hoàn lại tồn kho.`
+          : `Đã xóa đơn ${order.id}.`,
+        'ok'
+      );
+    } catch (err) {
+      showToast(`Lỗi xóa đơn: ${translateAppError(err)}`, 'err');
     } finally {
       setBusyOrderId('');
     }
@@ -699,7 +840,7 @@ export default function OrdersPage({
       }
       showToast(`Đã xác nhận nhận COD đơn ${order.id} và ghi Sổ Thu–Chi.`);
     } catch (err) {
-      showToast('Lỗi xác nhận COD: ' + (err?.message || 'Thử lại sau'));
+      showToast(`Lỗi xác nhận COD: ${translateAppError(err)}`, 'err');
     } finally {
       setBusyOrderId('');
     }
@@ -814,7 +955,7 @@ export default function OrdersPage({
       showToast(`Đã cập nhật chi tiết đơn ${detailOrder.id}.`);
       setDetailOrder(null);
     } catch (err) {
-      showToast('Lỗi cập nhật đơn: ' + (err?.message || 'Thử lại sau'));
+      showToast(`Lỗi cập nhật đơn: ${translateAppError(err)}`, 'err');
     } finally {
       setSavingDetail(false);
     }
@@ -872,42 +1013,13 @@ export default function OrdersPage({
       setCodDrawerOpen(false);
       showToast(`Đã đối soát ${targets.length} đơn COD (+${formatVnd(netAmount)} vào Sổ Thu–Chi).`);
     } catch (err) {
-      showToast('Lỗi đối soát COD: ' + (err?.message || 'Thử lại sau'));
+      showToast(`Lỗi đối soát COD: ${translateAppError(err)}`, 'err');
     } finally {
       setBatchBusy(false);
     }
   };
 
-  const sellableProducts = useMemo(
-    () => (products || []).filter((p) => !p.isMaterial && !p.isSemiFinished && !String(p.id || '').startsWith('MAT-') && !String(p.id || '').startsWith('SEM-')),
-    [products]
-  );
-
   const openQuickCreateDrawer = () => {
-    const first = sellableProducts[0];
-    setCProdId(first?.id || '');
-    setCQty('1');
-    const defChannel = internalChannels.find((c) => /giao|online/i.test(c)) || internalChannels[0] || 'Giao tận nơi';
-    setCChannel(defChannel);
-    setCCarrier(resolveOrdersDefaultCarrierLabel(workspace?.defaultCarrier));
-    const firstPrice = Number(first?.price) || 0;
-    const firstWeight = Number(first?.weightGram) > 0 ? Number(first.weightGram) : 250;
-    const initCart = first ? [{ id: first.id, name: first.displayName || first.name, price: firstPrice, qty: 1, weightGram: firstWeight }] : [];
-    setCCart(initCart);
-    setCWeightGram(initCart.length ? String(computeCartWeightGram(initCart)) : '250');
-    setCWeightManual(false);
-    setCPlatformFee('');
-    setCShippingStatus('new');
-    setCDiscount('');
-    setCSurcharge('');
-    setCTracking('');
-    setCPlatformId('');
-    setCCustName('');
-    setCCustPhone('');
-    setCProvince('');
-    setCWard('');
-    setCAddress('');
-    setCNote('');
     setCreateDrawerOpen(true);
   };
 
@@ -919,18 +1031,21 @@ export default function OrdersPage({
     const qtyNum = Math.max(1, Number(cQty) || 1);
     const unitPrice = cChannel === 'Khách sỉ / Đại lý' && Number(prod.wholesalePrice) > 0 ? Number(prod.wholesalePrice) : Number(prod.price) || 0;
     const unitWeight = Number(prod.weightGram) > 0 ? Number(prod.weightGram) : 250;
-    setCCart((prev) => {
-      const idx = prev.findIndex((x) => x.id === prod.id);
-      const next = idx >= 0
-        ? prev.map((x, i) => (i === idx ? { ...x, qty: x.qty + qtyNum } : x))
-        : [...prev, { id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum, weightGram: unitWeight }];
-      recalcQuickCartFee(next, cChannel);
-      if (!cWeightManual) {
-        setCWeightGram(String(computeCartWeightGram(next)));
-      }
-      return next;
+    updateQuickOrderDraft((prev) => {
+      const prevCart = Array.isArray(prev.cCart) ? prev.cCart : [];
+      const idx = prevCart.findIndex((x) => x.id === prod.id);
+      const next =
+        idx >= 0
+          ? prevCart.map((x, i) => (i === idx ? { ...x, qty: x.qty + qtyNum } : x))
+          : [...prevCart, { id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum, weightGram: unitWeight }];
+      recalcQuickCartFee(next, prev.cChannel);
+      return {
+        ...prev,
+        cCart: next,
+        cQty: '1',
+        ...(!prev.cWeightManual ? { cWeightGram: String(computeCartWeightGram(next)) } : {}),
+      };
     });
-    setCQty('1');
   };
 
   const handleQuickCreateSubmit = async (e) => {
@@ -1008,10 +1123,15 @@ export default function OrdersPage({
       total,
     };
     if (!isDemoMode && wsId) {
-      await setDoc(doc(db, 'webapp_workspaces', wsId, 'orders', orderId), {
-        ...newOrder,
-        createdAt: serverTimestamp(),
-      });
+      try {
+        await setDoc(doc(db, 'webapp_workspaces', wsId, 'orders', orderId), {
+          ...newOrder,
+          createdAt: serverTimestamp(),
+        });
+      } catch (err) {
+        showToast(translateAppError(err, 'Không thể tạo đơn hàng. Vui lòng thử lại.'), 'err');
+        return;
+      }
       if (resolvedDebt > 0) {
         const debtId = `DEB-${Date.now().toString().slice(-6)}`;
         const debtEntry = {
@@ -1065,6 +1185,7 @@ export default function OrdersPage({
       });
     }
     onLocalOrderAdd?.(newOrder);
+    clearQuickOrderDraft();
     setCreateDrawerOpen(false);
     showToast(`Đã tạo đơn ${orderId} (${cChannel}).`);
   };
@@ -1755,6 +1876,19 @@ export default function OrdersPage({
                               <span>Hủy đơn (Hoàn kho)</span>
                             </button>
                           )}
+                          {canDeleteOrders && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setConfirmDeleteOrder(o);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 whitespace-nowrap text-left"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Xóa đơn</span>
+                            </button>
+                          )}
                         </div>
                       )}
                     </td>
@@ -1803,6 +1937,16 @@ export default function OrdersPage({
                 >
                   <Printer className="w-3.5 h-3.5" /> In phiếu
                 </button>
+                {canDeleteOrders && (
+                  <button
+                    type="button"
+                    disabled={busyOrderId === detailOrder.id}
+                    onClick={() => setConfirmDeleteOrder(detailOrder)}
+                    className="h-9 px-3 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Xóa đơn
+                  </button>
+                )}
                 {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier) || Boolean(detailOrder.shippingAddress) || Boolean(workspace?.vtpConnected) || Boolean(workspace?.ghnConnected) || Boolean(workspace?.ghtkConnected)) && (() => {
                   const isPushed = Boolean(String(detailOrder.trackingCode || '').trim()) || detailOrder.carrierPushStatus === 'pushed';
                   const isPushing = detailOrder.carrierPushStatus === 'pushing' || carrierPushingId === detailOrder.id;
@@ -1863,7 +2007,10 @@ export default function OrdersPage({
                     Đẩy đơn sang đơn vị vận chuyển thất bại
                   </div>
                   <div className="text-xs font-normal text-slate-900">
-                    {detailOrder.carrierPushError || 'Đơn vị vận chuyển từ chối tạo vận đơn. Vui lòng kiểm tra thông tin người nhận/địa chỉ rồi thử lại.'}
+                    {translateAppError(
+                      detailOrder.carrierPushError,
+                      'Đơn vị vận chuyển từ chối tạo vận đơn. Vui lòng kiểm tra thông tin người nhận/địa chỉ rồi thử lại.'
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {getEligiblePushCarriers(detailOrder).map((cm) => {
@@ -1935,7 +2082,7 @@ export default function OrdersPage({
                               setDetailOrder((prev) => (prev ? { ...prev, ...cancelPatch } : null));
                               showToast(`Đã hủy vận đơn bên ${syncedMeta.fullName}.`);
                             } catch (err) {
-                              showToast(`Chưa hủy được bên ${syncedMeta.fullName}: ${err?.message || 'Thử lại sau'}`, 'err');
+                              showToast(`Chưa hủy được bên ${syncedMeta.fullName}: ${translateAppError(err)}`, 'err');
                             } finally {
                               setBusyOrderId('');
                             }
@@ -2276,6 +2423,22 @@ export default function OrdersPage({
           </>
         }
       >
+        {hasQuickOrderDraft && (
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+              <span>Đã lưu nháp</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => clearQuickOrderDraft()}
+              className="text-[11px] font-semibold text-rose-600 hover:underline"
+            >
+              Xóa nháp
+            </button>
+          </div>
+        )}
+
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Chọn sản phẩm thêm vào đơn *</label>
           <div className="flex items-center gap-1.5">
@@ -2283,7 +2446,7 @@ export default function OrdersPage({
               <SaasSelect
                 value={cProdId}
                 size="md"
-                onChange={setCProdId}
+                onChange={(v) => updateQuickOrderDraft({ cProdId: v })}
                 options={sellableProducts.map((p) => ({
                   value: p.id,
                   label: `${p.displayName || p.name} • ${formatVnd(p.price)}`,
@@ -2294,7 +2457,7 @@ export default function OrdersPage({
               type="number"
               min="1"
               value={cQty}
-              onChange={(e) => setCQty(e.target.value)}
+              onChange={(e) => updateQuickOrderDraft({ cQty: e.target.value })}
               aria-label="Số lượng"
               className="w-16 h-9 px-2 rounded-lg border border-slate-200 text-xs text-center tabular-nums"
             />
@@ -2320,12 +2483,17 @@ export default function OrdersPage({
                   <button
                     type="button"
                     onClick={() => {
-                      const next = cCart
-                        .map((x) => (x.id === it.id ? { ...x, qty: x.qty - 1 } : x))
-                        .filter((x) => x.qty > 0);
-                      setCCart(next);
-                      recalcQuickCartFee(next, cChannel);
-                      if (!cWeightManual) setCWeightGram(String(computeCartWeightGram(next)));
+                      updateQuickOrderDraft((prev) => {
+                        const next = (prev.cCart || [])
+                          .map((x) => (x.id === it.id ? { ...x, qty: x.qty - 1 } : x))
+                          .filter((x) => x.qty > 0);
+                        recalcQuickCartFee(next, prev.cChannel);
+                        return {
+                          ...prev,
+                          cCart: next,
+                          ...(!prev.cWeightManual ? { cWeightGram: String(computeCartWeightGram(next)) } : {}),
+                        };
+                      });
                     }}
                     className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 font-bold"
                   >
@@ -2335,10 +2503,17 @@ export default function OrdersPage({
                   <button
                     type="button"
                     onClick={() => {
-                      const next = cCart.map((x) => (x.id === it.id ? { ...x, qty: x.qty + 1 } : x));
-                      setCCart(next);
-                      recalcQuickCartFee(next, cChannel);
-                      if (!cWeightManual) setCWeightGram(String(computeCartWeightGram(next)));
+                      updateQuickOrderDraft((prev) => {
+                        const next = (prev.cCart || []).map((x) =>
+                          x.id === it.id ? { ...x, qty: x.qty + 1 } : x
+                        );
+                        recalcQuickCartFee(next, prev.cChannel);
+                        return {
+                          ...prev,
+                          cCart: next,
+                          ...(!prev.cWeightManual ? { cWeightGram: String(computeCartWeightGram(next)) } : {}),
+                        };
+                      });
                     }}
                     className="w-6 h-6 rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 font-bold"
                   >
@@ -2347,10 +2522,15 @@ export default function OrdersPage({
                   <button
                     type="button"
                     onClick={() => {
-                      const next = cCart.filter((x) => x.id !== it.id);
-                      setCCart(next);
-                      recalcQuickCartFee(next, cChannel);
-                      if (!cWeightManual) setCWeightGram(String(computeCartWeightGram(next)));
+                      updateQuickOrderDraft((prev) => {
+                        const next = (prev.cCart || []).filter((x) => x.id !== it.id);
+                        recalcQuickCartFee(next, prev.cChannel);
+                        return {
+                          ...prev,
+                          cCart: next,
+                          ...(!prev.cWeightManual ? { cWeightGram: String(computeCartWeightGram(next)) } : {}),
+                        };
+                      });
                     }}
                     className="p-1 text-slate-400 hover:text-rose-600"
                   >
@@ -2375,7 +2555,7 @@ export default function OrdersPage({
               value={cChannel}
               size="md"
               onChange={(ch) => {
-                setCChannel(ch);
+                updateQuickOrderDraft({ cChannel: ch });
               }}
               options={availableChannelOptions.map((ch) => ({
                 value: ch,
@@ -2388,7 +2568,7 @@ export default function OrdersPage({
             <SaasSelect
               value={cCarrier}
               size="md"
-              onChange={setCCarrier}
+              onChange={(v) => updateQuickOrderDraft({ cCarrier: v })}
               options={ALL_CARRIER_OPTIONS.map((c) => ({ value: c, label: c }))}
             />
           </div>
@@ -2400,7 +2580,7 @@ export default function OrdersPage({
             <SaasSelect
               value={cShippingStatus}
               size="md"
-              onChange={setCShippingStatus}
+              onChange={(v) => updateQuickOrderDraft({ cShippingStatus: v })}
               options={[
                 { value: 'new', label: 'Mới' },
                 { value: 'shipping', label: 'Đang giao' },
@@ -2410,33 +2590,33 @@ export default function OrdersPage({
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Giảm giá (đ)</label>
-            <input type="number" min="0" value={cDiscount} onChange={(e) => setCDiscount(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
+            <input type="number" min="0" value={cDiscount} onChange={(e) => updateQuickOrderDraft({ cDiscount: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Phụ thu / Ship</label>
-            <input type="number" min="0" value={cSurcharge} onChange={(e) => setCSurcharge(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
+            <input type="number" min="0" value={cSurcharge} onChange={(e) => updateQuickOrderDraft({ cSurcharge: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Mã tham chiếu</label>
-            <input type="text" value={cPlatformId} onChange={(e) => setCPlatformId(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+            <input type="text" value={cPlatformId} onChange={(e) => updateQuickOrderDraft({ cPlatformId: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Mã vận đơn</label>
-            <input type="text" value={cTracking} onChange={(e) => setCTracking(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+            <input type="text" value={cTracking} onChange={(e) => updateQuickOrderDraft({ cTracking: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Tên khách hàng</label>
-            <input type="text" value={cCustName} onChange={(e) => setCCustName(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+            <input type="text" value={cCustName} onChange={(e) => updateQuickOrderDraft({ cCustName: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">SĐT</label>
-            <input type="text" value={cCustPhone} onChange={(e) => setCCustPhone(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+            <input type="text" value={cCustPhone} onChange={(e) => updateQuickOrderDraft({ cCustPhone: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
           </div>
         </div>
 
@@ -2448,9 +2628,11 @@ export default function OrdersPage({
             ward={cWard}
             detail={cAddress}
             onChangeAll={(next) => {
-              setCProvince(next.province);
-              setCWard(next.ward);
-              setCAddress(next.detail);
+              updateQuickOrderDraft({
+                cProvince: next.province,
+                cWard: next.ward,
+                cAddress: next.detail,
+              });
             }}
             detailPlaceholder="Số nhà, tên đường..."
           />
@@ -2462,7 +2644,7 @@ export default function OrdersPage({
             <SaasSelect
               value={cPayMethod}
               size="md"
-              onChange={setCPayMethod}
+              onChange={(v) => updateQuickOrderDraft({ cPayMethod: v })}
               options={[
                 { value: 'cod', label: 'COD' },
                 { value: 'vietqr', label: 'VietQR' },
@@ -2474,11 +2656,11 @@ export default function OrdersPage({
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Phí giao / Kênh</label>
-            <input type="number" min="0" value={cPlatformFee} onChange={(e) => setCPlatformFee(e.target.value)} placeholder="0" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
+            <input type="number" min="0" value={cPlatformFee} onChange={(e) => updateQuickOrderDraft({ cPlatformFee: e.target.value })} placeholder="0" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs tabular-nums" />
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">COD dự kiến</label>
-            <input type="text" value={cExpectedCod} onChange={(e) => setCExpectedCod(e.target.value)} placeholder="dd/mm/yyyy" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
+            <input type="text" value={cExpectedCod} onChange={(e) => updateQuickOrderDraft({ cExpectedCod: e.target.value })} placeholder="dd/mm/yyyy" className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono" />
           </div>
         </div>
 
@@ -2490,8 +2672,10 @@ export default function OrdersPage({
               min="0"
               value={cWeightGram}
               onChange={(e) => {
-                setCWeightManual(true);
-                setCWeightGram(e.target.value);
+                updateQuickOrderDraft({
+                  cWeightManual: true,
+                  cWeightGram: e.target.value,
+                });
               }}
               placeholder={String(computeCartWeightGram(cCart) || 250)}
               className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
@@ -2499,7 +2683,7 @@ export default function OrdersPage({
           </div>
           <div className="sm:col-span-2">
             <label className="block font-semibold text-slate-700 mb-1">Ghi chú đóng gói</label>
-            <input type="text" value={cNote} onChange={(e) => setCNote(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
+            <input type="text" value={cNote} onChange={(e) => updateQuickOrderDraft({ cNote: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
           </div>
         </div>
       </SideDrawer>
@@ -2844,6 +3028,24 @@ export default function OrdersPage({
         onClose={() => setConfirmCancelOrder(null)}
         onConfirm={() => {
           if (confirmCancelOrder) handleStatusChange(confirmCancelOrder, 'cancelled');
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteOrder)}
+        tone="danger"
+        title="Xóa vĩnh viễn đơn hàng?"
+        description={
+          confirmDeleteOrder
+            ? `Đơn ${confirmDeleteOrder.id} sẽ bị xóa khỏi danh sách${
+                !confirmDeleteOrder.stockRestored ? ' và tự động hoàn lại tồn kho sản phẩm' : ''
+              }. Hành động này không thể hoàn tác.`
+            : ''
+        }
+        confirmLabel="Xóa đơn"
+        onClose={() => setConfirmDeleteOrder(null)}
+        onConfirm={() => {
+          if (confirmDeleteOrder) handleDeleteOrder(confirmDeleteOrder);
         }}
       />
 

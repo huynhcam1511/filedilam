@@ -67,6 +67,12 @@ import {
 import { resolvePosDefaultCarrierLabel } from '../services/shippingExcel';
 import { ECOM_CHANNELS } from '../services/industryPresets';
 import { getProductVisual, getShopTheme } from '../services/shopTheme';
+import { translateAppError } from '../services/errorMessages';
+import {
+  clearPosInvoicesDraft,
+  readPosInvoicesDraft,
+  writePosInvoicesDraft,
+} from '../services/draftStorage';
 import ReceiptModal from '../components/ReceiptModal';
 import FilterDropdown from '../components/FilterDropdown';
 import SaasSelect from '../components/SaaSSelect';
@@ -132,6 +138,48 @@ function ProductThumb({ item, sizeClass = 'w-9 h-9' }) {
       {visual.initials}
     </div>
   );
+}
+
+function hasInvoiceDraftContent(inv) {
+  if (!inv || typeof inv !== 'object') return false;
+  if (Array.isArray(inv.cart) && inv.cart.length > 0) return true;
+  if (
+    Number(inv.discount) > 0 ||
+    Number(inv.surcharge) > 0 ||
+    Number(inv.depositApplied) > 0
+  ) {
+    return true;
+  }
+  if (
+    String(inv.customerName || '').trim() ||
+    String(inv.customerPhone || '').trim() ||
+    inv.customerId
+  ) {
+    return true;
+  }
+  if (
+    String(inv.orderNote || '').trim() ||
+    String(inv.shippingAddressDetail || '').trim() ||
+    String(inv.shippingAddress || '').trim() ||
+    String(inv.trackingCode || '').trim()
+  ) {
+    return true;
+  }
+  if (inv.bookingId || inv.promoId || inv.priceBookId || inv.qrBankRef) {
+    return true;
+  }
+  return false;
+}
+
+function getNextInvoiceSeq(invoiceList = []) {
+  const maxSeq = (Array.isArray(invoiceList) ? invoiceList : []).reduce((maxVal, inv, idx) => {
+    const idMatch = /-(\d+)$/.exec(String(inv?.id || ''));
+    const labelMatch = /(\d+)\s*$/.exec(String(inv?.label || ''));
+    const idSeq = idMatch ? Number(idMatch[1]) : 0;
+    const labelSeq = labelMatch ? Number(labelMatch[1]) : 0;
+    return Math.max(maxVal, idSeq, labelSeq, idx + 1);
+  }, 0);
+  return Math.max(2, maxSeq + 1);
 }
 
 function createEmptyInvoice(seq, preset, workspace) {
@@ -264,9 +312,39 @@ export default function PosPage({
   const [shiftCloseNote, setShiftCloseNote] = useState('');
   const [shiftBusy, setShiftBusy] = useState(false);
 
+  const draftWsKey = wsId || 'demo';
+  const hydratedDraftWsRef = useRef('');
+  const [hydratedDraftWsKey, setHydratedDraftWsKey] = useState('');
   const invoiceSeqRef = useRef(2);
   const [invoices, setInvoices] = useState(() => [createEmptyInvoice(1, preset, workspace)]);
   const [activeInvoiceId, setActiveInvoiceId] = useState(() => invoices[0]?.id || '');
+
+  useEffect(() => {
+    const restored = readPosInvoicesDraft(draftWsKey);
+    if (restored && Array.isArray(restored.invoices) && restored.invoices.length > 0) {
+      invoiceSeqRef.current = getNextInvoiceSeq(restored.invoices);
+      setInvoices(restored.invoices);
+      setActiveInvoiceId(restored.activeInvoiceId || restored.invoices[0]?.id || '');
+    } else {
+      const fresh = createEmptyInvoice(1, preset, workspace);
+      invoiceSeqRef.current = 2;
+      setInvoices([fresh]);
+      setActiveInvoiceId(fresh.id);
+    }
+    hydratedDraftWsRef.current = draftWsKey;
+    setHydratedDraftWsKey(draftWsKey);
+  }, [draftWsKey]);
+
+  useEffect(() => {
+    if (hydratedDraftWsRef.current !== draftWsKey || hydratedDraftWsKey !== draftWsKey) {
+      return;
+    }
+    if (invoices.length > 1 || invoices.some(hasInvoiceDraftContent)) {
+      writePosInvoicesDraft(draftWsKey, { invoices, activeInvoiceId });
+    } else {
+      clearPosInvoicesDraft(draftWsKey);
+    }
+  }, [invoices, activeInvoiceId, draftWsKey, hydratedDraftWsKey]);
 
   useEffect(() => {
     const defaultCarrierLabel = resolvePosDefaultCarrierLabel(
@@ -619,7 +697,7 @@ export default function PosPage({
   };
 
   useEffect(() => {
-    if (!pendingBookingOrder) return;
+    if (!pendingBookingOrder || hydratedDraftWsKey !== draftWsKey) return;
     const rawItems = Array.isArray(pendingBookingOrder.items) && pendingBookingOrder.items.length > 0
       ? pendingBookingOrder.items
       : pendingBookingOrder.serviceName || pendingBookingOrder.productName
@@ -662,7 +740,7 @@ export default function PosPage({
     setPosMode('standard');
     setCheckoutStep('cart');
     onClearPendingBookingOrder?.();
-  }, [pendingBookingOrder]);
+  }, [pendingBookingOrder, hydratedDraftWsKey, draftWsKey]);
 
   const matchedCustomerPartner = useMemo(() => {
     if (!customerPartners.length) return null;
@@ -1089,7 +1167,7 @@ export default function PosPage({
       setToast(`Đã mở ca ${id} thành công.`);
       setTimeout(() => setToast(''), 2800);
     } catch (err) {
-      setToast(`Không thể mở ca: ${err?.message || 'Vui lòng thử lại'}`);
+      setToast(`Không thể mở ca: ${translateAppError(err)}`);
     } finally {
       setShiftBusy(false);
     }
@@ -1130,7 +1208,7 @@ export default function PosPage({
       setToast(`Đã chốt ca ${activeShift.id} (Lệch két: ${formatVnd(diff)}).`);
       setTimeout(() => setToast(''), 3200);
     } catch (err) {
-      setToast(`Không thể chốt ca: ${err?.message || 'Vui lòng thử lại'}`);
+      setToast(`Không thể chốt ca: ${translateAppError(err)}`);
     } finally {
       setShiftBusy(false);
     }
@@ -1173,16 +1251,29 @@ export default function PosPage({
 
   const handleCloseInvoiceTab = (invId) => {
     if (invoices.length <= 1) {
-      updateActiveInvoice(createEmptyInvoice(1, preset, workspace));
+      const fresh = createEmptyInvoice(1, preset, workspace);
+      invoiceSeqRef.current = 2;
+      setInvoices([fresh]);
+      setActiveInvoiceId(fresh.id);
+      if (hydratedDraftWsRef.current === draftWsKey) {
+        clearPosInvoicesDraft(draftWsKey);
+      }
       return;
     }
-    setInvoices((prev) => {
-      const remaining = prev.filter((x) => x.id !== invId);
-      if (activeInvoiceId === invId && remaining.length > 0) {
-        setActiveInvoiceId(remaining[0].id);
+    const remaining = invoices.filter((x) => x.id !== invId);
+    const nextActiveId =
+      activeInvoiceId === invId && remaining.length > 0 ? remaining[0].id : activeInvoiceId;
+    setInvoices(remaining);
+    if (activeInvoiceId === invId && remaining.length > 0) {
+      setActiveInvoiceId(nextActiveId);
+    }
+    if (hydratedDraftWsRef.current === draftWsKey) {
+      if (remaining.length > 1 || remaining.some(hasInvoiceDraftContent)) {
+        writePosInvoicesDraft(draftWsKey, { invoices: remaining, activeInvoiceId: nextActiveId });
+      } else {
+        clearPosInvoicesDraft(draftWsKey);
       }
-      return remaining;
-    });
+    }
   };
 
   const resetActiveInvoiceAfterCheckout = () => {
@@ -1190,19 +1281,28 @@ export default function PosPage({
     setCheckoutStep('cart');
     setMobileStep('main');
     if (invoices.length > 1) {
-      setInvoices((prev) => {
-        const remaining = prev.filter((x) => x.id !== activeInvoice.id);
-        if (remaining.length > 0) {
-          setActiveInvoiceId(remaining[0].id);
-          return remaining;
+      const remaining = invoices.filter((x) => x.id !== activeInvoice.id);
+      if (remaining.length > 0) {
+        const nextActiveId = remaining[0].id;
+        setInvoices(remaining);
+        setActiveInvoiceId(nextActiveId);
+        if (hydratedDraftWsRef.current === draftWsKey) {
+          if (remaining.length > 1 || remaining.some(hasInvoiceDraftContent)) {
+            writePosInvoicesDraft(draftWsKey, { invoices: remaining, activeInvoiceId: nextActiveId });
+          } else {
+            clearPosInvoicesDraft(draftWsKey);
+          }
         }
-        return [createEmptyInvoice(1, preset, workspace)];
-      });
-    } else {
-      const seqNum = Number(activeInvoice.label.replace(/[^\d]/g, '')) || 1;
-      const fresh = createEmptyInvoice(seqNum, preset, workspace);
-      fresh.id = activeInvoice.id;
-      setInvoices([fresh]);
+        return;
+      }
+    }
+    const seqNum = Number(activeInvoice.label.replace(/[^\d]/g, '')) || 1;
+    const fresh = createEmptyInvoice(seqNum, preset, workspace);
+    fresh.id = activeInvoice.id;
+    setInvoices([fresh]);
+    setActiveInvoiceId(fresh.id);
+    if (hydratedDraftWsRef.current === draftWsKey) {
+      clearPosInvoicesDraft(draftWsKey);
     }
   };
 
@@ -1564,7 +1664,7 @@ export default function PosPage({
             showPosToast(`Đã tạo đơn ${orderId} & đẩy ${pushTarget.label} (${carrierRes.trackingCode}).`, 4000);
           }
         } catch (pushErr) {
-          const errMsg = String(pushErr?.message || 'Không thể đẩy đơn sang ĐVVC.').trim();
+          const errMsg = translateAppError(pushErr, 'Không thể đẩy đơn sang ĐVVC.');
           pushFailedInfo = { carrierLabel: pushTarget.label, error: errMsg };
           onLocalOrderPatch?.(orderId, {
             carrierPushStatus: 'failed',
@@ -1624,11 +1724,11 @@ export default function PosPage({
 
       resetActiveInvoiceAfterCheckout();
     } catch (err) {
-      if (err?.message === 'QUOTA_EXCEEDED_ORDERS') {
+      if (err?.message === 'QUOTA_EXCEEDED_ORDERS' || err?.code === 'QUOTA_EXCEEDED_ORDERS') {
         if (user?.uid) await trackQuotaHitTelemetry(user.uid);
-        setToast('Đã đạt giới hạn đơn hàng của gói hiện tại.');
+        setToast(translateAppError(err));
       } else {
-        setToast('Lỗi lưu đơn: ' + (err?.message || 'Thử lại sau'));
+        setToast(translateAppError(err, 'Không thể lưu đơn hàng, vui lòng thử lại.'));
       }
     } finally {
       setSaving(false);
@@ -1675,7 +1775,7 @@ export default function PosPage({
       });
       setLastOrder({ ...pq, id: orderId, paymentMethod: 'vietqr', note: noteText });
     } catch (err) {
-      setToast('Lỗi xác nhận Tạm Thu QR: ' + (err?.message || 'Thử lại sau'));
+      setToast(translateAppError(err, 'Không thể xác nhận Tạm Thu QR, vui lòng thử lại.'));
     } finally {
       setSaving(false);
     }
@@ -2909,15 +3009,21 @@ export default function PosPage({
                 mobileStep === 'main' ? 'flex' : 'hidden lg:flex'
               } flex-1 min-w-0 min-h-0 flex-col bg-white overflow-hidden`}
             >
-              <div className="border-b border-slate-200 bg-white px-4 py-2 flex items-center justify-between gap-2 shrink-0">
+              <div
+                className={`${
+                  resolvedPriceBooks.length > 0 ? 'flex' : 'hidden lg:flex'
+                } border-b border-slate-200 bg-white px-4 py-2 items-center justify-between gap-2 shrink-0`}
+              >
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <FilterDropdown
-                      label="Danh mục"
-                      value={selectedCat}
-                      onChange={setSelectedCat}
-                      options={categories.map((c) => ({ value: c, label: c }))}
-                    />
+                    <div className="hidden lg:block">
+                      <FilterDropdown
+                        label="Danh mục"
+                        value={selectedCat}
+                        onChange={setSelectedCat}
+                        options={categories.map((c) => ({ value: c, label: c }))}
+                      />
+                    </div>
                     {resolvedPriceBooks.length > 0 && (
                       <FilterDropdown
                         label="Bảng giá"
@@ -2949,7 +3055,7 @@ export default function PosPage({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="hidden lg:flex items-center gap-1.5 shrink-0">
                   <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5">
                     <button
                       type="button"
@@ -2975,7 +3081,117 @@ export default function PosPage({
                 </div>
               </div>
 
-              <div className="flex-1 min-h-0 p-3.5 sm:p-4 overflow-y-auto" data-tour="pos-grid">
+              {/* Mobile (< lg): 2-column Left Vertical Category Rail + Right Product List */}
+              <div className="flex flex-1 min-h-0 overflow-hidden lg:hidden" data-tour="pos-mobile-rail">
+                <nav
+                  aria-label="Danh mục sản phẩm"
+                  className="w-[76px] shrink-0 bg-slate-50 border-r border-slate-200 overflow-y-auto no-scrollbar divide-y divide-slate-100"
+                >
+                  {categories.map((c) => {
+                    const active = selectedCat === c;
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setSelectedCat(c)}
+                        className={`w-full min-h-[44px] px-2 py-2.5 text-left text-[11px] leading-snug transition ${
+                          active
+                            ? 'bg-white font-semibold text-[var(--fdl-primary-text)] shadow-[inset_3px_0_0_0_var(--fdl-primary)]'
+                            : 'text-slate-700 font-normal hover:bg-slate-100/70'
+                        }`}
+                      >
+                        <span className="line-clamp-2 break-words">{c}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                <div className="flex-1 min-w-0 overflow-y-auto p-2.5 space-y-2 bg-white">
+                  {filtered.map((p) => {
+                    const inCartQty = cart
+                      .filter((it) => it.id === p.id)
+                      .reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
+                    const label = p.displayName || p.name || 'SP';
+                    const isCombo =
+                      Array.isArray(p.recipe) && p.recipe.length > 0 && p.deductMode !== 'finished';
+                    const avail = isCombo
+                      ? computeMaxAssemblableQty(p.recipe, products)
+                      : Number(p.stock ?? 0);
+                    return (
+                      <div
+                        key={p.id}
+                        className={`rounded-lg border p-2 flex items-center justify-between gap-2 transition ${
+                          p.isOutOfStock
+                            ? 'border-slate-200 bg-slate-50 opacity-55'
+                            : inCartQty > 0
+                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)]'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          disabled={!!p.isOutOfStock}
+                          onClick={() => addToCart(p)}
+                          className="flex-1 min-w-0 flex items-center gap-2 text-left disabled:cursor-not-allowed"
+                        >
+                          <ProductThumb item={p} sizeClass="w-10 h-10" />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs font-medium text-slate-900 line-clamp-2 leading-snug">
+                              {label}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[11px] tabular-nums">
+                              <span className="font-semibold text-[var(--fdl-primary-text)]">
+                                {formatVnd(p.effectivePrice ?? p.price)}
+                              </span>
+                              <span
+                                className={
+                                  avail <= 5 ? 'text-amber-700 font-medium' : 'font-light text-slate-900'
+                                }
+                              >
+                                • {p.isOutOfStock ? 'Hết hàng' : isCombo ? `Ghép ${avail}` : `Còn ${avail}`}
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!!p.isOutOfStock}
+                          onClick={() => addToCart(p)}
+                          aria-label={`Thêm ${label}`}
+                          className={`min-w-[44px] min-h-[44px] px-2 rounded-lg border inline-flex items-center justify-center shrink-0 transition ${
+                            p.isOutOfStock
+                              ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                              : inCartQty > 0
+                              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary)] text-white font-semibold'
+                              : 'border-slate-200 bg-white hover:bg-slate-50 text-[var(--fdl-primary-text)]'
+                          }`}
+                        >
+                          {inCartQty > 0 ? (
+                            <span className="text-xs font-semibold tabular-nums">x{inCartQty}</span>
+                          ) : (
+                            <Plus className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  {filtered.length === 0 && (
+                    <div className="py-10 px-4 text-center rounded-xl border border-dashed border-slate-200 space-y-2">
+                      <div className="text-xs font-semibold text-slate-900">Không tìm thấy sản phẩm phù hợp</div>
+                      <button
+                        type="button"
+                        onClick={onGoInventory}
+                        className="mt-1 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Mở Kho hàng
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="hidden lg:block flex-1 min-h-0 p-3.5 sm:p-4 overflow-y-auto" data-tour="pos-grid">
                 <div
                   className={
                     viewMode === 'grid'
