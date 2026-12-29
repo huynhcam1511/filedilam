@@ -1819,7 +1819,10 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async (
         data: () => (val ? { ...val } : undefined),
       };
     }
-    export async function getDocs() { return { empty: true, docs: [] }; }
+    export async function getDocs() { return { empty: true, docs: [], forEach: () => {} }; }
+    export function query(ref) { return ref; }
+    export function where() { return {}; }
+    export function limit() { return {}; }
     export async function setDoc(ref, data, opts = {}) {
       const prev = store.get(ref.path);
       if (opts && opts.merge && prev) {

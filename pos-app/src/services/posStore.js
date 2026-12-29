@@ -6,10 +6,13 @@ import {
   getDoc,
   getDocs,
   increment,
+  limit,
   onSnapshot,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -547,24 +550,59 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb', op
   let wsRef = doc(db, 'webapp_workspaces', wsId);
   let snap = await getDoc(wsRef);
 
-  // If user arrives with a new L1 ID (e.g. retail_general) that doesn't exist yet (or was just auto-seeded empty),
-  // check if their existing real data lives under a merged legacy workspace (e.g. _pos_ecom)
+  // If user arrives with a new L1 ID (e.g. retail_general) or default fallback that doesn't exist yet,
+  // check legacy workspaces AND any existing workspace owned by this user before creating a new empty one.
   const legacySources = LEGACY_INDUSTRY_MIGRATION_SOURCES[rawInd] || [];
-  if (legacySources.length > 0) {
-    const isCurrentEmptyAutoSeed =
-      !snap.exists() ||
-      (!snap.data()?.demoCleared && (await getDocs(query(collection(db, 'webapp_workspaces', wsId, 'orders'), limit(1)))).empty);
-    if (isCurrentEmptyAutoSeed) {
-      for (const legInd of legacySources) {
-        const legWsId = getWorkspaceId(user.uid, legInd);
-        const legRef = doc(db, 'webapp_workspaces', legWsId);
-        const legSnap = await getDoc(legRef);
-        if (legSnap.exists()) {
-          wsId = legWsId;
-          wsRef = legRef;
-          snap = legSnap;
-          break;
+  let isCurrentEmptyAutoSeed = !snap.exists();
+  if (!isCurrentEmptyAutoSeed && !snap.data()?.demoCleared) {
+    try {
+      const ordersCheck = await getDocs(query(collection(db, 'webapp_workspaces', wsId, 'orders'), limit(1)));
+      isCurrentEmptyAutoSeed = ordersCheck.empty;
+    } catch {
+      isCurrentEmptyAutoSeed = false;
+    }
+  }
+  if (isCurrentEmptyAutoSeed && !options?.forceNewWorkspace) {
+    let recovered = false;
+    for (const legInd of legacySources) {
+      const legWsId = getWorkspaceId(user.uid, legInd);
+      if (legWsId === wsId) continue;
+      const legRef = doc(db, 'webapp_workspaces', legWsId);
+      const legSnap = await getDoc(legRef);
+      if (legSnap.exists()) {
+        wsId = legWsId;
+        wsRef = legRef;
+        snap = legSnap;
+        recovered = true;
+        break;
+      }
+    }
+    // Also recover any existing real workspace owned by this user (e.g. logged in on fresh browser without fdl_launch_ctx)
+    if (!recovered && (!options?.explicitIndustry || legacySources.length > 0)) {
+      try {
+        const ownedSnap = await getDocs(
+          query(collection(db, 'webapp_workspaces'), where('ownerUid', '==', user.uid), limit(10))
+        );
+        const candidates = [];
+        ownedSnap.forEach((d) => {
+          if (d.id !== wsId) {
+            candidates.push({ id: d.id, ref: d.ref, snap: d, data: d.data() || {} });
+          }
+        });
+        candidates.sort((a, b) => {
+          const score = (c) =>
+            (c.data.demoCleared ? 4 : 0) +
+            (c.data.shopName && !String(c.data.shopName).startsWith('Cửa hàng của') ? 2 : 0) +
+            (isValidShopCode(c.data.shopCode) ? 1 : 0);
+          return score(b) - score(a);
+        });
+        if (candidates.length > 0) {
+          wsId = candidates[0].id;
+          wsRef = candidates[0].ref;
+          snap = candidates[0].snap;
         }
+      } catch {
+        // Non-blocking: proceed with current wsId if query fails
       }
     }
   }
