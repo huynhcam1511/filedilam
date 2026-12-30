@@ -105,7 +105,7 @@ export default function PromotionsPage({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (promotions || []).filter((pr) => {
-      const isCancelled = pr.status === 'cancelled';
+      const isCancelled = pr.status === 'cancelled' || Boolean(pr.deletedAt || pr.deletedAtMs);
       const isActive = !isCancelled && pr.active !== false;
       if (statusFilter === 'not_cancelled' && isCancelled) return false;
       if (statusFilter === 'active' && !isActive) return false;
@@ -227,7 +227,9 @@ export default function PromotionsPage({
     }
 
     const record = {
+      ...(editingPromo || {}),
       id: nextId,
+      isDemo: editingPromo?.isDemo !== undefined ? editingPromo.isDemo : false,
       label: buildPromoDisplayLabel(cleanName, formType, valNum),
       type: formType,
       val: valNum,
@@ -258,7 +260,7 @@ export default function PromotionsPage({
   };
 
   const handleToggleActive = async (promo) => {
-    if (!canEdit || !promo || promo.status === 'cancelled' || saving) return;
+    if (!canEdit || !promo || promo.status === 'cancelled' || promo.deletedAt || promo.deletedAtMs || saving) return;
     setOpenMenuId(null);
     const nextActive = promo.active === false;
     const next = promotions.map((p) =>
@@ -275,8 +277,12 @@ export default function PromotionsPage({
 
   const handleDeletePromo = async (promo) => {
     if (!canEdit || !promo || saving) return;
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
     const next = promotions.map((p) =>
-      p.id === promo.id ? { ...p, active: false, status: 'cancelled' } : p
+      p.id === promo.id
+        ? { ...p, active: false, status: 'cancelled', deletedAt: nowIso, deletedAtMs: nowMs }
+        : p
     );
     const cleanName = getCleanPromoName(promo);
     await persistPromotions(
@@ -382,7 +388,7 @@ export default function PromotionsPage({
           }
         >
           {filtered.map((p) => {
-            const isCancelled = p.status === 'cancelled';
+            const isCancelled = p.status === 'cancelled' || Boolean(p.deletedAt || p.deletedAtMs);
             const isActive = !isCancelled && p.active !== false;
             const discountText =
               p.type === 'percent' ? `-${Number(p.val ?? p.value) || 0}%` : `-${formatVnd(p.val ?? p.value ?? 0)}`;
@@ -437,7 +443,7 @@ export default function PromotionsPage({
               </tr>
             ) : (
               filtered.map((pr) => {
-                const isCancelled = pr.status === 'cancelled';
+                const isCancelled = pr.status === 'cancelled' || Boolean(pr.deletedAt || pr.deletedAtMs);
                 const isActive = !isCancelled && pr.active !== false;
                 const cleanName = getCleanPromoName(pr);
                 const hasDateRange = Boolean(pr.startDate || pr.endDate);

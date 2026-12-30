@@ -32,6 +32,8 @@ import {
   Sparkles,
   Tag,
   Calendar,
+  ChefHat,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { db } from '../firebase';
 import SideDrawer from '../components/SideDrawer';
@@ -41,6 +43,11 @@ import PasswordConfirmDialog from '../components/PasswordConfirmDialog';
 import AddressPicker2Level, { composeFullAddress } from '../components/AddressPicker2Level';
 import { canAccessNavTab, PERM_BY_TAB } from '../components/SidebarNav';
 import { isDateLocked } from '../services/auditLog';
+import {
+  buildKitchenTicketPayload,
+  mergeOrderTables,
+  splitOrderTableItems,
+} from '../services/kitchenTickets';
 import {
   buildVietQrUrl,
   calculateCartTotals,
@@ -81,6 +88,14 @@ import {
   isSessionPackageUsable,
   resolveProductSessionCount,
 } from '../services/sessionPackages';
+import {
+  deductLotsFefo,
+  deductVariantStock,
+  formatExpiryDmy,
+  getExpiryAlertMeta,
+  getNearestExpiryLot,
+  sumVariantStocks,
+} from '../services/inventoryLots';
 import ReceiptModal from '../components/ReceiptModal';
 import FilterDropdown from '../components/FilterDropdown';
 import SaasSelect from '../components/SaaSSelect';
@@ -196,7 +211,14 @@ function hasInvoiceDraftContent(inv) {
   ) {
     return true;
   }
-  if (inv.bookingId || inv.promoId || inv.priceBookId || inv.qrBankRef) {
+  if (
+    String(inv.tableName || '').trim() ||
+    inv.kitchenTicketId ||
+    inv.bookingId ||
+    inv.promoId ||
+    inv.priceBookId ||
+    inv.qrBankRef
+  ) {
     return true;
   }
   return false;
@@ -218,6 +240,9 @@ function createEmptyInvoice(seq, preset, workspace) {
   return {
     id: `INV-${Date.now().toString(36)}-${seq}`,
     label: `Hóa đơn ${seq}`,
+    tableName: '',
+    kitchenTicketId: '',
+    sentToKitchen: false,
     draftOrderCode: `POS-${Date.now().toString().slice(-6)}`,
     cart: [],
     discount: 0,
@@ -342,6 +367,7 @@ export default function PosPage({
   staffList = [],
   attendance = [],
   catalogs = null,
+  productCategories = [],
   optionGroups = [],
   combos = [],
   priceBooks = [],
@@ -350,6 +376,9 @@ export default function PosPage({
   pendingBookingOrder = null,
   onClearPendingBookingOrder,
   onSaveSubdoc,
+  enableKitchenFlow = false,
+  kitchenTickets = [],
+  onGoKitchen,
   branchId = '',
   isDemoMode = false,
   searchQuery = '',
@@ -371,6 +400,7 @@ export default function PosPage({
   onOpenAssistant,
   onOpenFeedback,
   onBackToPortal,
+  onOpenTrial,
   onSignInGoogle,
   onSignOut,
   onReprintOrder,
@@ -425,6 +455,49 @@ export default function PosPage({
   const [shiftClosingCash, setShiftClosingCash] = useState('');
   const [shiftCloseNote, setShiftCloseNote] = useState('');
   const [shiftBusy, setShiftBusy] = useState(false);
+
+  const TABLE_PRESETS = useMemo(
+    () => [
+      'Mang về',
+      'Bàn 01',
+      'Bàn 02',
+      'Bàn 03',
+      'Bàn 04',
+      'Bàn 05',
+      'Bàn 06',
+      'Bàn 07',
+      'Bàn 08',
+      'Bàn 09',
+      'Bàn 10',
+      'Bàn 11',
+      'Bàn 12',
+    ],
+    []
+  );
+  const [customTableEditing, setCustomTableEditing] = useState(false);
+  const [tableDrawerOpen, setTableDrawerOpen] = useState(false);
+  const [tableDrawerTab, setTableDrawerTab] = useState('split'); // 'split' | 'merge'
+  const [splitSourceId, setSplitSourceId] = useState('');
+  const [splitQuantities, setSplitQuantities] = useState({});
+  const [splitTargetTable, setSplitTargetTable] = useState('');
+  const [mergeTargetId, setMergeTargetId] = useState('');
+  const [mergeSourceIds, setMergeSourceIds] = useState([]);
+  const [confirmMergeOpen, setConfirmMergeOpen] = useState(false);
+  const [sendingKitchen, setSendingKitchen] = useState(false);
+
+  const activePendingKitchenCount = useMemo(
+    () =>
+      (kitchenTickets || []).filter(
+        (t) =>
+          t &&
+          t.active !== false &&
+          t.status !== 'cancelled' &&
+          !t.deletedAt &&
+          !t.deletedAtMs &&
+          ['pending', 'preparing'].includes(String(t.status || 'pending'))
+      ).length,
+    [kitchenTickets]
+  );
 
   const draftWsKey = wsId || 'demo';
   const hydratedDraftWsRef = useRef('');
@@ -500,6 +573,8 @@ export default function PosPage({
   const [editingItemId, setEditingItemId] = useState('');
   const [variantModalProd, setVariantModalProd] = useState(null);
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
+  const [selectedVariantSize, setSelectedVariantSize] = useState('');
+  const [selectedVariantColor, setSelectedVariantColor] = useState('');
   const [selectedOptionMap, setSelectedOptionMap] = useState({});
   const [mobileStep, setMobileStep] = useState('main'); // 'main' | 'cart' | 'pay'
   const [saving, setSaving] = useState(false);
@@ -666,10 +741,22 @@ export default function PosPage({
   const cleanIdentity = formatUserIdentity(user?.email);
   const displayName = user?.displayName || cleanIdentity || roleLabel;
 
-  const resolvedCustomerGroups = useMemo(
-    () => (Array.isArray(customerGroups) && customerGroups.length ? customerGroups : (catalogs?.customerGroups || [])),
-    [customerGroups, catalogs]
-  );
+  const isActiveSubdoc = (item) =>
+    Boolean(
+      item &&
+        item.active !== false &&
+        item.status !== 'cancelled' &&
+        !item.deletedAt &&
+        !item.deletedAtMs
+    );
+
+  const resolvedCustomerGroups = useMemo(() => {
+    const src =
+      Array.isArray(customerGroups) && customerGroups.length
+        ? customerGroups
+        : catalogs?.customerGroups || [];
+    return src.filter(isActiveSubdoc);
+  }, [customerGroups, catalogs]);
 
   const resolvedLoyaltyConfig = useMemo(
     () => loyaltyConfig || catalogs?.loyaltyConfig || null,
@@ -677,19 +764,29 @@ export default function PosPage({
   );
 
   const resolvedOptionGroups = useMemo(
-    () => (Array.isArray(optionGroups) ? optionGroups.filter((og) => og && og.active !== false) : []),
+    () => (Array.isArray(optionGroups) ? optionGroups.filter(isActiveSubdoc) : []),
     [optionGroups]
   );
 
   const resolvedCombos = useMemo(
-    () => (Array.isArray(combos) ? combos.filter((cb) => cb && cb.active !== false) : []),
+    () => (Array.isArray(combos) ? combos.filter(isActiveSubdoc) : []),
     [combos]
   );
 
   const resolvedPriceBooks = useMemo(
-    () => (Array.isArray(priceBooks) ? priceBooks.filter((pb) => pb && pb.active !== false) : []),
+    () => (Array.isArray(priceBooks) ? priceBooks.filter(isActiveSubdoc) : []),
     [priceBooks]
   );
+
+  const archivedCategoryNames = useMemo(() => {
+    const set = new Set();
+    (Array.isArray(productCategories) ? productCategories : []).forEach((cat) => {
+      if (cat && !isActiveSubdoc(cat) && cat.name) {
+        set.add(String(cat.name).trim().toLowerCase());
+      }
+    });
+    return set;
+  }, [productCategories]);
 
   const resolvedEmailStatus = useMemo(() => {
     if (linkedEmailStatus && typeof linkedEmailStatus === 'object') {
@@ -978,7 +1075,7 @@ export default function PosPage({
 
   const isSellableProduct = (p) => {
     if (!p) return false;
-    if (p.active === false) return false;
+    if (p.active === false || p.status === 'cancelled' || p.deletedAt || p.deletedAtMs) return false;
     if (p.allowDirectSale === false) return false;
     if (
       p.isMaterial ||
@@ -997,10 +1094,12 @@ export default function PosPage({
     if (resolvedCombos.length > 0) set.add('Combo');
     (products || []).forEach((p) => {
       if (!isSellableProduct(p)) return;
-      if (p.category) set.add(p.category);
+      if (p.category && !archivedCategoryNames.has(String(p.category).trim().toLowerCase())) {
+        set.add(p.category);
+      }
     });
     return Array.from(set);
-  }, [products, resolvedCombos.length]);
+  }, [products, resolvedCombos.length, archivedCategoryNames]);
 
   const sellableItems = useMemo(() => {
     const baseList = (products || []).filter(isSellableProduct).map((p) => ({
@@ -1192,9 +1291,37 @@ export default function PosPage({
 
   const addToCart = (prod, chosenVariant = null, chosenOptions = []) => {
     if (prod.isOutOfStock) return;
+    if (
+      chosenVariant &&
+      chosenVariant.stock !== undefined &&
+      chosenVariant.stock !== null &&
+      chosenVariant.stock !== '' &&
+      Number(chosenVariant.stock) <= 0
+    ) {
+      showPosToast(`Phân loại "${chosenVariant.name || 'đã chọn'}" đang tạm hết hàng.`, 2500);
+      return;
+    }
     const appOptGroups = getApplicableOptionGroups(prod);
-    const hasVariants = Array.isArray(prod.variants) && prod.variants.length > 0;
+    const activeVariants = Array.isArray(prod.variants)
+      ? prod.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled')
+      : [];
+    const hasVariants = activeVariants.length > 0;
     if (!chosenVariant && (hasVariants || appOptGroups.length > 0)) {
+      const hasMatrix = activeVariants.some(
+        (v) => String(v.size || '').trim() || String(v.color || '').trim()
+      );
+      if (hasMatrix) {
+        const firstInStock =
+          activeVariants.find(
+            (v) =>
+              v.stock === undefined || v.stock === null || v.stock === '' || Number(v.stock) > 0
+          ) || activeVariants[0];
+        setSelectedVariantSize(String(firstInStock?.size || '').trim());
+        setSelectedVariantColor(String(firstInStock?.color || '').trim());
+      } else {
+        setSelectedVariantSize('');
+        setSelectedVariantColor('');
+      }
       setSelectedVariantIdx(0);
       const initOptMap = {};
       appOptGroups.forEach((og) => {
@@ -1207,16 +1334,46 @@ export default function PosPage({
       return;
     }
     const label = prod.displayName || prod.name;
-    const baseUnitPrice = prod.effectivePrice !== undefined ? Number(prod.effectivePrice) : (Number(prod.price) || 0);
-    const variantExtra = Number(chosenVariant?.extraPrice) || 0;
+    const isMatrixVar = Boolean(
+      chosenVariant &&
+        (chosenVariant.size ||
+          chosenVariant.color ||
+          chosenVariant.stock !== undefined ||
+          (chosenVariant.price !== undefined &&
+            chosenVariant.price !== null &&
+            chosenVariant.price !== ''))
+    );
+    const hasExplicitVarPrice =
+      isMatrixVar &&
+      chosenVariant.price !== undefined &&
+      chosenVariant.price !== null &&
+      chosenVariant.price !== '';
+    const baseUnitPrice = hasExplicitVarPrice
+      ? Number(chosenVariant.price) || 0
+      : prod.effectivePrice !== undefined
+      ? Number(prod.effectivePrice)
+      : Number(prod.price) || 0;
+    const variantExtra = hasExplicitVarPrice ? 0 : Number(chosenVariant?.extraPrice) || 0;
     const optionsExtra = (chosenOptions || []).reduce((s, o) => s + (Number(o.extraPrice) || 0), 0);
     const unitPrice = baseUnitPrice + variantExtra + optionsExtra;
+    const varSize = String(chosenVariant?.size || '').trim();
+    const varColor = String(chosenVariant?.color || '').trim();
+    const varDisplay =
+      chosenVariant && chosenVariant.name && chosenVariant.name !== 'Mặc định'
+        ? String(chosenVariant.name).trim()
+        : [varSize, varColor].filter(Boolean).join(' / ');
     const modParts = [
-      chosenVariant && chosenVariant.name !== 'Mặc định' ? chosenVariant.name : '',
+      varDisplay,
       ...(chosenOptions || []).map((o) => o.name),
     ].filter(Boolean);
     const modLabel = modParts.join(', ');
-    const cartKey = modLabel ? `${prod.id}__${modLabel}` : prod.id;
+    const varKeyPart = chosenVariant?.id ? String(chosenVariant.id) : varDisplay;
+    const cartKey =
+      varKeyPart || (chosenOptions || []).length > 0
+        ? `${prod.id}__${[varKeyPart, ...(chosenOptions || []).map((o) => o.name)]
+            .filter(Boolean)
+            .join('__')}`
+        : prod.id;
     const unitWeightGram = Number(prod.weightGram) > 0 ? Number(prod.weightGram) : 250;
     updateActiveInvoice((inv) => {
       const prevCart = inv.cart || [];
@@ -1234,6 +1391,10 @@ export default function PosPage({
               qty: 1,
               weightGram: unitWeightGram,
               note: '',
+              ...(chosenVariant?.id ? { variantId: String(chosenVariant.id) } : {}),
+              ...(varDisplay ? { variantName: varDisplay } : {}),
+              ...(varSize ? { size: varSize } : {}),
+              ...(varColor ? { color: varColor } : {}),
               ...(prod.category ? { category: prod.category } : {}),
               ...(Number(prod.sessionCount) >= 2
                 ? {
@@ -1748,6 +1909,7 @@ export default function PosPage({
     setLastOrder({
       id: draftOrderCode || `POS-${Date.now().toString().slice(-6)}`,
       isProvisional: true,
+      tableName: activeInvoice.tableName || '',
       items: cart,
       subtotal: totals.subtotal,
       discount: totals.discount + loyaltySummary.pointsDiscountAmount,
@@ -1788,6 +1950,170 @@ export default function PosPage({
           }
         : {}),
     });
+  };
+
+  const handleSendToKitchen = async ({ openPreview = true } = {}) => {
+    if (!enableKitchenFlow || !cart.length || sendingKitchen) return;
+    setSendingKitchen(true);
+    try {
+      const existingTicket = activeInvoice.kitchenTicketId
+        ? (kitchenTickets || []).find((t) => t && t.id === activeInvoice.kitchenTicketId)
+        : null;
+      const ticketPayload = buildKitchenTicketPayload({
+        invoice: activeInvoice,
+        tableName: activeInvoice.tableName || activeInvoice.label || 'Tại quầy',
+        cashierName: user?.displayName || activeShift?.staffName || 'Thu ngân',
+        ticketId: activeInvoice.kitchenTicketId || '',
+        existingItems: existingTicket?.items || [],
+        existingStatus:
+          existingTicket?.status && existingTicket.status !== 'served' && existingTicket.status !== 'cancelled'
+            ? existingTicket.status
+            : 'pending',
+      });
+      await onSaveSubdoc?.('kitchen_tickets', ticketPayload);
+      updateActiveInvoice({
+        kitchenTicketId: ticketPayload.id,
+        sentToKitchen: true,
+      });
+      if (workspace?.notificationSettings?.posPaymentSound !== false) {
+        playPosSuccessChime();
+      }
+      showPosToast(`Đã gửi phiếu bếp ${ticketPayload.id} (${ticketPayload.tableName}).`, 3200);
+      if (openPreview) {
+        setLastOrderAutoPrint(false);
+        setLastOrderDocType('kitchen_ticket');
+        setLastOrder(ticketPayload);
+      }
+    } catch (err) {
+      showPosToast(translateAppError(err, 'Không thể gửi phiếu bếp. Vui lòng thử lại.'), 4000);
+    } finally {
+      setSendingKitchen(false);
+    }
+  };
+
+  const openTableDrawer = (defaultMode = 'split') => {
+    const curId = activeInvoice?.id || invoices[0]?.id || '';
+    setSplitSourceId(curId);
+    const srcInv = invoices.find((inv) => inv.id === curId) || activeInvoice;
+    const initSplit = {};
+    (srcInv?.cart || []).forEach((it) => {
+      const key = String(it?.cartKey || it?.id || '');
+      if (key) initSplit[key] = 0;
+    });
+    setSplitQuantities(initSplit);
+    setSplitTargetTable('');
+    setMergeTargetId(curId);
+    const otherIds = invoices.filter((inv) => inv.id !== curId).map((inv) => inv.id);
+    setMergeSourceIds(otherIds.slice(0, 1));
+    setTableDrawerTab(defaultMode === 'merge' && invoices.length >= 2 ? 'merge' : 'split');
+    setTableDrawerOpen(true);
+  };
+
+  const handleConfirmSplitTable = async () => {
+    const sourceInv = invoices.find((inv) => inv.id === splitSourceId) || activeInvoice;
+    const seq = invoiceSeqRef.current;
+    const res = splitOrderTableItems(sourceInv, splitQuantities, seq);
+    if (!res.canSplit || !res.newTargetInvoice) {
+      showPosToast(
+        res.reason === 'CANNOT_EMPTY_SOURCE'
+          ? 'Cần giữ lại ít nhất 1 phần trên bàn gốc khi tách bàn.'
+          : 'Vui lòng chọn số lượng món cần tách sang bàn mới.',
+        3200
+      );
+      return;
+    }
+    invoiceSeqRef.current = seq + 1;
+    const nextTargetInv = splitTargetTable.trim()
+      ? { ...res.newTargetInvoice, tableName: splitTargetTable.trim() }
+      : res.newTargetInvoice;
+
+    setInvoices((prev) => [
+      ...prev.map((inv) => (inv.id === sourceInv.id ? res.updatedSource : inv)),
+      nextTargetInv,
+    ]);
+    setActiveInvoiceId(nextTargetInv.id);
+    setTableDrawerOpen(false);
+    showPosToast(`Đã tách ${res.movedQty} món sang ${nextTargetInv.tableName || nextTargetInv.label}.`, 3000);
+
+    if (sourceInv.kitchenTicketId) {
+      const existingTicket = (kitchenTickets || []).find((t) => t && t.id === sourceInv.kitchenTicketId);
+      const updatedTicket = buildKitchenTicketPayload({
+        invoice: res.updatedSource,
+        tableName: res.updatedSource.tableName || res.updatedSource.label,
+        cashierName: user?.displayName || activeShift?.staffName || 'Thu ngân',
+        ticketId: sourceInv.kitchenTicketId,
+        existingItems: existingTicket?.items || [],
+        existingStatus: existingTicket?.status || 'pending',
+      });
+      onSaveSubdoc?.('kitchen_tickets', updatedTicket)?.catch?.(() => {});
+    }
+  };
+
+  const executeMergeTables = async () => {
+    const res = mergeOrderTables(invoices, mergeSourceIds, mergeTargetId);
+    if (!res.canMerge || !res.mergedInvoice) {
+      showPosToast('Vui lòng chọn ít nhất 1 bàn nguồn để gộp vào bàn đích.', 3000);
+      return;
+    }
+    const closedSet = new Set(res.closedIds);
+    const mergedTicketId = res.mergedInvoice.kitchenTicketId || '';
+    const closedTickets = invoices
+      .filter((inv) => closedSet.has(inv.id) && inv.kitchenTicketId && inv.kitchenTicketId !== mergedTicketId)
+      .map((inv) => inv.kitchenTicketId);
+
+    setInvoices((prev) =>
+      prev
+        .filter((inv) => !closedSet.has(inv.id))
+        .map((inv) => (inv.id === res.mergedInvoice.id ? res.mergedInvoice : inv))
+    );
+    setActiveInvoiceId(res.mergedInvoice.id);
+    setConfirmMergeOpen(false);
+    setTableDrawerOpen(false);
+    showPosToast(
+      `Đã gộp ${res.closedIds.length + 1} bàn vào ${res.mergedInvoice.tableName || res.mergedInvoice.label}.`,
+      3000
+    );
+
+    if (mergedTicketId) {
+      const existingTicket = (kitchenTickets || []).find((t) => t && t.id === mergedTicketId);
+      const updatedTicket = buildKitchenTicketPayload({
+        invoice: res.mergedInvoice,
+        tableName: res.mergedInvoice.tableName || res.mergedInvoice.label,
+        cashierName: user?.displayName || activeShift?.staffName || 'Thu ngân',
+        ticketId: mergedTicketId,
+        existingItems: existingTicket?.items || [],
+        existingStatus: existingTicket?.status || 'pending',
+      });
+      onSaveSubdoc?.('kitchen_tickets', updatedTicket)?.catch?.(() => {});
+    }
+    closedTickets.forEach((ktkId) => {
+      const oldT = (kitchenTickets || []).find((t) => t && t.id === ktkId);
+      if (oldT) {
+        onSaveSubdoc?.('kitchen_tickets', {
+          ...oldT,
+          active: false,
+          status: 'cancelled',
+          note: `${oldT.note ? `${oldT.note} • ` : ''}Đã gộp sang ${res.mergedInvoice.tableName || res.mergedInvoice.label}`,
+          deletedAtMs: Date.now(),
+        })?.catch?.(() => {});
+      }
+    });
+  };
+
+  const handleConfirmMergeClick = () => {
+    if (!mergeTargetId || mergeSourceIds.length === 0) {
+      showPosToast('Vui lòng chọn ít nhất 1 bàn nguồn để gộp.', 3000);
+      return;
+    }
+    const involvedIds = new Set([mergeTargetId, ...mergeSourceIds]);
+    const hasSentKitchen = invoices.some(
+      (inv) => involvedIds.has(inv.id) && (inv.sentToKitchen || inv.kitchenTicketId)
+    );
+    if (hasSentKitchen) {
+      setConfirmMergeOpen(true);
+      return;
+    }
+    executeMergeTables();
   };
 
   const handleAddInvoiceTab = () => {
@@ -1929,21 +2255,69 @@ export default function PosPage({
     const cleanReturnTime = String(payload.returnTime || '').trim().slice(0, 10);
     const cleanConditionNotes = String(payload.conditionNotes || '').trim().slice(0, 500);
 
+    const workingLots = {};
+    const workingVariants = {};
+    const lotsTouched = new Set();
+    const variantsTouched = new Set();
+    const itemLotAllocations = payload.cartItems.map(() => []);
+
+    payload.cartItems.forEach((it, idx) => {
+      const targetId = it?.id;
+      const pData = targetId ? byId[targetId] : null;
+      if (!pData) return;
+      const itemQty = Math.max(0, Number(it.qty) || 0);
+      if (itemQty <= 0) return;
+
+      const hasRecipe = Array.isArray(pData.recipe) && pData.recipe.length > 0;
+      if (!hasRecipe) {
+        if (it.variantId || it.variantName) {
+          const curVariants =
+            workingVariants[targetId] ?? (Array.isArray(pData.variants) ? pData.variants : []);
+          if (curVariants.length > 0) {
+            workingVariants[targetId] = deductVariantStock(
+              curVariants,
+              it.variantId || it.variantName,
+              itemQty
+            );
+            variantsTouched.add(targetId);
+          }
+        }
+        if (pData.trackExpiry || (Array.isArray(pData.lots) && pData.lots.length > 0)) {
+          const curLots = workingLots[targetId] ?? (Array.isArray(pData.lots) ? pData.lots : []);
+          if (curLots.length > 0) {
+            const { nextLots, lotAllocations } = deductLotsFefo(curLots, itemQty);
+            workingLots[targetId] = nextLots;
+            lotsTouched.add(targetId);
+            itemLotAllocations[idx] = lotAllocations;
+          }
+        }
+      }
+    });
+
     const localOrder = {
       id: orderId,
+      isDemo: false,
       orderMode: payload.orderMode,
-      items: payload.cartItems.map((it) => ({
-        id: it.id,
-        productId: it.id,
-        name: it.name,
-        price: it.price,
-        qty: it.qty,
-        note: it.note || '',
-        itemDiscount: Number(it.itemDiscount) || 0,
-        ...(it.weightGram !== undefined ? { weightGram: Math.max(0, Number(it.weightGram) || 0) } : {}),
-        ...(it.isSessionRedeem ? { isSessionRedeem: true } : {}),
-        ...(it.sessionPackageId ? { sessionPackageId: String(it.sessionPackageId) } : {}),
-      })),
+      items: payload.cartItems.map((it, idx) => {
+        const allocs = itemLotAllocations[idx];
+        return {
+          id: it.id,
+          productId: it.id,
+          name: it.name,
+          price: it.price,
+          qty: it.qty,
+          note: it.note || '',
+          itemDiscount: Number(it.itemDiscount) || 0,
+          ...(it.weightGram !== undefined ? { weightGram: Math.max(0, Number(it.weightGram) || 0) } : {}),
+          ...(it.variantId ? { variantId: String(it.variantId) } : {}),
+          ...(it.variantName ? { variantName: String(it.variantName) } : {}),
+          ...(it.size ? { size: String(it.size) } : {}),
+          ...(it.color ? { color: String(it.color) } : {}),
+          ...(Array.isArray(allocs) && allocs.length > 0 ? { lotAllocations: allocs } : {}),
+          ...(it.isSessionRedeem ? { isSessionRedeem: true } : {}),
+          ...(it.sessionPackageId ? { sessionPackageId: String(it.sessionPackageId) } : {}),
+        };
+      }),
       subtotal: payload.totals.subtotal,
       discount: payload.totals.discount,
       surcharge: Number(payload.totals.surcharge) || 0,
@@ -2004,8 +2378,35 @@ export default function PosPage({
     Object.entries(deductions).forEach(([targetId, deductQty]) => {
       const target = byId[targetId];
       if (target && typeof onLocalProductPatch === 'function') {
+        if (
+          !lotsTouched.has(targetId) &&
+          (target.trackExpiry || (Array.isArray(target.lots) && target.lots.length > 0)) &&
+          deductQty > 0
+        ) {
+          const { nextLots } = deductLotsFefo(target.lots || [], deductQty);
+          workingLots[targetId] = nextLots;
+          lotsTouched.add(targetId);
+        }
+        const nextVariants = variantsTouched.has(targetId) ? workingVariants[targetId] : target.variants;
+        const hasVariantStocks =
+          variantsTouched.has(targetId) &&
+          Array.isArray(nextVariants) &&
+          nextVariants.some(
+            (v) =>
+              v &&
+              v.active !== false &&
+              v.status !== 'cancelled' &&
+              v.stock !== undefined &&
+              v.stock !== null &&
+              v.stock !== ''
+          );
+        const nextStock = hasVariantStocks
+          ? sumVariantStocks(nextVariants)
+          : Math.max(0, Math.round((Number(target.stock || 0) - deductQty) * 10000) / 10000);
         onLocalProductPatch(targetId, {
-          stock: Math.max(0, Math.round((Number(target.stock || 0) - deductQty) * 10000) / 10000),
+          stock: nextStock,
+          ...(variantsTouched.has(targetId) ? { variants: nextVariants } : {}),
+          ...(lotsTouched.has(targetId) ? { lots: workingLots[targetId] } : {}),
         });
       }
     });
@@ -2031,6 +2432,7 @@ export default function PosPage({
     } else if ((hasGrantedPackage || cleanPhone) && resolvedCustomerId) {
       onLocalPartnerSync?.({
         id: resolvedCustomerId,
+        isDemo: false,
         kind: 'customer',
         name: String(payload.customerName || (cleanPhone ? `Khách ${cleanPhone}` : 'Khách hàng')).trim().slice(0, 300),
         phone: cleanPhone.slice(0, 30),
@@ -2047,6 +2449,7 @@ export default function PosPage({
     if (resolvedDebt > 0 && typeof onLocalCashbookAdd === 'function') {
       onLocalCashbookAdd({
         id: `DEB-${Date.now().toString().slice(-6)}`,
+        isDemo: false,
         type: 'debt',
         debtType: 'customer',
         title: `Ghi nợ đơn ${orderId}`,
@@ -2064,6 +2467,7 @@ export default function PosPage({
     } else if (paidPortion > 0 && typeof onLocalCashbookAdd === 'function') {
       onLocalCashbookAdd({
         id: `TXN-${Date.now().toString().slice(-6)}`,
+        isDemo: false,
         type: 'in',
         source: 'pos_order',
         includeInPnl: false,
@@ -2482,6 +2886,32 @@ export default function PosPage({
       });
 
       setVietqrPaidNotice(null);
+
+      if (enableKitchenFlow) {
+        if (activeInvoice.kitchenTicketId) {
+          const existingTicket = (kitchenTickets || []).find(
+            (t) => t && t.id === activeInvoice.kitchenTicketId
+          );
+          if (existingTicket) {
+            onSaveSubdoc?.('kitchen_tickets', {
+              ...existingTicket,
+              orderRef: orderId,
+              updatedAtMs: Date.now(),
+            })?.catch?.(() => {});
+          }
+        } else {
+          const autoTicket = buildKitchenTicketPayload({
+            invoice: activeInvoice,
+            orderId,
+            tableName: activeInvoice.tableName || resolvedChannel || 'Tại quầy',
+            cashierName: txPayload.cashierName,
+          });
+          if (autoTicket.items.length > 0) {
+            onSaveSubdoc?.('kitchen_tickets', autoTicket)?.catch?.(() => {});
+          }
+        }
+      }
+
       resetActiveInvoiceAfterCheckout();
     } catch (err) {
       if (err?.message === 'QUOTA_EXCEEDED_ORDERS' || err?.code === 'QUOTA_EXCEEDED_ORDERS') {
@@ -2548,26 +2978,53 @@ export default function PosPage({
   const activeTheme = getShopTheme(shopBrand?.themeId);
   const totalCartQty = cart.reduce((s, i) => s + i.qty, 0);
 
+  const findProductOrVariantByCode = (list, codeRaw) => {
+    const codeLow = String(codeRaw || '').trim().toLowerCase();
+    if (!codeLow) return null;
+    const directProd =
+      list.find((p) => String(p.barcode || '').trim().toLowerCase() === codeLow) ||
+      list.find((p) => String(p.sku || '').trim().toLowerCase() === codeLow) ||
+      list.find((p) => String(p.id || '').trim().toLowerCase() === codeLow);
+    if (directProd) return { prod: directProd, variant: null };
+    for (const p of list) {
+      const activeVars = Array.isArray(p.variants)
+        ? p.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled')
+        : [];
+      const matchedVar =
+        activeVars.find((v) => String(v.barcode || '').trim().toLowerCase() === codeLow) ||
+        activeVars.find((v) => String(v.sku || '').trim().toLowerCase() === codeLow);
+      if (matchedVar) return { prod: p, variant: matchedVar };
+    }
+    return null;
+  };
+
   const handleSearchKeyDown = (e) => {
     if (e.key !== 'Enter') return;
     const qTrim = localQuery.trim();
     if (!qTrim) return;
-    const qLow = qTrim.toLowerCase();
-    const matched =
-      sellableItems.find((p) => String(p.barcode || '').trim().toLowerCase() === qLow) ||
-      sellableItems.find((p) => String(p.sku || '').trim().toLowerCase() === qLow) ||
-      sellableItems.find((p) => String(p.id || '').trim().toLowerCase() === qLow) ||
-      (filtered.length === 1 ? filtered[0] : null);
-    if (!matched) return;
+    const hit =
+      findProductOrVariantByCode(sellableItems, qTrim) ||
+      (filtered.length === 1 ? { prod: filtered[0], variant: null } : null);
+    if (!hit) return;
     e.preventDefault();
-    if (matched.isOutOfStock) {
-      showPosToast(`Mặt hàng "${matched.displayName || matched.name}" đang tạm hết hàng.`, 2500);
+    const { prod: matched, variant: matchedVar } = hit;
+    const varOutOfStock =
+      matchedVar &&
+      matchedVar.stock !== undefined &&
+      matchedVar.stock !== null &&
+      matchedVar.stock !== '' &&
+      Number(matchedVar.stock) <= 0;
+    const displayLabel = matchedVar
+      ? `${matched.displayName || matched.name} (${matchedVar.name || [matchedVar.size, matchedVar.color].filter(Boolean).join(' / ')})`
+      : matched.displayName || matched.name;
+    if (matched.isOutOfStock || varOutOfStock) {
+      showPosToast(`Mặt hàng "${displayLabel}" đang tạm hết hàng.`, 2500);
     } else {
-      addToCart(matched);
+      addToCart(matched, matchedVar);
       if (workspace?.notificationSettings?.posPaymentSound !== false) {
         playPosSuccessChime();
       }
-      showPosToast(`Đã thêm: ${matched.displayName || matched.name} (+1)`, 2500);
+      showPosToast(`Đã thêm: ${displayLabel} (+1)`, 2500);
     }
     setLocalQuery('');
     setSearchOpen(false);
@@ -2576,6 +3033,7 @@ export default function PosPage({
   latestScannerContextRef.current = {
     sellableItems,
     addToCart,
+    findProductOrVariantByCode,
     showPosToast,
     workspace,
     modalOpen: Boolean(
@@ -2628,30 +3086,32 @@ export default function PosPage({
         if (chars.length >= 3 && now - lastTs <= 75) {
           e.preventDefault();
           const code = chars.trim();
-          const codeLow = code.toLowerCase();
-          if (!codeLow) return;
+          if (!code) return;
           const list = ctx.sellableItems || [];
-          const matched =
-            list.find((p) => String(p.barcode || '').trim().toLowerCase() === codeLow) ||
-            list.find((p) => String(p.sku || '').trim().toLowerCase() === codeLow) ||
-            list.find((p) => String(p.id || '').trim().toLowerCase() === codeLow) ||
-            null;
-          if (!matched) {
+          const hit = ctx.findProductOrVariantByCode?.(list, code) || null;
+          if (!hit) {
             ctx.showPosToast?.(`Không tìm thấy sản phẩm có mã vạch: ${code}`, 2500);
             return;
           }
-          if (matched.isOutOfStock) {
-            ctx.showPosToast?.(
-              `Mặt hàng "${matched.displayName || matched.name}" đang tạm hết hàng.`,
-              2500
-            );
+          const { prod: matched, variant: matchedVar } = hit;
+          const varOutOfStock =
+            matchedVar &&
+            matchedVar.stock !== undefined &&
+            matchedVar.stock !== null &&
+            matchedVar.stock !== '' &&
+            Number(matchedVar.stock) <= 0;
+          const displayLabel = matchedVar
+            ? `${matched.displayName || matched.name} (${matchedVar.name || [matchedVar.size, matchedVar.color].filter(Boolean).join(' / ')})`
+            : matched.displayName || matched.name;
+          if (matched.isOutOfStock || varOutOfStock) {
+            ctx.showPosToast?.(`Mặt hàng "${displayLabel}" đang tạm hết hàng.`, 2500);
             return;
           }
-          ctx.addToCart?.(matched);
+          ctx.addToCart?.(matched, matchedVar);
           if (ctx.workspace?.notificationSettings?.posPaymentSound !== false) {
             playPosSuccessChime();
           }
-          ctx.showPosToast?.(`Đã thêm: ${matched.displayName || matched.name} (+1)`, 2500);
+          ctx.showPosToast?.(`Đã thêm: ${displayLabel} (+1)`, 2500);
         }
         return;
       }
@@ -3516,7 +3976,7 @@ export default function PosPage({
                     onClick={() => setActiveInvoiceId(inv.id)}
                     className="h-full px-2.5 inline-flex items-center gap-1.5 whitespace-nowrap"
                   >
-                    <span>{inv.label}</span>
+                    <span>{inv.tableName ? inv.tableName : inv.label}</span>
                     {qtySum > 0 && (
                       <span className="px-1 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] leading-none tabular-nums">
                         {qtySum}
@@ -3558,6 +4018,23 @@ export default function PosPage({
           >
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
+
+          {enableKitchenFlow && typeof onGoKitchen === 'function' && (
+            <button
+              type="button"
+              onClick={() => requestPosExit(() => onGoKitchen())}
+              title="Mở Màn hình bếp / Bar"
+              className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap transition"
+            >
+              <ChefHat className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
+              <span className="hidden sm:inline">Bếp / Bar</span>
+              {activePendingKitchenCount > 0 && (
+                <span className="px-1 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] leading-none tabular-nums">
+                  {activePendingKitchenCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -3701,28 +4178,36 @@ export default function PosPage({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                aria-label="Về trang chủ"
+                title="Về trang chủ"
                 onClick={() => {
                   if (typeof document !== 'undefined') {
                     document.documentElement.classList.remove('fdl-app-locked');
                     document.body.classList.remove('fdl-app-locked');
+                    document.documentElement.style.overflow = '';
+                    document.body.style.overflow = '';
                   }
                   if (typeof onBackToPortal === 'function') {
                     onBackToPortal();
                   } else if (typeof window !== 'undefined') {
+                    try {
+                      localStorage.removeItem('fdl_launch_ctx');
+                      localStorage.removeItem('fdl_needs_onboarding');
+                    } catch {}
                     window.location.assign('/');
                   }
                 }}
-                className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 hover:text-slate-900 whitespace-nowrap transition"
+                className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 hover:text-slate-900 whitespace-nowrap transition"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span>Về trang chủ</span>
+                <span className="hidden sm:inline">Về trang chủ</span>
               </button>
               <button
                 type="button"
-                onClick={() => onSignInGoogle?.()}
+                onClick={() => (onOpenTrial ? onOpenTrial() : onSignInGoogle?.())}
                 className="h-8 px-2.5 sm:px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition shrink-0"
               >
-                <span>Đăng nhập</span>
+                <span>Đăng ký</span>
               </button>
             </div>
           ) : (
@@ -3893,7 +4378,7 @@ export default function PosPage({
                 onClick={() => setActiveInvoiceId(inv.id)}
                 className="h-full px-2.5 inline-flex items-center gap-1 whitespace-nowrap"
               >
-                <span>{inv.label}</span>
+                <span>{inv.tableName ? inv.tableName : inv.label}</span>
                 {qtySum > 0 && (
                   <span className="px-1 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] leading-none tabular-nums">
                     {qtySum}
@@ -4077,17 +4562,38 @@ export default function PosPage({
                     {toast}
                   </div>
                 )}
-                <button
-                  type="button"
-                  disabled={!cart.length || saving}
-                  onClick={() => executeCheckout()}
-                  className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
-                >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>
-                    {cart.length > 0 ? `THANH TOÁN (F9) • ${formatVnd(totals.total)}` : 'Chọn hàng để thanh toán'}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    disabled={!cart.length || saving}
+                    onClick={() => executeCheckout()}
+                    className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      {cart.length > 0 ? `THANH TOÁN (F9) • ${formatVnd(totals.total)}` : 'Chọn hàng để thanh toán'}
+                    </span>
+                  </button>
+                  {enableKitchenFlow && (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!cart.length || sendingKitchen}
+                        onClick={() => handleSendToKitchen({ openPreview: true })}
+                        className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5"
+                      >
+                        <ChefHat className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
+                        <span>{activeInvoice.kitchenTicketId ? 'Cập nhật bếp' : 'Gửi bếp'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openTableDrawer('split')}
+                        className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5"
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <span>Tách / Gộp bàn</span>
+                      </button>
+                    </div>
+                  )}
               </div>
             </aside>
           </>
@@ -4210,6 +4716,16 @@ export default function PosPage({
                     const avail = isCombo
                       ? computeMaxAssemblableQty(p.recipe, products)
                       : Number(p.stock ?? 0);
+                    const nearestLot =
+                      p.trackExpiry || (Array.isArray(p.lots) && p.lots.length > 0)
+                        ? getNearestExpiryLot(p.lots)
+                        : null;
+                    const expiryMeta = nearestLot
+                      ? getExpiryAlertMeta(nearestLot.expiryDate, todayIso, 30)
+                      : null;
+                    const showExpiryAlert =
+                      expiryMeta &&
+                      (expiryMeta.level === 'expired' || expiryMeta.level === 'expiring_soon');
                     return (
                       <div
                         key={p.id}
@@ -4243,6 +4759,18 @@ export default function PosPage({
                               >
                                 • {p.isOutOfStock ? 'Hết hàng' : isCombo ? `Ghép ${avail}` : `Còn ${avail}`}
                               </span>
+                              {showExpiryAlert && (
+                                <span
+                                  title={`HSD: ${formatExpiryDmy(nearestLot.expiryDate)}`}
+                                  className={`px-1.5 py-0.5 rounded text-[11px] font-semibold ${
+                                    expiryMeta.level === 'expired'
+                                      ? 'bg-rose-100 text-rose-700'
+                                      : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                >
+                                  {expiryMeta.level === 'expired' ? 'Hết hạn' : 'Cận date'}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </button>
@@ -4299,6 +4827,16 @@ export default function PosPage({
                     const label = p.displayName || p.name || 'SP';
                     const isCombo = Array.isArray(p.recipe) && p.recipe.length > 0 && p.deductMode !== 'finished';
                     const avail = isCombo ? computeMaxAssemblableQty(p.recipe, products) : Number(p.stock ?? 0);
+                    const nearestLot =
+                      p.trackExpiry || (Array.isArray(p.lots) && p.lots.length > 0)
+                        ? getNearestExpiryLot(p.lots)
+                        : null;
+                    const expiryMeta = nearestLot
+                      ? getExpiryAlertMeta(nearestLot.expiryDate, todayIso, 30)
+                      : null;
+                    const showExpiryAlert =
+                      expiryMeta &&
+                      (expiryMeta.level === 'expired' || expiryMeta.level === 'expiring_soon');
 
                     if (viewMode === 'list') {
                       return (
@@ -4319,8 +4857,22 @@ export default function PosPage({
                             <ProductThumb item={p} sizeClass="w-9 h-9" />
                             <div className="min-w-0">
                               <div className="text-xs font-medium text-slate-900 truncate">{label}</div>
-                              <div className="text-[11px] font-light text-slate-900">
-                                <span className="font-mono">{p.id}</span> • {isCombo ? `Ghép ${avail}` : `Còn ${avail}`}
+                              <div className="text-[11px] font-light text-slate-900 flex items-center gap-1.5 flex-wrap">
+                                <span>
+                                  <span className="font-mono">{p.id}</span> • {isCombo ? `Ghép ${avail}` : `Còn ${avail}`}
+                                </span>
+                                {showExpiryAlert && (
+                                  <span
+                                    title={`HSD: ${formatExpiryDmy(nearestLot.expiryDate)}`}
+                                    className={`px-1.5 py-0.5 rounded text-[11px] font-semibold ${
+                                      expiryMeta.level === 'expired'
+                                        ? 'bg-rose-100 text-rose-700'
+                                        : 'bg-amber-100 text-amber-800'
+                                    }`}
+                                  >
+                                    {expiryMeta.level === 'expired' ? 'Hết hạn' : 'Cận date'}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -4354,17 +4906,31 @@ export default function PosPage({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <ProductThumb item={p} sizeClass="w-9 h-9" />
-                          {p.isOutOfStock ? (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[11px] font-medium">
-                              Hết
-                            </span>
-                          ) : inCart ? (
-                            <span className="px-1.5 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] font-semibold tabular-nums">
-                              x{inCart.qty}
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-mono font-light text-slate-900 truncate">{p.id}</span>
-                          )}
+                          <div className="flex items-center gap-1 flex-wrap justify-end">
+                            {showExpiryAlert && (
+                              <span
+                                title={`HSD: ${formatExpiryDmy(nearestLot.expiryDate)}`}
+                                className={`px-1.5 py-0.5 rounded text-[11px] font-semibold ${
+                                  expiryMeta.level === 'expired'
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {expiryMeta.level === 'expired' ? 'Hết hạn' : 'Cận date'}
+                              </span>
+                            )}
+                            {p.isOutOfStock ? (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[11px] font-medium">
+                                Hết
+                              </span>
+                            ) : inCart ? (
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] font-semibold tabular-nums">
+                                x{inCart.qty}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-mono font-light text-slate-900 truncate">{p.id}</span>
+                            )}
+                          </div>
                         </div>
                         <div className="text-xs font-medium text-slate-900 line-clamp-2 leading-snug min-h-[32px]">
                           {label}
@@ -4462,6 +5028,58 @@ export default function PosPage({
                     </div>
                   </div>
 
+                  {/* Table & Split/Merge Strip (when enableKitchenFlow is ON) */}
+                  {enableKitchenFlow && (
+                    <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/40 flex items-center justify-between gap-2 shrink-0 flex-wrap">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        <div className="w-32 shrink-0">
+                          <SaasSelect
+                            value={
+                              TABLE_PRESETS.includes(activeInvoice.tableName)
+                                ? activeInvoice.tableName
+                                : activeInvoice.tableName
+                                ? '__custom__'
+                                : ''
+                            }
+                            onChange={(val) => {
+                              if (val === '__custom__') {
+                                setCustomTableEditing(true);
+                                updateActiveInvoice({ tableName: '' });
+                              } else {
+                                setCustomTableEditing(false);
+                                updateActiveInvoice({ tableName: val });
+                              }
+                            }}
+                            options={[
+                              { value: '', label: 'Chọn bàn / Mang về' },
+                              ...TABLE_PRESETS.map((t) => ({ value: t, label: t })),
+                              { value: '__custom__', label: 'Nhập tên bàn...' },
+                            ]}
+                            accentColor="var(--fdl-primary, #334155)"
+                          />
+                        </div>
+                        {(customTableEditing ||
+                          (activeInvoice.tableName && !TABLE_PRESETS.includes(activeInvoice.tableName))) && (
+                          <input
+                            type="text"
+                            value={activeInvoice.tableName || ''}
+                            onChange={(e) => updateActiveInvoice({ tableName: e.target.value })}
+                            placeholder="VD: Phòng VIP 2..."
+                            className="h-7 min-w-0 flex-1 px-2 rounded border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                          />
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openTableDrawer('split')}
+                        className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0"
+                      >
+                        <ArrowLeftRight className="w-3 h-3 text-slate-500 shrink-0" />
+                        <span>Tách / Gộp bàn</span>
+                      </button>
+                    </div>
+                  )}
+
                   {/* Step 1: Maximum height for Cart Line Items */}
                   {renderCartLines(false)}
 
@@ -4474,17 +5092,31 @@ export default function PosPage({
                         {toast}
                       </div>
                     )}
-                    <button
-                      type="button"
-                      disabled={!cart.length || saving}
-                      onClick={() => setCheckoutStep('payment')}
-                      className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
-                    >
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>
-                        {cart.length > 0 ? `Tiếp tục thanh toán • ${formatVnd(amountDue)} (F9)` : 'Chọn hàng để thanh toán'}
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {enableKitchenFlow && (
+                        <button
+                          type="button"
+                          disabled={!cart.length || sendingKitchen}
+                          onClick={() => handleSendToKitchen({ openPreview: true })}
+                          title="Gửi đơn xuống Bếp / Bar & In phiếu bếp"
+                          className="h-10 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-semibold text-slate-800 inline-flex items-center justify-center gap-1.5 shrink-0 transition"
+                        >
+                          <ChefHat className="w-4 h-4 text-[var(--fdl-primary-text)] shrink-0" />
+                          <span>{activeInvoice.kitchenTicketId ? 'In bếp' : 'Gửi bếp'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!cart.length || saving}
+                        onClick={() => setCheckoutStep('payment')}
+                        className="flex-1 h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                      >
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>
+                          {cart.length > 0 ? `Tiếp tục thanh toán • ${formatVnd(amountDue)} (F9)` : 'Chọn hàng để thanh toán'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 </>
               ) : (
@@ -5078,77 +5710,273 @@ export default function PosPage({
         subtitle="Chọn phân loại & tùy chọn"
         widthClass="max-w-sm"
         footer={
-          variantModalProd && (
-            <>
-              <button
-                type="button"
-                onClick={() => setVariantModalProd(null)}
-                className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const prod = variantModalProd;
-                  const variants = Array.isArray(prod.variants) ? prod.variants : [];
-                  const chosenVar =
-                    variants.length > 0
-                      ? selectedVariantIdx === 0
-                        ? { name: 'Mặc định', extraPrice: 0 }
-                        : variants[selectedVariantIdx - 1] || { name: 'Mặc định', extraPrice: 0 }
-                      : { name: 'Mặc định', extraPrice: 0 };
-                  const chosenOpts = [];
-                  (prod._optionGroups || []).forEach((og) => {
-                    const picked = selectedOptionMap[og.id] || [];
-                    (og.options || []).forEach((opt) => {
-                      if (picked.includes(opt.name)) chosenOpts.push(opt);
+          variantModalProd && (() => {
+            const activeVars = Array.isArray(variantModalProd.variants)
+              ? variantModalProd.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled')
+              : [];
+            const hasMatrix = activeVars.some(
+              (v) => String(v.size || '').trim() || String(v.color || '').trim()
+            );
+            const sizeOpts = Array.from(
+              new Set(activeVars.map((v) => String(v.size || '').trim()).filter(Boolean))
+            );
+            const colorOpts = Array.from(
+              new Set(activeVars.map((v) => String(v.color || '').trim()).filter(Boolean))
+            );
+            const matchedMatrixVar = hasMatrix
+              ? activeVars.find(
+                  (v) =>
+                    (sizeOpts.length === 0 || String(v.size || '').trim() === selectedVariantSize) &&
+                    (colorOpts.length === 0 || String(v.color || '').trim() === selectedVariantColor)
+                ) || null
+              : null;
+            const matrixOutOfStock =
+              hasMatrix &&
+              (!matchedMatrixVar ||
+                (matchedMatrixVar.stock !== undefined &&
+                  matchedMatrixVar.stock !== null &&
+                  matchedMatrixVar.stock !== '' &&
+                  Number(matchedMatrixVar.stock) <= 0));
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setVariantModalProd(null)}
+                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={matrixOutOfStock}
+                  onClick={() => {
+                    const prod = variantModalProd;
+                    let chosenVar = { name: 'Mặc định', extraPrice: 0 };
+                    if (hasMatrix) {
+                      if (!matchedMatrixVar) return;
+                      chosenVar = matchedMatrixVar;
+                    } else if (activeVars.length > 0) {
+                      chosenVar =
+                        selectedVariantIdx === 0
+                          ? { name: 'Mặc định', extraPrice: 0 }
+                          : activeVars[selectedVariantIdx - 1] || { name: 'Mặc định', extraPrice: 0 };
+                    }
+                    const chosenOpts = [];
+                    (prod._optionGroups || []).forEach((og) => {
+                      const picked = selectedOptionMap[og.id] || [];
+                      (og.options || []).forEach((opt) => {
+                        if (picked.includes(opt.name)) chosenOpts.push(opt);
+                      });
                     });
-                  });
-                  setVariantModalProd(null);
-                  addToCart(prod, chosenVar, chosenOpts);
-                }}
-                className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold"
-              >
-                Thêm vào đơn
-              </button>
-            </>
-          )
+                    setVariantModalProd(null);
+                    addToCart(prod, chosenVar, chosenOpts);
+                  }}
+                  className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold"
+                >
+                  Thêm vào đơn
+                </button>
+              </>
+            );
+          })()
         }
       >
-        {variantModalProd && (
-          <div className="space-y-4">
-            {Array.isArray(variantModalProd.variants) && variantModalProd.variants.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-xs font-semibold text-slate-900">Phân loại</div>
-                {[
-                  { name: 'Mặc định (Tiêu chuẩn)', extraPrice: 0 },
-                  ...(variantModalProd.variants || []),
-                ].map((v, idx) => {
-                  const active = selectedVariantIdx === idx;
-                  const baseP = variantModalProd.effectivePrice ?? variantModalProd.price ?? 0;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setSelectedVariantIdx(idx)}
-                      className={`w-full p-2.5 rounded-lg border flex items-center justify-between text-xs font-medium transition ${
-                        active
-                          ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                          : 'border-slate-200 bg-white text-slate-900 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span>{v.name}</span>
-                      <span className="font-bold tabular-nums">
-                        {formatVnd(Number(baseP) + (Number(v.extraPrice) || 0))}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+        {variantModalProd && (() => {
+          const activeVars = Array.isArray(variantModalProd.variants)
+            ? variantModalProd.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled')
+            : [];
+          const hasMatrix = activeVars.some(
+            (v) => String(v.size || '').trim() || String(v.color || '').trim()
+          );
+          const sizeOpts = Array.from(
+            new Set(activeVars.map((v) => String(v.size || '').trim()).filter(Boolean))
+          );
+          const colorOpts = Array.from(
+            new Set(activeVars.map((v) => String(v.color || '').trim()).filter(Boolean))
+          );
+          const matchedMatrixVar = hasMatrix
+            ? activeVars.find(
+                (v) =>
+                  (sizeOpts.length === 0 || String(v.size || '').trim() === selectedVariantSize) &&
+                  (colorOpts.length === 0 || String(v.color || '').trim() === selectedVariantColor)
+              ) || null
+            : null;
+          const baseP = variantModalProd.effectivePrice ?? variantModalProd.price ?? 0;
 
-            {(variantModalProd._optionGroups || []).map((og) => {
+          return (
+            <div className="space-y-4">
+              {activeVars.length > 0 && hasMatrix && (
+                <div className="space-y-3">
+                  {sizeOpts.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-semibold text-slate-900">Kích cỡ (Size)</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {sizeOpts.map((sz) => {
+                          const active = selectedVariantSize === sz;
+                          const varsForSize = activeVars.filter((v) => String(v.size || '').trim() === sz);
+                          const hasAnyStock = varsForSize.some(
+                            (v) =>
+                              v.stock === undefined || v.stock === null || v.stock === '' || Number(v.stock) > 0
+                          );
+                          return (
+                            <button
+                              key={sz}
+                              type="button"
+                              disabled={!hasAnyStock}
+                              onClick={() => {
+                                setSelectedVariantSize(sz);
+                                if (colorOpts.length > 0) {
+                                  const exactKeep = varsForSize.find(
+                                    (v) =>
+                                      String(v.color || '').trim() === selectedVariantColor &&
+                                      (v.stock === undefined ||
+                                        v.stock === null ||
+                                        v.stock === '' ||
+                                        Number(v.stock) > 0)
+                                  );
+                                  if (!exactKeep) {
+                                    const fallbackVar =
+                                      varsForSize.find(
+                                        (v) =>
+                                          v.stock === undefined ||
+                                          v.stock === null ||
+                                          v.stock === '' ||
+                                          Number(v.stock) > 0
+                                      ) || varsForSize[0];
+                                    if (fallbackVar) {
+                                      setSelectedVariantColor(String(fallbackVar.color || '').trim());
+                                    }
+                                  }
+                                }
+                              }}
+                              className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-medium transition ${
+                                !hasAnyStock
+                                  ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed line-through'
+                                  : active
+                                  ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                                  : 'border-slate-200 bg-white text-slate-900 hover:bg-slate-50'
+                              }`}
+                            >
+                              {sz}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {colorOpts.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-semibold text-slate-900">Màu sắc</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {colorOpts.map((clr) => {
+                          const active = selectedVariantColor === clr;
+                          const cand =
+                            sizeOpts.length > 0
+                              ? activeVars.find(
+                                  (v) =>
+                                    String(v.size || '').trim() === selectedVariantSize &&
+                                    String(v.color || '').trim() === clr
+                                )
+                              : activeVars.find((v) => String(v.color || '').trim() === clr);
+                          const hasStock =
+                            cand &&
+                            (cand.stock === undefined ||
+                              cand.stock === null ||
+                              cand.stock === '' ||
+                              Number(cand.stock) > 0);
+                          return (
+                            <button
+                              key={clr}
+                              type="button"
+                              disabled={!hasStock}
+                              onClick={() => setSelectedVariantColor(clr)}
+                              className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-medium transition ${
+                                !hasStock
+                                  ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed line-through'
+                                  : active
+                                  ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                                  : 'border-slate-200 bg-white text-slate-900 hover:bg-slate-50'
+                              }`}
+                            >
+                              {clr}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+                    {matchedMatrixVar ? (
+                      <>
+                        <div className="space-y-0.5">
+                          <div className="font-medium text-slate-900">
+                            {matchedMatrixVar.name ||
+                              [matchedMatrixVar.size, matchedMatrixVar.color].filter(Boolean).join(' / ')}
+                          </div>
+                          <div className="text-[11px] font-light text-slate-700 tabular-nums">
+                            {matchedMatrixVar.sku ? `SKU: ${matchedMatrixVar.sku} • ` : ''}
+                            {matchedMatrixVar.stock !== undefined && matchedMatrixVar.stock !== null && matchedMatrixVar.stock !== ''
+                              ? Number(matchedMatrixVar.stock) > 0
+                                ? `Tồn kho: ${matchedMatrixVar.stock}`
+                                : 'Hết hàng'
+                              : 'Còn hàng'}
+                          </div>
+                        </div>
+                        <div className="text-sm font-bold text-[var(--fdl-primary-text)] tabular-nums shrink-0">
+                          {formatVnd(
+                            matchedMatrixVar.price !== undefined &&
+                              matchedMatrixVar.price !== null &&
+                              matchedMatrixVar.price !== ''
+                              ? matchedMatrixVar.price
+                              : Number(baseP) + (Number(matchedMatrixVar.extraPrice) || 0)
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="text-xs text-rose-700 font-medium">
+                        Không có biến thể cho tổ hợp đã chọn.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {activeVars.length > 0 && !hasMatrix && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-slate-900">Phân loại</div>
+                  {[
+                    { name: 'Mặc định (Tiêu chuẩn)', extraPrice: 0 },
+                    ...activeVars,
+                  ].map((v, idx) => {
+                    const active = selectedVariantIdx === idx;
+                    const disabledVar =
+                      v.stock !== undefined && v.stock !== null && v.stock !== '' && Number(v.stock) <= 0;
+                    return (
+                      <button
+                        key={v.id || idx}
+                        type="button"
+                        disabled={disabledVar}
+                        onClick={() => setSelectedVariantIdx(idx)}
+                        className={`w-full p-2.5 rounded-lg border flex items-center justify-between text-xs font-medium transition ${
+                          disabledVar
+                            ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                            : active
+                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                            : 'border-slate-200 bg-white text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{v.name}</span>
+                        <span className="font-bold tabular-nums">
+                          {formatVnd(Number(baseP) + (Number(v.extraPrice) || 0))}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {(variantModalProd._optionGroups || []).map((og) => {
               const picked = selectedOptionMap[og.id] || [];
               return (
                 <div key={og.id} className="space-y-1.5 pt-3 border-t border-slate-100">
@@ -5196,8 +6024,9 @@ export default function PosPage({
                 </div>
               );
             })}
-          </div>
-        )}
+            </div>
+          );
+        })()}
       </SideDrawer>
 
       {/* Item 25: Cashier Self Open / Close Shift Drawer */}
@@ -5376,6 +6205,258 @@ export default function PosPage({
         confirmLabel="Xác nhận chốt ca"
         onConfirm={executeClosePosShift}
         onClose={() => setConfirmCloseShiftOpen(false)}
+      />
+
+      {/* SideDrawer: Tách / Gộp bàn */}
+      <SideDrawer
+        open={tableDrawerOpen}
+        onClose={() => setTableDrawerOpen(false)}
+        title="Tách / Gộp bàn & Đơn đang mở"
+        subtitle="Chuyển món giữa các bàn hoặc gộp nhiều hóa đơn vào một bàn thanh toán"
+        widthClass="max-w-lg"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setTableDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            >
+              Đóng
+            </button>
+            {tableDrawerTab === 'split' ? (
+              <button
+                type="button"
+                onClick={handleConfirmSplitTable}
+                className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold"
+              >
+                Tách sang bàn/đơn mới
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleConfirmMergeClick}
+                className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold"
+              >
+                Gộp bàn
+              </button>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
+            {[
+              { id: 'split', label: 'Tách bàn' },
+              { id: 'merge', label: 'Gộp bàn' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setTableDrawerTab(m.id)}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
+                  tableDrawerTab === m.id
+                    ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {tableDrawerTab === 'split' ? (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 mb-1">
+                  Chọn bàn / đơn nguồn cần tách
+                </label>
+                <SaasSelect
+                  size="md"
+                  value={splitSourceId || activeInvoice.id}
+                  onChange={(nextId) => {
+                    setSplitSourceId(nextId);
+                    const nextInv = invoices.find((inv) => inv.id === nextId);
+                    const resetMap = {};
+                    (nextInv?.cart || []).forEach((it) => {
+                      const k = String(it?.cartKey || it?.id || '');
+                      if (k) resetMap[k] = 0;
+                    });
+                    setSplitQuantities(resetMap);
+                  }}
+                  options={invoices.map((inv) => ({
+                    value: inv.id,
+                    label: `${inv.tableName ? `${inv.tableName} (${inv.label})` : inv.label} • ${(inv.cart || []).reduce(
+                      (s, it) => s + (Number(it.qty) || 0),
+                      0
+                    )} món`,
+                  }))}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 mb-1">
+                  Tên bàn mới sau khi tách
+                </label>
+                <input
+                  type="text"
+                  value={splitTargetTable}
+                  onChange={(e) => setSplitTargetTable(e.target.value)}
+                  placeholder="VD: Bàn 08 (để trống nếu tự đặt)"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                />
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <div className="text-xs font-semibold text-slate-800">
+                  Chọn số lượng từng món muốn chuyển sang bàn mới
+                </div>
+                {(() => {
+                  const srcInv = invoices.find((inv) => inv.id === splitSourceId) || activeInvoice;
+                  const srcCart = Array.isArray(srcInv?.cart) ? srcInv.cart : [];
+                  if (srcCart.length === 0) {
+                    return (
+                      <div className="py-6 text-center text-xs font-light text-slate-900">
+                        Đơn nguồn đang trống, chưa có món để tách.
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                      {srcCart.map((it) => {
+                        const key = String(it.cartKey || it.id || '');
+                        const maxQty = Math.max(0, Number(it.qty) || 0);
+                        const curSplit = Math.max(0, Math.min(maxQty, Number(splitQuantities[key]) || 0));
+                        return (
+                          <div key={key} className="py-2.5 flex items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-medium text-slate-900 truncate">{it.name}</div>
+                              <div className="text-[11px] font-light text-slate-900 tabular-nums">
+                                Đang có: {maxQty} • Còn lại: {Math.max(0, maxQty - curSplit)}
+                              </div>
+                            </div>
+                            <div className="inline-flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSplitQuantities((prev) => ({
+                                    ...prev,
+                                    [key]: Math.max(0, curSplit - 1),
+                                  }))
+                                }
+                                className="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-50 inline-flex items-center justify-center text-slate-700"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="w-8 text-center text-xs font-bold text-slate-900 tabular-nums">
+                                {curSplit}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSplitQuantities((prev) => ({
+                                    ...prev,
+                                    [key]: Math.min(maxQty, curSplit + 1),
+                                  }))
+                                }
+                                className="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-50 inline-flex items-center justify-center text-slate-700"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {invoices.length < 2 ? (
+                <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900">
+                  Cần mở ít nhất 2 đơn / bàn song song (bấm &ldquo;Thêm đơn&rdquo; trên thanh đầu) để thực hiện gộp bàn.
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-800 mb-1">
+                      Chọn bàn / đơn đích giữ lại
+                    </label>
+                    <SaasSelect
+                      size="md"
+                      value={mergeTargetId || activeInvoice.id}
+                      onChange={(val) => {
+                        setMergeTargetId(val);
+                        setMergeSourceIds((prev) => prev.filter((id) => id !== val));
+                      }}
+                      options={invoices.map((inv) => ({
+                        value: inv.id,
+                        label: `${inv.tableName ? `${inv.tableName} (${inv.label})` : inv.label} • ${(inv.cart || []).reduce(
+                          (s, it) => s + (Number(it.qty) || 0),
+                          0
+                        )} món`,
+                      }))}
+                    />
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 space-y-2">
+                    <div className="text-xs font-semibold text-slate-800">
+                      Chọn các bàn nguồn muốn gộp vào bàn đích
+                    </div>
+                    <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                      {invoices
+                        .filter((inv) => inv.id !== (mergeTargetId || activeInvoice.id))
+                        .map((inv) => {
+                          const checked = mergeSourceIds.includes(inv.id);
+                          const qtyCount = (inv.cart || []).reduce((s, it) => s + (Number(it.qty) || 0), 0);
+                          return (
+                            <label
+                              key={inv.id}
+                              className="py-2.5 flex items-center justify-between gap-3 cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setMergeSourceIds((prev) =>
+                                      prev.includes(inv.id)
+                                        ? prev.filter((id) => id !== inv.id)
+                                        : [...prev, inv.id]
+                                    )
+                                  }
+                                  className="w-4 h-4 accent-[var(--fdl-primary)]"
+                                />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-slate-900 truncate">
+                                    {inv.tableName ? `${inv.tableName} (${inv.label})` : inv.label}
+                                  </div>
+                                  <div className="text-[11px] font-light text-slate-900 tabular-nums">
+                                    {qtyCount} món{inv.kitchenTicketId ? ` • Đã gửi bếp (${inv.kitchenTicketId})` : ''}
+                                  </div>
+                                </div>
+                              </div>
+                            </label>
+                          );
+                        })}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </SideDrawer>
+
+      <ConfirmDialog
+        open={confirmMergeOpen}
+        tone="primary"
+        title="Xác nhận gộp bàn đã gửi bếp?"
+        description="Một hoặc nhiều bàn đang chọn đã gửi phiếu bếp. Sau khi gộp, hệ thống sẽ đồng bộ lại món trên phiếu bếp bàn đích và đóng các bàn nguồn."
+        confirmLabel="Xác nhận gộp bàn"
+        onConfirm={executeMergeTables}
+        onClose={() => setConfirmMergeOpen(false)}
       />
 
       {lastOrder && (

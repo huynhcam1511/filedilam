@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { build as esbuildBuild } from 'esbuild';
 import React from 'react';
@@ -15,7 +16,7 @@ import {
   formatZaloPhone,
   parseEcommerceOrdersExcel,
 } from './shippingExcel.js';
-import { resolveIndustryPreset } from './industryPresets.js';
+import { resolveIndustryPreset, INDUSTRY_CATEGORIES_L1 } from './industryPresets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const POS_APP_ROOT = path.resolve(__dirname, '../..');
@@ -144,11 +145,39 @@ async function loadStubbedComponent(relPathFromSrc) {
         };
       });
       build.onLoad({ filter: /^firebase-stub$/, namespace: 'px-jsx' }, () => ({
-        contents: 'export const db = null; export const auth = null; export const googleProvider = {};',
+        contents: `
+          export const db = null;
+          export const auth = { currentUser: null };
+          export const googleProvider = {};
+          export const applyAuthPersistence = async () => {};
+        `,
         loader: 'js',
       }));
       build.onLoad({ filter: /^firebase-pkg-stub$/, namespace: 'px-jsx' }, () => ({
-        contents: 'const noop = () => {}; export const doc = noop; export const onSnapshot = () => noop;',
+        contents: `
+          const noop = () => {};
+          export const doc = noop;
+          export const collection = noop;
+          export const getDoc = async () => ({ exists: () => false, data: () => ({}) });
+          export const setDoc = async () => {};
+          export const getDocs = async () => ({ empty: true, docs: [], forEach: noop });
+          export const addDoc = async () => ({ id: 'stub' });
+          export const deleteDoc = async () => {};
+          export const onSnapshot = () => noop;
+          export const query = (x) => x;
+          export const where = () => ({});
+          export const limit = () => ({});
+          export const increment = (n) => n;
+          export const serverTimestamp = () => ({});
+          export const writeBatch = () => ({ set: noop, delete: noop, commit: async () => {} });
+          export const runTransaction = async () => {};
+          export const signInWithEmailAndPassword = async () => ({ user: null });
+          export const signInWithPopup = async () => ({ user: null });
+          export const signOut = async () => {};
+          export const EmailAuthProvider = { credential: () => ({}) };
+          export const reauthenticateWithCredential = async () => {};
+          export const reauthenticateWithPopup = async () => {};
+        `,
         loader: 'js',
       }));
       build.onLoad({ filter: /^echarts-stub$/, namespace: 'px-jsx' }, () => ({
@@ -435,5 +464,498 @@ describe('Phase X & XI Black-Box Acceptance Suite', () => {
         `PLAN_3012.md must mark ${code} as [x]`
       );
     }
+  });
+});
+
+function createIndexTrialDomHarness({ urlSearch = '', firebaseUser = null } = {}) {
+  const elements = new Map();
+  const docListeners = new Map();
+  const winListeners = new Map();
+
+  const makeClassList = (initial = []) => {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) {
+            set.delete(c);
+            return false;
+          }
+          set.add(c);
+          return true;
+        }
+        if (force) set.add(c);
+        else set.delete(c);
+        return Boolean(force);
+      },
+      contains: (c) => set.has(c),
+    };
+  };
+
+  const makeEl = (id, tagName = 'div') => {
+    const listeners = new Map();
+    const attrs = new Map();
+    const el = {
+      id,
+      tagName: tagName.toUpperCase(),
+      style: {},
+      dataset: {},
+      value: '',
+      type: 'text',
+      checked: false,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      src: '',
+      options: [],
+      children: [],
+      parentElement: null,
+      scrollHeight: 0,
+      clientHeight: 0,
+      scrollTop: 0,
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        clearRect: () => {},
+        fillRect: () => {},
+        save: () => {},
+        restore: () => {},
+        translate: () => {},
+        rotate: () => {},
+      }),
+      classList: makeClassList(),
+      addEventListener: (ev, fn) => {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      removeEventListener: (ev, fn) => {
+        if (!listeners.has(ev)) return;
+        listeners.set(ev, listeners.get(ev).filter((f) => f !== fn));
+      },
+      dispatchEvent: (evObj) => {
+        const list = listeners.get(evObj.type) || [];
+        for (const fn of list) fn(evObj);
+      },
+      click: () => {
+        const list = listeners.get('click') || [];
+        for (const fn of list) {
+          fn({ type: 'click', target: el, currentTarget: el, preventDefault: () => {} });
+        }
+      },
+      focus: () => {},
+      scrollIntoView: () => {},
+      setSelectionRange: () => {},
+      contains: () => false,
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      closest: () => null,
+      appendChild: (child) => {
+        if (child && child.id && !elements.has(child.id)) elements.set(child.id, child);
+        if (child && tagName === 'select') el.options.push(child);
+        return child;
+      },
+      querySelector: () => makeEl(`${id}__child`, 'span'),
+      querySelectorAll: () => [],
+      getBoundingClientRect: () => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }),
+    };
+    return el;
+  };
+
+  const getEl = (id) => {
+    if (!elements.has(id)) elements.set(id, makeEl(id));
+    return elements.get(id);
+  };
+
+  const indCards = ['retail_fnb', 'fashion', 'grocery', 'ecom'].map((ind) => {
+    const c = makeEl(`indCard_${ind}`, 'button');
+    c.setAttribute('data-industry', ind);
+    return c;
+  });
+  const btypeCards = ['commerce', 'production', 'service'].map((bt) => {
+    const c = makeEl(`btypeCard_${bt}`, 'button');
+    c.setAttribute('data-btype', bt);
+    return c;
+  });
+  const stepSegs = [1, 2, 3, 4].map((s) => {
+    const el = makeEl(`stepSeg_${s}`, 'div');
+    el.setAttribute('data-step-ind', String(s));
+    return el;
+  });
+
+  const storageMap = new Map();
+  const localStorageStub = {
+    getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => storageMap.set(k, String(v)),
+    removeItem: (k) => storageMap.delete(k),
+  };
+
+  const documentStub = {
+    getElementById: (id) => getEl(id),
+    createElement: (tag) => makeEl(`created_${tag}_${elements.size}`, tag),
+    querySelector: () => null,
+    querySelectorAll: (sel) => {
+      if (sel === '#fdlTrialModal .fdl-trial-ind-card') return indCards;
+      if (sel === '#fdlTrialModal .fdl-btype-card') return btypeCards;
+      if (sel === '#fdlTrialModal .fdl-trial-step-seg') return stepSegs;
+      return [];
+    },
+    addEventListener: (ev, fn) => {
+      if (!docListeners.has(ev)) docListeners.set(ev, []);
+      docListeners.get(ev).push(fn);
+    },
+    dispatchEvent: (evObj) => {
+      const list = docListeners.get(evObj.type) || [];
+      for (const fn of list) fn(evObj);
+    },
+    body: makeEl('body', 'body'),
+    head: makeEl('head', 'head'),
+    documentElement: makeEl('html', 'html'),
+  };
+
+  const replaceCalls = [];
+  const windowStub = {
+    location: { search: urlSearch, hash: '', pathname: '/', assign: () => {}, replace: () => {} },
+    history: {
+      replaceState: (_state, _title, nextUrl) => {
+        replaceCalls.push(nextUrl);
+        const qIdx = String(nextUrl || '').indexOf('?');
+        windowStub.location.search = qIdx >= 0 ? String(nextUrl).slice(qIdx) : '';
+      },
+    },
+    innerHeight: 900,
+    scrollY: 0,
+    scrollTo: () => {},
+    matchMedia: () => ({ matches: false }),
+    getComputedStyle: () => ({ overflowY: 'visible' }),
+    addEventListener: (ev, fn) => {
+      if (!winListeners.has(ev)) winListeners.set(ev, []);
+      winListeners.get(ev).push(fn);
+    },
+    document: documentStub,
+    localStorage: localStorageStub,
+  };
+
+  const authStub = {
+    currentUser: firebaseUser,
+    onAuthStateChanged: (cb) => cb(firebaseUser),
+  };
+  const firebaseStub = {
+    apps: [{ name: '[DEFAULT]' }],
+    auth: () => authStub,
+    firestore: () => ({
+      collection: () => ({
+        doc: () => ({
+          get: async () => ({ exists: false }),
+        }),
+      }),
+    }),
+  };
+
+  const context = {
+    window: windowStub,
+    self: windowStub,
+    document: documentStub,
+    localStorage: localStorageStub,
+    firebase: firebaseStub,
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    URL,
+    URLSearchParams,
+    Intl,
+    Date,
+    Math,
+    JSON,
+    RegExp,
+    Array,
+    Object,
+    Map,
+    Set,
+    Promise,
+    Error,
+    Number,
+    String,
+    Boolean,
+    console,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    setInterval: () => 0,
+    clearInterval: () => {},
+    requestAnimationFrame: () => 0,
+    encodeURIComponent,
+    decodeURIComponent,
+  };
+
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const scripts = [];
+  const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) scripts.push(m[1]);
+  const mainScript = scripts.find((s) => s.includes('openTrialModal') && s.includes('mountWebApp'));
+  assert.ok(mainScript, 'Main portal/wizard inline script must exist in index.html');
+  vm.runInNewContext(mainScript, context, { filename: 'index.trial.inline.js' });
+
+  return {
+    window: windowStub,
+    document: documentStub,
+    localStorage: localStorageStub,
+    replaceCalls,
+    getEl,
+    indCards,
+  };
+}
+
+describe('R1 & R2 Black-Box Acceptance Suite — Dùng thử miễn phí & Guest Registration Flow', () => {
+  it('R1 — unifies Dùng thử miễn phí copy across index.html, storefront.js, LoginPage.jsx, and uses Mở xem in WhatsNewModal.jsx', async () => {
+    const forbiddenTrialPhrases = [
+      'Xem thử 0đ',
+      'Bắt đầu miễn phí 0đ',
+      'Dùng thử 0đ ngay',
+      'Dùng thử miễn phí 0đ',
+      'Khởi đầu miễn phí 0đ',
+      '"Xem thử ngay"',
+    ];
+
+    const filesToCheck = [
+      { rel: 'index.html', content: fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8') },
+      { rel: 'storefront.js', content: fs.readFileSync(path.join(REPO_ROOT, 'storefront.js'), 'utf8') },
+      {
+        rel: 'pos-app/src/pages/LoginPage.jsx',
+        content: fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/LoginPage.jsx'), 'utf8'),
+      },
+    ];
+
+    for (const file of filesToCheck) {
+      assert.ok(
+        file.content.includes('Dùng thử miễn phí'),
+        `${file.rel} must use unified copy "Dùng thử miễn phí"`
+      );
+      for (const bad of forbiddenTrialPhrases) {
+        assert.equal(
+          file.content.includes(bad),
+          false,
+          `${file.rel} must not contain legacy trial copy: ${bad}`
+        );
+      }
+    }
+
+    const whatsNewSrc = fs.readFileSync(
+      path.join(POS_APP_ROOT, 'src/components/WhatsNewModal.jsx'),
+      'utf8'
+    );
+    assert.ok(whatsNewSrc.includes('Mở xem'), 'WhatsNewModal.jsx must use "Mở xem"');
+    assert.equal(whatsNewSrc.includes('Xem thử'), false, 'WhatsNewModal.jsx must not contain "Xem thử"');
+
+    const { mod: loginMod, cleanup: cleanupLogin } = await loadStubbedComponent('pages/LoginPage.jsx');
+    try {
+      const loginHtml = renderToStaticMarkup(
+        React.createElement(loginMod.default, { onEnterGuestTrial: () => {} })
+      );
+      assert.ok(loginHtml.includes('Dùng thử miễn phí'));
+      assert.equal(loginHtml.includes('Xem thử 0đ'), false);
+    } finally {
+      cleanupLogin();
+    }
+
+    const { mod: wnMod, cleanup: cleanupWn } = await loadStubbedComponent('components/WhatsNewModal.jsx');
+    try {
+      const wnHtml = renderToStaticMarkup(
+        React.createElement(wnMod.default, {
+          open: true,
+          version: 'v1.2.3',
+          releaseInfo: {
+            items: [{ id: 'it1', title: 'Bán hàng nhanh', targetTab: 'pos' }],
+          },
+          onAcknowledge: () => {},
+          onTryFeature: () => {},
+        })
+      );
+      assert.ok(wnHtml.includes('Mở xem'));
+      assert.equal(wnHtml.includes('Xem thử'), false);
+    } finally {
+      cleanupWn();
+    }
+  });
+
+  it('R2.1 & R2.2 — App.jsx wires handleGuestToTrial -> onOpenTrial; TopNavBar & PosPage render Đăng ký and Về trang chủ in !user mode', async () => {
+    const appSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/App.jsx'), 'utf8');
+    assert.match(
+      appSrc,
+      /const handleGuestToTrial = \(\) => \{[\s\S]*?localStorage\.removeItem\('fdl_launch_ctx'\)[\s\S]*?localStorage\.removeItem\('fdl_needs_onboarding'\)[\s\S]*?window\.__FDL_OPEN_TRIAL__\(targetInd,\s*targetLabel\)/
+    );
+    assert.match(appSrc, /\/\?openTrial=1&industry=/);
+    assert.match(appSrc, /<TopNavBar[\s\S]*?onOpenTrial=\{handleGuestToTrial\}/);
+    assert.match(appSrc, /<PosPage[\s\S]*?onOpenTrial=\{handleGuestToTrial\}/);
+    assert.match(
+      appSrc,
+      /const handleBackToPortal = \(\) => \{[\s\S]*?if \(!user\) \{[\s\S]*?localStorage\.removeItem\('fdl_needs_onboarding'\)[\s\S]*?localStorage\.removeItem\('fdl_launch_ctx'\)/
+    );
+
+    const topNavSrc = fs.readFileSync(
+      path.join(POS_APP_ROOT, 'src/components/TopNavBar.jsx'),
+      'utf8'
+    );
+    assert.match(topNavSrc, /onOpenTrial \? onOpenTrial\(\) : onSignInGoogle\?\.\(\)/);
+    assert.match(topNavSrc, /localStorage\.removeItem\('fdl_launch_ctx'\)/);
+    assert.match(topNavSrc, /localStorage\.removeItem\('fdl_needs_onboarding'\)/);
+
+    const posPageSrc = fs.readFileSync(
+      path.join(POS_APP_ROOT, 'src/pages/PosPage.jsx'),
+      'utf8'
+    );
+    assert.match(posPageSrc, /onOpenTrial \? onOpenTrial\(\) : onSignInGoogle\?\.\(\)/);
+    assert.match(posPageSrc, /localStorage\.removeItem\('fdl_launch_ctx'\)/);
+    assert.match(posPageSrc, /localStorage\.removeItem\('fdl_needs_onboarding'\)/);
+
+    const origLs = globalThis.localStorage;
+    globalThis.localStorage = createMemoryStorage();
+    const { mod: topNavMod, cleanup: cleanupTopNav } = await loadStubbedComponent('components/TopNavBar.jsx');
+    const { mod: posMod, cleanup: cleanupPos } = await loadStubbedComponent('pages/PosPage.jsx');
+    try {
+      const preset = resolveIndustryPreset('retail_fnb');
+
+      const topGuestHtml = renderToStaticMarkup(
+        React.createElement(topNavMod.default, {
+          user: null,
+          preset,
+          industryId: 'retail_fnb',
+          tab: 'dashboard',
+          onOpenTrial: () => {},
+          onBackToPortal: () => {},
+        })
+      );
+      assert.ok(topGuestHtml.includes('>Đăng ký<'), 'TopNavBar guest mode must render Đăng ký');
+      assert.ok(topGuestHtml.includes('Về trang chủ'), 'TopNavBar guest mode must render Về trang chủ');
+      assert.equal(topGuestHtml.includes('>Đăng nhập<'), false, 'TopNavBar guest mode must not show Đăng nhập CTA');
+
+      const topAuthedHtml = renderToStaticMarkup(
+        React.createElement(topNavMod.default, {
+          user: { uid: 'owner_1', email: 'owner@example.com' },
+          preset,
+          industryId: 'retail_fnb',
+          tab: 'dashboard',
+          onOpenTrial: () => {},
+        })
+      );
+      assert.equal(topAuthedHtml.includes('>Đăng ký<'), false, 'TopNavBar authed mode must not render guest Đăng ký');
+      assert.equal(topAuthedHtml.includes('Về trang chủ'), false, 'TopNavBar authed mode must not render guest Về trang chủ');
+
+      const posGuestHtml = renderToStaticMarkup(
+        React.createElement(posMod.default, {
+          user: null,
+          preset,
+          products: [],
+          orders: [],
+          partners: [],
+          shifts: [],
+          workspace: { shopName: 'Quán Test' },
+          shopBrand: { shopName: 'Quán Test' },
+          onOpenTrial: () => {},
+          onBackToPortal: () => {},
+        })
+      );
+      assert.ok(posGuestHtml.includes('>Đăng ký<'), 'PosPage guest mode must render Đăng ký');
+      assert.ok(
+        posGuestHtml.includes('aria-label="Về trang chủ"') &&
+          posGuestHtml.includes('data-icon="ArrowLeft"') &&
+          posGuestHtml.includes('<span class="hidden sm:inline">Về trang chủ</span>'),
+        'PosPage guest mode must render mobile-accessible Về trang chủ button with ArrowLeft'
+      );
+      assert.equal(posGuestHtml.includes('>Đăng nhập<'), false, 'PosPage guest mode must not show Đăng nhập CTA');
+
+      const posAuthedHtml = renderToStaticMarkup(
+        React.createElement(posMod.default, {
+          user: { uid: 'owner_1', email: 'owner@example.com' },
+          preset,
+          products: [],
+          orders: [],
+          partners: [],
+          shifts: [],
+          workspace: { shopName: 'Quán Test' },
+          shopBrand: { shopName: 'Quán Test' },
+        })
+      );
+      assert.equal(posAuthedHtml.includes('>Đăng ký<'), false, 'PosPage authed mode must not render guest Đăng ký');
+      assert.equal(posAuthedHtml.includes('Về trang chủ'), false, 'PosPage authed mode must not render guest Về trang chủ');
+    } finally {
+      globalThis.localStorage = origLs;
+      cleanupTopNav();
+      cleanupPos();
+    }
+  });
+
+  it('R2.3 — index.html handles ?openTrial=1, supports all 29 L1 industries + custom label, cleans ?industry= on finishAndMount, and closes #fdlTrialModal on __FDL_BACK_TO_HOME__', async () => {
+    const flushPromises = () => new Promise((r) => setImmediate(r));
+
+    // 1. ?openTrial=1&industry=garage&industryLabel=... normalizes landing shell & opens #fdlTrialModal
+    const hOpen = createIndexTrialDomHarness({
+      urlSearch: '?openTrial=1&industry=garage&industryLabel=Gara%20Tu%E1%BA%A5n%20Anh',
+    });
+    const modal = hOpen.getEl('fdlTrialModal');
+    assert.equal(modal.classList.contains('is-open'), true, '?openTrial=1 must open #fdlTrialModal');
+    assert.equal(hOpen.window.__FDL_TRIAL_WIZARD_ACTIVE__, true);
+    assert.equal(hOpen.getEl('portalShell').style.display, 'block');
+    assert.equal(hOpen.getEl('root').style.display, 'none');
+    assert.equal(hOpen.getEl('guestSection').style.display, 'block');
+    assert.equal(hOpen.getEl('portalSection').style.display, 'none');
+    assert.equal(hOpen.getEl('topLoginBtn').style.display, 'inline-flex');
+    assert.equal(hOpen.getEl('topRegisterBtn').style.display, 'inline-flex');
+    assert.equal(hOpen.getEl('topUserBox').style.display, 'none');
+    assert.ok(hOpen.replaceCalls.includes('/?industry=garage'), 'Must strip openTrial & industryLabel from URL');
+
+    // Step 3 -> Step 4 summary preserves custom label & non-guest finishAndMount strips ?industry=
+    hOpen.getEl('fdlTrialShopInput').value = 'Gara Tuấn Anh';
+    hOpen.getEl('fdlStep3FinishBtn').click();
+    await flushPromises();
+    assert.match(hOpen.getEl('fdlSummaryIndustry').textContent, /Gara Tuấn Anh/);
+    assert.equal(hOpen.getEl('fdlSummaryIndustry').textContent.startsWith('garage ('), false);
+
+    hOpen.getEl('fdlFinishDashboardBtn').click();
+    assert.equal(hOpen.replaceCalls[hOpen.replaceCalls.length - 1], '/');
+    assert.equal(hOpen.getEl('root').style.display, 'block');
+
+    // 2. All 29 L1 industries (plus legacy Step-2 keys) resolve to human-readable labels in INDUSTRY_LABELS
+    assert.equal(INDUSTRY_CATEGORIES_L1.length, 29);
+    const hAll = createIndexTrialDomHarness({ urlSearch: '' });
+    for (const key of [...INDUSTRY_CATEGORIES_L1.map((c) => c.id), 'coffee_tea', 'ecom']) {
+      hAll.window.__FDL_OPEN_TRIAL__(key, '');
+      hAll.getEl('fdlTrialShopInput').value = `Shop ${key}`;
+      hAll.getEl('fdlStep3FinishBtn').click();
+      await flushPromises();
+      const sumText = hAll.getEl('fdlSummaryIndustry').textContent;
+      assert.equal(
+        sumText.startsWith(`${key} (`) || sumText === key,
+        false,
+        `Industry "${key}" must map to human-readable label in INDUSTRY_LABELS, got "${sumText}"`
+      );
+    }
+
+    // 3. Clicking a Step-2 industry card overrides previous custom label; guest finishAndMount keeps ?industry=
+    const hGuest = createIndexTrialDomHarness({ urlSearch: '' });
+    hGuest.window.__FDL_OPEN_TRIAL__('custom_shop', 'Ngành Tự Nhập');
+    hGuest.getEl('fdlTrialTermsChk').checked = true;
+    hGuest.getEl('fdlTrialGuestBtn').click();
+    const fashionCard = hGuest.indCards.find((c) => c.getAttribute('data-industry') === 'fashion');
+    assert.ok(fashionCard);
+    fashionCard.click();
+    hGuest.getEl('fdlTrialShopInput').value = 'Shop Thời Trang';
+    hGuest.getEl('fdlStep3FinishBtn').click();
+    await flushPromises();
+    assert.match(hGuest.getEl('fdlSummaryIndustry').textContent, /Thời trang/);
+    assert.equal(hGuest.getEl('fdlSummaryIndustry').textContent.includes('Ngành Tự Nhập'), false);
+    hGuest.getEl('fdlFinishPosBtn').click();
+    assert.equal(hGuest.replaceCalls[hGuest.replaceCalls.length - 1], '/?industry=fashion&mode=pos');
+
+    // 4. __FDL_BACK_TO_HOME__() closes #fdlTrialModal and clears guest trial persistence
+    hGuest.localStorage.setItem('fdl_launch_ctx', '{"industry":"fashion"}');
+    hGuest.localStorage.setItem('fdl_needs_onboarding', '1');
+    hGuest.getEl('fdlTrialModal').classList.add('is-open');
+    hGuest.window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
+    hGuest.window.__FDL_BACK_TO_HOME__();
+    assert.equal(hGuest.getEl('fdlTrialModal').classList.contains('is-open'), false);
+    assert.equal(hGuest.window.__FDL_TRIAL_WIZARD_ACTIVE__, false);
+    assert.equal(hGuest.localStorage.getItem('fdl_launch_ctx'), null);
+    assert.equal(hGuest.localStorage.getItem('fdl_needs_onboarding'), null);
+    assert.equal(hGuest.replaceCalls[hGuest.replaceCalls.length - 1], '/');
   });
 });

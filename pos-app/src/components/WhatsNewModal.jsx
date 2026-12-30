@@ -196,7 +196,7 @@ export default function WhatsNewModal({
                 onClick={() => onTryFeature?.(item.targetTab, item.settingsSubTab || '', item)}
                 className="text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 mt-0.5 transition"
               >
-                <span>Xem thử</span>
+                <span>Mở xem</span>
                 <ArrowRight className="w-3 h-3 shrink-0" />
               </button>
             </div>

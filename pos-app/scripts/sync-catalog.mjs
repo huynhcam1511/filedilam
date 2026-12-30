@@ -23,6 +23,12 @@ const quotaSrc = readSrcSafe('services/quota.js');
 const posStoreSrc = readSrcSafe('services/posStore.js');
 const sessionPkgSrc = readSrcSafe('services/sessionPackages.js');
 const posPageSrc = readSrcSafe('pages/PosPage.jsx');
+const kitchenTicketsSrc = readSrcSafe('services/kitchenTickets.js');
+const kitchenPageSrc = readSrcSafe('pages/KitchenPage.jsx');
+const receiptModalSrc = readSrcSafe('components/ReceiptModal.jsx');
+const inventoryLotsSrc = readSrcSafe('services/inventoryLots.js');
+const inventoryPageSrc = readSrcSafe('pages/InventoryPage.jsx');
+const coreOpsSrc = readSrcSafe('pages/CoreOperationsPages.jsx');
 
 const VERIFIED_CAPABILITY_BY_SLUG = {
   in_tach_tem_tung_ly_combo_50x30:
@@ -37,6 +43,29 @@ const VERIFIED_CAPABILITY_BY_SLUG = {
     posPageSrc.includes('enableTicketFlow') || posPageSrc.includes('ticketStatus'),
   phieu_thue_dat_coc:
     posPageSrc.includes('enableTicketFlow') && posPageSrc.includes('depositAmount'),
+  tach_gop_ban_phieu_bep:
+    kitchenTicketsSrc.includes('splitOrderTableItems') &&
+    kitchenTicketsSrc.includes('mergeOrderTables') &&
+    kitchenTicketsSrc.includes('buildKitchenTicketPayload') &&
+    posPageSrc.includes('splitOrderTableItems') &&
+    receiptModalSrc.includes('kitchen_ticket'),
+  man_hinh_bep_bar:
+    kitchenPageSrc.includes('kitchenTickets') &&
+    kitchenPageSrc.includes('kitchen_ticket') &&
+    posPageSrc.includes('enableKitchenFlow'),
+  quan_ly_so_lo_hsd:
+    inventoryLotsSrc.includes('deductLotsFefo') &&
+    inventoryLotsSrc.includes('addOrMergeLot') &&
+    inventoryPageSrc.includes('trackExpiry') &&
+    coreOpsSrc.includes('expiryDate') &&
+    posStoreSrc.includes('deductLotsFefo'),
+  quan_ly_size_mau_bien_the:
+    inventoryLotsSrc.includes('generateVariantMatrix') &&
+    inventoryLotsSrc.includes('sumVariantStocks') &&
+    inventoryPageSrc.includes('generateVariantMatrix') &&
+    posStoreSrc.includes('deductVariantStock') &&
+    posPageSrc.includes('selectedVariantSize') &&
+    posPageSrc.includes('selectedVariantColor'),
 };
 
 const CORE_BASE_MODULES = [
@@ -67,45 +96,45 @@ const INDUSTRY_SPECIAL_FEATURES = {
   retail_fnb: [
     { name: 'In tách tem từng ly (Combo 50x30)', status: 'done' },
     { name: 'Đồng bộ đơn Food App (Grab/Shopee)', status: 'done' },
-    { name: 'Màn hình bếp / Bar', status: 'plan' },
+    { name: 'Màn hình bếp / Bar', status: 'done' },
   ],
   restaurant: [
-    { name: 'Tách / Gộp bàn & Phiếu bếp', status: 'plan' },
+    { name: 'Tách / Gộp bàn & Phiếu bếp', status: 'done' },
     { name: 'Đồng bộ đơn Food App (Grab/Shopee)', status: 'done' },
-    { name: 'Màn hình bếp / Bar', status: 'plan' },
+    { name: 'Màn hình bếp / Bar', status: 'done' },
   ],
   central_kitchen: [
     { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'plan' },
-    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'Quản lý Số lô & HSD', status: 'done' },
     { name: 'In tách tem từng ly (Combo 50x30)', status: 'done' },
   ],
   grocery: [
-    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'Quản lý Số lô & HSD', status: 'done' },
     { name: 'Cân điện tử & Mã vạch cân ký', status: 'plan' },
   ],
   seafood_fresh: [
     { name: 'Cân điện tử & Mã vạch cân ký', status: 'plan' },
-    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'Quản lý Số lô & HSD', status: 'done' },
   ],
   retail_general: [
     { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
     { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
   ],
   fashion: [
-    { name: 'Quản lý Size / Màu & Biến thể', status: 'plan' },
+    { name: 'Quản lý Size / Màu & Biến thể', status: 'done' },
     { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
     { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
   ],
   beauty_cosmetics: [
-    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'Quản lý Số lô & HSD', status: 'done' },
     { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
   ],
   mom_baby: [
-    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'Quản lý Số lô & HSD', status: 'done' },
     { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
   ],
   pharmacy: [
-    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'Quản lý Số lô & HSD', status: 'done' },
     { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
   ],
   medical_clinic: [
@@ -163,10 +192,10 @@ const INDUSTRY_SPECIAL_FEATURES = {
   ],
   pet_agri: [
     { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'plan' },
-    { name: 'Quản lý Số lô & HSD', status: 'plan' },
+    { name: 'Quản lý Số lô & HSD', status: 'done' },
   ],
   textile_garment: [
-    { name: 'Quản lý Size / Màu & Biến thể', status: 'plan' },
+    { name: 'Quản lý Size / Màu & Biến thể', status: 'done' },
     { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'plan' },
   ],
   manufacturing_craft: [

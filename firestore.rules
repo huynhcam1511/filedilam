@@ -40,7 +40,8 @@ rules_version = '2';
 //   - webapp_workspaces/{workspaceId}/{subcol}/{docId}: Operational workspace data
 //       (products, orders, shifts, cashbook, stock_ins, audit_logs, partners, roster, attendance,
 //        bookings, productCategories, optionGroups, combos, priceBooks, customerGroups,
-//        loyaltyConfig, cashbookCategories, roles, vietqr_signals).
+//        loyaltyConfig, cashbookCategories, roles, vietqr_signals, kitchen_tickets).
+//       kitchen_tickets/{ticketId}: KDS / Kitchen & Bar tickets (ID = ^KTK-\d{6}$, price-free items).
 //       Media cap: imageUrl and image <= 150000 chars on create, and on update unless unchanged legacy value.
 //       Zero-snooping: ONLY parent workspace's ownerUid (full CRUD) or active workspace staff
 //       (read/create/update; no delete).
@@ -354,8 +355,34 @@ service cloud.firestore {
         'audit_logs', 'partners', 'roster', 'attendance',
         'bookings', 'productCategories', 'optionGroups', 'combos',
         'priceBooks', 'customerGroups', 'loyaltyConfig', 'cashbookCategories', 'roles',
-        'vietqr_signals'
+        'vietqr_signals', 'kitchen_tickets'
       ];
+    }
+
+    function isValidKitchenTicketFields(data) {
+      return hasRequiredFields(['id', 'status', 'items']) &&
+             hasOnlyAllowedFields([
+               'id', 'tableName', 'orderRef', 'invoiceId', 'station', 'channel',
+               'cashierName', 'status', 'active', 'isDemo', 'note', 'items',
+               'createdAtMs', 'updatedAtMs', 'deletedAtMs',
+               'createdAt', 'updatedAt', 'deletedAt'
+             ]) &&
+             data.id is string && data.id.matches('^KTK-\\d{6}$') &&
+             (!('tableName' in data) || (data.tableName is string && data.tableName.size() <= 120)) &&
+             (!('orderRef' in data) || (data.orderRef is string && data.orderRef.size() <= 64)) &&
+             (!('invoiceId' in data) || (data.invoiceId is string && data.invoiceId.size() <= 64)) &&
+             (!('station' in data) || (data.station is string && data.station in ['all', 'kitchen', 'bar'])) &&
+             (!('channel' in data) || (data.channel is string && data.channel.size() <= 64)) &&
+             (!('cashierName' in data) || (data.cashierName is string && data.cashierName.size() <= 150)) &&
+             data.status is string && data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled'] &&
+             (!('active' in data) || data.active is bool) &&
+             (!('isDemo' in data) || data.isDemo is bool) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 2000)) &&
+             data.items is list && data.items.size() <= 100 &&
+             (!('createdAtMs' in data) || ((data.createdAtMs is int || data.createdAtMs is float) && data.createdAtMs >= 0)) &&
+             (!('updatedAtMs' in data) || ((data.updatedAtMs is int || data.updatedAtMs is float) && data.updatedAtMs >= 0)) &&
+             (!('deletedAtMs' in data) || ((data.deletedAtMs is int || data.deletedAtMs is float) && data.deletedAtMs >= 0)) &&
+             (!('deletedAt' in data) || data.deletedAt is timestamp);
     }
 
     function isValidVietqrSignalFields(data) {
@@ -799,13 +826,15 @@ service cloud.firestore {
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data) &&
                          isValidWorkspaceSubdocImagesCreate(request.resource.data) &&
-                         (subcol != 'vietqr_signals' || isValidVietqrSignalFields(request.resource.data));
+                         (subcol != 'vietqr_signals' || isValidVietqrSignalFields(request.resource.data)) &&
+                         (subcol != 'kitchen_tickets' || isValidKitchenTicketFields(request.resource.data));
         allow update: if isActiveWorkspaceMember(workspaceId) &&
                          isAllowedWorkspaceSubcol(subcol) &&
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data) &&
                          isValidWorkspaceSubdocImagesUpdate(request.resource.data, resource.data) &&
                          (subcol != 'vietqr_signals' || isValidVietqrSignalFields(request.resource.data)) &&
+                         (subcol != 'kitchen_tickets' || isValidKitchenTicketFields(request.resource.data)) &&
                          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
         allow delete: if isWorkspaceOwner(workspaceId) &&
                          isAllowedWorkspaceSubcol(subcol);

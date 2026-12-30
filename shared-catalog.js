@@ -1,6 +1,6 @@
 /* AUTO-GENERATED FROM pos-app (SOURCE OF TRUTH) — DO NOT EDIT MANUALLY */
 window.FILEDILAM_SHARED_CATALOG = {
-  "generatedAt": "2026-12-30T16:40:43.258Z",
+  "generatedAt": "2026-12-30T22:33:02.696Z",
   "source": "pos-app",
   "coreVersion": "v2.1.0",
   "pricing": {
@@ -303,6 +303,108 @@ window.FILEDILAM_SHARED_CATALOG = {
       ]
     },
     {
+      "id": "toggle_man_hinh_bep_bar",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Màn hình bếp / Bar",
+      "subfeatures": [
+        "IND-482910",
+        "IND-594820"
+      ],
+      "active": true,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đã có trong Core",
+      "sharedIndCodes": [
+        "IND-482910",
+        "IND-594820"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-482910",
+          "name": "Cà phê, Trà sữa & Đồ uống"
+        },
+        {
+          "indCode": "IND-594820",
+          "name": "Quán ăn & Nhà hàng"
+        }
+      ]
+    },
+    {
+      "id": "toggle_tach_gop_ban_phieu_bep",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Tách / Gộp bàn & Phiếu bếp",
+      "subfeatures": [
+        "IND-594820"
+      ],
+      "active": true,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đã có trong Core",
+      "sharedIndCodes": [
+        "IND-594820"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-594820",
+          "name": "Quán ăn & Nhà hàng"
+        }
+      ]
+    },
+    {
+      "id": "toggle_quan_ly_so_lo_hsd",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Quản lý Số lô & HSD",
+      "subfeatures": [
+        "IND-681504",
+        "IND-195482",
+        "IND-314820",
+        "IND-752310",
+        "IND-250647",
+        "IND-417935",
+        "IND-468130"
+      ],
+      "active": true,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đã có trong Core",
+      "sharedIndCodes": [
+        "IND-681504",
+        "IND-195482",
+        "IND-314820",
+        "IND-752310",
+        "IND-250647",
+        "IND-417935",
+        "IND-468130"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-681504",
+          "name": "Tiệm bánh & Bếp trung tâm"
+        },
+        {
+          "indCode": "IND-195482",
+          "name": "Tạp hóa, Siêu thị mini & Thực phẩm"
+        },
+        {
+          "indCode": "IND-314820",
+          "name": "Thực phẩm tươi sống, Vựa cá – Hải sản & Nông sản"
+        },
+        {
+          "indCode": "IND-752310",
+          "name": "Mỹ phẩm, Nước hoa & Chăm sóc cá nhân"
+        },
+        {
+          "indCode": "IND-250647",
+          "name": "Mẹ & Bé"
+        },
+        {
+          "indCode": "IND-417935",
+          "name": "Nhà thuốc & Chăm sóc sức khỏe"
+        },
+        {
+          "indCode": "IND-468130",
+          "name": "Thú cưng (Pet Shop) & Vật tư Nông nghiệp"
+        }
+      ]
+    },
+    {
       "id": "toggle_in_tem_ma_vach_tem_gia_50x30",
       "group": "Core 6 • Module Công tắc (Hút từ IND)",
       "name": "In tem mã vạch & Tem giá (50x30)",
@@ -337,6 +439,32 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "indCode": "IND-246810",
           "name": "Sách, Văn phòng phẩm & In ấn – Photocopy"
+        }
+      ]
+    },
+    {
+      "id": "toggle_quan_ly_size_mau_bien_the",
+      "group": "Core 6 • Module Công tắc (Hút từ IND)",
+      "name": "Quản lý Size / Màu & Biến thể",
+      "subfeatures": [
+        "IND-739204",
+        "IND-538640"
+      ],
+      "active": true,
+      "isAutoAbsorbed": true,
+      "statusLabel": "Đã có trong Core",
+      "sharedIndCodes": [
+        "IND-739204",
+        "IND-538640"
+      ],
+      "sharedIndNames": [
+        {
+          "indCode": "IND-739204",
+          "name": "Thời trang, Giày dép & Phụ kiện"
+        },
+        {
+          "indCode": "IND-538640",
+          "name": "Xưởng dệt may, Vải vóc & Gia công hàng mặc"
         }
       ]
     },
@@ -455,52 +583,6 @@ window.FILEDILAM_SHARED_CATALOG = {
       ]
     },
     {
-      "id": "toggle_man_hinh_bep_bar",
-      "group": "Core 6 • Module Công tắc (Hút từ IND)",
-      "name": "Màn hình bếp / Bar",
-      "subfeatures": [
-        "IND-482910",
-        "IND-594820"
-      ],
-      "active": false,
-      "isAutoAbsorbed": true,
-      "statusLabel": "Đang chuẩn hóa Core",
-      "sharedIndCodes": [
-        "IND-482910",
-        "IND-594820"
-      ],
-      "sharedIndNames": [
-        {
-          "indCode": "IND-482910",
-          "name": "Cà phê, Trà sữa & Đồ uống"
-        },
-        {
-          "indCode": "IND-594820",
-          "name": "Quán ăn & Nhà hàng"
-        }
-      ]
-    },
-    {
-      "id": "toggle_tach_gop_ban_phieu_bep",
-      "group": "Core 6 • Module Công tắc (Hút từ IND)",
-      "name": "Tách / Gộp bàn & Phiếu bếp",
-      "subfeatures": [
-        "IND-594820"
-      ],
-      "active": false,
-      "isAutoAbsorbed": true,
-      "statusLabel": "Đang chuẩn hóa Core",
-      "sharedIndCodes": [
-        "IND-594820"
-      ],
-      "sharedIndNames": [
-        {
-          "indCode": "IND-594820",
-          "name": "Quán ăn & Nhà hàng"
-        }
-      ]
-    },
-    {
       "id": "toggle_lenh_san_xuat_theo_me_chia_cn",
       "group": "Core 6 • Module Công tắc (Hút từ IND)",
       "name": "Lệnh sản xuất theo mẻ & Chia CN",
@@ -535,62 +617,6 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "indCode": "IND-680350",
           "name": "Xưởng sản xuất, Cơ khí & Gia công tổng hợp"
-        }
-      ]
-    },
-    {
-      "id": "toggle_quan_ly_so_lo_hsd",
-      "group": "Core 6 • Module Công tắc (Hút từ IND)",
-      "name": "Quản lý Số lô & HSD",
-      "subfeatures": [
-        "IND-681504",
-        "IND-195482",
-        "IND-314820",
-        "IND-752310",
-        "IND-250647",
-        "IND-417935",
-        "IND-468130"
-      ],
-      "active": false,
-      "isAutoAbsorbed": true,
-      "statusLabel": "Đang chuẩn hóa Core",
-      "sharedIndCodes": [
-        "IND-681504",
-        "IND-195482",
-        "IND-314820",
-        "IND-752310",
-        "IND-250647",
-        "IND-417935",
-        "IND-468130"
-      ],
-      "sharedIndNames": [
-        {
-          "indCode": "IND-681504",
-          "name": "Tiệm bánh & Bếp trung tâm"
-        },
-        {
-          "indCode": "IND-195482",
-          "name": "Tạp hóa, Siêu thị mini & Thực phẩm"
-        },
-        {
-          "indCode": "IND-314820",
-          "name": "Thực phẩm tươi sống, Vựa cá – Hải sản & Nông sản"
-        },
-        {
-          "indCode": "IND-752310",
-          "name": "Mỹ phẩm, Nước hoa & Chăm sóc cá nhân"
-        },
-        {
-          "indCode": "IND-250647",
-          "name": "Mẹ & Bé"
-        },
-        {
-          "indCode": "IND-417935",
-          "name": "Nhà thuốc & Chăm sóc sức khỏe"
-        },
-        {
-          "indCode": "IND-468130",
-          "name": "Thú cưng (Pet Shop) & Vật tư Nông nghiệp"
         }
       ]
     },
@@ -661,32 +687,6 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "indCode": "IND-246810",
           "name": "Sách, Văn phòng phẩm & In ấn – Photocopy"
-        }
-      ]
-    },
-    {
-      "id": "toggle_quan_ly_size_mau_bien_the",
-      "group": "Core 6 • Module Công tắc (Hút từ IND)",
-      "name": "Quản lý Size / Màu & Biến thể",
-      "subfeatures": [
-        "IND-739204",
-        "IND-538640"
-      ],
-      "active": false,
-      "isAutoAbsorbed": true,
-      "statusLabel": "Đang chuẩn hóa Core",
-      "sharedIndCodes": [
-        "IND-739204",
-        "IND-538640"
-      ],
-      "sharedIndNames": [
-        {
-          "indCode": "IND-739204",
-          "name": "Thời trang, Giày dép & Phụ kiện"
-        },
-        {
-          "indCode": "IND-538640",
-          "name": "Xưởng dệt may, Vải vóc & Gia công hàng mặc"
         }
       ]
     },
@@ -991,22 +991,22 @@ window.FILEDILAM_SHARED_CATALOG = {
   ],
   "autoAbsorbedSummary": {
     "totalToggles": 24,
-    "doneCount": 6,
-    "planCount": 18,
+    "doneCount": 10,
+    "planCount": 14,
     "toggleIds": [
       "toggle_in_tach_tem_tung_ly_combo_50x30",
       "toggle_dong_bo_don_food_app_grab_shopee",
+      "toggle_man_hinh_bep_bar",
+      "toggle_tach_gop_ban_phieu_bep",
+      "toggle_quan_ly_so_lo_hsd",
       "toggle_in_tem_ma_vach_tem_gia_50x30",
+      "toggle_quan_ly_size_mau_bien_the",
       "toggle_the_lieu_trinh_hoi_vien",
       "toggle_phieu_nhan_hen_tra",
       "toggle_phieu_thue_dat_coc",
-      "toggle_man_hinh_bep_bar",
-      "toggle_tach_gop_ban_phieu_bep",
       "toggle_lenh_san_xuat_theo_me_chia_cn",
-      "toggle_quan_ly_so_lo_hsd",
       "toggle_can_dien_tu_ma_vach_can_ky",
       "toggle_dong_bo_don_san_tmdt_shopee_tiktok",
-      "toggle_quan_ly_size_mau_bien_the",
       "toggle_ho_so_tai_kham_nhac_lich_hen",
       "toggle_quan_ly_hop_dong_tien_do",
       "toggle_anh_mau_thanh_pham_thiep_chuc",
@@ -1027,7 +1027,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 1,
       "name": "Cà phê, Trà sữa & Đồ uống",
       "shortDesc": "Quán cà phê, trà sữa, nước ép, kem & đồ uống mang đi",
-      "version": "v2.1.0",
+      "version": "v2.2.0",
       "unit": "Ly / Phần",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -1063,11 +1063,10 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Nhân viên & Lịch ca",
         "In tách tem từng ly (Combo 50x30)",
         "Đồng bộ đơn Food App (Grab/Shopee)",
+        "Màn hình bếp / Bar",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
-      "planFeatures": [
-        "Màn hình bếp / Bar"
-      ],
+      "planFeatures": [],
       "featureToggles": [
         {
           "id": "in_tach_tem_tung_ly_combo_50x30",
@@ -1085,7 +1084,7 @@ window.FILEDILAM_SHARED_CATALOG = {
           "id": "man_hinh_bep_bar",
           "moduleId": "toggle_man_hinh_bep_bar",
           "name": "Màn hình bếp / Bar",
-          "status": "plan"
+          "status": "done"
         }
       ],
       "featureRecords": [
@@ -1158,7 +1157,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_man_hinh_bep_bar",
           "name": "Màn hình bếp / Bar",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -1193,7 +1192,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_man_hinh_bep_bar",
               "name": "Màn hình bếp / Bar",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "pos",
               "location": "Bàn / Bếp"
@@ -1208,7 +1207,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 2,
       "name": "Quán ăn & Nhà hàng",
       "shortDesc": "Nhà hàng, quán ăn, lẩu nướng, bún phở & đặt bàn",
-      "version": "v2.0.0",
+      "version": "v2.2.0",
       "unit": "Phần / Nồi",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -1242,19 +1241,18 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Công nợ KH & NCC",
         "Mở / Đóng Ca & Checklist",
         "Nhân viên & Lịch ca",
+        "Tách / Gộp bàn & Phiếu bếp",
         "Đồng bộ đơn Food App (Grab/Shopee)",
+        "Màn hình bếp / Bar",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
-      "planFeatures": [
-        "Tách / Gộp bàn & Phiếu bếp",
-        "Màn hình bếp / Bar"
-      ],
+      "planFeatures": [],
       "featureToggles": [
         {
           "id": "tach_gop_ban_phieu_bep",
           "moduleId": "toggle_tach_gop_ban_phieu_bep",
           "name": "Tách / Gộp bàn & Phiếu bếp",
-          "status": "plan"
+          "status": "done"
         },
         {
           "id": "dong_bo_don_food_app_grab_shopee",
@@ -1266,7 +1264,7 @@ window.FILEDILAM_SHARED_CATALOG = {
           "id": "man_hinh_bep_bar",
           "moduleId": "toggle_man_hinh_bep_bar",
           "name": "Màn hình bếp / Bar",
-          "status": "plan"
+          "status": "done"
         }
       ],
       "featureRecords": [
@@ -1327,7 +1325,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_tach_gop_ban_phieu_bep",
           "name": "Tách / Gộp bàn & Phiếu bếp",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -1339,7 +1337,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_man_hinh_bep_bar",
           "name": "Màn hình bếp / Bar",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -1358,7 +1356,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_tach_gop_ban_phieu_bep",
               "name": "Tách / Gộp bàn & Phiếu bếp",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "pos",
               "location": "Bàn / Bếp"
@@ -1374,7 +1372,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_man_hinh_bep_bar",
               "name": "Màn hình bếp / Bar",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "pos",
               "location": "Bàn / Bếp"
@@ -1389,7 +1387,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 3,
       "name": "Tiệm bánh & Bếp trung tâm",
       "shortDesc": "Tiệm bánh kem, bánh mì, bếp trung tâm & suất ăn",
-      "version": "v2.0.0",
+      "version": "v2.1.0",
       "unit": "Ổ / Hộp / Mẻ",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -1423,12 +1421,12 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Công nợ KH & NCC",
         "Mở / Đóng Ca & Checklist",
         "Nhân viên & Lịch ca",
+        "Quản lý Số lô & HSD",
         "In tách tem từng ly (Combo 50x30)",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
       "planFeatures": [
-        "Lệnh sản xuất theo mẻ & Chia CN",
-        "Quản lý Số lô & HSD"
+        "Lệnh sản xuất theo mẻ & Chia CN"
       ],
       "featureToggles": [
         {
@@ -1441,7 +1439,7 @@ window.FILEDILAM_SHARED_CATALOG = {
           "id": "quan_ly_so_lo_hsd",
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan"
+          "status": "done"
         },
         {
           "id": "in_tach_tem_tung_ly_combo_50x30",
@@ -1514,7 +1512,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -1547,7 +1545,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_quan_ly_so_lo_hsd",
               "name": "Quản lý Số lô & HSD",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "manager",
               "location": "Kho hàng"
@@ -1611,10 +1609,10 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Công nợ KH & NCC",
         "Mở / Đóng Ca & Checklist",
         "Nhân viên & Lịch ca",
+        "Quản lý Số lô & HSD",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
       "planFeatures": [
-        "Quản lý Số lô & HSD",
         "Cân điện tử & Mã vạch cân ký"
       ],
       "featureToggles": [
@@ -1622,7 +1620,7 @@ window.FILEDILAM_SHARED_CATALOG = {
           "id": "quan_ly_so_lo_hsd",
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan"
+          "status": "done"
         },
         {
           "id": "can_dien_tu_ma_vach_can_ky",
@@ -1689,7 +1687,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -1714,7 +1712,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_quan_ly_so_lo_hsd",
               "name": "Quản lý Số lô & HSD",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "manager",
               "location": "Kho hàng"
@@ -1778,11 +1776,11 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Công nợ KH & NCC",
         "Mở / Đóng Ca & Checklist",
         "Nhân viên & Lịch ca",
+        "Quản lý Số lô & HSD",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
       "planFeatures": [
-        "Cân điện tử & Mã vạch cân ký",
-        "Quản lý Số lô & HSD"
+        "Cân điện tử & Mã vạch cân ký"
       ],
       "featureToggles": [
         {
@@ -1795,7 +1793,7 @@ window.FILEDILAM_SHARED_CATALOG = {
           "id": "quan_ly_so_lo_hsd",
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan"
+          "status": "done"
         }
       ],
       "featureRecords": [
@@ -1862,7 +1860,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -1881,7 +1879,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_quan_ly_so_lo_hsd",
               "name": "Quản lý Số lô & HSD",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "manager",
               "location": "Kho hàng"
@@ -2072,7 +2070,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 7,
       "name": "Thời trang, Giày dép & Phụ kiện",
       "shortDesc": "Cửa hàng quần áo, giày dép, túi xách & phụ kiện",
-      "version": "v2.0.0",
+      "version": "v2.1.0",
       "unit": "Cái / Bộ / Đôi",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -2106,11 +2104,11 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Công nợ KH & NCC",
         "Mở / Đóng Ca & Checklist",
         "Nhân viên & Lịch ca",
+        "Quản lý Size / Màu & Biến thể",
         "In tem mã vạch & Tem giá (50x30)",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
       "planFeatures": [
-        "Quản lý Size / Màu & Biến thể",
         "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)"
       ],
       "featureToggles": [
@@ -2118,7 +2116,7 @@ window.FILEDILAM_SHARED_CATALOG = {
           "id": "quan_ly_size_mau_bien_the",
           "moduleId": "toggle_quan_ly_size_mau_bien_the",
           "name": "Quản lý Size / Màu & Biến thể",
-          "status": "plan"
+          "status": "done"
         },
         {
           "id": "dong_bo_don_san_tmdt_shopee_tiktok",
@@ -2191,7 +2189,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_quan_ly_size_mau_bien_the",
           "name": "Quản lý Size / Màu & Biến thể",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -2222,7 +2220,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_quan_ly_size_mau_bien_the",
               "name": "Quản lý Size / Màu & Biến thể",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "manager",
               "location": "Hàng hóa"
@@ -2294,10 +2292,10 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Công nợ KH & NCC",
         "Mở / Đóng Ca & Checklist",
         "Nhân viên & Lịch ca",
+        "Quản lý Số lô & HSD",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
       "planFeatures": [
-        "Quản lý Số lô & HSD",
         "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)"
       ],
       "featureToggles": [
@@ -2305,7 +2303,7 @@ window.FILEDILAM_SHARED_CATALOG = {
           "id": "quan_ly_so_lo_hsd",
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan"
+          "status": "done"
         },
         {
           "id": "dong_bo_don_san_tmdt_shopee_tiktok",
@@ -2372,7 +2370,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -2397,7 +2395,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_quan_ly_so_lo_hsd",
               "name": "Quản lý Số lô & HSD",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "manager",
               "location": "Kho hàng"
@@ -2461,10 +2459,10 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Công nợ KH & NCC",
         "Mở / Đóng Ca & Checklist",
         "Nhân viên & Lịch ca",
+        "Quản lý Số lô & HSD",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
       "planFeatures": [
-        "Quản lý Số lô & HSD",
         "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)"
       ],
       "featureToggles": [
@@ -2472,7 +2470,7 @@ window.FILEDILAM_SHARED_CATALOG = {
           "id": "quan_ly_so_lo_hsd",
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan"
+          "status": "done"
         },
         {
           "id": "dong_bo_don_san_tmdt_shopee_tiktok",
@@ -2539,7 +2537,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -2564,7 +2562,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_quan_ly_so_lo_hsd",
               "name": "Quản lý Số lô & HSD",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "manager",
               "location": "Kho hàng"
@@ -2594,7 +2592,7 @@ window.FILEDILAM_SHARED_CATALOG = {
       "order": 10,
       "name": "Nhà thuốc & Chăm sóc sức khỏe",
       "shortDesc": "Nhà thuốc tây, thực phẩm chức năng, thiết bị y tế",
-      "version": "v2.0.0",
+      "version": "v2.2.0",
       "unit": "Hộp / Vỉ / Chai",
       "hasDemoSeed": true,
       "plusPrice": 69000,
@@ -2629,18 +2627,17 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Công nợ KH & NCC",
         "Mở / Đóng Ca & Checklist",
         "Nhân viên & Lịch ca",
+        "Quản lý Số lô & HSD",
         "In tem mã vạch & Tem giá (50x30)",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
-      "planFeatures": [
-        "Quản lý Số lô & HSD"
-      ],
+      "planFeatures": [],
       "featureToggles": [
         {
           "id": "quan_ly_so_lo_hsd",
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan"
+          "status": "done"
         },
         {
           "id": "in_tem_ma_vach_tem_gia_50x30",
@@ -2707,7 +2704,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -2732,7 +2729,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_quan_ly_so_lo_hsd",
               "name": "Quản lý Số lô & HSD",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "manager",
               "location": "Kho hàng"
@@ -5212,11 +5209,11 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Công nợ KH & NCC",
         "Mở / Đóng Ca & Checklist",
         "Nhân viên & Lịch ca",
+        "Quản lý Số lô & HSD",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
       "planFeatures": [
-        "Hồ sơ tái khám / Nhắc lịch hẹn",
-        "Quản lý Số lô & HSD"
+        "Hồ sơ tái khám / Nhắc lịch hẹn"
       ],
       "featureToggles": [
         {
@@ -5229,7 +5226,7 @@ window.FILEDILAM_SHARED_CATALOG = {
           "id": "quan_ly_so_lo_hsd",
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan"
+          "status": "done"
         }
       ],
       "featureRecords": [
@@ -5296,7 +5293,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_quan_ly_so_lo_hsd",
           "name": "Quản lý Số lô & HSD",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -5323,7 +5320,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_quan_ly_so_lo_hsd",
               "name": "Quản lý Số lô & HSD",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "manager",
               "location": "Kho hàng"
@@ -5372,10 +5369,10 @@ window.FILEDILAM_SHARED_CATALOG = {
         "Công nợ KH & NCC",
         "Mở / Đóng Ca & Checklist",
         "Nhân viên & Lịch ca",
+        "Quản lý Size / Màu & Biến thể",
         "Bộ dữ liệu mẫu 8 Core theo ngành"
       ],
       "planFeatures": [
-        "Quản lý Size / Màu & Biến thể",
         "Lệnh sản xuất theo mẻ & Chia CN"
       ],
       "featureToggles": [
@@ -5383,7 +5380,7 @@ window.FILEDILAM_SHARED_CATALOG = {
           "id": "quan_ly_size_mau_bien_the",
           "moduleId": "toggle_quan_ly_size_mau_bien_the",
           "name": "Quản lý Size / Màu & Biến thể",
-          "status": "plan"
+          "status": "done"
         },
         {
           "id": "lenh_san_xuat_theo_me_chia_cn",
@@ -5450,7 +5447,7 @@ window.FILEDILAM_SHARED_CATALOG = {
         {
           "moduleId": "toggle_quan_ly_size_mau_bien_the",
           "name": "Quản lý Size / Màu & Biến thể",
-          "status": "plan",
+          "status": "done",
           "kind": "toggle"
         },
         {
@@ -5475,7 +5472,7 @@ window.FILEDILAM_SHARED_CATALOG = {
             {
               "moduleId": "toggle_quan_ly_size_mau_bien_the",
               "name": "Quản lý Size / Màu & Biến thể",
-              "status": "plan",
+              "status": "done",
               "kind": "toggle",
               "portal": "manager",
               "location": "Hàng hóa"

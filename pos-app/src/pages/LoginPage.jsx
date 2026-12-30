@@ -2,16 +2,14 @@ import React, { useEffect, useState } from 'react';
 import {
   signInWithEmailAndPassword,
   signInWithPopup,
+  signOut,
 } from 'firebase/auth';
 import {
   ArrowLeft,
   Eye,
   EyeOff,
-  FileSpreadsheet,
-  Lock,
-  RefreshCw,
-  ShieldCheck,
   Store,
+  X,
   Zap,
 } from 'lucide-react';
 import { applyAuthPersistence, auth, googleProvider } from '../firebase';
@@ -40,6 +38,9 @@ function mapFirebaseAuthError(err) {
   if (code === 'auth/popup-closed-by-user') {
     return 'Bạn đã đóng cửa sổ đăng nhập Google.';
   }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return 'Gmail này đã có tài khoản riêng — hãy đăng nhập Google để vào đúng shop.';
+  }
   if (code === 'auth/network-request-failed') {
     return 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.';
   }
@@ -60,13 +61,20 @@ function normalizeLoginIdentifier(rawInput) {
     };
   }
 
-  let cleaned = raw.replace(/[\s.\-()]/g, '');
-  if (cleaned.startsWith('+84')) {
-    cleaned = `0${cleaned.slice(3)}`;
-  } else if (cleaned.startsWith('84') && cleaned.length >= 10 && cleaned.length <= 12) {
-    cleaned = `0${cleaned.slice(2)}`;
+  const compact = raw.replace(/[\s.\-()]/g, '');
+  const hadPlus84 = compact.startsWith('+84');
+  let digits = compact.replace(/\D/g, '');
+  if (digits.startsWith('0084')) {
+    digits = digits.slice(4);
+  } else if (hadPlus84 && digits.startsWith('84')) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith('84') && digits.length >= 11) {
+    digits = digits.slice(2);
   }
-  const digits = cleaned.replace(/\D/g, '');
+  digits = digits.replace(/^00+/, '0');
+  if (digits && !digits.startsWith('0') && digits.length === 9) {
+    digits = `0${digits}`;
+  }
   const validPhone = /^0\d{8,10}$/.test(digits);
   return {
     kind: validPhone ? 'phone' : 'invalid_phone',
@@ -213,7 +221,35 @@ export default function LoginPage({
     commitPostLoginPos();
     try {
       await applyAuthPersistence(rememberMe);
-      await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(auth, googleProvider);
+      const signedUser = cred?.user;
+      if (signedUser) {
+        try {
+          const token = await signedUser.getIdToken();
+          const resp = await fetch('/api/webapp/sync-profile', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              email: signedUser.email || '',
+              displayName: signedUser.displayName || '',
+              photoURL: signedUser.photoURL || '',
+            }),
+          });
+          const data = await resp.json().catch(() => null);
+          if (
+            data?.conflict === true ||
+            data?.error === 'GMAIL_LINKED_TO_OTHER_UID' ||
+            resp.status === 409
+          ) {
+            await signOut(auth).catch(() => {});
+            setError('Gmail này đã có tài khoản riêng — hãy đăng nhập Google để vào đúng shop.');
+            setLoading(false);
+          }
+        } catch {}
+      }
     } catch (err) {
       setError(mapFirebaseAuthError(err));
       setLoading(false);
@@ -614,286 +650,216 @@ export default function LoginPage({
     </>
   );
 
-  if (isShopScopedLogin) {
-    const displayOrigin =
-      typeof window !== 'undefined' && window.location?.origin
-        ? window.location.origin
-        : 'https://filedilam.web.app';
-    const displayLink = cleanShopCode
-      ? `${displayOrigin}/?s=${cleanShopCode}`
-      : `${displayOrigin}/?shop=${cleanShopSlug}`;
-    const resolvedShopName =
-      shopMeta?.found && shopMeta?.shopName
-        ? shopMeta.shopName
-        : 'Đăng nhập Cửa hàng';
-    const resolvedTagline =
-      shopMeta?.found && shopMeta?.tagline
-        ? shopMeta.tagline
-        : 'Vào thẳng quầy bán hàng hoặc màn hình quản lý';
-    const resolvedLogoUrl =
-      (shopMeta?.found && shopMeta?.logoUrl) || '/assets/logo.jpg';
-    const isExpiredCode = Boolean(
-      cleanShopCode && shopMeta && shopMeta.found === false && shopMeta.expired === true
-    );
+  const displayOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://filedilam.web.app';
+  const displayLink = cleanShopCode
+    ? `${displayOrigin}/?s=${cleanShopCode}`
+    : `${displayOrigin}/?shop=${cleanShopSlug}`;
+  const resolvedShopName =
+    isShopScopedLogin && shopMeta?.found && shopMeta?.shopName
+      ? shopMeta.shopName
+      : isShopScopedLogin
+        ? 'Đăng nhập Cửa hàng'
+        : 'File Đi Làm';
+  const resolvedTagline =
+    isShopScopedLogin && shopMeta?.found && shopMeta?.tagline
+      ? shopMeta.tagline
+      : isShopScopedLogin
+        ? 'Vào thẳng quầy bán hàng hoặc màn hình quản lý'
+        : 'Truy cập gian hàng để bán hàng, kiểm kho và theo dõi báo cáo Lãi / Lỗ thực tế.';
+  const resolvedLogoUrl =
+    (isShopScopedLogin && shopMeta?.found && shopMeta?.logoUrl) || '/assets/logo.jpg';
+  const isExpiredCode = Boolean(
+    isShopScopedLogin && cleanShopCode && shopMeta && shopMeta.found === false && shopMeta.expired === true
+  );
+  const idPrefix = isShopScopedLogin ? 'shop-login' : 'main-login';
 
-    return (
-      <div className="min-h-screen bg-white flex items-center justify-center py-10 px-4">
-        <div className="max-w-lg w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
-          {/* Store Login Header */}
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <img
-                src={resolvedLogoUrl}
-                onError={(e) => {
-                  if (!e.currentTarget.src.endsWith('/assets/logo.jpg')) {
-                    e.currentTarget.src = '/assets/logo.jpg';
-                  }
-                }}
-                alt={resolvedShopName}
-                className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
-              />
-              <div className="min-w-0">
-                <h1 className="text-lg font-bold font-heading text-slate-900 tracking-tight truncate">
-                  {shopMetaLoading && !shopMeta ? 'Đang tải cửa hàng...' : resolvedShopName}
-                </h1>
-                <p className="text-xs font-light text-slate-900 truncate">
-                  {resolvedTagline}
-                </p>
-              </div>
-            </div>
-
-            <div className="inline-flex items-center gap-2 py-1 text-xs font-medium text-[var(--fdl-primary-text)] max-w-full">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
-              <Store className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
-              <span className="truncate font-mono text-[11px]">
-                {displayLink}
-              </span>
-            </div>
-
-            {isExpiredCode && (
-              <div
-                role="status"
-                className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900 leading-relaxed"
-              >
-                Link đăng nhập cửa hàng này đã thay đổi hoặc hết hạn. Vui lòng hỏi Chủ cửa hàng để nhận link mới.
-              </div>
-            )}
-          </div>
-
-          {viewMode === 'forgot' ? (
-            renderForgotInlineView()
-          ) : (
-            <>
-              {error && (
-                <div
-                  role="alert"
-                  className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600 leading-relaxed"
-                >
-                  {error}
-                </div>
-              )}
-
-              <form
-                onSubmit={handleHybridLogin}
-                className="space-y-3.5"
-                noValidate
-              >
-                {renderHybridCredentialsFields('shop-login')}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center transition"
-                >
-                  {loading ? 'Đang đăng nhập...' : 'Đăng nhập vào Quầy Thu tiền (POS)'}
-                </button>
-              </form>
-
-              <div className="relative flex items-center py-0.5">
-                <div className="flex-grow border-t border-slate-200" />
-                <span className="shrink-0 px-2.5 text-[11px] font-light text-slate-900">
-                  Hoặc
-                </span>
-                <div className="flex-grow border-t border-slate-200" />
-              </div>
-
-              <div className={typeof onEnterGuestTrial === 'function' ? 'grid grid-cols-2 gap-2.5' : 'space-y-2.5'}>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={handleGoogleLogin}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
-                >
-                  <Zap className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
-                  <span>{loading ? 'Đang kết nối...' : 'Đăng nhập Google'}</span>
-                </button>
-                {typeof onEnterGuestTrial === 'function' && (
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => onEnterGuestTrial()}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
-                  >
-                    <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span>Xem thử</span>
-                  </button>
-                )}
-              </div>
-
-              {renderSupportCallbackBlock('shop-login')}
-            </>
-          )}
-
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-light text-slate-900">
-            <a
-              href="/"
-              onClick={(e) => {
-                if (typeof onBackToHome === 'function') {
-                  e.preventDefault();
-                  onBackToHome();
-                }
-              }}
-              className="hover:underline font-medium transition"
-            >
-              Về trang chủ File Đi Làm
-            </a>
-            <span>Hỗ trợ: 0938.134.576</span>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const handleCloseToHome = (e) => {
+    if (typeof onBackToHome === 'function') {
+      if (e) e.preventDefault();
+      onBackToHome();
+    } else if (typeof window !== 'undefined') {
+      if (e) e.preventDefault();
+      window.location.assign('/');
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-white flex items-center justify-center py-8 px-4">
-      <div className="max-w-lg w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
-          <div className="flex items-center gap-3">
-            <img
-              src="/assets/logo.jpg"
-              alt="File Đi Làm"
-              className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
-            />
-            <div>
-              <h1 className="text-xl font-bold font-heading text-slate-900">
-                File Đi Làm
+    <div className="min-h-screen bg-white flex flex-col">
+      {/* Top Bar matching Wizard 2-column layout */}
+      <header className="h-14 px-5 sm:px-8 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
+        <a
+          href="/"
+          onClick={handleCloseToHome}
+          className="inline-flex items-center gap-2.5 min-w-0"
+        >
+          <img
+            src={resolvedLogoUrl}
+            onError={(e) => {
+              if (!e.currentTarget.src.endsWith('/assets/logo.jpg')) {
+                e.currentTarget.src = '/assets/logo.jpg';
+              }
+            }}
+            alt={resolvedShopName}
+            className="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0"
+          />
+          <span className="text-sm font-bold font-heading text-slate-900 truncate">
+            {shopMetaLoading && !shopMeta ? 'Đang tải...' : resolvedShopName}
+          </span>
+        </a>
+
+        <button
+          type="button"
+          onClick={handleCloseToHome}
+          aria-label="Về trang chủ File Đi Làm"
+          title="Về trang chủ File Đi Làm"
+          className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </header>
+
+      {/* Main 2-Column Editorial Body */}
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-8 py-6 sm:py-10">
+        <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-14 items-center">
+          {/* Left Column: Clean Form */}
+          <div className="max-w-[440px] w-full mx-auto space-y-4">
+            <div className="space-y-1.5">
+              <h1 className="text-2xl sm:text-[26px] font-bold font-heading text-slate-900 tracking-tight">
+                {isShopScopedLogin
+                  ? shopMetaLoading && !shopMeta
+                    ? 'Đang tải cửa hàng...'
+                    : resolvedShopName
+                  : 'Đăng nhập tài khoản'}
               </h1>
-              <p className="text-xs font-light text-slate-900">
-                Quản lý bán hàng, kho &amp; dòng tiền gọn nhẹ
-              </p>
-            </div>
-          </div>
-
-          {viewMode === 'forgot' ? (
-            renderForgotInlineView()
-          ) : (
-            <>
-              <p className="text-xs font-light text-slate-900 leading-relaxed">
-                Mở trên điện thoại hoặc máy tính là bấm bán được ngay — đồng bộ thời gian thực trên mọi thiết bị.
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {resolvedTagline}
               </p>
 
-              {error && (
-                <div
-                  role="alert"
-                  className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600 leading-relaxed"
-                >
-                  {error}
+              {isShopScopedLogin && (
+                <div className="inline-flex items-center gap-2 pt-1 text-xs font-medium text-[var(--fdl-primary-text)] max-w-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
+                  <Store className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                  <span className="truncate font-mono text-[11px]">{displayLink}</span>
                 </div>
               )}
 
-              <form
-                onSubmit={handleHybridLogin}
-                className="space-y-3.5"
-                noValidate
-              >
-                {renderHybridCredentialsFields('main-login')}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center transition"
+              {isExpiredCode && (
+                <div
+                  role="status"
+                  className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900 leading-relaxed"
                 >
-                  {loading ? 'Đang đăng nhập...' : 'Đăng nhập vào Quầy Thu tiền (POS)'}
-                </button>
-              </form>
+                  Link đăng nhập cửa hàng này đã thay đổi hoặc hết hạn. Vui lòng hỏi Chủ cửa hàng để nhận link mới.
+                </div>
+              )}
+            </div>
 
-              <div className="relative flex items-center py-0.5">
-                <div className="flex-grow border-t border-slate-200" />
-                <span className="shrink-0 px-2.5 text-[11px] font-light text-slate-900">
-                  Hoặc
-                </span>
-                <div className="flex-grow border-t border-slate-200" />
-              </div>
+            {viewMode === 'forgot' ? (
+              renderForgotInlineView()
+            ) : (
+              <>
+                {error && (
+                  <div
+                    role="alert"
+                    className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600 leading-relaxed"
+                  >
+                    {error}
+                  </div>
+                )}
 
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={loading}
-                  className="w-full h-10 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 font-semibold text-xs flex items-center justify-center gap-2 transition"
+                <form
+                  onSubmit={handleHybridLogin}
+                  className="space-y-3.5"
+                  noValidate
                 >
-                  <Zap className="w-4 h-4 text-[var(--fdl-primary)]" />
-                  <span>{loading ? 'Đang kết nối Google...' : 'Đăng nhập nhanh bằng Google (1 chạm)'}</span>
-                </button>
+                  {renderHybridCredentialsFields(idPrefix)}
 
-                {typeof onEnterGuestTrial === 'function' && (
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center transition"
+                  >
+                    {loading ? 'Đang đăng nhập...' : 'Đăng nhập vào Quầy Thu tiền (POS)'}
+                  </button>
+                </form>
+
+                <div className="relative flex items-center py-0.5">
+                  <div className="flex-grow border-t border-slate-200" />
+                  <span className="shrink-0 px-2.5 text-[11px] font-light text-slate-900">
+                    Hoặc
+                  </span>
+                  <div className="flex-grow border-t border-slate-200" />
+                </div>
+
+                <div className={typeof onEnterGuestTrial === 'function' ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'space-y-2.5'}>
                   <button
                     type="button"
-                    onClick={() => onEnterGuestTrial()}
+                    onClick={handleGoogleLogin}
                     disabled={loading}
-                    className="w-full h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 font-semibold text-xs inline-flex items-center justify-center gap-2 transition"
                   >
-                    Xem thử không cần đăng nhập
+                    <Zap className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
+                    <span>{loading ? 'Đang kết nối...' : 'Đăng nhập Google'}</span>
                   </button>
-                )}
-              </div>
 
-              {renderSupportCallbackBlock('main-login')}
-
-              <div className="pt-4 border-t border-slate-100 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                  <ShieldCheck className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
-                  <span>Cam kết 3 KHÔNG từ File Đi Làm</span>
+                  {typeof onEnterGuestTrial === 'function' && (
+                    <button
+                      type="button"
+                      onClick={() => onEnterGuestTrial()}
+                      disabled={loading}
+                      className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
+                    >
+                      <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span>Dùng thử miễn phí</span>
+                    </button>
+                  )}
                 </div>
-                <ul className="text-xs font-light text-slate-900 space-y-1.5">
-                  <li className="flex items-start gap-2">
-                    <Lock className="w-3.5 h-3.5 text-[var(--fdl-primary)] mt-0.5 shrink-0" />
-                    <span>
-                      <strong>Không xem trộm dữ liệu:</strong> Doanh thu, giá vốn &amp; khách hàng của từng shop tách biệt hoàn toàn.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary)] mt-0.5 shrink-0" />
-                    <span>
-                      <strong>Không khóa chân bằng dữ liệu:</strong> Xuất toàn bộ hàng hóa, hóa đơn &amp; công nợ ra Excel chỉ với 1 bấm.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <RefreshCw className="w-3.5 h-3.5 text-[var(--fdl-primary)] mt-0.5 shrink-0" />
-                    <span>
-                      <strong>Không mất số liệu khi đổi máy:</strong> Đồng bộ thời gian thực giữa điện thoại và máy tính quầy thu ngân.
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </>
-          )}
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-light text-slate-900">
-            <a
-              href="/"
-              onClick={(e) => {
-                if (typeof onBackToHome === 'function') {
-                  e.preventDefault();
-                  onBackToHome();
-                }
+
+                {renderSupportCallbackBlock(idPrefix)}
+              </>
+            )}
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-light text-slate-900">
+              <a
+                href="/"
+                onClick={handleCloseToHome}
+                className="inline-flex items-center gap-1 hover:underline font-medium transition"
+              >
+                <ArrowLeft className="w-3 h-3" />
+                <span>Về trang chủ File Đi Làm</span>
+              </a>
+              <span>Hỗ trợ: 0938.134.576</span>
+            </div>
+          </div>
+
+          {/* Right Column: Visual Showcase (Desktop) */}
+          <div className="hidden lg:block relative h-[min(560px,calc(100dvh-120px))] rounded-2xl overflow-hidden bg-slate-900 border border-slate-200">
+            <img
+              src="/assets/hero-slide-ecom.jpg"
+              alt="Bán hàng 0 giây, kiểm soát Lãi / Lỗ cùng File Đi Làm"
+              className="w-full h-full object-cover object-[72%_20%] block"
+            />
+            <div
+              className="absolute inset-0 flex flex-col justify-end items-center text-center px-8 py-10 text-white"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.42) 45%, rgba(2, 44, 34, 0.88) 100%)',
               }}
-              className="inline-flex items-center gap-1 hover:underline font-medium transition"
             >
-              <ArrowLeft className="w-3 h-3" />
-              <span>Về trang chủ File Đi Làm</span>
-            </a>
-            <span>Hỗ trợ: 0938.134.576</span>
+              <div className="text-[28px] font-bold font-heading leading-tight tracking-tight mb-2.5">
+                Bán hàng 0 giây
+                <br />
+                Kiểm soát Lãi / Lỗ
+              </div>
+              <p className="text-sm text-slate-100/90 leading-relaxed max-w-[390px]">
+                Đồng bộ dữ liệu thời gian thực giữa quầy thu ngân, kho nguyên liệu và sổ thu chi trên mọi thiết bị.
+              </p>
+            </div>
           </div>
         </div>
+      </main>
     </div>
   );
 }

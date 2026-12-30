@@ -29,6 +29,7 @@ const VALID_DOC_TYPES = new Set([
   'provisional',
   'delivery',
   'label',
+  'kitchen_ticket',
   'return',
   'stock_in',
   'cash_in',
@@ -41,6 +42,7 @@ const DOC_TITLES = {
   provisional: 'PHIẾU TẠM TÍNH',
   delivery: 'PHIẾU GIAO HÀNG',
   label: 'TEM NHÃN / TEM LY',
+  kitchen_ticket: 'PHIẾU BẾP / PHA CHẾ',
   return: 'PHIẾU TRẢ / HOÀN HÀNG',
   stock_in: 'PHIẾU NHẬP HÀNG',
   cash_in: 'PHIẾU THU',
@@ -53,6 +55,7 @@ const DRAWER_TITLES = {
   provisional: 'Phiếu tạm tính',
   delivery: 'Phiếu giao hàng',
   label: 'In tem từng ly / sản phẩm',
+  kitchen_ticket: 'In phiếu bếp / Bar',
   return: 'Phiếu trả / hoàn hàng',
   stock_in: 'Phiếu nhập hàng',
   cash_in: 'Phiếu thu tiền',
@@ -136,6 +139,7 @@ function formatPayLabel(doc) {
 
 export function resolvePrintDocType(docType, order, docData) {
   if (docType && VALID_DOC_TYPES.has(docType)) return docType;
+  if (String(docData?.id || order?.id || '').startsWith('KTK-')) return 'kitchen_ticket';
   if (order?.isProvisional) return 'provisional';
   if (
     order?.status === 'returned' ||
@@ -285,6 +289,50 @@ function normalizeStockItems(doc, defaultUnit = 'sp') {
   return [];
 }
 
+function formatItemVariantLabel(item) {
+  if (!item || typeof item !== 'object') return '';
+  const sizeColor = [item.size, item.color]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .join(' / ');
+  return sizeColor || String(item.variantName || '').trim();
+}
+
+function enrichOrderLabels(doc, labels) {
+  const srcItems = Array.isArray(doc?.items) ? doc.items : [];
+  if (!Array.isArray(labels) || labels.length === 0 || srcItems.length === 0) return labels || [];
+  let cursor = 0;
+  const itemByStickerIdx = [];
+  srcItems.forEach((it) => {
+    const count = Math.max(1, Math.min(50, Math.floor(Number(it?.qty) || 1)));
+    for (let i = 0; i < count; i += 1) {
+      itemByStickerIdx[cursor] = it;
+      cursor += 1;
+    }
+  });
+  return labels.map((lbl, idx) => {
+    const src =
+      itemByStickerIdx[idx] ||
+      srcItems.find(
+        (it) =>
+          (lbl.sku && it.sku === lbl.sku) ||
+          (it.name && lbl.name && (it.name === lbl.name || String(it.name).startsWith(String(lbl.name))))
+      ) ||
+      null;
+    const varLabel = src ? formatItemVariantLabel(src) : '';
+    const extraLotExp =
+      !lbl.expiryDate && Array.isArray(src?.lotAllocations) && src.lotAllocations[0]?.expiryDate
+        ? src.lotAllocations[0].expiryDate
+        : lbl.expiryDate;
+    return {
+      ...lbl,
+      variantLabel: varLabel,
+      color: src?.color ? String(src.color).trim() : '',
+      expiryDate: extraLotExp || '',
+    };
+  });
+}
+
 export function buildEscPosText(order, workspace, shopName, widthChars = 32, options = {}) {
   const line = '-'.repeat(widthChars);
   const resolvedType = resolvePrintDocType(options.docType, order, options.docData);
@@ -293,8 +341,35 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
   const displayShop = shopName || meta.shopName || 'FILE DI LAM POS';
   const timeStr = formatOrderTimestamp(doc.createdAt || doc.dateStr || doc.date);
 
+  if (resolvedType === 'kitchen_ticket') {
+    const kItems = Array.isArray(doc.items) ? doc.items : [];
+    const totalItemsQty = kItems.reduce((s, it) => s + (Number(it?.qty) || 0), 0);
+    const tableLabel = doc.tableName || doc.channel || 'Tai quay';
+    const cashierLabel = doc.cashierName || doc.staffName || meta.ownerTitle;
+    return [
+      displayShop.toUpperCase(),
+      'PHIEU BEP / PHA CHE',
+      `Ban / Kenh: ${tableLabel}`,
+      `Ma phieu: ${doc.id || 'KTK-000001'} | ${timeStr}`,
+      ...(doc.orderRef ? [`Ma don: ${doc.orderRef}`] : []),
+      ...(cashierLabel ? [`Thu ngan: ${cashierLabel}`] : []),
+      line,
+      ...kItems.flatMap((it) => {
+        const modLine = [it.variantName, it.optionSummary].filter(Boolean).join(' • ');
+        return [
+          `${it.qty || 1} x ${it.name || 'Mon'}`,
+          ...(modLine ? [`  + ${modLine}`] : []),
+          ...(it.note ? [`  * ${it.note}`] : []),
+        ];
+      }),
+      line,
+      `Tong so mon: ${totalItemsQty}`,
+      ...(doc.note ? [`Ghi chu: ${doc.note}`] : []),
+    ].join('\n');
+  }
+
   if (resolvedType === 'label') {
-    const labels = expandOrderItemsToLabels(doc);
+    const labels = enrichOrderLabels(doc, expandOrderItemsToLabels(doc));
     if (labels.length === 0) {
       return [
         displayShop.toUpperCase(),
@@ -307,8 +382,9 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
     const labelBlocks = labels.map((lbl) => {
       const headLeft = lbl.sttLabel || lbl.orderId || '#1';
       const headRight = `${lbl.index}/${lbl.totalLabels}`;
-      const modParts = [lbl.size, lbl.sugar, lbl.ice].filter(Boolean);
-      const hasFnbMods = Boolean(modParts.length > 0 || lbl.toppings);
+      const varParts = lbl.variantLabel ? [lbl.variantLabel] : [lbl.size, lbl.color].filter(Boolean);
+      const modParts = Array.from(new Set([...varParts, lbl.sugar, lbl.ice].filter(Boolean)));
+      const hasFnbMods = Boolean(lbl.sugar || lbl.ice || lbl.toppings);
       const retailParts = [
         !hasFnbMods && lbl.price > 0 ? formatVndAscii(lbl.price) : '',
         !hasFnbMods && lbl.sku ? `SKU: ${lbl.sku}` : '',
@@ -511,8 +587,11 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
         0,
         (Number(it.qty) || 0) * (Number(it.price) || 0) - (Number(it.itemDiscount) || 0)
       );
+      const varLabel = formatItemVariantLabel(it);
+      const varLine =
+        varLabel && !String(it.name || '').includes(varLabel) ? `\n  Size/Mau: ${varLabel}` : '';
       const noteLine = it.note ? `\n  * ${it.note}` : '';
-      return `${it.name}\n  ${it.qty} x ${formatVndAscii(it.price)} = ${formatVndAscii(lineTotal)}${noteLine}`;
+      return `${it.name}${varLine}\n  ${it.qty} x ${formatVndAscii(it.price)} = ${formatVndAscii(lineTotal)}${noteLine}`;
     }),
     line,
     `Tong so luong: ${totalQty} ${meta.itemUnit}`,
@@ -564,7 +643,8 @@ export function DocumentPrintPreview({
     resolvedType === 'stock_in' ||
     resolvedType === 'cash_in' ||
     resolvedType === 'cash_out' ||
-    resolvedType === 'warranty'
+    resolvedType === 'warranty' ||
+    resolvedType === 'kitchen_ticket'
       ? docData || order || {}
       : order || docData || {};
 
@@ -802,9 +882,106 @@ export function DocumentPrintPreview({
     );
   };
 
+  // 0A. PHIẾU BẾP / PHA CHẾ (Tuyệt đối không hiển thị giá bán / thành tiền / tổng tiền)
+  if (resolvedType === 'kitchen_ticket') {
+    const kItems = Array.isArray(srcDoc.items) ? srcDoc.items : [];
+    const totalItemsQty = kItems.reduce((s, it) => s + (Number(it?.qty) || 0), 0);
+    const tableLabel = srcDoc.tableName || srcDoc.channel || 'Tại quầy';
+    const cashierDisplay = srcDoc.cashierName || srcDoc.staffName || meta.ownerTitle;
+    const stationLabel =
+      srcDoc.station === 'bar'
+        ? 'Quầy Bar / Pha chế'
+        : srcDoc.station === 'kitchen'
+        ? 'Quầy Bếp'
+        : 'Bếp & Bar';
+    return (
+      <div className="text-xs space-y-2.5 text-slate-900">
+        <div className="text-center border-b border-dashed border-slate-400 pb-2">
+          <div className="text-xs font-semibold text-slate-700 tracking-tight">{meta.shopName}</div>
+          <div className="text-base font-extrabold tracking-wide text-slate-900 mt-0.5">
+            {DOC_TITLES.kitchen_ticket}
+          </div>
+          <div className="mt-1.5 inline-block px-2.5 py-0.5 border-2 border-slate-900 font-bold text-sm text-slate-900">
+            {tableLabel}
+          </div>
+          <div className="text-[11px] font-light text-slate-700 mt-1">
+            {stationLabel}
+            {srcDoc.channel && srcDoc.channel !== tableLabel ? ` • ${srcDoc.channel}` : ''}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px] pb-2 border-b border-dashed border-slate-400">
+          <div className="truncate">
+            <span className="text-slate-600">Phiếu:</span>{' '}
+            <span className="font-mono font-bold text-slate-900">{srcDoc.id || 'KTK-000001'}</span>
+          </div>
+          <div className="truncate text-right tabular-nums">
+            <span className="text-slate-900">{formattedTime}</span>
+          </div>
+          {cashierDisplay && (
+            <div className="truncate">
+              <span className="text-slate-600">TN:</span>{' '}
+              <span className="font-medium text-slate-900">{cashierDisplay}</span>
+            </div>
+          )}
+          {srcDoc.orderRef && (
+            <div className="truncate text-right font-mono text-slate-700">
+              Đơn: {srcDoc.orderRef}
+            </div>
+          )}
+        </div>
+
+        <div className="divide-y divide-dashed divide-slate-300">
+          {kItems.map((it, idx) => {
+            const modParts = [it.variantName, it.optionSummary].filter(Boolean);
+            return (
+              <div key={it.cartKey || it.id || idx} className="py-2 space-y-0.5">
+                <div className="flex items-start gap-2">
+                  <span className="font-mono text-sm font-extrabold text-slate-900 shrink-0 tabular-nums">
+                    {it.qty || 1} ×
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-bold text-slate-900 leading-snug">{it.name}</div>
+                    {modParts.length > 0 && (
+                      <div className="text-xs font-medium text-slate-800 mt-0.5">
+                        + {modParts.join(' • ')}
+                      </div>
+                    )}
+                    {it.note && (
+                      <div className="text-xs italic font-semibold text-slate-900 mt-0.5">
+                        * {it.note}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {kItems.length === 0 && (
+            <div className="py-4 text-center text-xs text-slate-600">
+              Chưa có món trong phiếu bếp.
+            </div>
+          )}
+        </div>
+
+        <div className="pt-2 border-t border-dashed border-slate-400 space-y-1 text-xs">
+          <div className="flex justify-between font-bold text-slate-900 tabular-nums">
+            <span>Tổng số lượng món:</span>
+            <span>{totalItemsQty}</span>
+          </div>
+          {srcDoc.note && (
+            <div className="pt-1 border-t border-slate-200 text-xs font-medium text-slate-900">
+              Ghi chú chung: {srcDoc.note}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   // 0. TEM NHÃN / TEM LY (50x30 / 40x30)
   if (resolvedType === 'label') {
-    const labels = expandOrderItemsToLabels(srcDoc);
+    const labels = enrichOrderLabels(srcDoc, expandOrderItemsToLabels(srcDoc));
     const is40x30 = safePaper === '40x30';
     const stickerSizeCls = is40x30 ? 'w-[220px] min-h-[165px]' : 'w-[265px] min-h-[159px]';
 
@@ -819,8 +996,9 @@ export function DocumentPrintPreview({
     return (
       <div className="fdl-label-list flex flex-col items-center gap-3">
         {labels.map((lbl) => {
-          const modifierParts = [lbl.size, lbl.sugar, lbl.ice].filter(Boolean);
-          const hasFnbModifiers = Boolean(modifierParts.length > 0 || lbl.toppings);
+          const varParts = lbl.variantLabel ? [lbl.variantLabel] : [lbl.size, lbl.color].filter(Boolean);
+          const modifierParts = Array.from(new Set([...varParts, lbl.sugar, lbl.ice].filter(Boolean)));
+          const hasFnbModifiers = Boolean(lbl.sugar || lbl.ice || lbl.toppings);
           const orderHead =
             lbl.sttLabel && lbl.orderId && lbl.sttLabel !== lbl.orderId
               ? `${lbl.sttLabel} • ${lbl.orderId}`
@@ -1558,6 +1736,11 @@ export function DocumentPrintPreview({
                   <td className="py-2 px-2 text-slate-600 tabular-nums">{idx + 1}</td>
                   <td className="py-2 px-2">
                     <div className="font-semibold text-slate-900">{it.name}</div>
+                    {formatItemVariantLabel(it) && !String(it.name || '').includes(formatItemVariantLabel(it)) && (
+                      <div className="text-[11px] font-medium text-slate-700">
+                        Size / Màu: {formatItemVariantLabel(it)}
+                      </div>
+                    )}
                     {it.note && <div className="text-[11px] text-slate-600 italic">* {it.note}</div>}
                     {Number(it.itemDiscount) > 0 && (
                       <div className="text-[11px] text-rose-600">
@@ -1593,6 +1776,11 @@ export function DocumentPrintPreview({
                     <div className="font-semibold text-slate-900">
                       {idx + 1}. {it.name}
                     </div>
+                    {formatItemVariantLabel(it) && !String(it.name || '').includes(formatItemVariantLabel(it)) && (
+                      <div className="text-[11px] font-medium text-slate-700 pl-2">
+                        Size / Màu: {formatItemVariantLabel(it)}
+                      </div>
+                    )}
                     {it.note && <div className="text-[11px] text-slate-600 pl-2">- {it.note}</div>}
                     <div className="text-[11px] text-slate-600 tabular-nums pl-3">
                       {it.qty} × {formatVnd(it.price)}
@@ -1630,6 +1818,11 @@ export function DocumentPrintPreview({
                     <td className="py-1 px-1 text-center border-r border-slate-700 tabular-nums">{idx + 1}</td>
                     <td className="py-1 px-1.5 border-r border-slate-700">
                       <div className="font-semibold leading-snug">{it.name}</div>
+                      {formatItemVariantLabel(it) && !String(it.name || '').includes(formatItemVariantLabel(it)) && (
+                        <div className="text-[11px] text-slate-800 pl-1.5 leading-snug">
+                          Size / Màu: {formatItemVariantLabel(it)}
+                        </div>
+                      )}
                       {it.note && (
                         <div className="text-[11px] text-slate-700 pl-1.5 leading-snug">- {it.note}</div>
                       )}

@@ -83,13 +83,13 @@ export const DEMO_PRODUCTS = [
     isSemiFinished: true,
     recipe: [{ materialId: 'MAT-100002', qty: 0.5 }],
   },
-];
+].map((x) => ({ ...x, isDemo: true }));
 
 export const DEMO_STAFF = [
   { id: 'EMP-100001', name: 'Nguyễn Minh Anh', phone: '0909111222', role: 'Thu ngân', payPerShift: 180000, otRate: 35000, allowance: 400000, bonus: 200000, deduction: 0, loginEnabled: true, loginEmail: 'minhanh.thungan@gmail.com', accessRole: 'staff', status: 'active' },
   { id: 'EMP-100002', name: 'Trần Quốc Bảo', phone: '0918333444', role: 'Pha chế trưởng', payPerShift: 210000, otRate: 40000, allowance: 500000, bonus: 350000, deduction: 0, loginEnabled: true, loginEmail: 'quocbao.ql@gmail.com', accessRole: 'manager', status: 'active' },
   { id: 'EMP-100003', name: 'Lê Thảo Vy', phone: '0938555666', role: 'Phục vụ (Không cần app)', payPerShift: 160000, otRate: 30000, allowance: 300000, bonus: 150000, deduction: 0, loginEnabled: false, loginEmail: '', accessRole: 'staff', status: 'active' },
-];
+].map((x) => ({ ...x, isDemo: true }));
 
 export const DEMO_ROSTER = {
   'Sáng_T2': 'Nguyễn Minh Anh', 'Chiều_T2': 'Trần Quốc Bảo', 'Tối_T2': 'Lê Thảo Vy',
@@ -260,11 +260,12 @@ function buildThreeMonthSimulation() {
   });
 
   // Sắp xếp mới nhất lên đầu
+  const tagDemo = (list) => list.map((x) => ({ ...x, isDemo: true }));
   return {
-    orders: orders.reverse(),
-    cashbook: cashbook.reverse(),
-    shifts: shifts.reverse(),
-    stockIns: stockIns.reverse(),
+    orders: tagDemo(orders.reverse()),
+    cashbook: tagDemo(cashbook.reverse()),
+    shifts: tagDemo(shifts.reverse()),
+    stockIns: tagDemo(stockIns.reverse()),
   };
 }
 
@@ -280,7 +281,7 @@ export const DEMO_ATTENDANCE = [
   { id: 'ATD-600103', staffId: 'EMP-100003', staffName: 'Lê Thảo Vy', date: '2026-02-27', dateStr: '27/02/2026', shiftName: 'Tối (17:00-22:30)', checkIn: '16:58', checkOut: '22:35', hours: 5.6, otHours: 0.5, note: 'Phục vụ bàn tối', status: 'checked_out' },
   { id: 'ATD-600104', staffId: 'EMP-100001', staffName: 'Nguyễn Minh Anh', date: '2026-02-27', dateStr: '27/02/2026', shiftName: 'Sáng (07:00-14:00)', checkIn: '06:56', checkOut: '14:02', hours: 7.1, otHours: 0, note: 'Khớp két ca sáng', status: 'checked_out' },
   { id: 'ATD-600105', staffId: 'EMP-100002', staffName: 'Trần Quốc Bảo', date: '2026-02-26', dateStr: '26/02/2026', shiftName: 'Chiều (14:00-22:00)', checkIn: '13:59', checkOut: '23:00', hours: 9.0, otHours: 1, note: 'Tăng ca dọn quầy', status: 'checked_out' },
-];
+].map((x) => ({ ...x, isDemo: true }));
 
 export const ECOM_DEMO_PRODUCTS = [
   { id: 'PRD-200001', name: 'Bó Kẽm Nhung Loại 1 (100 Cây Pastel)', price: 25000, wholesalePrice: 18500, cost: 13000, stock: 120, category: 'Kẽm nhung' },
@@ -308,7 +309,7 @@ export const ECOM_DEMO_PRODUCTS = [
     isSemiFinished: true,
     recipe: [{ materialId: 'MAT-200001', qty: 0.3 }, { materialId: 'MAT-200002', qty: 1 }],
   },
-];
+].map((x) => ({ ...x, isDemo: true }));
 
 /**
  * Mô phỏng 3 tháng kinh doanh Bán hàng Online & Sàn TMĐT (12/2025 -> 02/2026)
@@ -527,10 +528,11 @@ function buildEcomThreeMonthSimulation() {
     );
   });
 
+  const tagEcomDemo = (list) => list.map((x) => ({ ...x, isDemo: true }));
   return {
-    orders: orders.reverse(),
-    cashbook: cashbook.reverse(),
-    stockIns: stockIns.reverse(),
+    orders: tagEcomDemo(orders.reverse()),
+    cashbook: tagEcomDemo(cashbook.reverse()),
+    stockIns: tagEcomDemo(stockIns.reverse()),
   };
 }
 
@@ -560,6 +562,53 @@ function createDeterministicRng(seedInput) {
   };
 }
 
+function shiftSeedIsoDays(daysOffset) {
+  const d = new Date(Date.now() + daysOffset * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+
+function buildSeedLots(catIdx, prodIdx, baseCost, specs) {
+  const cc = String(catIdx).padStart(2, '0');
+  const pp = String(prodIdx).padStart(2, '0');
+  return specs.map((sp, lIdx) => ({
+    id: `LOT-${cc}${pp}${String(lIdx + 1).padStart(2, '0')}`,
+    lotCode: sp.lotCode,
+    expiryDate: shiftSeedIsoDays(sp.daysOffset),
+    qty: Number(sp.qty) || 0,
+    cost: Number(sp.cost ?? baseCost) || 0,
+    active: true,
+  }));
+}
+
+function buildSeedVariants(catIdx, prodIdx, basePrice, baseCost, skuPrefix, sizes, colors, stockList = []) {
+  const cc = String(catIdx).padStart(2, '0');
+  const pp = String(prodIdx).padStart(2, '0');
+  const out = [];
+  let seq = 0;
+  sizes.forEach((sz) => {
+    colors.forEach((clr) => {
+      seq += 1;
+      const numCode = `${cc}${pp}${String(seq).padStart(2, '0')}`;
+      const stk = stockList[seq - 1] !== undefined ? Number(stockList[seq - 1]) : 3;
+      const clrCode = clr.slice(0, 2).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
+      out.push({
+        id: `VAR-${numCode}`,
+        name: `${sz} / ${clr}`,
+        size: sz,
+        color: clr,
+        sku: `${skuPrefix}-${sz}-${clrCode}`,
+        barcode: `893600${numCode}`,
+        price: Number(basePrice) || 0,
+        extraPrice: 0,
+        cost: Number(baseCost) || 0,
+        stock: stk,
+        active: true,
+      });
+    });
+  });
+  return out;
+}
+
 function buildSeededProducts(catIdx, sellableSpecs, materialSpecs, semiSpecs) {
   const cc = String(catIdx).padStart(2, '0');
   const matIds = materialSpecs.map((_, idx) => `MAT-2${cc}${String(12 + idx).padStart(3, '0')}`);
@@ -580,6 +629,11 @@ function buildSeededProducts(catIdx, sellableSpecs, materialSpecs, semiSpecs) {
 
   const sellables = sellableSpecs.map((p, idx) => {
     const recipe = resolveRecipe(p.recipe);
+    const hasLots = Array.isArray(p.lots) && p.lots.length > 0;
+    const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
+    const computedStock = hasVariants
+      ? p.variants.reduce((s, v) => s + (v?.active === false ? 0 : Math.max(0, Number(v?.stock) || 0)), 0)
+      : p.stock ?? 24;
     return {
       id: `PRD-2${cc}${String(1 + idx).padStart(3, '0')}`,
       name: p.name,
@@ -587,8 +641,11 @@ function buildSeededProducts(catIdx, sellableSpecs, materialSpecs, semiSpecs) {
       unit: p.unit || 'Cái',
       price: Number(p.price) || 0,
       cost: Number(p.cost) || 0,
-      stock: p.stock ?? 24,
+      stock: computedStock,
       minStock: p.minStock ?? 5,
+      ...(p.trackExpiry || hasLots ? { trackExpiry: true } : {}),
+      ...(hasLots ? { lots: p.lots } : {}),
+      ...(hasVariants ? { variants: p.variants } : {}),
       ...(Number(p.sessionCount) >= 2 ? { sessionCount: Number(p.sessionCount) } : {}),
       ...(Number(p.sessionValidityDays) > 0 ? { sessionValidityDays: Number(p.sessionValidityDays) } : {}),
       ...(recipe ? { recipe, deductMode: p.deductMode || 'recipe' } : {}),
@@ -795,13 +852,13 @@ const SEED_CATALOG_27 = {
       { name: 'Bánh Kem Bắp Phô Mai Size 20cm', cat: 'Bánh kem & Bánh ngọt', unit: 'Ổ', price: 320000, cost: 135000, stock: 8, minStock: 3, recipe: [{ kind: 'SEM', idx: 0, qty: 1 }, { idx: 1, qty: 0.4 }] },
       { name: 'Bánh Sinh Nhật Mousse Chanh Dây', cat: 'Bánh kem & Bánh ngọt', unit: 'Ổ', price: 350000, cost: 148000, stock: 6, minStock: 2, recipe: [{ kind: 'SEM', idx: 0, qty: 1 }, { idx: 1, qty: 0.35 }] },
       { name: 'Bánh Bông Lan Trứng Muối (Hộp)', cat: 'Bánh kem & Bánh ngọt', unit: 'Hộp', price: 95000, cost: 42000, stock: 18, minStock: 5, recipe: [{ idx: 0, qty: 0.25 }, { idx: 2, qty: 1 }] },
-      { name: 'Bánh Mì Hoa Cúc Bơ Pháp', cat: 'Bánh mì & Đồ sáng', unit: 'Ổ', price: 68000, cost: 29000, stock: 22, minStock: 6 },
+      { name: 'Bánh Mì Hoa Cúc Bơ Pháp', cat: 'Bánh mì & Đồ sáng', unit: 'Ổ', price: 68000, cost: 29000, stock: 22, minStock: 6, lots: buildSeedLots(2, 4, 29000, [{ lotCode: 'ME-HC01', daysOffset: 3, qty: 6 }, { lotCode: 'ME-HC02', daysOffset: 7, qty: 16 }]) },
       { name: 'Bánh Croissant Ngàn Lớp (Hộp 4)', cat: 'Bánh mì & Đồ sáng', unit: 'Hộp', price: 110000, cost: 48000, stock: 3, minStock: 5 },
       { name: 'Suất Eat Clean Ức Gà Sốt Mè', cat: 'Suất ăn / Set quà', unit: 'Suất', price: 59000, cost: 26000, stock: 24, minStock: 6 },
       { name: 'Hộp Bánh Quy Bơ Hạnh Nhân 300g', cat: 'Suất ăn / Set quà', unit: 'Hộp', price: 145000, cost: 64000, stock: 14, minStock: 4 },
       { name: 'Bánh Mì Que Pate Hải Phòng (Set 5)', cat: 'Bánh mì & Đồ sáng', unit: 'Set', price: 45000, cost: 19000, stock: 30, minStock: 8 },
       { name: 'Set Teabreak Văn Phòng 10 Phần', cat: 'Suất ăn / Set quà', unit: 'Set', price: 390000, cost: 175000, stock: 10, minStock: 3, recipe: [{ kind: 'PRD', idx: 2, qty: 2 }, { kind: 'PRD', idx: 4, qty: 2 }] },
-      { name: 'Bánh Flan Caramen Hộp 6 Cái', cat: 'Bánh kem & Bánh ngọt', unit: 'Hộp', price: 54000, cost: 22000, stock: 4, minStock: 6 },
+      { name: 'Bánh Flan Caramen Hộp 6 Cái', cat: 'Bánh kem & Bánh ngọt', unit: 'Hộp', price: 54000, cost: 22000, stock: 4, minStock: 6, lots: buildSeedLots(2, 10, 22000, [{ lotCode: 'ME-FL01', daysOffset: 2, qty: 4 }]) },
       { name: 'Xuất Mẻ Bánh Mì Tươi Chi Nhánh (20 Ổ)', cat: 'Mẻ bán thành phẩm', unit: 'Mẻ', price: 180000, cost: 92000, stock: 12, minStock: 3 },
     ],
     materials: [
@@ -834,10 +891,10 @@ const SEED_CATALOG_27 = {
     products: [
       { name: 'Gạo ST25 Túi 5kg', cat: 'Đồ khô & Gia vị', unit: 'Túi', price: 165000, cost: 135000, stock: 30, minStock: 6 },
       { name: 'Nước Suối Aquafina (Thùng 24)', cat: 'Nước giải khát', unit: 'Thùng', price: 115000, cost: 92000, stock: 22, minStock: 5 },
-      { name: 'Mì Hảo Hảo Tôm Chua Cay (Thùng)', cat: 'Đồ khô & Gia vị', unit: 'Thùng', price: 128000, cost: 108000, stock: 16, minStock: 4 },
-      { name: 'Dầu Ăn Neptune Light 1L', cat: 'Đồ khô & Gia vị', unit: 'Chai', price: 58000, cost: 47000, stock: 4, minStock: 6 },
+      { name: 'Mì Hảo Hảo Tôm Chua Cay (Thùng)', cat: 'Đồ khô & Gia vị', unit: 'Thùng', price: 128000, cost: 108000, stock: 16, minStock: 4, lots: buildSeedLots(3, 3, 108000, [{ lotCode: 'LO-MH01', daysOffset: 20, qty: 4 }, { lotCode: 'LO-MH02', daysOffset: 150, qty: 12 }]) },
+      { name: 'Dầu Ăn Neptune Light 1L', cat: 'Đồ khô & Gia vị', unit: 'Chai', price: 58000, cost: 47000, stock: 4, minStock: 6, lots: buildSeedLots(3, 4, 47000, [{ lotCode: 'LO-DA01', daysOffset: 240, qty: 4 }]) },
       { name: 'Nước Giặt OMO Matic 3.6kg', cat: 'Hóa mỹ phẩm', unit: 'Túi', price: 195000, cost: 162000, stock: 12, minStock: 3 },
-      { name: 'Sữa Tươi Vinamilk Ít Đường (Lốc)', cat: 'Nước giải khát', unit: 'Lốc', price: 32000, cost: 26000, stock: 35, minStock: 8 },
+      { name: 'Sữa Tươi Vinamilk Ít Đường (Lốc)', cat: 'Nước giải khát', unit: 'Lốc', price: 32000, cost: 26000, stock: 35, minStock: 8, lots: buildSeedLots(3, 6, 26000, [{ lotCode: 'LO-ST01', daysOffset: 12, qty: 9 }, { lotCode: 'LO-ST02', daysOffset: 110, qty: 26 }]) },
       { name: 'Nước Mắm Nam Ngư Đệ Nhị 900ml', cat: 'Đồ khô & Gia vị', unit: 'Chai', price: 42000, cost: 34000, stock: 28, minStock: 6 },
       { name: 'Bánh Quy Bơ Danisa Hộp 454g', cat: 'Bánh kẹo', unit: 'Hộp', price: 145000, cost: 118000, stock: 14, minStock: 4 },
       { name: 'Nước Rửa Chén Sunlight Chanh 3.6kg', cat: 'Hóa mỹ phẩm', unit: 'Can', price: 105000, cost: 86000, stock: 3, minStock: 5 },
@@ -875,12 +932,12 @@ const SEED_CATALOG_27 = {
       { name: 'Tôm Sú Sống Size 20 Con/kg', cat: 'Hải sản tươi sống', unit: 'kg', price: 380000, cost: 295000, stock: 24, minStock: 5, recipe: [{ idx: 0, qty: 0.5 }, { idx: 1, qty: 1 }] },
       { name: 'Cua Gạch Cà Mau Dây Nhẹ', cat: 'Hải sản tươi sống', unit: 'kg', price: 540000, cost: 430000, stock: 14, minStock: 4 },
       { name: 'Mực Ống Tươi Câu Đêm', cat: 'Hải sản tươi sống', unit: 'kg', price: 290000, cost: 220000, stock: 18, minStock: 5 },
-      { name: 'Cá Hồi Na Uy Phi Lê Tươi', cat: 'Hải sản tươi sống', unit: 'kg', price: 560000, cost: 455000, stock: 4, minStock: 5 },
+      { name: 'Cá Hồi Na Uy Phi Lê Tươi', cat: 'Hải sản tươi sống', unit: 'kg', price: 560000, cost: 455000, stock: 4, minStock: 5, lots: buildSeedLots(4, 4, 455000, [{ lotCode: 'LO-CH01', daysOffset: 4, qty: 4 }]) },
       { name: 'Cá Thu Phấn Cắt Khúc', cat: 'Hải sản tươi sống', unit: 'kg', price: 240000, cost: 180000, stock: 20, minStock: 5 },
       { name: 'Mực Khô Câu Loại 1 (500g)', cat: 'Hải sản khô & Đặc sản', unit: 'Túi', price: 620000, cost: 490000, stock: 12, minStock: 3, recipe: [{ idx: 2, qty: 1 }] },
       { name: 'Nước Mắm Nhĩ Truyền Thống 500ml', cat: 'Hải sản khô & Đặc sản', unit: 'Chai', price: 115000, cost: 78000, stock: 36, minStock: 8 },
-      { name: 'Thịt Ba Rọi Heo Sạch (Khay 500g)', cat: 'Thịt tươi & Gia cầm', unit: 'Khay', price: 92000, cost: 71000, stock: 25, minStock: 6 },
-      { name: 'Nho Mẫu Đơn Hàn Quốc (Hộp)', cat: 'Rau củ & Trái cây', unit: 'Hộp', price: 260000, cost: 195000, stock: 3, minStock: 5 },
+      { name: 'Thịt Ba Rọi Heo Sạch (Khay 500g)', cat: 'Thịt tươi & Gia cầm', unit: 'Khay', price: 92000, cost: 71000, stock: 25, minStock: 6, lots: buildSeedLots(4, 8, 71000, [{ lotCode: 'LO-TH01', daysOffset: 5, qty: 10 }, { lotCode: 'LO-TH02', daysOffset: 14, qty: 15 }]) },
+      { name: 'Nho Mẫu Đơn Hàn Quốc (Hộp)', cat: 'Rau củ & Trái cây', unit: 'Hộp', price: 260000, cost: 195000, stock: 3, minStock: 5, lots: buildSeedLots(4, 9, 195000, [{ lotCode: 'LO-NH01', daysOffset: 9, qty: 3 }]) },
       { name: 'Rau Củ Tươi Lẩu Đà Lạt (Combo 1kg)', cat: 'Rau củ & Trái cây', unit: 'Túi', price: 65000, cost: 42000, stock: 30, minStock: 8 },
       { name: 'Khay Hải Sản Lẩu Tôm Mực Nghêu 1.5kg', cat: 'Đóng khay / Combo lẩu', unit: 'Khay', price: 360000, cost: 255000, stock: 10, minStock: 3, recipe: [{ kind: 'SEM', idx: 0, qty: 1 }, { idx: 0, qty: 0.4 }] },
     ],
@@ -952,13 +1009,13 @@ const SEED_CATALOG_27 = {
       { id: 'EMP-200003', name: 'Lê Bảo Ngọc', role: 'Kiểm kho & Trưng bày', payPerShift: 175000, otRate: 35000, allowance: 350000, loginEnabled: false },
     ],
     products: [
-      { name: 'Áo Sơ Mi Linen Trắng (Size M)', cat: 'Áo', unit: 'Cái', price: 320000, cost: 165000, stock: 18, minStock: 5, recipe: [{ idx: 0, qty: 1.5 }, { idx: 1, qty: 1 }] },
+      { name: 'Áo Sơ Mi Linen Trắng (Size M)', cat: 'Áo', unit: 'Cái', price: 320000, cost: 165000, stock: 18, minStock: 5, recipe: [{ idx: 0, qty: 1.5 }, { idx: 1, qty: 1 }], variants: buildSeedVariants(6, 1, 320000, 165000, 'SM-LN', ['S', 'M', 'L'], ['Trắng', 'Be'], [2, 3, 4, 3, 4, 2]) },
       { name: 'Chân Váy Midi Xếp Ly Đen', cat: 'Quần / Váy', unit: 'Cái', price: 380000, cost: 195000, stock: 14, minStock: 4 },
-      { name: 'Quần Jean Ống Suông Classic', cat: 'Quần / Váy', unit: 'Cái', price: 450000, cost: 240000, stock: 12, minStock: 4 },
+      { name: 'Quần Jean Ống Suông Classic', cat: 'Quần / Váy', unit: 'Cái', price: 450000, cost: 240000, stock: 12, minStock: 4, variants: buildSeedVariants(6, 3, 450000, 240000, 'QJ-CL', ['28', '29', '30'], ['Xanh Nhạt', 'Xanh Đậm'], [2, 2, 3, 2, 1, 2]) },
       { name: 'Áo Blazer 2 Lớp Be Nhạt', cat: 'Áo', unit: 'Cái', price: 620000, cost: 340000, stock: 9, minStock: 3 },
       { name: 'Đầm Linen Cổ Vuông Kem (S/M)', cat: 'Quần / Váy', unit: 'Cái', price: 490000, cost: 210000, stock: 10, minStock: 4, recipe: [{ idx: 0, qty: 2 }, { idx: 1, qty: 1 }] },
       { name: 'Túi Tote Canvas Cao Cấp', cat: 'Phụ kiện', unit: 'Cái', price: 185000, cost: 90000, stock: 4, minStock: 6 },
-      { name: 'Áo Thun Boxy Cotton 280gsm', cat: 'Áo', unit: 'Cái', price: 240000, cost: 115000, stock: 25, minStock: 6 },
+      { name: 'Áo Thun Boxy Cotton 280gsm', cat: 'Áo', unit: 'Cái', price: 240000, cost: 115000, stock: 25, minStock: 6, variants: buildSeedVariants(6, 7, 240000, 115000, 'AT-BX', ['M', 'L', 'XL'], ['Đen', 'Trắng'], [4, 5, 5, 5, 3, 3]) },
       { name: 'Giày Sneaker Da Trắng Cổ Thấp', cat: 'Giày dép', unit: 'Đôi', price: 590000, cost: 330000, stock: 3, minStock: 5 },
       { name: 'Thắt Lưng Da Bò Khóa Tự Động', cat: 'Phụ kiện', unit: 'Cái', price: 260000, cost: 125000, stock: 16, minStock: 4 },
       { name: 'Áo Polo Pique Cotton Nam', cat: 'Áo', unit: 'Cái', price: 290000, cost: 145000, stock: 20, minStock: 5 },
@@ -992,10 +1049,10 @@ const SEED_CATALOG_27 = {
       { id: 'EMP-200003', name: 'Trần Gia Hân', role: 'Kiểm lô HSD & Kho', payPerShift: 180000, otRate: 35000, allowance: 350000, loginEnabled: false },
     ],
     products: [
-      { name: 'Serum Vitamin C 30ml Sáng Da', cat: 'Chăm sóc da (Skincare)', unit: 'Chai', price: 420000, cost: 235000, stock: 22, minStock: 5 },
-      { name: 'Kem Chống Nắng Phổ Rộng 50ml', cat: 'Chăm sóc da (Skincare)', unit: 'Tuýp', price: 380000, cost: 210000, stock: 30, minStock: 6 },
+      { name: 'Serum Vitamin C 30ml Sáng Da', cat: 'Chăm sóc da (Skincare)', unit: 'Chai', price: 420000, cost: 235000, stock: 22, minStock: 5, lots: buildSeedLots(7, 1, 235000, [{ lotCode: 'LO-VTC01', daysOffset: 24, qty: 6 }, { lotCode: 'LO-VTC02', daysOffset: 320, qty: 16 }]) },
+      { name: 'Kem Chống Nắng Phổ Rộng 50ml', cat: 'Chăm sóc da (Skincare)', unit: 'Tuýp', price: 380000, cost: 210000, stock: 30, minStock: 6, lots: buildSeedLots(7, 2, 210000, [{ lotCode: 'LO-KCN01', daysOffset: 280, qty: 30 }]) },
       { name: 'Sữa Rửa Mặt Dịu Nhẹ pH 5.5 150ml', cat: 'Chăm sóc da (Skincare)', unit: 'Chai', price: 245000, cost: 135000, stock: 28, minStock: 6 },
-      { name: 'Son Kem Lì Nhung Mịn Tone Đỏ Đất', cat: 'Trang điểm (Makeup)', unit: 'Thỏi', price: 265000, cost: 145000, stock: 4, minStock: 6 },
+      { name: 'Son Kem Lì Nhung Mịn Tone Đỏ Đất', cat: 'Trang điểm (Makeup)', unit: 'Thỏi', price: 265000, cost: 145000, stock: 4, minStock: 6, lots: buildSeedLots(7, 4, 145000, [{ lotCode: 'LO-SON01', daysOffset: -5, qty: 1 }, { lotCode: 'LO-SON02', daysOffset: 210, qty: 3 }]) },
       { name: 'Phấn Nước Cushion Che Phủ Kiềm Dầu', cat: 'Trang điểm (Makeup)', unit: 'Hộp', price: 450000, cost: 260000, stock: 16, minStock: 4 },
       { name: 'Nước Hoa Chiết 10ml Hương Hoa Cỏ', cat: 'Nước hoa', unit: 'Ống', price: 290000, cost: 140000, stock: 20, minStock: 5, recipe: [{ idx: 0, qty: 1 }, { idx: 1, qty: 0.1 }] },
       { name: 'Nước Hoa Fullbox 50ml EDP', cat: 'Nước hoa', unit: 'Chai', price: 1450000, cost: 920000, stock: 3, minStock: 4 },
@@ -1032,12 +1089,12 @@ const SEED_CATALOG_27 = {
       { id: 'EMP-200003', name: 'Phạm Văn Long', role: 'Giao sữa bỉm tận nhà', payPerShift: 200000, otRate: 40000, allowance: 450000, loginEnabled: false },
     ],
     products: [
-      { name: 'Sữa Bột Công Thức Số 1 (Lon 800g)', cat: 'Sữa bột & Dinh dưỡng', unit: 'Lon', price: 620000, cost: 515000, stock: 24, minStock: 6 },
+      { name: 'Sữa Bột Công Thức Số 1 (Lon 800g)', cat: 'Sữa bột & Dinh dưỡng', unit: 'Lon', price: 620000, cost: 515000, stock: 24, minStock: 6, lots: buildSeedLots(8, 1, 515000, [{ lotCode: 'LO-SB01', daysOffset: 21, qty: 6 }, { lotCode: 'LO-SB02', daysOffset: 270, qty: 18 }]) },
       { name: 'Bỉm Dán Sơ Sinh NB (Bịch 76 Miếng)', cat: 'Tã bỉm', unit: 'Bịch', price: 245000, cost: 198000, stock: 32, minStock: 8 },
       { name: 'Bỉm Quần Cao Cấp Size L (Bịch 54 Miếng)', cat: 'Tã bỉm', unit: 'Bịch', price: 285000, cost: 232000, stock: 4, minStock: 8 },
       { name: 'Set 5 Bộ Body Sợi Tre Sơ Sinh', cat: 'Quần áo sơ sinh', unit: 'Set', price: 390000, cost: 245000, stock: 16, minStock: 4 },
       { name: 'Bình Sữa PPSU Cổ Rộng 240ml', cat: 'Đồ dùng ăn dặm & Bình sữa', unit: 'Chiếc', price: 310000, cost: 195000, stock: 18, minStock: 5 },
-      { name: 'Bột Ăn Dặm Hữu Cơ Vị Rau Củ', cat: 'Sữa bột & Dinh dưỡng', unit: 'Hộp', price: 115000, cost: 82000, stock: 26, minStock: 6 },
+      { name: 'Bột Ăn Dặm Hữu Cơ Vị Rau Củ', cat: 'Sữa bột & Dinh dưỡng', unit: 'Hộp', price: 115000, cost: 82000, stock: 26, minStock: 6, lots: buildSeedLots(8, 6, 82000, [{ lotCode: 'LO-BAD01', daysOffset: 160, qty: 26 }]) },
       { name: 'Xe Đẩy Gấp Gọn Du Lịch 2 Chiều', cat: 'Xe đẩy & Nôi cũi', unit: 'Chiếc', price: 1850000, cost: 1320000, stock: 3, minStock: 4 },
       { name: 'Máy Hút Sữa Điện Đôi Không Dây', cat: 'Đồ dùng ăn dặm & Bình sữa', unit: 'Chiếc', price: 1450000, cost: 980000, stock: 6, minStock: 2 },
       { name: 'Khăn Ướt Không Mùi Bé Yêu (Thùng 10)', cat: 'Tã bỉm', unit: 'Thùng', price: 220000, cost: 165000, stock: 14, minStock: 4 },
@@ -1072,10 +1129,10 @@ const SEED_CATALOG_27 = {
       { id: 'EMP-200003', name: 'Lê Kim Anh', role: 'Thu ngân & Kiểm hạn dùng', payPerShift: 195000, otRate: 35000, allowance: 400000, loginEnabled: false },
     ],
     products: [
-      { name: 'Panadol Extra Hạ Sốt (Vỉ 12 Viên)', cat: 'Thuốc kê đơn & Không kê đơn', unit: 'Vỉ', price: 24000, cost: 16500, stock: 60, minStock: 12 },
-      { name: 'Vitamin C 500mg Tăng Đề Kháng (Hộp 100v)', cat: 'Vitamin & Khoáng chất', unit: 'Hộp', price: 135000, cost: 88000, stock: 24, minStock: 6 },
-      { name: 'Dầu Cá Omega-3 Alaska (Lọ 100 Viên)', cat: 'Thực phẩm chức năng', unit: 'Lọ', price: 295000, cost: 195000, stock: 18, minStock: 5 },
-      { name: 'Men Vi Sinh Tiêu Hóa Enterogermina (Hộp 20)', cat: 'Thuốc kê đơn & Không kê đơn', unit: 'Hộp', price: 165000, cost: 124000, stock: 22, minStock: 6 },
+      { name: 'Panadol Extra Hạ Sốt (Vỉ 12 Viên)', cat: 'Thuốc kê đơn & Không kê đơn', unit: 'Vỉ', price: 24000, cost: 16500, stock: 60, minStock: 12, lots: buildSeedLots(9, 1, 16500, [{ lotCode: 'LO-PN01A', daysOffset: 14, qty: 12 }, { lotCode: 'LO-PN01B', daysOffset: 365, qty: 48 }]) },
+      { name: 'Vitamin C 500mg Tăng Đề Kháng (Hộp 100v)', cat: 'Vitamin & Khoáng chất', unit: 'Hộp', price: 135000, cost: 88000, stock: 24, minStock: 6, lots: buildSeedLots(9, 2, 88000, [{ lotCode: 'LO-VTC50', daysOffset: 260, qty: 24 }]) },
+      { name: 'Dầu Cá Omega-3 Alaska (Lọ 100 Viên)', cat: 'Thực phẩm chức năng', unit: 'Lọ', price: 295000, cost: 195000, stock: 18, minStock: 5, lots: buildSeedLots(9, 3, 195000, [{ lotCode: 'LO-OMG01', daysOffset: 19, qty: 5 }, { lotCode: 'LO-OMG02', daysOffset: 310, qty: 13 }]) },
+      { name: 'Men Vi Sinh Tiêu Hóa Enterogermina (Hộp 20)', cat: 'Thuốc kê đơn & Không kê đơn', unit: 'Hộp', price: 165000, cost: 124000, stock: 22, minStock: 6, lots: buildSeedLots(9, 4, 124000, [{ lotCode: 'LO-ENT01', daysOffset: -3, qty: 2 }, { lotCode: 'LO-ENT02', daysOffset: 220, qty: 20 }]) },
       { name: 'Máy Đo Huyết Áp Bắp Tay Tự Động', cat: 'Thiết bị y tế', unit: 'Chiếc', price: 980000, cost: 690000, stock: 3, minStock: 4 },
       { name: 'Nhiệt Kế Hồng Ngoại Đo Trán', cat: 'Thiết bị y tế', unit: 'Chiếc', price: 490000, cost: 330000, stock: 8, minStock: 3 },
       { name: 'Nước Muối Sinh Lý Nhỏ Mũi (Lốc 10)', cat: 'Chăm sóc mẹ & bé', unit: 'Lốc', price: 45000, cost: 28000, stock: 40, minStock: 10 },
@@ -1675,8 +1732,8 @@ const SEED_CATALOG_27 = {
       { id: 'EMP-200003', name: 'Lê Thị Mỹ Dung', role: 'Thu ngân & Đặt lịch Spa', payPerShift: 190000, otRate: 35000, allowance: 350000, loginEnabled: false },
     ],
     products: [
-      { name: 'Hạt Royal Canin Poodle Adult 1.5kg', cat: 'Thức ăn thú cưng', unit: 'Túi', price: 365000, cost: 285000, stock: 18, minStock: 5 },
-      { name: 'Pate Mèo Whiskas Cá Ngừ (Thùng 24 Gói)', cat: 'Thức ăn thú cưng', unit: 'Thùng', price: 290000, cost: 228000, stock: 14, minStock: 4 },
+      { name: 'Hạt Royal Canin Poodle Adult 1.5kg', cat: 'Thức ăn thú cưng', unit: 'Túi', price: 365000, cost: 285000, stock: 18, minStock: 5, lots: buildSeedLots(24, 1, 285000, [{ lotCode: 'LO-RC01', daysOffset: 25, qty: 5 }, { lotCode: 'LO-RC02', daysOffset: 210, qty: 13 }]) },
+      { name: 'Pate Mèo Whiskas Cá Ngừ (Thùng 24 Gói)', cat: 'Thức ăn thú cưng', unit: 'Thùng', price: 290000, cost: 228000, stock: 14, minStock: 4, lots: buildSeedLots(24, 2, 228000, [{ lotCode: 'LO-PT01', daysOffset: 180, qty: 14 }]) },
       { name: 'Cát Vệ Sinh Mèo Đậu Nành 6L', cat: 'Phụ kiện thú cưng', unit: 'Túi', price: 115000, cost: 78000, stock: 26, minStock: 6 },
       { name: 'Combo Tắm Sấy + Vệ Sinh Tai Móng (< 5kg)', cat: 'Pet Spa & Grooming', unit: 'Lần', price: 180000, cost: 45000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 1 }] },
       { name: 'Cắt Tỉa Tạo Kiểu Thú Cưng Trọn Gói', cat: 'Pet Spa & Grooming', unit: 'Lần', price: 350000, cost: 85000, stock: 99, minStock: 5, recipe: [{ idx: 0, qty: 1 }] },
@@ -1718,8 +1775,8 @@ const SEED_CATALOG_27 = {
       { name: 'Vải Cotton 100% 2 Chiều (Cây 22kg)', cat: 'Vải cây bán sỉ', unit: 'Cây', price: 3150000, cost: 2480000, stock: 16, minStock: 4 },
       { name: 'Vải Thun Cá Sấu Poly May Polo (Kg)', cat: 'Vải cây bán sỉ', unit: 'kg', price: 118000, cost: 88000, stock: 120, minStock: 25 },
       { name: 'Vải Kaki Thành Công Bảo Hộ (Mét)', cat: 'Vải cây bán sỉ', unit: 'Mét', price: 65000, cost: 46000, stock: 240, minStock: 40 },
-      { name: 'Gia Công Áo Thun Đồng Phục Cổ Tròn', cat: 'Đơn gia công', unit: 'Cái', price: 85000, cost: 48000, stock: 150, minStock: 20, recipe: [{ idx: 0, qty: 0.25 }, { idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
-      { name: 'Gia Công Áo Polo Đồng Phục Thêu Logo', cat: 'Đơn gia công', unit: 'Cái', price: 125000, cost: 72000, stock: 100, minStock: 20, recipe: [{ idx: 0, qty: 0.3 }, { idx: 1, qty: 1 }, { idx: 2, qty: 1 }] },
+      { name: 'Gia Công Áo Thun Đồng Phục Cổ Tròn', cat: 'Đơn gia công', unit: 'Cái', price: 85000, cost: 48000, stock: 150, minStock: 20, recipe: [{ idx: 0, qty: 0.25 }, { idx: 1, qty: 1 }, { idx: 2, qty: 1 }], variants: buildSeedVariants(25, 4, 85000, 48000, 'GC-AT', ['M', 'L', 'XL'], ['Trắng', 'Đen'], [25, 25, 30, 25, 25, 20]) },
+      { name: 'Gia Công Áo Polo Đồng Phục Thêu Logo', cat: 'Đơn gia công', unit: 'Cái', price: 125000, cost: 72000, stock: 100, minStock: 20, recipe: [{ idx: 0, qty: 0.3 }, { idx: 1, qty: 1 }, { idx: 2, qty: 1 }], variants: buildSeedVariants(25, 5, 125000, 72000, 'GC-PL', ['M', 'L', 'XL'], ['Xanh Navy', 'Trắng'], [18, 16, 20, 16, 15, 15]) },
       { name: 'Quần Tây Công Sở May Sẵn (Lô 10 Cái)', cat: 'Thành phẩm may mặc', unit: 'Lô', price: 1850000, cost: 1250000, stock: 12, minStock: 3 },
       { name: 'Áo Khoác Gió 2 Lớp Đồng Phục Shipper', cat: 'Đơn gia công', unit: 'Cái', price: 165000, cost: 105000, stock: 4, minStock: 10 },
       { name: 'Tạp Dề Kaki Quán Cà Phê In Logo', cat: 'Thành phẩm may mặc', unit: 'Cái', price: 75000, cost: 38000, stock: 45, minStock: 10 },
@@ -2562,7 +2619,17 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
     'Chiều_T6': staff[2]?.name || '',
   };
 
-  return { products, orders, cashbook, shifts, stockIns, staff, roster, attendance };
+  const tagDemo = (list) => (list || []).map((x) => ({ ...x, isDemo: true }));
+  return {
+    products: tagDemo(products),
+    orders: tagDemo(orders),
+    cashbook: tagDemo(cashbook),
+    shifts: tagDemo(shifts),
+    stockIns: tagDemo(stockIns),
+    staff: tagDemo(staff),
+    roster,
+    attendance: tagDemo(attendance),
+  };
 }
 
 function resolveCanonicalSeedKey(industryId = 'retail_fnb') {
@@ -2873,17 +2940,18 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     },
   ];
 
+  const tagExtraDemo = (list) => (list || []).map((x) => ({ ...x, isDemo: true }));
   return {
-    bookings,
-    partners,
-    productCategories,
-    optionGroups,
-    combos,
-    promotions,
-    priceBooks,
-    customerGroups: DEFAULT_CUSTOMER_GROUPS.map((g) => ({ ...g })),
-    cashbookCategories: DEFAULT_CASHBOOK_CATEGORIES.map((c) => ({ ...c })),
-    loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG },
+    bookings: tagExtraDemo(bookings),
+    partners: tagExtraDemo(partners),
+    productCategories: tagExtraDemo(productCategories),
+    optionGroups: tagExtraDemo(optionGroups),
+    combos: tagExtraDemo(combos),
+    promotions: tagExtraDemo(promotions),
+    priceBooks: tagExtraDemo(priceBooks),
+    customerGroups: tagExtraDemo(DEFAULT_CUSTOMER_GROUPS),
+    cashbookCategories: tagExtraDemo(DEFAULT_CASHBOOK_CATEGORIES),
+    loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG, isDemo: true },
   };
 }
 

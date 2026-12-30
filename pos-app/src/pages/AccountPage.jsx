@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   EmailAuthProvider,
   linkWithCredential,
+  linkWithPopup,
   reauthenticateWithCredential,
   sendEmailVerification,
   updatePassword,
@@ -21,8 +22,9 @@ import {
   Shield,
   Smartphone,
   User,
+  Zap,
 } from 'lucide-react';
-import { auth } from '../firebase';
+import { auth, googleProvider } from '../firebase';
 import {
   formatOwnerCode,
   formatUserIdentity,
@@ -73,12 +75,18 @@ function mapAccountApiError(errCode) {
   if (code === 'INVALID_EMAIL' || code === 'INVALID_LINKED_EMAIL') {
     return 'Gmail liên kết chưa đúng định dạng hoặc không hợp lệ.';
   }
+  if (code === 'INVALID_PHONE') {
+    return 'Số điện thoại chưa đúng định dạng (VD: 0938 134 576).';
+  }
+  if (code === 'PHONE_ALREADY_IN_USE') {
+    return 'Số điện thoại này đã được dùng cho một tài khoản khác.';
+  }
   if (
     code === 'EMAIL_ALREADY_LINKED' ||
     code === 'LINKED_EMAIL_ALREADY_IN_USE' ||
     code === 'ALIAS_CONFLICT'
   ) {
-    return 'Gmail này đã được liên kết với một tài khoản khác.';
+    return 'Gmail này đã có tài khoản riêng — hãy đăng nhập Google để vào đúng shop.';
   }
   if (code === 'WORKSPACE_NOT_FOUND') return 'Không tìm thấy không gian cửa hàng.';
   if (code === 'FORBIDDEN') return 'Bạn không có quyền cập nhật hồ sơ này.';
@@ -189,6 +197,11 @@ export default function AccountPage({
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileSuccess, setProfileSuccess] = useState('');
+  const [googleLinkBusy, setGoogleLinkBusy] = useState(false);
+  const [googleLinkError, setGoogleLinkError] = useState('');
+  const [googleLinkSuccess, setGoogleLinkSuccess] = useState('');
+  const [showGooglePwdCallout, setShowGooglePwdCallout] = useState(false);
+  const [providerVersion, setProviderVersion] = useState(0);
 
   // Password drawer state
   const [passDrawerOpen, setPassDrawerOpen] = useState(false);
@@ -273,14 +286,15 @@ export default function AccountPage({
       ? 'Quản lý'
       : 'Thu ngân';
 
-  const hasPasswordProvider = Boolean(
-    user?.providerData?.some((p) => p?.providerId === 'password')
+  const hasPasswordProvider = useMemo(
+    () => Boolean(user?.providerData?.some((p) => p?.providerId === 'password')),
+    [user, providerVersion]
   );
-  const isGoogleOnly = Boolean(
-    user &&
-      !hasPasswordProvider &&
-      user?.providerData?.some((p) => p?.providerId === 'google.com')
+  const hasGoogleProvider = useMemo(
+    () => Boolean(user?.providerData?.some((p) => p?.providerId === 'google.com')),
+    [user, providerVersion]
   );
+  const isGoogleOnly = Boolean(user && !hasPasswordProvider && hasGoogleProvider);
 
   const visibleSessions = useMemo(() => {
     const nowMs = Date.now();
@@ -698,12 +712,122 @@ export default function AccountPage({
       const okMsg = 'Đã lưu thông tin cá nhân.';
       setProfileSuccess(okMsg);
       onToast?.(okMsg, 'success');
+      if (isGoogleOnly && (data?.profile?.phone || cleanPhone)) {
+        setShowGooglePwdCallout(true);
+      }
     } catch {
       const msg = 'Lỗi kết nối máy chủ. Không thể lưu thông tin lúc này.';
       setProfileError(msg);
       onToast?.(msg, 'error');
     } finally {
       setProfileSaving(false);
+    }
+  };
+
+  const handleLinkGoogleProvider = async () => {
+    setGoogleLinkError('');
+    setGoogleLinkSuccess('');
+    if (!user || !auth.currentUser) {
+      const msg = 'Vui lòng đăng nhập lại để liên kết Google.';
+      setGoogleLinkError(msg);
+      onToast?.(msg, 'error');
+      return;
+    }
+
+    setGoogleLinkBusy(true);
+    try {
+      const cred = await linkWithPopup(auth.currentUser, googleProvider);
+      const googleEntry = cred?.user?.providerData?.find(
+        (p) => p?.providerId === 'google.com'
+      );
+      const linkedGoogleEmail = String(
+        googleEntry?.email || cred?.user?.email || ''
+      )
+        .trim()
+        .toLowerCase();
+
+      if (typeof auth.currentUser.reload === 'function') {
+        await auth.currentUser.reload().catch(() => {});
+      }
+      setProviderVersion((v) => v + 1);
+
+      if (linkedGoogleEmail && !/@phone\.filedilam\.vn$/i.test(linkedGoogleEmail)) {
+        setLinkedEmail(linkedGoogleEmail);
+        const token = await auth.currentUser.getIdToken();
+        const savePayload = {
+          wsId,
+          displayName:
+            displayName.trim() ||
+            user.displayName ||
+            workspace?.ownerName ||
+            'Chủ tiệm',
+          linkedEmail: linkedGoogleEmail,
+          birthday: birthday.trim(),
+          address:
+            composeFullAddress(address, addressWard, addressProvince) ||
+            address.trim(),
+          province: addressProvince,
+          ward: addressWard,
+          notes: notes.trim(),
+          phone: phone.trim(),
+        };
+        const resp = await fetch('/api/webapp/account-profile', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(savePayload),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok && data?.ok !== false) {
+          onProfileUpdated?.({
+            ...savePayload,
+            linkedEmailVerified: true,
+            linkedEmailVerifiedFor: linkedGoogleEmail,
+            ...(data?.profile && typeof data.profile === 'object' ? data.profile : {}),
+          });
+        }
+        await fetch('/api/webapp/sync-profile', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            email: user.email || '',
+            displayName: user.displayName || '',
+          }),
+        }).catch(() => {});
+        if (typeof onRefreshEmailStatus === 'function') {
+          await onRefreshEmailStatus().catch(() => {});
+        }
+      }
+
+      const okMsg = linkedGoogleEmail
+        ? `Đã liên kết Google (${linkedGoogleEmail}). Từ nay bạn có thể đăng nhập 1 chạm bằng Google hoặc SĐT.`
+        : 'Đã liên kết tài khoản Google thành công.';
+      setGoogleLinkSuccess(okMsg);
+      onToast?.('Đã liên kết tài khoản Google.', 'success');
+    } catch (err) {
+      const code = String(err?.code || '').toLowerCase();
+      let msg = '';
+      if (
+        code === 'auth/credential-already-in-use' ||
+        code === 'auth/email-already-in-use'
+      ) {
+        msg = 'Gmail này đã có tài khoản riêng — hãy đăng nhập Google để vào đúng shop.';
+      } else if (code === 'auth/provider-already-linked') {
+        msg = 'Tài khoản này đã được liên kết với Google.';
+      } else if (code === 'auth/popup-closed-by-user') {
+        msg = 'Bạn đã đóng cửa sổ liên kết Google.';
+      } else {
+        msg = translateAppError(err, 'Không thể liên kết Google lúc này. Vui lòng thử lại.');
+      }
+      setGoogleLinkError(msg);
+      onToast?.(msg, 'error');
+    } finally {
+      setGoogleLinkBusy(false);
     }
   };
 
@@ -752,6 +876,11 @@ export default function AccountPage({
       } else {
         const cred = EmailAuthProvider.credential(user.email, newPassword);
         await linkWithCredential(auth.currentUser, cred);
+        if (typeof auth.currentUser.reload === 'function') {
+          await auth.currentUser.reload().catch(() => {});
+        }
+        setProviderVersion((v) => v + 1);
+        setShowGooglePwdCallout(false);
         const msg = 'Đã thiết lập mật khẩu đăng nhập cho tài khoản.';
         setPassSuccess(msg);
         onToast?.(msg, 'success');
@@ -962,6 +1091,20 @@ export default function AccountPage({
                         placeholder="0938 134 576"
                         className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
+                      {isGoogleOnly && (showGooglePwdCallout || Boolean(sourceProfile?.phone)) && (
+                        <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 text-xs text-slate-900 flex items-center justify-between gap-2 flex-wrap">
+                          <span>
+                            Để đăng nhập thêm bằng Số điện thoại + Mật khẩu, hãy thiết lập mật khẩu cho tài khoản.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={openPasswordDrawer}
+                            className="font-semibold text-[var(--fdl-primary-text)] hover:underline whitespace-nowrap shrink-0"
+                          >
+                            Thiết lập mật khẩu
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1033,6 +1176,46 @@ export default function AccountPage({
                           ? 'Giữ nguyên đăng nhập bằng SĐT, dùng Gmail này để xác thực và khôi phục mật khẩu.'
                           : 'Email đăng nhập chính của tài khoản.'}
                       </p>
+                      {isPhoneAuthAccount && roleMode === 'owner' && user && (
+                        <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
+                          {hasGoogleProvider ? (
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                              <span>Đã liên kết đăng nhập 1 chạm bằng Google</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={googleLinkBusy}
+                              onClick={handleLinkGoogleProvider}
+                              className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5 transition"
+                            >
+                              <Zap className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                              <span>
+                                {googleLinkBusy
+                                  ? 'Đang liên kết Google...'
+                                  : 'Liên kết Google (1 chạm)'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {googleLinkError && (
+                        <div
+                          role="alert"
+                          className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600"
+                        >
+                          {googleLinkError}
+                        </div>
+                      )}
+                      {googleLinkSuccess && (
+                        <div
+                          role="status"
+                          className="border-l-2 border-[var(--fdl-primary)] pl-3 py-0.5 text-xs font-medium text-[var(--fdl-primary-text)]"
+                        >
+                          {googleLinkSuccess}
+                        </div>
+                      )}
                       {(roleMode === 'staff' || roleMode === 'manager') && (
                         <div className="border-l-2 border-slate-300 pl-3 py-0.5 text-[11px] font-light text-slate-900">
                           Không bắt buộc xác thực Gmail — tài khoản nhân viên đăng nhập bằng SĐT + Mật khẩu do Chủ tiệm cấp.
@@ -1188,6 +1371,38 @@ export default function AccountPage({
                       </button>
                     )}
                   </div>
+
+                  {isPhoneAuthAccount && roleMode === 'owner' && user && (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3">
+                      <div className="space-y-1 min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 flex items-center gap-2">
+                          <Zap className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" strokeWidth={1.6} />
+                          <span>Liên kết đăng nhập nhanh bằng Google</span>
+                        </div>
+                        <p className="text-xs font-light text-slate-900 leading-relaxed">
+                          {hasGoogleProvider
+                            ? 'Tài khoản SĐT của bạn đã được gắn Google — có thể dùng cả SĐT lẫn nút Đăng nhập Google vào cùng 1 cửa hàng.'
+                            : 'Gắn Gmail Google vào đúng tài khoản Chủ tiệm này để sau này bấm Đăng nhập Google 1 chạm vẫn vào đúng shop cũ.'}
+                        </p>
+                      </div>
+
+                      {hasGoogleProvider ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fdl-primary-text)] shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                          <span>Đã liên kết</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={googleLinkBusy}
+                          onClick={handleLinkGoogleProvider}
+                          className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-60 text-[var(--fdl-primary-text)] text-xs font-semibold whitespace-nowrap shrink-0 transition"
+                        >
+                          {googleLinkBusy ? 'Đang liên kết...' : 'Liên kết Google'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
             </div>
           </section>

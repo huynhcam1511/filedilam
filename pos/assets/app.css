@@ -667,6 +667,9 @@ video {
 .z-50 {
   z-index: 50;
 }
+.z-\[110\] {
+  z-index: 110;
+}
 .z-\[60\] {
   z-index: 60;
 }
@@ -678,6 +681,9 @@ video {
 }
 .z-\[95\] {
   z-index: 95;
+}
+.col-span-1 {
+  grid-column: span 1 / span 1;
 }
 .col-span-2 {
   grid-column: span 2 / span 2;
@@ -706,6 +712,14 @@ video {
 .-mx-5 {
   margin-left: -1.25rem;
   margin-right: -1.25rem;
+}
+.mx-0\.5 {
+  margin-left: 0.125rem;
+  margin-right: 0.125rem;
+}
+.mx-4 {
+  margin-left: 1rem;
+  margin-right: 1rem;
 }
 .mx-5 {
   margin-left: 1.25rem;
@@ -777,6 +791,9 @@ video {
 }
 .mr-1\.5 {
   margin-right: 0.375rem;
+}
+.mr-2 {
+  margin-right: 0.5rem;
 }
 .mt-0\.5 {
   margin-top: 0.125rem;
@@ -919,6 +936,9 @@ video {
 .h-\[100dvh\] {
   height: 100dvh;
 }
+.h-\[min\(560px\2c calc\(100dvh-120px\)\)\] {
+  height: min(560px, calc(100dvh - 120px));
+}
 .h-auto {
   height: auto;
 }
@@ -996,6 +1016,9 @@ video {
 }
 .min-h-\[32px\] {
   min-height: 32px;
+}
+.min-h-\[36px\] {
+  min-height: 36px;
 }
 .min-h-\[44px\] {
   min-height: 44px;
@@ -1197,6 +1220,9 @@ video {
 .max-w-4xl {
   max-width: 56rem;
 }
+.max-w-5xl {
+  max-width: 64rem;
+}
 .max-w-\[132px\] {
   max-width: 132px;
 }
@@ -1245,8 +1271,14 @@ video {
 .max-w-\[32px\] {
   max-width: 32px;
 }
+.max-w-\[390px\] {
+  max-width: 390px;
+}
 .max-w-\[400px\] {
   max-width: 400px;
+}
+.max-w-\[440px\] {
+  max-width: 440px;
 }
 .max-w-\[540px\] {
   max-width: 540px;
@@ -1476,6 +1508,9 @@ video {
 .gap-6 {
   gap: 1.5rem;
 }
+.gap-8 {
+  gap: 2rem;
+}
 .gap-x-2 {
   -moz-column-gap: 0.5rem;
        column-gap: 0.5rem;
@@ -1582,6 +1617,9 @@ video {
   border-top-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));
   border-bottom-width: calc(1px * var(--tw-divide-y-reverse));
 }
+.divide-dashed > :not([hidden]) ~ :not([hidden]) {
+  border-style: dashed;
+}
 .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
   --tw-divide-opacity: 1;
   border-color: rgb(241 245 249 / var(--tw-divide-opacity, 1));
@@ -1592,6 +1630,10 @@ video {
 }
 .divide-slate-200\/70 > :not([hidden]) ~ :not([hidden]) {
   border-color: rgb(226 232 240 / 0.7);
+}
+.divide-slate-300 > :not([hidden]) ~ :not([hidden]) {
+  --tw-divide-opacity: 1;
+  border-color: rgb(203 213 225 / var(--tw-divide-opacity, 1));
 }
 .divide-slate-50 > :not([hidden]) ~ :not([hidden]) {
   --tw-divide-opacity: 1;
@@ -1889,6 +1931,10 @@ video {
   --tw-bg-opacity: 1;
   background-color: rgb(254 242 242 / var(--tw-bg-opacity, 1));
 }
+.bg-rose-100 {
+  --tw-bg-opacity: 1;
+  background-color: rgb(255 228 230 / var(--tw-bg-opacity, 1));
+}
 .bg-rose-50 {
   --tw-bg-opacity: 1;
   background-color: rgb(255 241 242 / var(--tw-bg-opacity, 1));
@@ -2027,6 +2073,10 @@ video {
   -o-object-fit: cover;
      object-fit: cover;
 }
+.object-\[72\%_20\%\] {
+  -o-object-position: 72% 20%;
+     object-position: 72% 20%;
+}
 .p-0 {
   padding: 0px;
 }
@@ -2103,6 +2153,10 @@ video {
   padding-left: 1.5rem;
   padding-right: 1.5rem;
 }
+.px-8 {
+  padding-left: 2rem;
+  padding-right: 2rem;
+}
 .py-0 {
   padding-top: 0px;
   padding-bottom: 0px;
@@ -2126,6 +2180,10 @@ video {
 .py-12 {
   padding-top: 3rem;
   padding-bottom: 3rem;
+}
+.py-16 {
+  padding-top: 4rem;
+  padding-bottom: 4rem;
 }
 .py-2 {
   padding-top: 0.5rem;
@@ -2303,6 +2361,9 @@ video {
 .align-middle {
   vertical-align: middle;
 }
+.align-text-bottom {
+  vertical-align: text-bottom;
+}
 .font-heading {
   font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
 }
@@ -2324,6 +2385,9 @@ video {
 }
 .text-\[16px\] {
   font-size: 16px;
+}
+.text-\[28px\] {
+  font-size: 28px;
 }
 .text-base {
   font-size: 1rem;
@@ -2479,6 +2543,9 @@ video {
   --tw-text-opacity: 1;
   color: rgb(12 74 110 / var(--tw-text-opacity, 1));
 }
+.text-slate-100\/90 {
+  color: rgb(241 245 249 / 0.9);
+}
 .text-slate-300 {
   --tw-text-opacity: 1;
   color: rgb(203 213 225 / var(--tw-text-opacity, 1));
@@ -2509,6 +2576,9 @@ video {
 }
 .text-slate-900\/60 {
   color: rgb(15 23 42 / 0.6);
+}
+.text-transparent {
+  color: transparent;
 }
 .text-violet-700 {
   --tw-text-opacity: 1;
@@ -3177,6 +3247,10 @@ body.fdl-app-locked {
   pointer-events: none;
 }
 
+.disabled\:cursor-default:disabled {
+  cursor: default;
+}
+
 .disabled\:cursor-not-allowed:disabled {
   cursor: not-allowed;
 }
@@ -3296,6 +3370,10 @@ body.fdl-app-locked {
     min-height: 38px;
   }
 
+  .sm\:w-56 {
+    width: 14rem;
+  }
+
   .sm\:w-72 {
     width: 18rem;
   }
@@ -3400,8 +3478,9 @@ body.fdl-app-locked {
     padding: 1.5rem;
   }
 
-  .sm\:p-8 {
-    padding: 2rem;
+  .sm\:px-2\.5 {
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
   }
 
   .sm\:px-3 {
@@ -3419,6 +3498,16 @@ body.fdl-app-locked {
     padding-right: 1.5rem;
   }
 
+  .sm\:px-8 {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+
+  .sm\:py-10 {
+    padding-top: 2.5rem;
+    padding-bottom: 2.5rem;
+  }
+
   .sm\:pl-3 {
     padding-left: 0.75rem;
   }
@@ -3433,6 +3522,10 @@ body.fdl-app-locked {
 
   .sm\:text-right {
     text-align: right;
+  }
+
+  .sm\:text-\[26px\] {
+    font-size: 26px;
   }
 
   .sm\:text-base {
@@ -3527,6 +3620,10 @@ body.fdl-app-locked {
 
   .md\:pb-0 {
     padding-bottom: 0px;
+  }
+
+  .md\:text-\[11px\] {
+    font-size: 11px;
   }
 
   .md\:text-\[13px\] {
@@ -3672,6 +3769,10 @@ body.fdl-app-locked {
 
   .lg\:gap-10 {
     gap: 2.5rem;
+  }
+
+  .lg\:gap-14 {
+    gap: 3.5rem;
   }
 
   .lg\:gap-8 {

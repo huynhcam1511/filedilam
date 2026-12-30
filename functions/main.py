@@ -2276,6 +2276,14 @@ def _mask_email(email_str: str) -> str:
         masked_local = f"{local[0]}***"
     return f"{masked_local}@{domain}"
 
+def _mask_phone(phone_str: str) -> str:
+    digits = normalize_vietnam_phone(phone_str)
+    if not digits:
+        return ""
+    if len(digits) <= 6:
+        return f"{digits[:2]}***"
+    return f"{digits[:3]}***{digits[-3:]}"
+
 def _send_password_reset_email(to_email: str, reset_link: str, display_name: str = "") -> bool:
     if not _is_valid_real_email(to_email) or not reset_link:
         return False
@@ -4725,6 +4733,93 @@ def api(req: https_fn.Request) -> https_fn.Response:
         existing = ent_doc.to_dict() if ent_doc.exists else {}
         apps_map = dict(existing.get("apps") or {})
 
+        if is_token_email_verified:
+            conflict_uid = ""
+            conflict_phone = ""
+
+            def _resolve_conflict_phone(target_uid: str, hint_phone: str = "", hint_auth_email: str = "") -> str:
+                p = normalize_vietnam_phone(hint_phone)
+                if not p and str(hint_auth_email or "").lower().endswith("@phone.filedilam.vn"):
+                    p = normalize_vietnam_phone(str(hint_auth_email).split("@")[0])
+                if not p and target_uid:
+                    try:
+                        c_ent = db.collection("webapp_entitlements").document(target_uid).get()
+                        if c_ent.exists:
+                            ced = c_ent.to_dict() or {}
+                            p = normalize_vietnam_phone(ced.get("phone") or "")
+                            if not p and str(ced.get("email") or "").lower().endswith("@phone.filedilam.vn"):
+                                p = normalize_vietnam_phone(str(ced.get("email")).split("@")[0])
+                    except Exception:
+                        pass
+                if not p and target_uid:
+                    try:
+                        c_ws = list(db.collection("webapp_workspaces").where("ownerUid", "==", target_uid).limit(1).stream())
+                        if c_ws:
+                            cop = (c_ws[0].to_dict() or {}).get("ownerProfile") or {}
+                            if isinstance(cop, dict):
+                                p = normalize_vietnam_phone(cop.get("phone") or "")
+                    except Exception:
+                        pass
+                return _mask_phone(p) if p else ""
+
+            existing_alias = db.collection("accountAliases").document(_alias_key_email(token_email)).get()
+            if existing_alias.exists:
+                ea = existing_alias.to_dict() or {}
+                ea_uid = str(ea.get("uid") or "").strip()
+                if ea_uid and ea_uid != uid and ea.get("active", True) is not False:
+                    conflict_uid = ea_uid
+                    conflict_phone = _resolve_conflict_phone(
+                        ea_uid,
+                        str(ea.get("phone") or ""),
+                        str(ea.get("authEmail") or ""),
+                    )
+
+            if not conflict_uid:
+                try:
+                    ent_conflicts = list(
+                        db.collection("webapp_entitlements").where("linkedEmail", "==", token_email).limit(5).stream()
+                    )
+                    for ec in ent_conflicts:
+                        if ec.id != uid:
+                            ced = ec.to_dict() or {}
+                            conflict_uid = ec.id
+                            conflict_phone = _resolve_conflict_phone(
+                                ec.id,
+                                str(ced.get("phone") or ""),
+                                str(ced.get("email") or ""),
+                            )
+                            break
+                except Exception:
+                    pass
+
+            if not conflict_uid:
+                try:
+                    ws_conflicts = list(
+                        db.collection("webapp_workspaces")
+                        .where("ownerProfile.linkedEmail", "==", token_email)
+                        .limit(5)
+                        .stream()
+                    )
+                    for wc in ws_conflicts:
+                        wd = wc.to_dict() or {}
+                        w_owner = str(wd.get("ownerUid") or "").strip()
+                        if w_owner and w_owner != uid:
+                            cop = wd.get("ownerProfile") if isinstance(wd.get("ownerProfile"), dict) else {}
+                            conflict_uid = w_owner
+                            conflict_phone = _resolve_conflict_phone(w_owner, str(cop.get("phone") or ""))
+                            break
+                except Exception:
+                    pass
+
+            if conflict_uid:
+                return json_response({
+                    "ok": False,
+                    "conflict": True,
+                    "error": "GMAIL_LINKED_TO_OTHER_UID",
+                    "linkedUid": conflict_uid,
+                    "maskedPhone": conflict_phone,
+                }, 409)
+
         # Tự động gộp quyền đang chờ (webapp_pending_entitlements/{email}) nếu khách đã thanh toán trước khi đăng nhập
         claimed_pending = False
         if email and "@" in email:
@@ -4784,7 +4879,22 @@ def api(req: https_fn.Request) -> https_fn.Response:
         synced_linked_email = str(profile_doc.get("linkedEmail") or existing.get("linkedEmail") or "").strip().lower()
         synced_verified = bool(profile_doc.get("linkedEmailVerified") if is_token_email_verified else existing.get("linkedEmailVerified"))
         synced_verified_for = str(profile_doc.get("linkedEmailVerifiedFor") or existing.get("linkedEmailVerifiedFor") or "").strip().lower()
+        ws_snaps = []
         if is_token_email_verified:
+            try:
+                db.collection("accountAliases").document(_alias_key_email(token_email)).set({
+                    "uid": uid,
+                    "authEmail": email,
+                    "hasRealEmail": True,
+                    "linkedEmail": token_email,
+                    "linkedEmailVerified": True,
+                    "aliasType": "email",
+                    "aliasValue": token_email,
+                    "active": True,
+                    "updatedAt": now,
+                }, merge=True)
+            except Exception:
+                pass
             try:
                 ws_snaps = list(db.collection("webapp_workspaces").where("ownerUid", "==", uid).limit(5).stream())
                 for ws_snap in ws_snaps:
@@ -4812,22 +4922,57 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         }, merge=True)
             except Exception:
                 pass
-        elif not synced_linked_email:
+        else:
             try:
                 ws_snaps = list(db.collection("webapp_workspaces").where("ownerUid", "==", uid).limit(1).stream())
-                if ws_snaps:
+                if ws_snaps and not synced_linked_email:
                     op = (ws_snaps[0].to_dict() or {}).get("ownerProfile") or {}
                     if isinstance(op, dict):
                         synced_linked_email = str(op.get("linkedEmail") or "").strip().lower()
                         synced_verified = bool(op.get("linkedEmailVerified"))
                         synced_verified_for = str(op.get("linkedEmailVerifiedFor") or "").strip().lower()
-                else:
+                elif not ws_snaps and not synced_linked_email:
                     smap = db.collection("staffWorkspaceMap").document(uid).get()
                     if smap.exists:
                         sd = smap.to_dict() or {}
                         synced_linked_email = str(sd.get("linkedEmail") or "").strip().lower()
                         synced_verified = bool(sd.get("linkedEmailVerified"))
                         synced_verified_for = str(sd.get("linkedEmailVerifiedFor") or "").strip().lower()
+            except Exception:
+                pass
+
+        owner_phone = ""
+        for ws_snap in ws_snaps:
+            op = (ws_snap.to_dict() or {}).get("ownerProfile") or {}
+            if isinstance(op, dict) and op.get("phone"):
+                owner_phone = normalize_vietnam_phone(str(op.get("phone") or ""))
+                if owner_phone:
+                    break
+        if not owner_phone and existing.get("phone"):
+            owner_phone = normalize_vietnam_phone(str(existing.get("phone") or ""))
+        if not owner_phone and email.endswith("@phone.filedilam.vn"):
+            owner_phone = normalize_vietnam_phone(email.split("@")[0])
+        if owner_phone:
+            try:
+                p_alias_ref = db.collection("accountAliases").document(_alias_key_phone(owner_phone))
+                p_alias_doc = p_alias_ref.get()
+                p_alias_data = p_alias_doc.to_dict() if p_alias_doc.exists else {}
+                p_alias_uid = str(p_alias_data.get("uid") or "").strip()
+                if not p_alias_doc.exists or not p_alias_uid or p_alias_uid == uid or p_alias_data.get("active") is False:
+                    effective_linked = synced_linked_email or (token_email if is_token_email_verified else "")
+                    p_alias_ref.set({
+                        "uid": uid,
+                        "authEmail": email,
+                        "hasRealEmail": bool(effective_linked or _is_valid_real_email(email)),
+                        "linkedEmail": effective_linked,
+                        "aliasType": "phone",
+                        "aliasValue": owner_phone,
+                        "phone": owner_phone,
+                        "active": True,
+                        "updatedAt": now,
+                    }, merge=True)
+                if existing.get("phone") != owner_phone:
+                    ent_ref.set({"phone": owner_phone, "updatedAt": now}, merge=True)
             except Exception:
                 pass
         is_verified_match = bool(
@@ -5797,10 +5942,14 @@ def api(req: https_fn.Request) -> https_fn.Response:
             return json_response({"error": "USER_NOT_FOUND"}, 404)
 
         auth_email = str(getattr(auth_user, "email", "") or caller.get("email") or "").strip().lower()
+        token_email = str(caller.get("email") or auth_email or "").strip().lower()
+        is_real_auth_email = _is_valid_real_email(token_email)
         data = req.get_json(silent=True) or {}
         ws_id = str(data.get("wsId") or "").strip()
         display_name = str(data.get("displayName") or "").strip()[:100]
         linked_email = str(data.get("linkedEmail") or "").strip().lower()[:150]
+        if not linked_email and is_real_auth_email:
+            linked_email = token_email
         birthday = str(data.get("birthday") or "").strip()[:30]
         address = str(data.get("address") or "").strip()[:300]
         notes = str(data.get("notes") or "").strip()[:500]
@@ -5831,8 +5980,14 @@ def api(req: https_fn.Request) -> https_fn.Response:
             existing_p_alias = db.collection("accountAliases").document(_alias_key_phone(effective_phone)).get()
             if existing_p_alias.exists:
                 epa = existing_p_alias.to_dict() or {}
-                if epa.get("uid") and epa.get("uid") != uid:
+                if epa.get("uid") and epa.get("uid") != uid and epa.get("active", True) is not False:
                     return json_response({"error": "PHONE_ALREADY_IN_USE"}, 409)
+            try:
+                other_p_u = auth.get_user_by_email(f"{effective_phone}@phone.filedilam.vn")
+                if other_p_u and other_p_u.uid != uid:
+                    return json_response({"error": "PHONE_ALREADY_IN_USE"}, 409)
+            except Exception:
+                pass
 
         ws_ref = None
         ws_data = {}
@@ -5892,6 +6047,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
             prev_verified = bool(prev_op.get("linkedEmailVerified"))
             prev_verified_for = str(prev_op.get("linkedEmailVerifiedFor") or "").strip().lower()
             if linked_email and linked_email == old_linked_email and prev_verified and prev_verified_for == linked_email:
+                next_linked_verified = True
+                next_linked_verified_for = linked_email
+            elif linked_email and is_real_auth_email and linked_email == token_email and caller.get("email_verified") is True:
                 next_linked_verified = True
                 next_linked_verified_for = linked_email
             else:
@@ -5960,14 +6118,19 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 map_patch["phone"] = effective_phone
             map_ref.set(map_patch, merge=True)
 
-        db.collection("webapp_entitlements").document(uid).set({
+        ent_patch = {
             "linkedEmail": linked_email,
             "linkedEmailVerified": next_linked_verified,
             "linkedEmailVerifiedFor": next_linked_verified_for,
             "updatedAt": now,
-        }, merge=True)
+        }
+        if effective_phone:
+            ent_patch["phone"] = effective_phone
+        elif raw_phone == "" and old_phone and not auth_email.endswith("@phone.filedilam.vn"):
+            ent_patch["phone"] = ""
+        db.collection("webapp_entitlements").document(uid).set(ent_patch, merge=True)
 
-        if old_linked_email and old_linked_email != linked_email:
+        if old_linked_email and old_linked_email != linked_email and not (is_real_auth_email and old_linked_email == token_email):
             old_alias_ref = db.collection("accountAliases").document(_alias_key_email(old_linked_email))
             old_alias_doc = old_alias_ref.get()
             if old_alias_doc.exists and (old_alias_doc.to_dict() or {}).get("uid") == uid:
@@ -5979,12 +6142,13 @@ def api(req: https_fn.Request) -> https_fn.Response:
             if old_p_doc.exists and (old_p_doc.to_dict() or {}).get("uid") == uid:
                 old_p_ref.delete()
 
-        has_real_email = bool(linked_email) or _is_valid_real_email(auth_email)
+        effective_alias_linked_email = linked_email or (auth_email if _is_valid_real_email(auth_email) else "")
+        has_real_email = bool(effective_alias_linked_email)
         alias_payload = {
             "uid": uid,
             "authEmail": auth_email,
             "hasRealEmail": has_real_email,
-            "linkedEmail": linked_email,
+            "linkedEmail": effective_alias_linked_email,
             "active": True,
             "updatedAt": now,
         }
@@ -5993,14 +6157,14 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 **alias_payload,
                 "aliasType": "email",
                 "aliasValue": linked_email,
-            })
+            }, merge=True)
         if effective_phone:
             db.collection("accountAliases").document(_alias_key_phone(effective_phone)).set({
                 **alias_payload,
                 "aliasType": "phone",
                 "aliasValue": effective_phone,
                 "phone": effective_phone,
-            })
+            }, merge=True)
 
         return json_response({"ok": True, "profile": profile_out})
 

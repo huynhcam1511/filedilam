@@ -318,7 +318,14 @@ export function HrStaffPage({
 
   const effectiveCustomRoles = useMemo(() => {
     const src = Array.isArray(roles) && roles.length > 0 ? roles : localRolesFallback;
-    return src.filter((r) => r && r.active !== false);
+    return src.filter(
+      (r) =>
+        r &&
+        r.active !== false &&
+        r.status !== 'cancelled' &&
+        !r.deletedAt &&
+        !r.deletedAtMs
+    );
   }, [roles, localRolesFallback]);
 
   const allRolesList = useMemo(() => {
@@ -357,12 +364,18 @@ export function HrStaffPage({
   };
 
   const deleteCustomRoleDoc = async (roleId) => {
-    const softArchive = roleMode !== 'owner' && !isDemoMode;
+    const softArchive = true;
     if (typeof onDeleteSubdoc === 'function') {
       return onDeleteSubdoc('roles', roleId, { softArchive });
     }
     await deleteWorkspaceSubdoc(wsId, 'roles', roleId, { isDemoMode, softArchive });
-    setLocalRolesFallback((prev) => prev.filter((x) => x.id !== roleId));
+    setLocalRolesFallback((prev) =>
+      prev.map((x) =>
+        x.id === roleId
+          ? { ...x, active: false, status: 'cancelled', deletedAtMs: Date.now() }
+          : x
+      )
+    );
   };
 
   const handleToggleRolePermission = async (empRole, permKey) => {
@@ -431,6 +444,7 @@ export function HrStaffPage({
       const payload = {
         ...(editingRoleDoc || {}),
         id: roleId,
+        isDemo: editingRoleDoc?.isDemo !== undefined ? editingRoleDoc.isDemo : false,
         name: cleanName,
         description: roleFormDesc.trim(),
         baseTemplate: roleFormBase,
@@ -485,8 +499,18 @@ export function HrStaffPage({
   };
 
   const availableBranches = useMemo(() => {
-    const list = catalogs?.warehouses || workspace?.masterCatalogs?.warehouses;
-    if (Array.isArray(list) && list.length > 0) return list;
+    const rawList = catalogs?.warehouses || workspace?.masterCatalogs?.warehouses;
+    const list = Array.isArray(rawList)
+      ? rawList.filter(
+          (w) =>
+            w &&
+            w.active !== false &&
+            w.status !== 'cancelled' &&
+            !w.deletedAt &&
+            !w.deletedAtMs
+        )
+      : [];
+    if (list.length > 0) return list;
     return [{ id: 'KHO-100001', name: 'Kho chính cửa hàng' }];
   }, [catalogs?.warehouses, workspace?.masterCatalogs?.warehouses]);
 
@@ -637,7 +661,10 @@ export function HrStaffPage({
   const filteredStaff = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (staffList || []).filter((emp) => {
-      const isCancelled = emp.status === 'cancelled';
+      const isCancelled =
+        emp.active === false ||
+        emp.status === 'cancelled' ||
+        Boolean(emp.deletedAt || emp.deletedAtMs);
       if (staffStatusFilter === 'active' && isCancelled) return false;
       if (staffStatusFilter === 'cancelled' && !isCancelled) return false;
       const empHasLogin = hasStaffLogin(emp);
@@ -661,7 +688,20 @@ export function HrStaffPage({
   );
 
   const loginQuotaCheck = useMemo(
-    () => canAssignStaffLogin((staffList || []).filter((e) => e.status !== 'cancelled'), editingId, form.accessRole, limits),
+    () =>
+      canAssignStaffLogin(
+        (staffList || []).filter(
+          (e) =>
+            e &&
+            e.active !== false &&
+            e.status !== 'cancelled' &&
+            !e.deletedAt &&
+            !e.deletedAtMs
+        ),
+        editingId,
+        form.accessRole,
+        limits
+      ),
     [staffList, editingId, form.accessRole, limits]
   );
 
@@ -819,6 +859,7 @@ export function HrStaffPage({
     }
 
     const payload = {
+      isDemo: editingEmp?.isDemo !== undefined ? editingEmp.isDemo : false,
       name: form.name.trim(),
       phone: cleanPhone || form.phone.trim(),
       role: form.role.trim() || (form.accessRole === 'manager' ? 'Quản lý' : 'Thu ngân'),
@@ -868,7 +909,7 @@ export function HrStaffPage({
       }
       showToastMsg(`Đã lưu hồ sơ ${payload.name} (${editingId}).`);
     } else {
-      const emp = { id: targetStaffId, ...payload };
+      const emp = { id: targetStaffId, isDemo: false, ...payload };
       onLocalStaffAdd?.(emp);
       if (user?.uid && wsId && roleMode === 'owner') {
         setDoc(
@@ -1266,7 +1307,10 @@ export function HrStaffPage({
               const empHasLogin = hasStaffLogin(emp);
               const empLocked = Boolean(emp.accountLocked);
               const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
-              const isCancelled = emp.status === 'cancelled';
+              const isCancelled =
+                emp.status === 'cancelled' ||
+                emp.active === false ||
+                Boolean(emp.deletedAt || emp.deletedAtMs);
               const isInactive = isCancelled || emp.status === 'inactive';
               return (
                 <MobileListRow
@@ -1335,7 +1379,10 @@ export function HrStaffPage({
                       : Number(emp.payPerShift ?? emp.shiftRate ?? 0);
                 const rateSuffix = empSalaryType === 'hourly' ? '/giờ' : empSalaryType === 'monthly' ? '/tháng' : '/ca';
                 const commRate = Number(emp.commissionRate) || 0;
-                const isCancelled = emp.status === 'cancelled';
+                const isCancelled =
+                  emp.status === 'cancelled' ||
+                  emp.active === false ||
+                  Boolean(emp.deletedAt || emp.deletedAtMs);
                 const isInactive = isCancelled || emp.status === 'inactive';
                 const menuOpen = openMenuId === emp.id;
                 const isExpanded = expandedStaffId === emp.id;
@@ -1875,7 +1922,10 @@ export function HrStaffPage({
               const empHasLogin = hasStaffLogin(emp);
               const empLocked = Boolean(emp.accountLocked);
               const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
-              const isCancelled = emp.status === 'cancelled';
+              const isCancelled =
+                emp.status === 'cancelled' ||
+                emp.active === false ||
+                Boolean(emp.deletedAt || emp.deletedAtMs);
               const isInactive = isCancelled || emp.status === 'inactive';
               return (
                 <MobileListRow
@@ -1939,7 +1989,16 @@ export function HrStaffPage({
                           placeholder="-- Trống --"
                           options={[
                             { value: '', label: '-- Trống --' },
-                            ...staffList.filter((emp) => emp.status !== 'cancelled').map((emp) => ({ value: emp.name, label: emp.name })),
+                            ...staffList
+                              .filter(
+                                (emp) =>
+                                  emp &&
+                                  emp.active !== false &&
+                                  emp.status !== 'cancelled' &&
+                                  !emp.deletedAt &&
+                                  !emp.deletedAtMs
+                              )
+                              .map((emp) => ({ value: emp.name, label: emp.name })),
                           ]}
                         />
                       </td>
@@ -1966,7 +2025,13 @@ export function HrStaffPage({
             {allRolesList.map((r) => {
               const isSelected = activeSelectedRole?.id === r.id;
               const memberCount = (staffList || []).filter(
-                (emp) => emp.status !== 'cancelled' && (emp.accessRole || 'staff') === r.id
+                (emp) =>
+                  emp &&
+                  emp.active !== false &&
+                  emp.status !== 'cancelled' &&
+                  !emp.deletedAt &&
+                  !emp.deletedAtMs &&
+                  (emp.accessRole || 'staff') === r.id
               ).length;
               return (
                 <div
@@ -2863,7 +2928,12 @@ export function HrStaffPage({
             if (typeof onLocalStaffDelete === 'function') {
               onLocalStaffDelete(confirmDeleteEmp.id);
             } else {
-              onLocalStaffUpdate?.(confirmDeleteEmp.id, { status: 'cancelled', active: false, loginEnabled: false });
+              onLocalStaffUpdate?.(confirmDeleteEmp.id, {
+                status: 'cancelled',
+                active: false,
+                loginEnabled: false,
+                deletedAtMs: Date.now(),
+              });
             }
             showToastMsg(`Đã chuyển hồ sơ nhân sự ${confirmDeleteEmp.name} sang Đã hủy.`);
           }
@@ -2938,7 +3008,15 @@ export function HrPayrollPage({
   }, [openMenuId]);
 
   const activeStaffList = useMemo(
-    () => (staffList || []).filter((e) => e && e.status !== 'cancelled'),
+    () =>
+      (staffList || []).filter(
+        (e) =>
+          e &&
+          e.active !== false &&
+          e.status !== 'cancelled' &&
+          !e.deletedAt &&
+          !e.deletedAtMs
+      ),
     [staffList]
   );
 
@@ -2962,7 +3040,10 @@ export function HrPayrollPage({
 
   const filteredAttendance = useMemo(() => {
     return (attendance || []).filter((a) => {
-      const isCancelled = a.status === 'cancelled';
+      const isCancelled =
+        a.active === false ||
+        a.status === 'cancelled' ||
+        Boolean(a.deletedAt || a.deletedAtMs);
       if (attStatusFilter === 'active' && isCancelled) return false;
       if (attStatusFilter === 'cancelled' && !isCancelled) return false;
       if (staffFilter !== 'ALL' && a.staffName !== staffFilter) return false;
@@ -2978,6 +3059,15 @@ export function HrPayrollPage({
     const set = new Set();
     const targetMonthLabel = monthFilter !== 'ALL' ? `${monthFilter.slice(5, 7)}/${monthFilter.slice(0, 4)}` : '';
     (cashbook || []).forEach((c) => {
+      if (
+        !c ||
+        c.active === false ||
+        c.status === 'cancelled' ||
+        c.deletedAt ||
+        c.deletedAtMs
+      ) {
+        return;
+      }
       if (c.payrollEmpId && (!c.payrollMonth || c.payrollMonth === monthFilter)) {
         set.add(c.payrollEmpId);
       } else if (targetMonthLabel && c.type === 'out' && String(c.title || '').includes(targetMonthLabel)) {
@@ -2993,7 +3083,14 @@ export function HrPayrollPage({
 
   const payrollRows = useMemo(() => {
     const activeMonth = monthFilter === 'ALL' ? '' : monthFilter;
-    const validAttendance = (attendance || []).filter((a) => a && a.status !== 'cancelled');
+    const validAttendance = (attendance || []).filter(
+      (a) =>
+        a &&
+        a.active !== false &&
+        a.status !== 'cancelled' &&
+        !a.deletedAt &&
+        !a.deletedAtMs
+    );
     return activeStaffList.map((emp) => ({
       emp,
       calc: computeEmployeePayroll(emp, validAttendance, roster, activeMonth, orders),
@@ -3086,7 +3183,7 @@ export function HrPayrollPage({
       setMsg(`Đã cập nhật chấm công ${editingAtt.id} (${hours}h).`);
     } else {
       const id = `ATD-${Date.now().toString().slice(-6)}`;
-      const rec = { id, ...payload };
+      const rec = { id, isDemo: false, ...payload };
       onLocalAttendanceAdd?.(rec);
       if (user?.uid && wsId) {
         setDoc(doc(db, 'webapp_workspaces', wsId, 'attendance', id), {
@@ -3120,12 +3217,12 @@ export function HrPayrollPage({
 
   const handleCancelAttendance = (att) => {
     if (!att) return;
-    const patch = { status: 'cancelled' };
+    const patch = { active: false, status: 'cancelled', deletedAtMs: Date.now() };
     onLocalAttendanceUpdate?.(att.id, patch);
     if (user?.uid && wsId) {
       setDoc(
         doc(db, 'webapp_workspaces', wsId, 'attendance', att.id),
-        { ...patch, updatedAt: serverTimestamp() },
+        { ...patch, deletedAt: serverTimestamp(), updatedAt: serverTimestamp() },
         { merge: true }
       ).catch(() => {});
     }
@@ -3140,6 +3237,7 @@ export function HrPayrollPage({
     const txnId = `TXN-${Date.now().toString().slice(-6)}`;
     const entry = {
       id: txnId,
+      isDemo: false,
       type: 'out',
       expenseGroup: 'Nhân viên',
       category: 'Nhân viên',
@@ -3284,7 +3382,10 @@ export function HrPayrollPage({
             {filteredAttendance.map((att) => {
               const displayDate = att.dateStr || formatIsoToVn(att.date);
               const computedHours = Number(att.hours) || computeAttendanceHours(att.checkIn, att.checkOut);
-              const isCancelled = att.status === 'cancelled';
+              const isCancelled =
+                att.status === 'cancelled' ||
+                att.active === false ||
+                Boolean(att.deletedAt || att.deletedAtMs);
               return (
                 <MobileListRow
                   key={`mob-att-${att.id}`}
@@ -3328,7 +3429,10 @@ export function HrPayrollPage({
               {filteredAttendance.map((att) => {
                 const displayDate = att.dateStr || formatIsoToVn(att.date);
                 const computedHours = Number(att.hours) || computeAttendanceHours(att.checkIn, att.checkOut);
-                const isCancelled = att.status === 'cancelled';
+                const isCancelled =
+                  att.status === 'cancelled' ||
+                  att.active === false ||
+                  Boolean(att.deletedAt || att.deletedAtMs);
                 const menuOpen = openMenuId === `att_${att.id}`;
                 return (
                   <tr

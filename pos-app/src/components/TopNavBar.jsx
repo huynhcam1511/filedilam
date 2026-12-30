@@ -63,6 +63,7 @@ export default function TopNavBar({
   onOpenThemeSettings,
   onSwitchIndustry,
   onBackToPortal,
+  onOpenTrial,
   onSignInGoogle,
   onSignOut,
   onInspectOrder,
@@ -421,10 +422,10 @@ export default function TopNavBar({
               </button>
               <button
                 type="button"
-                onClick={() => onSignInGoogle?.()}
+                onClick={() => (onOpenTrial ? onOpenTrial() : onSignInGoogle?.())}
                 className="h-8 px-2.5 sm:px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition shrink-0"
               >
-                <span>Đăng nhập</span>
+                <span>Đăng ký</span>
               </button>
             </div>
           ) : (

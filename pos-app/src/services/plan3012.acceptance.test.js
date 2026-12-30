@@ -82,6 +82,11 @@ async function loadComponentModule(relPathFromSrc, { forceSupportOpen = false, f
       build.onLoad({ filter: /^firebase-pkg-stub$/, namespace: 'p3012' }, () => ({
         contents: `
           const noop = () => {};
+          export const getApps = () => [];
+          export const initializeApp = () => ({});
+          export const getFirestore = () => ({});
+          export const initializeFirestore = () => ({});
+          export const memoryLocalCache = () => ({});
           export const doc = noop;
           export const collection = noop;
           export const getDoc = async () => ({ exists: () => false, data: () => ({}) });
@@ -95,18 +100,27 @@ async function loadComponentModule(relPathFromSrc, { forceSupportOpen = false, f
           export const where = () => ({});
           export const orderBy = () => ({});
           export const limit = () => ({});
+          export const arrayUnion = (...args) => args;
           export const increment = (n) => n;
           export const serverTimestamp = () => ({});
           export const writeBatch = () => ({ set: noop, delete: noop, commit: async () => {} });
           export const runTransaction = async () => {};
+          export const getAuth = () => ({ currentUser: null });
+          export const setPersistence = async () => {};
+          export const browserLocalPersistence = {};
+          export const browserSessionPersistence = {};
+          export const onAuthStateChanged = () => noop;
           export const EmailAuthProvider = { credential: noop };
           export const linkWithCredential = async () => {};
+          export const linkWithPopup = async () => ({ user: null });
           export const reauthenticateWithCredential = async () => {};
-          export const reauthenticateWithPopup = async () => {};
+          export const reauthenticateWithPopup = async () => ({ user: null });
           export const updatePassword = async () => {};
           export const updateProfile = async () => {};
           export const sendEmailVerification = async () => {};
           export const signInWithEmailAndPassword = async () => ({ user: null });
+          export const signInWithPopup = async () => ({ user: null });
+          export const signOut = async () => {};
           export const GoogleAuthProvider = function GoogleAuthProvider() {};
         `,
         loader: 'js',

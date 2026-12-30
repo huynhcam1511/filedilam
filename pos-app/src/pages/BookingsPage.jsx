@@ -24,6 +24,7 @@ import {
   saveWorkspaceSubdoc,
 } from '../services/posStore';
 import { getTodayKey } from '../services/quota';
+import { isSoftDeletedRecord } from '../services/setupProgress';
 import { translateAppError } from '../services/errorMessages';
 import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
 
@@ -121,7 +122,7 @@ export default function BookingsPage({
   const [saving, setSaving] = useState(false);
 
   const customerPartners = useMemo(
-    () => (partners || []).filter((p) => p && p.kind !== 'supplier'),
+    () => (partners || []).filter((p) => p && p.kind !== 'supplier' && !isSoftDeletedRecord(p)),
     [partners]
   );
 
@@ -130,12 +131,18 @@ export default function BookingsPage({
       (products || []).filter(
         (p) =>
           p &&
+          !isSoftDeletedRecord(p) &&
           !p.isMaterial &&
           !p.isSemiFinished &&
           !String(p.id || '').startsWith('MAT-') &&
           !String(p.id || '').startsWith('SEM-')
       ),
     [products]
+  );
+
+  const activeStaffList = useMemo(
+    () => (staffList || []).filter((s) => s && !isSoftDeletedRecord(s)),
+    [staffList]
   );
 
   // SideDrawer state
@@ -151,7 +158,7 @@ export default function BookingsPage({
       customerPhone: '',
       bookingDate: getTodayDmy(),
       bookingTime: '09:00',
-      staffId: staffList[0]?.id || '',
+      staffId: activeStaffList[0]?.id || '',
       status: 'confirmed',
       pickProductId: firstProd?.id || '',
       items: firstProd
@@ -168,7 +175,7 @@ export default function BookingsPage({
       depositMethod: 'cash',
       note: '',
     };
-  }, [bookableProducts, staffList]);
+  }, [bookableProducts, activeStaffList]);
 
   const isCreateBookingMode = Boolean(drawerOpen && !editingBooking);
   const {
@@ -241,8 +248,9 @@ export default function BookingsPage({
     let arrivedCount = 0;
     let totalDeposit = 0;
     activeBookings.forEach((b) => {
-      const st = b.status || 'confirmed';
-      if (st !== 'cancelled' && b.active !== false) {
+      const isDeleted = isSoftDeletedRecord(b);
+      const st = isDeleted ? 'cancelled' : b.status || 'confirmed';
+      if (!isDeleted && st !== 'cancelled') {
         totalActive += 1;
         totalDeposit += Math.max(0, Number(b.depositAmount) || 0);
       }
@@ -260,7 +268,7 @@ export default function BookingsPage({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return activeBookings.filter((b) => {
-      const st = b.status === 'cancelled' || b.active === false ? 'cancelled' : b.status || 'confirmed';
+      const st = isSoftDeletedRecord(b) ? 'cancelled' : b.status || 'confirmed';
       if (statusTab === 'all' && st === 'cancelled') return false;
       if (statusTab === 'pending' && st !== 'pending') return false;
       if (statusTab === 'confirmed' && st !== 'confirmed') return false;
@@ -392,9 +400,11 @@ export default function BookingsPage({
     const alreadyHadDepositTxn = Boolean(editingBooking?.depositTxnId);
     const shouldCreateDepositTxn = depositNum > 0 && !alreadyHadDepositTxn;
 
+    const isCancelledStatus = formStatus === 'cancelled';
     const payload = {
       ...(editingBooking || {}),
       id: bookingId,
+      isDemo: editingBooking?.isDemo !== undefined ? editingBooking.isDemo : false,
       customerId: formCustomerId || '',
       customerName: cleanName,
       customerPhone: formCustomerPhone.trim(),
@@ -417,7 +427,10 @@ export default function BookingsPage({
         : formDepositMethod,
       ...(editingBooking?.depositTxnId ? { depositTxnId: editingBooking.depositTxnId } : {}),
       note: formNote.trim(),
-      active: true,
+      active: !isCancelledStatus,
+      ...(isCancelledStatus
+        ? { deletedAt: new Date().toISOString(), deletedAtMs: Date.now() }
+        : { deletedAt: null, deletedAtMs: null }),
     };
 
     setSaving(true);
@@ -477,7 +490,11 @@ export default function BookingsPage({
     const { booking } = confirmAction;
     setSaving(true);
     try {
-      await persistBooking({ ...booking, status: 'cancelled', active: false }, false);
+      if (typeof onDeleteSubdoc === 'function') {
+        await onDeleteSubdoc('bookings', booking.id, { softArchive: true });
+      } else {
+        await deleteWorkspaceSubdoc(wsId, 'bookings', booking.id, { isDemoMode, softArchive: true });
+      }
       onLogAudit?.('CANCEL', 'Đặt lịch & Lịch hẹn', `Hủy lịch hẹn ${booking.id} (${booking.customerName})`);
       onToast?.(`Đã hủy lịch hẹn ${booking.id}.`, 'success');
     } catch (err) {
@@ -541,7 +558,7 @@ export default function BookingsPage({
             onChange={setStaffFilter}
             options={[
               { value: 'ALL', label: 'Tất cả' },
-              ...staffList.map((s) => ({ value: s.id || s.name, label: s.name })),
+              ...activeStaffList.map((s) => ({ value: s.id || s.name, label: s.name })),
             ]}
           />
 
@@ -616,7 +633,7 @@ export default function BookingsPage({
           emptyText="Chưa có lịch hẹn nào phù hợp bộ lọc."
         >
           {filtered.map((b) => {
-            const stKey = b.status === 'cancelled' || b.active === false ? 'cancelled' : b.status || 'confirmed';
+            const stKey = isSoftDeletedRecord(b) ? 'cancelled' : b.status || 'confirmed';
             const stMeta = STATUS_META[stKey] || STATUS_META.confirmed;
             return (
               <MobileListRow
@@ -671,7 +688,7 @@ export default function BookingsPage({
               </tr>
             ) : (
               filtered.map((b) => {
-                const stKey = b.status === 'cancelled' || b.active === false ? 'cancelled' : b.status || 'confirmed';
+                const stKey = isSoftDeletedRecord(b) ? 'cancelled' : b.status || 'confirmed';
                 const stMeta = STATUS_META[stKey] || STATUS_META.confirmed;
                 const dep = Math.max(0, Number(b.depositAmount) || 0);
                 const itemSummary = (b.items || []).map((it) => `${it.name} (x${it.qty || 1})`).join(', ');
@@ -987,7 +1004,7 @@ export default function BookingsPage({
             onChange={(v) => updateActiveForm({ staffId: v })}
             options={[
               { value: '', label: '-- Chưa phân công --' },
-              ...staffList.map((s) => ({
+              ...activeStaffList.map((s) => ({
                 value: s.id,
                 label: `${s.name}${s.role ? ` (${s.role})` : ''}`,
               })),

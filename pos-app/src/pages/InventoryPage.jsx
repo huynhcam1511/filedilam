@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import * as XLSX from 'xlsx';
 import {
   AlertTriangle,
@@ -10,6 +10,7 @@ import {
   MoreVertical,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   Settings,
   Shield,
@@ -26,9 +27,20 @@ import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import { loadSecurityConfig } from '../services/auditLog';
-import { canCreateProduct, canUseProAction, computeMaxAssemblableQty, computeRecipeCost, computeRecipeRetailValue } from '../services/quota';
+import { canCreateProduct, canUseProAction, computeMaxAssemblableQty, computeRecipeCost, computeRecipeRetailValue, getTodayKey } from '../services/quota';
 import { translateAppError } from '../services/errorMessages';
 import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
+import {
+  addOrMergeLot,
+  deductLotsFefo,
+  formatExpiryDmy,
+  generateVariantMatrix,
+  getExpiryAlertMeta,
+  getNearestExpiryLot,
+  normalizeExpiryIso,
+  sortLotsFefo,
+  sumVariantStocks,
+} from '../services/inventoryLots';
 
 const fmtVndInput = (val) => {
   const n = Number(String(val ?? '').replace(/[^\d]/g, ''));
@@ -129,6 +141,444 @@ function ProductThumbnail({ product }) {
       title={product?.displayName || product?.name || ''}
     >
       {visual.initials}
+    </div>
+  );
+}
+
+function FefoLotsEditor({
+  trackExpiry,
+  onToggleTrackExpiry,
+  lots = [],
+  onChangeLots,
+  baseCost = 0,
+  todayIso = '',
+}) {
+  const safeLots = Array.isArray(lots) ? lots : [];
+  const activeCount = safeLots.filter((l) => l && l.active !== false && l.status !== 'cancelled').length;
+
+  const handleAddLot = () => {
+    const nextId = `LOT-${String((Date.now() + safeLots.length * 11) % 1000000).padStart(6, '0')}`;
+    onChangeLots([
+      ...safeLots,
+      {
+        id: nextId,
+        lotCode: '',
+        expiryDate: '',
+        expiryDisplay: '',
+        qty: 0,
+        cost: Math.max(0, Number(baseCost) || 0),
+        active: true,
+        createdAtMs: Date.now(),
+      },
+    ]);
+    if (!trackExpiry) onToggleTrackExpiry(true);
+  };
+
+  const updateLotAt = (idx, patch) => {
+    onChangeLots(safeLots.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  };
+
+  const orderedEntries = useMemo(() => {
+    const indexed = safeLots.map((lot, idx) => ({ lot, idx }));
+    const activePositive = sortLotsFefo(
+      indexed.filter(({ lot }) => lot && lot.active !== false && lot.status !== 'cancelled' && Number(lot.qty) > 0).map(({ lot, idx }) => ({ ...lot, _origIdx: idx }))
+    );
+    const usedIndices = new Set(activePositive.map((l) => l._origIdx));
+    const rest = indexed.filter(({ idx }) => !usedIndices.has(idx));
+    return [...activePositive.map((l) => ({ lot: l, idx: l._origIdx })), ...rest];
+  }, [safeLots]);
+
+  return (
+    <div className="pt-3 border-t border-slate-100 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <label className="flex items-center gap-2 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={Boolean(trackExpiry)}
+            onChange={(e) => onToggleTrackExpiry(e.target.checked)}
+            className="accent-[var(--fdl-primary)] w-4 h-4"
+          />
+          <span className="text-xs font-semibold text-slate-900">
+            Theo dõi Số lô &amp; Hạn sử dụng (FEFO)
+          </span>
+        </label>
+        {(trackExpiry || safeLots.length > 0) && (
+          <button
+            type="button"
+            onClick={handleAddLot}
+            className="h-7 px-2.5 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+          >
+            <Plus className="w-3 h-3" /> Thêm lô
+          </button>
+        )}
+      </div>
+
+      {(trackExpiry || safeLots.length > 0) && (
+        <div className="space-y-2">
+          {orderedEntries.length === 0 ? (
+            <div className="text-[11px] font-light text-slate-900">
+              Chưa có lô hàng nào. Bấm &ldquo;Thêm lô&rdquo; hoặc nhập kho kèm Số lô &amp; HSD để tự động trừ kho theo FEFO.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 border-t border-slate-100">
+              {orderedEntries.map(({ lot, idx }) => {
+                const isArchived = lot.active === false || lot.status === 'cancelled';
+                const dispVal = lot.expiryDisplay !== undefined ? lot.expiryDisplay : formatExpiryDmy(lot.expiryDate);
+                const isoVal = normalizeExpiryIso(dispVal || lot.expiryDate);
+                const alert = getExpiryAlertMeta(isoVal, todayIso, 30);
+                return (
+                  <div key={lot.id || idx} className={`py-2 space-y-1.5 ${isArchived ? 'opacity-50' : ''}`}>
+                    <div className="grid grid-cols-12 gap-1.5 items-center">
+                      <input
+                        type="text"
+                        disabled={isArchived}
+                        value={lot.lotCode || ''}
+                        onChange={(e) => updateLotAt(idx, { lotCode: e.target.value })}
+                        placeholder="Số lô (VD: L01)"
+                        className="col-span-4 h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs font-mono disabled:bg-slate-50"
+                      />
+                      <input
+                        type="text"
+                        disabled={isArchived}
+                        value={dispVal}
+                        onChange={(e) => updateLotAt(idx, { expiryDisplay: e.target.value })}
+                        onBlur={() => {
+                          const norm = normalizeExpiryIso(dispVal);
+                          if (norm) {
+                            updateLotAt(idx, { expiryDate: norm, expiryDisplay: formatExpiryDmy(norm) });
+                          }
+                        }}
+                        placeholder="dd/mm/yyyy"
+                        className="col-span-4 h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs font-mono disabled:bg-slate-50"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        disabled={isArchived}
+                        value={lot.qty ?? 0}
+                        onChange={(e) => updateLotAt(idx, { qty: Math.max(0, Number(e.target.value) || 0) })}
+                        placeholder="SL"
+                        className="col-span-3 h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs text-right tabular-nums disabled:bg-slate-50"
+                      />
+                      <button
+                        type="button"
+                        title={isArchived ? 'Khôi phục lô' : 'Hủy lô'}
+                        onClick={() =>
+                          updateLotAt(
+                            idx,
+                            isArchived
+                              ? { active: true, status: 'active' }
+                              : { active: false, status: 'cancelled' }
+                          )
+                        }
+                        className={`col-span-1 h-8 rounded-lg flex items-center justify-center ${
+                          isArchived ? 'text-slate-600 hover:bg-slate-100' : 'text-rose-600 hover:bg-rose-50'
+                        }`}
+                      >
+                        {isArchived ? <RotateCcw className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                    {!isArchived && alert.level !== 'none' && (
+                      <div className="flex items-center gap-1.5 text-[11px]">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            alert.level === 'expired'
+                              ? 'bg-rose-500'
+                              : alert.level === 'expiring_soon'
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-600' // semantic-status
+                          }`}
+                        />
+                        <span
+                          className={
+                            alert.level === 'expired'
+                              ? 'text-rose-600 font-semibold'
+                              : alert.level === 'expiring_soon'
+                              ? 'text-amber-700 font-semibold'
+                              : 'text-emerald-700' // semantic-status
+                          }
+                        >
+                          {alert.label}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {activeCount > 0 && (
+            <div className="text-[11px] font-light text-slate-900">
+              Hệ thống tự động ưu tiên xuất bán lô có hạn sử dụng gần nhất trước (FEFO).
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function VariantsMatrixEditor({
+  variants = [],
+  onChangeVariants,
+  matrixSizes = '',
+  onChangeMatrixSizes,
+  matrixColors = '',
+  onChangeMatrixColors,
+  basePrice = 0,
+  baseCost = 0,
+  baseSku = '',
+  variantPlaceholder = 'VD: Size M / Trắng',
+}) {
+  const safeVariants = Array.isArray(variants) ? variants : [];
+  const isMatrixMode = safeVariants.some(
+    (v) => v && (Boolean(v.size) || Boolean(v.color) || v.stock !== undefined)
+  );
+  const totalVariantStock = isMatrixMode ? sumVariantStocks(safeVariants) : 0;
+
+  const handleGenerateMatrix = () => {
+    if (!String(matrixSizes || '').trim() && !String(matrixColors || '').trim()) return;
+    const generated = generateVariantMatrix({
+      sizes: matrixSizes,
+      colors: matrixColors,
+      basePrice: Number(basePrice) || 0,
+      baseCost: Number(baseCost) || 0,
+      baseSku,
+      existingVariants: safeVariants,
+    });
+    onChangeVariants(generated);
+  };
+
+  return (
+    <div className="space-y-2.5 pt-3 border-t border-slate-100">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <span className="text-xs font-bold text-slate-800">Size, Màu &amp; Biến thể</span>
+          {isMatrixMode && (
+            <span className="ml-2 text-[11px] font-semibold text-[var(--fdl-primary-text)] tabular-nums">
+              Tổng tồn: {totalVariantStock}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            onChangeVariants([
+              ...safeVariants,
+              isMatrixMode
+                ? {
+                    id: `VAR-${String((Date.now() + safeVariants.length * 13) % 1000000).padStart(6, '0')}`,
+                    name: '',
+                    size: '',
+                    color: '',
+                    sku: '',
+                    barcode: '',
+                    price: Math.max(0, Number(basePrice) || 0),
+                    extraPrice: 0,
+                    cost: Math.max(0, Number(baseCost) || 0),
+                    stock: 0,
+                    active: true,
+                  }
+                : { name: '', extraPrice: 5000, active: true },
+            ])
+          }
+          className="h-7 px-2.5 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+        >
+          <Plus className="w-3 h-3" /> Thêm biến thể
+        </button>
+      </div>
+
+      <div className="grid grid-cols-12 gap-1.5 items-end">
+        <div className="col-span-4">
+          <label className="block text-[11px] font-medium text-slate-700 mb-1">Size</label>
+          <input
+            type="text"
+            value={matrixSizes}
+            onChange={(e) => onChangeMatrixSizes(e.target.value)}
+            placeholder="S, M, L, XL"
+            className="w-full h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs"
+          />
+        </div>
+        <div className="col-span-5">
+          <label className="block text-[11px] font-medium text-slate-700 mb-1">Màu sắc</label>
+          <input
+            type="text"
+            value={matrixColors}
+            onChange={(e) => onChangeMatrixColors(e.target.value)}
+            placeholder="Đen, Trắng"
+            className="w-full h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={handleGenerateMatrix}
+          className="col-span-3 h-8 px-2 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold whitespace-nowrap"
+        >
+          Tạo ma trận
+        </button>
+      </div>
+
+      {safeVariants.length > 0 && (
+        <div className="divide-y divide-slate-100 border-t border-slate-100">
+          {safeVariants.map((v, i) => {
+            const isArchived = v.active === false || v.status === 'cancelled';
+            const rowIsMatrix =
+              Boolean(v.size) || Boolean(v.color) || v.stock !== undefined || Boolean(v.sku) || Boolean(v.barcode);
+            if (!rowIsMatrix) {
+              return (
+                <div key={v.id || i} className={`py-2 grid grid-cols-12 gap-2 items-center ${isArchived ? 'opacity-50' : ''}`}>
+                  <input
+                    type="text"
+                    disabled={isArchived}
+                    value={v.name || ''}
+                    onChange={(e) =>
+                      onChangeVariants(safeVariants.map((it, idx) => (idx === i ? { ...it, name: e.target.value } : it)))
+                    }
+                    placeholder={variantPlaceholder}
+                    className="col-span-6 h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs"
+                  />
+                  <input
+                    type="number"
+                    disabled={isArchived}
+                    value={v.extraPrice ?? 0}
+                    onChange={(e) =>
+                      onChangeVariants(safeVariants.map((it, idx) => (idx === i ? { ...it, extraPrice: e.target.value } : it)))
+                    }
+                    placeholder="+đ"
+                    className="col-span-4 h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs text-right tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    title={isArchived ? 'Khôi phục' : 'Ngừng áp dụng'}
+                    onClick={() =>
+                      onChangeVariants(
+                        safeVariants.map((it, idx) =>
+                          idx === i
+                            ? isArchived
+                              ? { ...it, active: true, status: 'active' }
+                              : { ...it, active: false, status: 'cancelled' }
+                            : it
+                        )
+                      )
+                    }
+                    className={`col-span-2 h-8 rounded-lg flex items-center justify-center ${
+                      isArchived ? 'text-slate-600 hover:bg-slate-100' : 'text-rose-600 hover:bg-rose-50'
+                    }`}
+                  >
+                    {isArchived ? <RotateCcw className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <div key={v.id || i} className={`py-2 space-y-1.5 ${isArchived ? 'opacity-50' : ''}`}>
+                <div className="grid grid-cols-12 gap-1.5 items-center">
+                  <input
+                    type="text"
+                    disabled={isArchived}
+                    value={v.size || ''}
+                    onChange={(e) => {
+                      const nextSize = e.target.value;
+                      onChangeVariants(
+                        safeVariants.map((it, idx) =>
+                          idx === i
+                            ? { ...it, size: nextSize, name: [nextSize.trim(), String(it.color || '').trim()].filter(Boolean).join(' / ') || it.name }
+                            : it
+                        )
+                      );
+                    }}
+                    placeholder="Size"
+                    className="col-span-3 h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs"
+                  />
+                  <input
+                    type="text"
+                    disabled={isArchived}
+                    value={v.color || ''}
+                    onChange={(e) => {
+                      const nextColor = e.target.value;
+                      onChangeVariants(
+                        safeVariants.map((it, idx) =>
+                          idx === i
+                            ? { ...it, color: nextColor, name: [String(it.size || '').trim(), nextColor.trim()].filter(Boolean).join(' / ') || it.name }
+                            : it
+                        )
+                      );
+                    }}
+                    placeholder="Màu"
+                    className="col-span-3 h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    disabled={isArchived}
+                    value={v.price ?? basePrice}
+                    onChange={(e) =>
+                      onChangeVariants(safeVariants.map((it, idx) => (idx === i ? { ...it, price: Math.max(0, Number(e.target.value) || 0) } : it)))
+                    }
+                    placeholder="Giá bán"
+                    className="col-span-3 h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs text-right tabular-nums"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    disabled={isArchived}
+                    value={v.stock ?? 0}
+                    onChange={(e) =>
+                      onChangeVariants(safeVariants.map((it, idx) => (idx === i ? { ...it, stock: Math.max(0, Number(e.target.value) || 0) } : it)))
+                    }
+                    placeholder="Tồn"
+                    className="col-span-2 h-8 px-2 rounded-lg border border-slate-200 text-base md:text-xs text-right font-semibold tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    title={isArchived ? 'Khôi phục biến thể' : 'Ẩn / Ngừng bán biến thể'}
+                    onClick={() =>
+                      onChangeVariants(
+                        safeVariants.map((it, idx) =>
+                          idx === i
+                            ? isArchived
+                              ? { ...it, active: true, status: 'active' }
+                              : { ...it, active: false, status: 'cancelled' }
+                            : it
+                        )
+                      )
+                    }
+                    className={`col-span-1 h-8 rounded-lg flex items-center justify-center ${
+                      isArchived ? 'text-slate-600 hover:bg-slate-100' : 'text-rose-600 hover:bg-rose-50'
+                    }`}
+                  >
+                    {isArchived ? <RotateCcw className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="text"
+                    disabled={isArchived}
+                    value={v.sku || ''}
+                    onChange={(e) =>
+                      onChangeVariants(safeVariants.map((it, idx) => (idx === i ? { ...it, sku: e.target.value } : it)))
+                    }
+                    placeholder="SKU biến thể"
+                    className="h-7 px-2 rounded border border-slate-200 text-base md:text-[11px] font-mono"
+                  />
+                  <input
+                    type="text"
+                    disabled={isArchived}
+                    value={v.barcode || ''}
+                    onChange={(e) =>
+                      onChangeVariants(safeVariants.map((it, idx) => (idx === i ? { ...it, barcode: e.target.value } : it)))
+                    }
+                    placeholder="Mã vạch biến thể"
+                    className="h-7 px-2 rounded border border-slate-200 text-base md:text-[11px] font-mono"
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -242,6 +692,7 @@ export default function InventoryPage({
   }, [catalogs]);
   const [query, setQuery] = useState('');
   const [stockKindFilter, setStockKindFilter] = useState('all'); // 'all' | 'prd' | 'sem' | 'mat'
+  const [expiryFilter, setExpiryFilter] = useState('ALL'); // 'ALL' | 'expired' | 'expiring_soon' | 'ok'
   const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'cancelled' | 'all'
   const [drawerMode, setDrawerMode] = useState(null); // null | 'product' | 'edit' | 'settings' | 'recipe' | 'waste' | 'prep' | 'stocktake'
   const [prepTargetId, setPrepTargetId] = useState('');
@@ -279,6 +730,10 @@ export default function InventoryPage({
   const [editTarget, setEditTarget] = useState(null);
   const [editOutOfStock, setEditOutOfStock] = useState(false);
   const [editVariants, setEditVariants] = useState([]);
+  const [editTrackExpiry, setEditTrackExpiry] = useState(false);
+  const [editLots, setEditLots] = useState([]);
+  const [editMatrixSizes, setEditMatrixSizes] = useState('');
+  const [editMatrixColors, setEditMatrixColors] = useState('');
   const [recipeTarget, setRecipeTarget] = useState(null);
   const [recipeIsMaterial, setRecipeIsMaterial] = useState(false);
   const [recipeRows, setRecipeRows] = useState([]);
@@ -353,6 +808,11 @@ export default function InventoryPage({
       imageUrl: '',
       newRecipeRows: [],
       deductMode: kind === 'MAT' ? 'recipe' : 'finished',
+      trackExpiry: false,
+      lots: [],
+      variants: [],
+      matrixSizes: '',
+      matrixColors: '',
     };
   }, [isMaterialsMode, catalogCategoryOptions, unitOptions]);
 
@@ -398,6 +858,12 @@ export default function InventoryPage({
   const cImageUrl = createDraft.imageUrl || '';
   const cNewRecipeRows = Array.isArray(createDraft.newRecipeRows) ? createDraft.newRecipeRows : [];
   const cDeductMode = createDraft.deductMode || 'finished';
+  const cTrackExpiry = Boolean(createDraft.trackExpiry);
+  const cLots = Array.isArray(createDraft.lots) ? createDraft.lots : [];
+  const cVariants = Array.isArray(createDraft.variants) ? createDraft.variants : [];
+  const cMatrixSizes = createDraft.matrixSizes || '';
+  const cMatrixColors = createDraft.matrixColors || '';
+  const todayIso = getTodayKey();
 
   const [shopName, setShopName] = useState(workspace?.shopName || '');
   const [bankBin, setBankBin] = useState(workspace?.bankBin || '970422');
@@ -478,25 +944,112 @@ export default function InventoryPage({
     setSessionValidityDays(Number(prod.sessionValidityDays) > 0 ? String(prod.sessionValidityDays) : '');
     setImageUrl(prod.imageUrl || prod.image || '');
     setEditOutOfStock(!!prod.isOutOfStock);
-    setEditVariants(Array.isArray(prod.variants) ? prod.variants.map((v) => ({ ...v })) : []);
+    const loadedVariants = Array.isArray(prod.variants)
+      ? prod.variants.map((v) => ({ ...v }))
+      : [];
+    const loadedLots = Array.isArray(prod.lots)
+      ? prod.lots.map((l) => ({
+          ...l,
+          expiryDisplay: l.expiryDisplay ?? formatExpiryDmy(l.expiryDate),
+        }))
+      : [];
+    setEditVariants(loadedVariants);
+    setEditTrackExpiry(Boolean(prod.trackExpiry || loadedLots.length > 0));
+    setEditLots(loadedLots);
+    setEditMatrixSizes(
+      Array.from(new Set(loadedVariants.map((v) => String(v.size || '').trim()).filter(Boolean))).join(', ')
+    );
+    setEditMatrixColors(
+      Array.from(new Set(loadedVariants.map((v) => String(v.color || '').trim()).filter(Boolean))).join(', ')
+    );
     setEditPhotoError('');
-    setShowEditTier2(false);
+    setShowEditTier2(
+      Boolean(
+        prod.trackExpiry ||
+          loadedLots.length > 0 ||
+          loadedVariants.some((v) => v.size || v.color || v.stock !== undefined)
+      )
+    );
     setDrawerMode('edit');
   };
+
+  const normalizeEditableLots = (rawLots = []) =>
+    (Array.isArray(rawLots) ? rawLots : [])
+      .filter((l) => l && (String(l.lotCode || '').trim() || String(l.expiryDisplay || l.expiryDate || '').trim() || Number(l.qty) > 0))
+      .map((l, idx) => {
+        const expIso = normalizeExpiryIso(l.expiryDisplay ?? l.expiryDate);
+        const lotCode =
+          String(l.lotCode || '').trim() ||
+          (expIso ? `LOT-${expIso.replace(/-/g, '')}` : `LOT-${String((Date.now() + idx) % 1000000).padStart(6, '0')}`);
+        return {
+          id: l.id || `LOT-${String((Date.now() + idx * 13) % 1000000).padStart(6, '0')}`,
+          lotCode,
+          expiryDate: expIso,
+          mfgDate: normalizeExpiryIso(l.mfgDate),
+          qty: Math.max(0, Number(l.qty) || 0),
+          cost: Math.max(0, Number(l.cost) || 0),
+          stockInId: l.stockInId || '',
+          active: l.active !== false && l.status !== 'cancelled',
+          ...(l.status === 'cancelled' ? { status: 'cancelled' } : {}),
+          createdAtMs: Number(l.createdAtMs) || Date.now(),
+        };
+      });
+
+  const normalizeEditableVariants = (rawVariants = []) =>
+    (Array.isArray(rawVariants) ? rawVariants : [])
+      .filter((v) => v && (String(v.name || '').trim() || String(v.size || '').trim() || String(v.color || '').trim()))
+      .map((v, idx) => {
+        const size = String(v.size || '').trim();
+        const color = String(v.color || '').trim();
+        const composedName = String(v.name || '').trim() || [size, color].filter(Boolean).join(' / ');
+        const hasStockMatrix =
+          Boolean(size || color) ||
+          v.stock !== undefined ||
+          Boolean(v.sku) ||
+          Boolean(v.barcode) ||
+          v.price !== undefined;
+        if (!hasStockMatrix) {
+          return {
+            name: composedName,
+            extraPrice: Number(v.extraPrice) || 0,
+            active: v.active !== false && v.status !== 'cancelled',
+          };
+        }
+        return {
+          id: v.id || `VAR-${String((Date.now() + idx * 17) % 1000000).padStart(6, '0')}`,
+          name: composedName,
+          size,
+          color,
+          sku: String(v.sku || '').trim(),
+          barcode: String(v.barcode || '').trim(),
+          price: Math.max(0, Number(v.price ?? price) || 0),
+          extraPrice: Math.max(0, Number(v.extraPrice) || 0),
+          cost: Math.max(0, Number(v.cost ?? cost) || 0),
+          stock: Math.max(0, Number(v.stock) || 0),
+          active: v.active !== false && v.status !== 'cancelled',
+          ...(v.status === 'cancelled' ? { status: 'cancelled' } : {}),
+        };
+      });
+
+  const hasVariantMatrixStock = (variantsList = []) =>
+    Array.isArray(variantsList) &&
+    variantsList.some((v) => v && (Boolean(v.size) || Boolean(v.color) || v.stock !== undefined));
 
   const handleSaveEditProduct = async (e) => {
     e.preventDefault();
     if (!editTarget || !name.trim()) return;
     const { isMat } = getKindFlags(editTarget);
-    const cleanVariants = editVariants
-      .filter((v) => String(v.name || '').trim())
-      .map((v) => ({ name: String(v.name).trim(), extraPrice: Number(v.extraPrice) || 0 }));
+    const cleanVariants = isMat ? [] : normalizeEditableVariants(editVariants);
+    const cleanLots = normalizeEditableLots(editLots);
     const parsedSessionCount = isMat
       ? 0
       : Math.max(0, Math.min(200, Math.floor(Number(sessionCount) || 0)));
     const parsedSessionValidity = isMat
       ? 0
       : Math.max(0, Math.floor(Number(sessionValidityDays) || 0));
+    const resolvedStock = hasVariantMatrixStock(cleanVariants)
+      ? sumVariantStocks(cleanVariants)
+      : Number(stock) || 0;
     const patch = {
       name: name.trim(),
       displayName: name.trim(),
@@ -508,7 +1061,7 @@ export default function InventoryPage({
       price: Number(price) || 0,
       wholesalePrice: Number(wholesalePrice) || 0,
       cost: Number(cost) || 0,
-      stock: Number(stock) || 0,
+      stock: resolvedStock,
       minStock: minStock === '' ? 5 : Math.max(0, Number(minStock) || 0),
       maxStock: maxStock === '' ? 100 : Math.max(0, Number(maxStock) || 0),
       allowDirectSale: isMat ? false : Boolean(allowDirectSale),
@@ -519,6 +1072,8 @@ export default function InventoryPage({
       note: prodNote.trim(),
       imageUrl: imageUrl || '',
       isOutOfStock: editOutOfStock,
+      trackExpiry: Boolean(editTrackExpiry || cleanLots.length > 0),
+      lots: cleanLots,
       variants: cleanVariants,
     };
     if (typeof onLocalProductPatch === 'function') {
@@ -538,7 +1093,7 @@ export default function InventoryPage({
 
   const openWasteDrawer = (prod = null) => {
     setOpenMenuId(null);
-    setWasteProductId(prod?.id || products[0]?.id || '');
+    setWasteProductId(prod?.id || activeProducts[0]?.id || '');
     setWasteQty('1');
     setWasteReason('Hết hạn cuối ngày');
     setWasteNote('');
@@ -547,17 +1102,23 @@ export default function InventoryPage({
 
   const handleSaveWaste = async (e) => {
     e.preventDefault();
-    const prod = products.find((p) => p.id === wasteProductId);
+    const prod = activeProducts.find((p) => p.id === wasteProductId) || products.find((p) => p.id === wasteProductId);
     const qty = Number(wasteQty) || 0;
     if (!prod || qty <= 0) return;
-    const nextStock = Math.max(0, (Number(prod.stock) || 0) - qty);
+    const nextStock = Math.max(0, Math.round(((Number(prod.stock) || 0) - qty) * 10000) / 10000);
+    const hasLots = Boolean(prod.trackExpiry || (Array.isArray(prod.lots) && prod.lots.length > 0));
+    const nextLots = hasLots ? deductLotsFefo(prod.lots || [], qty).nextLots : null;
+    const wastePatch = {
+      stock: nextStock,
+      ...(nextLots ? { lots: nextLots } : {}),
+    };
     if (typeof onLocalProductPatch === 'function') {
-      onLocalProductPatch(prod.id, { stock: nextStock });
+      onLocalProductPatch(prod.id, wastePatch);
     }
     if (user?.uid && wsId) {
       setDoc(
         doc(db, 'webapp_workspaces', wsId, 'products', prod.id),
-        { id: prod.id, stock: nextStock, updatedAt: serverTimestamp() },
+        { id: prod.id, ...wastePatch, updatedAt: serverTimestamp() },
         { merge: true }
       ).catch(() => {});
       const lossAmount = Math.round((Number(prod.cost) || 0) * qty);
@@ -565,6 +1126,7 @@ export default function InventoryPage({
         const txnId = `TXN-${Date.now().toString().slice(-6)}`;
         setDoc(doc(db, 'webapp_workspaces', wsId, 'cashbook', txnId), {
           id: txnId,
+          isDemo: false,
           type: 'expense',
           category: 'Xuất hủy / Hao hụt',
           amount: lossAmount,
@@ -669,45 +1231,50 @@ export default function InventoryPage({
   }, [priceBooks, localPriceBooks]);
 
   const effectiveCategories = useMemo(
-    () => allCategories.filter((c) => c.active !== false && c.status !== 'cancelled'),
+    () => allCategories.filter((c) => c.active !== false && c.status !== 'cancelled' && !c.deletedAt && !c.deletedAtMs),
     [allCategories]
   );
 
   const effectiveOptionGroups = useMemo(
-    () => allOptionGroups.filter((g) => g.active !== false && g.status !== 'cancelled'),
+    () => allOptionGroups.filter((g) => g.active !== false && g.status !== 'cancelled' && !g.deletedAt && !g.deletedAtMs),
     [allOptionGroups]
   );
 
   const effectiveCombos = useMemo(
-    () => allCombos.filter((c) => c.active !== false && c.status !== 'cancelled'),
+    () => allCombos.filter((c) => c.active !== false && c.status !== 'cancelled' && !c.deletedAt && !c.deletedAtMs),
     [allCombos]
   );
 
   const effectivePriceBooks = useMemo(
-    () => allPriceBooks.filter((b) => b.active !== false && b.status !== 'cancelled'),
+    () => allPriceBooks.filter((b) => b.active !== false && b.status !== 'cancelled' && !b.deletedAt && !b.deletedAtMs),
     [allPriceBooks]
   );
 
   const matchSubStatus = (item) => {
-    const isCancelled = item?.active === false || item?.status === 'cancelled';
+    const isCancelled = item?.active === false || item?.status === 'cancelled' || Boolean(item?.deletedAt || item?.deletedAtMs);
     if (statusFilter === 'active') return !isCancelled;
     if (statusFilter === 'cancelled') return isCancelled;
     return true;
   };
 
+  const isSoftDeletedRecord = (p) =>
+    !p || p.active === false || p.status === 'cancelled' || Boolean(p.deletedAt || p.deletedAtMs);
+
+  const activeProducts = useMemo(
+    () => (products || []).filter((p) => !isSoftDeletedRecord(p)),
+    [products]
+  );
+
   const sellableProducts = useMemo(
     () =>
-      (products || []).filter(
+      activeProducts.filter(
         (p) =>
-          p &&
-          p.active !== false &&
-          p.status !== 'cancelled' &&
           !p.isMaterial &&
           !p.isSemiFinished &&
           !String(p.id || '').startsWith('MAT-') &&
           !String(p.id || '').startsWith('SEM-')
       ),
-    [products]
+    [activeProducts]
   );
 
   const persistSubdoc = async (subcol, payload) => {
@@ -733,7 +1300,7 @@ export default function InventoryPage({
     }
     await deleteWorkspaceSubdoc(wsId, subcol, docId, { isDemoMode, softArchive });
     const updater = (prev) =>
-      prev.map((x) => (x.id === docId ? { ...x, active: false, status: 'cancelled' } : x));
+      prev.map((x) => (x.id === docId ? { ...x, active: false, status: 'cancelled', deletedAtMs: Date.now() } : x));
     if (subcol === 'productCategories') setLocalCategories(updater);
     else if (subcol === 'optionGroups') setLocalOptionGroups(updater);
     else if (subcol === 'combos') setLocalCombos(updater);
@@ -755,6 +1322,8 @@ export default function InventoryPage({
           description: '',
           sortOrder: i + 1,
           active: true,
+          status: 'active',
+          isDemo: false,
         });
       }
       setMsg(`Đã khởi tạo ${baseNames.length} danh mục từ bộ chuẩn.`);
@@ -798,6 +1367,7 @@ export default function InventoryPage({
         sortOrder: Math.max(0, Number(catForm.sortOrder) || 0),
         active: Boolean(catForm.active),
         status: catForm.active ? 'active' : 'cancelled',
+        isDemo: false,
       });
       onLogAudit?.(editingCat ? 'UPDATE' : 'CREATE', 'Danh mục hàng hóa', `${editingCat ? 'Cập nhật' : 'Thêm'} danh mục "${cleanName}" (${catId})`);
       setMsg(editingCat ? `Đã cập nhật danh mục "${cleanName}".` : `Đã thêm danh mục "${cleanName}".`);
@@ -853,6 +1423,7 @@ export default function InventoryPage({
         options: cleanOpts,
         active: Boolean(optForm.active),
         status: optForm.active ? 'active' : 'cancelled',
+        isDemo: false,
       });
       onLogAudit?.(editingOpt ? 'UPDATE' : 'CREATE', 'Nhóm lựa chọn', `${editingOpt ? 'Cập nhật' : 'Thêm'} nhóm "${cleanName}" (${optId})`);
       setMsg(editingOpt ? `Đã cập nhật nhóm "${cleanName}".` : `Đã thêm nhóm lựa chọn "${cleanName}".`);
@@ -925,6 +1496,7 @@ export default function InventoryPage({
         items: cleanItems,
         active: Boolean(comboForm.active),
         status: comboForm.active ? 'active' : 'cancelled',
+        isDemo: false,
       });
       onLogAudit?.(editingCombo ? 'UPDATE' : 'CREATE', 'Combo', `${editingCombo ? 'Cập nhật' : 'Thêm'} Combo "${cleanName}" (${cmbId})`);
       setMsg(editingCombo ? `Đã cập nhật Combo "${cleanName}".` : `Đã thêm Combo "${cleanName}".`);
@@ -991,6 +1563,7 @@ export default function InventoryPage({
         items: cleanItems,
         active: Boolean(pbForm.active),
         status: pbForm.active ? 'active' : 'cancelled',
+        isDemo: false,
       });
       onLogAudit?.(editingPb ? 'UPDATE' : 'CREATE', 'Bảng giá / Thực đơn', `${editingPb ? 'Cập nhật' : 'Thêm'} bảng giá "${cleanName}" (${pbId})`);
       setMsg(editingPb ? `Đã cập nhật bảng giá "${cleanName}".` : `Đã thêm bảng giá "${cleanName}".`);
@@ -1051,6 +1624,43 @@ export default function InventoryPage({
             ? 0
             : 250;
 
+        const rawLotCode = String(r.SoLo ?? r['Số lô'] ?? r.lotCode ?? r.LotCode ?? '').trim();
+        const rawExpiryCell = r.HanSuDung ?? r['Hạn sử dụng'] ?? r.expiryDate ?? r.ExpiryDate ?? '';
+        const normExpiry = normalizeExpiryIso(rawExpiryCell);
+        const rawSizeCell = String(r.Size ?? r.size ?? '').trim();
+        const rawColorCell = String(r.MauSac ?? r['Màu sắc'] ?? r.color ?? r.Color ?? '').trim();
+
+        const hasLots = Boolean(rawLotCode || normExpiry);
+        const initialLots = hasLots
+          ? addOrMergeLot([], {
+              lotCode: rawLotCode,
+              expiryDate: normExpiry,
+              qty: Math.max(0, rawStock),
+              cost: Math.max(0, rawCost),
+            })
+          : [];
+        const hasMatrix = !isMaterialsMode && Boolean(rawSizeCell || rawColorCell);
+        const initialVariants = hasMatrix
+          ? generateVariantMatrix({
+              sizes: rawSizeCell,
+              colors: rawColorCell,
+              basePrice: Math.max(0, rawPrice),
+              baseCost: Math.max(0, rawCost),
+              baseSku: rawSku,
+            }).map((v, vIdx, arr) => {
+              const totalStk = Math.max(0, rawStock);
+              if (arr.length <= 1 || totalStk <= 0) {
+                return { ...v, stock: vIdx === 0 ? totalStk : 0 };
+              }
+              const variantStk = Number.isInteger(totalStk)
+                ? Math.floor(totalStk / arr.length) + (vIdx === 0 ? totalStk % arr.length : 0)
+                : vIdx === 0
+                ? totalStk
+                : 0;
+              return { ...v, stock: variantStk };
+            })
+          : [];
+
         const id = generateRecordId(prefix);
         const storedName = privacyPin ? await encryptText(rawName, privacyPin) : rawName;
         const newProd = {
@@ -1070,6 +1680,8 @@ export default function InventoryPage({
           isMaterial: isMaterialsMode,
           isSemiFinished: false,
           isDemo: false,
+          ...(hasLots ? { trackExpiry: true, lots: initialLots } : {}),
+          ...(initialVariants.length > 0 ? { variants: initialVariants } : {}),
         };
         onLocalProductAdd?.({ ...newProd, displayName: rawName });
         if (user?.uid && wsId) {
@@ -1152,7 +1764,7 @@ export default function InventoryPage({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((p) => {
-      const isCancelled = p.active === false || p.status === 'cancelled';
+      const isCancelled = p.active === false || p.status === 'cancelled' || Boolean(p.deletedAt || p.deletedAtMs);
       if (statusFilter === 'active' && isCancelled) return false;
       if (statusFilter === 'cancelled' && !isCancelled) return false;
       const idStr = String(p.id || '').toUpperCase();
@@ -1179,6 +1791,14 @@ export default function InventoryPage({
         if (!matchComTab) return false;
       }
 
+      if (expiryFilter !== 'ALL') {
+        const nearestLot = getNearestExpiryLot(p.lots);
+        const alert = getExpiryAlertMeta(nearestLot?.expiryDate, todayIso, 30);
+        if (expiryFilter === 'expired' && alert.level !== 'expired') return false;
+        if (expiryFilter === 'expiring_soon' && alert.level !== 'expiring_soon') return false;
+        if (expiryFilter === 'ok' && alert.level !== 'ok') return false;
+      }
+
       const matchQ =
         !q ||
         (p.displayName || p.name || '').toLowerCase().includes(q) ||
@@ -1189,7 +1809,7 @@ export default function InventoryPage({
         (p.category || '').toLowerCase().includes(q);
       return matchQ;
     });
-  }, [products, query, stockKindFilter, statusFilter, isMaterialsMode]);
+  }, [products, query, stockKindFilter, expiryFilter, statusFilter, isMaterialsMode, todayIso]);
 
   const semiFinishedItems = useMemo(
     () =>
@@ -1288,7 +1908,14 @@ export default function InventoryPage({
     const finalCost = cleanRecipe.length > 0 ? autoCost : (Number(cCost) || 0);
     // Thành phẩm SX & Combo không cho nhập tồn tay lúc tạo (tránh tạo tồn ảo khi NVL chưa đủ)
     const isManufacturedOrCombo = cItemKind === 'PRD' && cleanRecipe.length > 0;
-    const finalInitialStock = isManufacturedOrCombo ? 0 : (Number(cStock) || 0);
+    const cleanVariants = cItemKind !== 'MAT' ? normalizeEditableVariants(cVariants) : [];
+    const cleanLots = normalizeEditableLots(cLots);
+    const hasMatrixStock = hasVariantMatrixStock(cleanVariants);
+    const finalInitialStock = isManufacturedOrCombo
+      ? 0
+      : hasMatrixStock
+      ? sumVariantStocks(cleanVariants)
+      : Number(cStock) || 0;
     const storedName = privacyPin ? await encryptText(trimmedName, privacyPin) : trimmedName;
     const parsedSessionCount = cItemKind === 'MAT'
       ? 0
@@ -1319,6 +1946,9 @@ export default function InventoryPage({
       isSemiFinished: cItemKind === 'SEM',
       isDemo: false,
       createdAtMs: Date.now(),
+      trackExpiry: Boolean(cTrackExpiry || cleanLots.length > 0),
+      lots: cleanLots,
+      variants: cleanVariants,
       ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe, deductMode: cDeductMode } : {}),
       note: cProdNote.trim(),
       imageUrl: cImageUrl || '',
@@ -1371,13 +2001,13 @@ export default function InventoryPage({
 
   const handleDeleteProduct = async (id) => {
     setOpenMenuId(null);
-    const patch = { active: false, status: 'cancelled' };
-    onLocalProductPatch?.(id, patch);
+    const nowMs = Date.now();
+    onLocalProductPatch?.(id, { active: false, status: 'cancelled', deletedAtMs: nowMs });
     onLogAudit?.('ARCHIVE', 'Sản phẩm & Định lượng', `Ngừng kinh doanh / Hủy mặt hàng ${id}`);
     if (user?.uid && wsId && !isDemoMode) {
       setDoc(
         doc(db, 'webapp_workspaces', wsId, 'products', id),
-        { ...patch, updatedAt: serverTimestamp() },
+        { active: false, status: 'cancelled', deletedAt: serverTimestamp(), updatedAt: serverTimestamp() },
         { merge: true }
       ).catch(() => {});
     }
@@ -1421,6 +2051,12 @@ export default function InventoryPage({
           : isMat || isSem
           ? 0
           : 250;
+      const nearestLot = getNearestExpiryLot(p.lots);
+      const activeVariants = Array.isArray(p.variants)
+        ? p.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled')
+        : [];
+      const sizeList = Array.from(new Set(activeVariants.map((v) => String(v.size || '').trim()).filter(Boolean)));
+      const colorList = Array.from(new Set(activeVariants.map((v) => String(v.color || '').trim()).filter(Boolean)));
       return {
         Ma: p.id,
         TenSanPham: p.displayName || p.name,
@@ -1430,6 +2066,10 @@ export default function InventoryPage({
         GiaVon: p.cost || 0,
         TonKho: p.stock || 0,
         TrongLuongGram: wVal,
+        SoLo: nearestLot?.lotCode || '',
+        HanSuDung: nearestLot ? formatExpiryDmy(nearestLot.expiryDate) : '',
+        Size: sizeList.join(', '),
+        MauSac: colorList.join(', '),
       };
     });
     const orderRows = (orders || []).map((o) => ({
@@ -1515,25 +2155,38 @@ export default function InventoryPage({
             )}
           </div>
           {(isMaterialsMode || activeTab === 'all') && (
-            <FilterDropdown
-              label="Loại hàng"
-              value={stockKindFilter}
-              onChange={setStockKindFilter}
-              options={
-                isMaterialsMode
-                  ? [
-                      { value: 'all', label: 'Tất cả nguyên liệu & bán thành phẩm' },
-                      { value: 'mat', label: 'Nguyên liệu' },
-                      { value: 'sem', label: 'Bán thành phẩm' },
-                    ]
-                  : [
-                      { value: 'all', label: 'Tất cả' },
-                      { value: 'trade', label: 'Hàng mua bán' },
-                      { value: 'mfg', label: 'Hàng tự sản xuất' },
-                      { value: 'combo', label: 'Combo / Set' },
-                    ]
-              }
-            />
+            <>
+              <FilterDropdown
+                label="Loại hàng"
+                value={stockKindFilter}
+                onChange={setStockKindFilter}
+                options={
+                  isMaterialsMode
+                    ? [
+                        { value: 'all', label: 'Tất cả nguyên liệu & bán thành phẩm' },
+                        { value: 'mat', label: 'Nguyên liệu' },
+                        { value: 'sem', label: 'Bán thành phẩm' },
+                      ]
+                    : [
+                        { value: 'all', label: 'Tất cả' },
+                        { value: 'trade', label: 'Hàng mua bán' },
+                        { value: 'mfg', label: 'Hàng tự sản xuất' },
+                        { value: 'combo', label: 'Combo / Set' },
+                      ]
+                }
+              />
+              <FilterDropdown
+                label="Hạn sử dụng"
+                value={expiryFilter}
+                onChange={setExpiryFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả' },
+                  { value: 'expired', label: 'Đã hết hạn' },
+                  { value: 'expiring_soon', label: 'Cận date ≤ 30 ngày' },
+                  { value: 'ok', label: 'Còn hạn' },
+                ]}
+              />
+            </>
           )}
           {!isMaterialsMode && activeTab === 'price_books' && (
             <FilterDropdown
@@ -1603,7 +2256,7 @@ export default function InventoryPage({
               <button
                 type="button"
                 onClick={() => {
-                  const first = products[0];
+                  const first = activeProducts[0];
                   setStocktakeId(first?.id || '');
                   setStocktakeActual(String(first?.stock ?? 0));
                   setDrawerMode('stocktake');
@@ -1676,7 +2329,7 @@ export default function InventoryPage({
                       type="button"
                       onClick={() => {
                         setActionsOpen(false);
-                        const first = products[0];
+                        const first = activeProducts[0];
                         setStocktakeId(first?.id || '');
                         setStocktakeActual(String(first?.stock ?? 0));
                         setDrawerMode('stocktake');
@@ -1781,7 +2434,7 @@ export default function InventoryPage({
           {/* KPI Strip */}
           {(() => {
             const kpiSource = products.filter((p) => {
-              if (p.active === false || p.status === 'cancelled') return false;
+              if (p.active === false || p.status === 'cancelled' || p.deletedAt || p.deletedAtMs) return false;
               const idStr = String(p.id || '').toUpperCase();
               const isMatOrSem =
                 Boolean(p.isMaterial) ||
@@ -1837,7 +2490,12 @@ export default function InventoryPage({
           emptyText="Không có sản phẩm nào phù hợp bộ lọc."
         >
           {filtered.map((p) => {
-            const isCancelled = p.active === false || p.status === 'cancelled';
+            const isCancelled = p.active === false || p.status === 'cancelled' || Boolean(p.deletedAt || p.deletedAtMs);
+            const nearestLot = getNearestExpiryLot(p.lots);
+            const expiryDmy = nearestLot ? formatExpiryDmy(nearestLot.expiryDate) : '';
+            const activeVarCount = Array.isArray(p.variants)
+              ? p.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled').length
+              : 0;
             return (
               <MobileListRow
                 key={p.id}
@@ -1845,7 +2503,7 @@ export default function InventoryPage({
                 onClick={() => openEditDrawer(p)}
                 title={p.displayName || p.name}
                 rightTop={formatVnd(p.price)}
-                subtitle={`${p.id} • ${p.category || 'Sản phẩm'}`}
+                subtitle={`${p.id} • ${p.category || 'Sản phẩm'}${expiryDmy ? ` • HSD: ${expiryDmy}` : ''}${activeVarCount > 0 ? ` • ${activeVarCount} biến thể` : ''}`}
                 rightBottom={
                   isCancelled
                     ? 'Đã hủy'
@@ -1870,7 +2528,13 @@ export default function InventoryPage({
           </thead>
           <tbody>
             {filtered.map((p) => {
-              const isCancelled = p.active === false || p.status === 'cancelled';
+              const isCancelled = p.active === false || p.status === 'cancelled' || Boolean(p.deletedAt || p.deletedAtMs);
+              const nearestLot = getNearestExpiryLot(p.lots);
+              const expiryAlert = nearestLot ? getExpiryAlertMeta(nearestLot.expiryDate, todayIso, 30) : null;
+              const expiryDmy = nearestLot ? formatExpiryDmy(nearestLot.expiryDate) : '';
+              const activeVariants = Array.isArray(p.variants)
+                ? p.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled')
+                : [];
               return (
               <tr
                 key={p.id}
@@ -1901,6 +2565,45 @@ export default function InventoryPage({
                           {p.brand ? <span>{p.brand}</span> : null}
                           {p.brand && p.barcode ? <span> &bull; </span> : null}
                           {p.barcode ? <span className="font-mono">{p.barcode}</span> : null}
+                        </div>
+                      )}
+                      {expiryDmy && expiryAlert && expiryAlert.level !== 'none' && (
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-medium mr-2">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              expiryAlert.level === 'expired'
+                                ? 'bg-rose-500'
+                                : expiryAlert.level === 'expiring_soon'
+                                ? 'bg-amber-500'
+                                : 'bg-emerald-600' // semantic-status
+                            }`}
+                          />
+                          <span
+                            className={`font-mono ${
+                              expiryAlert.level === 'expired'
+                                ? 'text-rose-600'
+                                : expiryAlert.level === 'expiring_soon'
+                                ? 'text-amber-700'
+                                : 'text-emerald-700' // semantic-status
+                            }`}
+                          >
+                            HSD: {expiryDmy}
+                          </span>
+                          {expiryAlert.level !== 'ok' && (
+                            <span
+                              className={
+                                expiryAlert.level === 'expired' ? 'text-rose-600' : 'text-amber-700'
+                              }
+                            >
+                              ({expiryAlert.label})
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {activeVariants.length > 0 && (
+                        <div className="text-[11px] font-light text-slate-900">
+                          {activeVariants.length} biến thể: {activeVariants.slice(0, 3).map((v) => v.name).join(', ')}
+                          {activeVariants.length > 3 ? ` +${activeVariants.length - 3}` : ''}
                         </div>
                       )}
                       {preset?.enableRecipe && (p.isMaterial || (Array.isArray(p.recipe) && p.recipe.length > 0)) && (
@@ -2924,13 +3627,13 @@ export default function InventoryPage({
                     </div>
                     <button
                       type="button"
-                      disabled={products.length === 0}
+                      disabled={activeProducts.length === 0}
                       onClick={() =>
                         updateCreateDraft((prev) => ({
                           ...prev,
                           newRecipeRows: [
                             ...(Array.isArray(prev.newRecipeRows) ? prev.newRecipeRows : []),
-                            { materialId: products[0]?.id || '', qty: 1 },
+                            { materialId: activeProducts[0]?.id || '', qty: 1 },
                           ],
                         }))
                       }
@@ -2954,7 +3657,7 @@ export default function InventoryPage({
                                   ),
                                 }))
                               }
-                              options={products.map((p) => ({
+                              options={activeProducts.map((p) => ({
                                 value: p.id,
                                 label: `${p.displayName || p.name} (${p.unit || 'đv'})`,
                               }))}
@@ -3073,6 +3776,38 @@ export default function InventoryPage({
                   </div>
                 )}
               </div>
+
+              <FefoLotsEditor
+                trackExpiry={cTrackExpiry}
+                onToggleTrackExpiry={(val) => updateCreateDraft({ trackExpiry: val })}
+                lots={cLots}
+                onChangeLots={(nextLots) => updateCreateDraft({ lots: nextLots })}
+                baseCost={cCost}
+                todayIso={todayIso}
+              />
+
+              {cItemKind !== 'MAT' && (
+                <VariantsMatrixEditor
+                  variants={cVariants}
+                  onChangeVariants={(nextVariants) =>
+                    updateCreateDraft((prev) => ({
+                      ...prev,
+                      variants: nextVariants,
+                      ...(hasVariantMatrixStock(nextVariants)
+                        ? { stock: String(sumVariantStocks(nextVariants)) }
+                        : {}),
+                    }))
+                  }
+                  matrixSizes={cMatrixSizes}
+                  onChangeMatrixSizes={(val) => updateCreateDraft({ matrixSizes: val })}
+                  matrixColors={cMatrixColors}
+                  onChangeMatrixColors={(val) => updateCreateDraft({ matrixColors: val })}
+                  basePrice={cPrice}
+                  baseCost={cCost}
+                  baseSku={cSku}
+                  variantPlaceholder={preset?.variantPlaceholder || 'VD: Size M / Trắng'}
+                />
+              )}
             </div>
           )}
         </div>
@@ -3438,44 +4173,32 @@ export default function InventoryPage({
                         </div>
                       )}
                     </div>
+                    <FefoLotsEditor
+                      trackExpiry={editTrackExpiry}
+                      onToggleTrackExpiry={setEditTrackExpiry}
+                      lots={editLots}
+                      onChangeLots={setEditLots}
+                      baseCost={cost}
+                      todayIso={todayIso}
+                    />
                     {!editIsMat && (
-                      <div className="space-y-2 pt-2 border-t border-slate-100">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-slate-700">Size / Topping tùy chọn</span>
-                          <button
-                            type="button"
-                            onClick={() => setEditVariants((prev) => [...prev, { name: '', extraPrice: 5000 }])}
-                            className="h-7 px-2.5 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1"
-                          >
-                            <Plus className="w-3 h-3" /> Thêm Size/Topping
-                          </button>
-                        </div>
-                        {editVariants.map((v, i) => (
-                          <div key={i} className="grid grid-cols-12 gap-2 items-center">
-                            <input
-                              type="text"
-                              value={v.name}
-                              onChange={(e) => setEditVariants((prev) => prev.map((it, idx) => (idx === i ? { ...it, name: e.target.value } : it)))}
-                              placeholder={preset?.variantPlaceholder || 'VD: Phân loại 1 / Size M'}
-                              className="col-span-6 h-8 px-2 rounded-lg border border-slate-200 text-xs"
-                            />
-                            <input
-                              type="number"
-                              value={v.extraPrice}
-                              onChange={(e) => setEditVariants((prev) => prev.map((it, idx) => (idx === i ? { ...it, extraPrice: e.target.value } : it)))}
-                              placeholder="+đ"
-                              className="col-span-4 h-8 px-2 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setEditVariants((prev) => prev.filter((_, idx) => idx !== i))}
-                              className="col-span-2 h-8 rounded-lg text-rose-600 hover:bg-rose-50 flex items-center justify-center"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
+                      <VariantsMatrixEditor
+                        variants={editVariants}
+                        onChangeVariants={(nextVariants) => {
+                          setEditVariants(nextVariants);
+                          if (hasVariantMatrixStock(nextVariants)) {
+                            setStock(String(sumVariantStocks(nextVariants)));
+                          }
+                        }}
+                        matrixSizes={editMatrixSizes}
+                        onChangeMatrixSizes={setEditMatrixSizes}
+                        matrixColors={editMatrixColors}
+                        onChangeMatrixColors={setEditMatrixColors}
+                        basePrice={price}
+                        baseCost={cost}
+                        baseSku={sku}
+                        variantPlaceholder={preset?.variantPlaceholder || 'VD: Size M / Trắng'}
+                      />
                     )}
                   </div>
                 )}
@@ -3551,7 +4274,7 @@ export default function InventoryPage({
                   }
                   options={[
                     { value: '', label: '-- Chọn nguyên liệu --' },
-                    ...products
+                    ...activeProducts
                       .filter((p) => p.id !== recipeTarget.id)
                       .map((m) => ({
                         value: m.id,
@@ -3630,7 +4353,7 @@ export default function InventoryPage({
             size="md"
             value={wasteProductId}
             onChange={setWasteProductId}
-            options={products.map((p) => ({
+            options={activeProducts.map((p) => ({
               value: p.id,
               label: `${p.displayName || p.name} • Tồn ${p.stock ?? 0}`,
             }))}
@@ -3740,7 +4463,7 @@ export default function InventoryPage({
         }
       >
         {(() => {
-          const target = products.find((p) => p.id === stocktakeId) || products[0];
+          const target = activeProducts.find((p) => p.id === stocktakeId) || activeProducts[0];
           const bookQty = Number(target?.stock || 0);
           const actualQty = stocktakeActual === '' ? bookQty : Math.max(0, Number(stocktakeActual) || 0);
           const diffQty = Number((actualQty - bookQty).toFixed(3));
@@ -3754,10 +4477,10 @@ export default function InventoryPage({
                   value={stocktakeId}
                   onChange={(id) => {
                     setStocktakeId(id);
-                    const found = products.find((p) => p.id === id);
+                    const found = activeProducts.find((p) => p.id === id);
                     setStocktakeActual(String(found?.stock ?? 0));
                   }}
-                  options={products.map((p) => ({
+                  options={activeProducts.map((p) => ({
                     value: p.id,
                     label: `${p.id} — ${p.displayName || p.name} • Phần mềm ${p.stock ?? 0}`,
                   }))}

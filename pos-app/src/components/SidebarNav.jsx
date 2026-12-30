@@ -11,6 +11,7 @@ import {
   CalendarCheck2,
   CalendarClock,
   CalendarDays,
+  ChefHat,
   ChevronDown,
   ClipboardCheck,
   Clock,
@@ -58,6 +59,7 @@ export const PERM_BY_TAB = {
   orders: 'always',
   orders_cod: 'always',
   orders_returns: 'always',
+  kitchen: 'always',
   bookings: 'manage_bookings',
   customers: 'manage_customers',
   customer_groups: 'manage_customers',
@@ -123,7 +125,17 @@ export function getNewFeatureBadgeSet(currentVersion = 'v2.1.0') {
 
 export function canAccessNavTab(
   tabId,
-  { hiddenNavSet, preset, navPrefs, roleMode = 'owner', rolePermissions, businessTypes, industryId, hybridMode = false } = {}
+  {
+    hiddenNavSet,
+    preset,
+    navPrefs,
+    roleMode = 'owner',
+    rolePermissions,
+    businessTypes,
+    industryId,
+    hybridMode = false,
+    enableKitchenFlow,
+  } = {}
 ) {
   if (tabId !== 'dashboard' && hiddenNavSet?.has?.(tabId)) return false;
   if (tabId === 'settings') return roleMode === 'owner';
@@ -131,11 +143,15 @@ export function canAccessNavTab(
     return false;
   }
 
+  const normInd = normalizeIndustryId(industryId || preset?.id || 'retail_fnb');
+  if (tabId === 'kitchen' && !enableKitchenFlow) {
+    return false;
+  }
+
   const hasExplicitTypes = Array.isArray(businessTypes) && businessTypes.length > 0;
   const activeTypes = hasExplicitTypes
     ? businessTypes
     : getDefaultBusinessTypesForIndustry(industryId || preset?.id || 'retail_fnb');
-  const normInd = normalizeIndustryId(industryId || preset?.id || 'retail_fnb');
   const showBookings = hybridMode ? true : activeTypes.includes('service') || (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd));
   const showMaterials = hybridMode ? true : activeTypes.includes('production') || (!hasExplicitTypes && Boolean(preset?.hasBom));
 
@@ -208,6 +224,7 @@ export function getPageTitleByTab({
     report_staff: 'Báo cáo nhân viên',
     pos: 'Quầy Thu ngân (POS)',
     orders: preset?.ordersLabel || 'Hóa đơn & Vận đơn',
+    kitchen: 'Màn hình bếp / Bar',
     bookings: 'Đặt lịch & Lịch hẹn',
     customers: 'Danh sách khách hàng',
     customer_groups: 'Nhóm khách hàng',
@@ -251,6 +268,7 @@ export function buildSidebarGroups({
   roleMode = 'owner',
   rolePermissions,
   hybridMode = false,
+  enableKitchenFlow,
 } = {}) {
   const hasExplicitTypes = Array.isArray(businessTypes) && businessTypes.length > 0;
   const activeTypes = hasExplicitTypes
@@ -259,6 +277,7 @@ export function buildSidebarGroups({
   const normInd = normalizeIndustryId(industryId || preset?.id || 'retail_fnb');
   const showBookings = hybridMode ? true : activeTypes.includes('service') || (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd));
   const showMaterials = hybridMode ? true : activeTypes.includes('production') || (!hasExplicitTypes && Boolean(preset?.hasBom));
+  const resolvedKitchenEnabled = Boolean(enableKitchenFlow);
 
   const accessCtx = {
     hiddenNavSet,
@@ -269,6 +288,7 @@ export function buildSidebarGroups({
     businessTypes: hasExplicitTypes ? businessTypes : undefined,
     industryId: normInd,
     hybridMode,
+    enableKitchenFlow: resolvedKitchenEnabled,
   };
 
   const rawGroups = [
@@ -303,6 +323,9 @@ export function buildSidebarGroups({
       icon: Receipt,
       items: [
         { id: 'orders', label: 'Hóa đơn & Vận đơn', icon: Receipt },
+        ...(resolvedKitchenEnabled
+          ? [{ id: 'kitchen', label: 'Màn hình bếp / Bar', icon: ChefHat }]
+          : []),
         ...(showBookings ? [{ id: 'bookings', label: 'Đặt lịch & Lịch hẹn', icon: CalendarCheck2 }] : []),
         { id: 'promotions', label: 'Khuyến mãi & Giảm giá', icon: Tag },
       ],
@@ -385,6 +408,7 @@ export default function SidebarNav({
   industryId,
   businessTypes,
   hybridMode = false,
+  enableKitchenFlow,
   tab,
   ordersPreset = 'all',
   customersInitialKind = 'customer',
@@ -411,8 +435,9 @@ export default function SidebarNav({
         roleMode,
         rolePermissions,
         hybridMode,
+        enableKitchenFlow,
       }),
-    [preset, industryId, businessTypes, hiddenNavSet, navPrefs, roleMode, rolePermissions, hybridMode]
+    [preset, industryId, businessTypes, hiddenNavSet, navPrefs, roleMode, rolePermissions, hybridMode, enableKitchenFlow]
   );
 
   const activeRouteId = useMemo(

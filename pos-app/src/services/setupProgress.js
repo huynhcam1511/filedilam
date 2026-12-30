@@ -78,6 +78,27 @@ export function isDemoRecordId(id, kind) {
   );
 }
 
+export function isSoftDeletedRecord(record) {
+  if (!record || typeof record !== 'object') return false;
+  return (
+    record.active === false ||
+    record.status === 'cancelled' ||
+    Boolean(record.deletedAt || record.deletedAtMs)
+  );
+}
+
+export function isDemoRecord(record, kind, legacyIdSet = null) {
+  if (!record || typeof record !== 'object') return false;
+  if (record.isDemo === false) return false;
+  if (record.isDemo === true) return true;
+  const id = String(record.id || '').trim();
+  if (!id) return false;
+  if (legacyIdSet && typeof legacyIdSet.has === 'function' && legacyIdSet.has(id)) {
+    return true;
+  }
+  return isDemoRecordId(id, kind);
+}
+
 function isDefaultShopName(name) {
   const clean = String(name || '').trim();
   if (!clean) return true;
@@ -125,16 +146,23 @@ export function evaluateStoreSetup({
     workspace?.bankBin && String(workspace?.accountNo || '').trim()
   );
   const firstProductDone = (products || []).some(
-    (p) => p && !isDemoRecordId(p.id, 'product') && !p.isMaterial && !p.isSemiFinished
+    (p) =>
+      p &&
+      !isSoftDeletedRecord(p) &&
+      !isDemoRecord(p, 'product') &&
+      !p.isMaterial &&
+      !p.isSemiFinished
   );
   const staffAccessDone =
-    (staffList || []).some((s) => s && !isDemoRecordId(s.id, 'staff')) ||
+    (staffList || []).some(
+      (s) => s && !isSoftDeletedRecord(s) && !isDemoRecord(s, 'staff')
+    ) ||
     (Array.isArray(resolvedSecurityConfig?.staffMembers) &&
       resolvedSecurityConfig.staffMembers.some(
-        (m) => m && String(m.email || '').includes('@')
+        (m) => m && m.active !== false && String(m.email || '').includes('@')
       ));
   const firstOrderDone = (orders || []).some(
-    (o) => o && !isDemoRecordId(o.id, 'order')
+    (o) => o && !isSoftDeletedRecord(o) && !isDemoRecord(o, 'order')
   );
 
   const steps = [
@@ -197,7 +225,7 @@ export function evaluateHrSetup({
   cashbook = [],
 } = {}) {
   const addStaffDone = (staffList || []).some(
-    (s) => s && !isDemoRecordId(s.id, 'staff')
+    (s) => s && !isSoftDeletedRecord(s) && !isDemoRecord(s, 'staff')
   );
 
   const weekRosterDone = Object.entries(rosterByWeek || {}).some(
@@ -209,13 +237,14 @@ export function evaluateHrSetup({
   );
 
   const attendanceDone = (attendance || []).some(
-    (a) => a && !isDemoRecordId(a.id, 'attendance')
+    (a) => a && !isSoftDeletedRecord(a) && !isDemoRecord(a, 'attendance')
   );
 
   const payrollDone = (cashbook || []).some(
     (c) =>
       c &&
-      !isDemoRecordId(c.id, 'cashbook') &&
+      !isSoftDeletedRecord(c) &&
+      !isDemoRecord(c, 'cashbook') &&
       c.type === 'out' &&
       (c.expenseGroup === 'Nhân viên' ||
         c.expenseGroup === 'Lương nhân viên' ||
@@ -268,14 +297,16 @@ export function evaluateBomSetup({ products = [], orders = [] } = {}) {
   const addMaterialDone = (products || []).some(
     (p) =>
       p &&
-      !isDemoRecordId(p.id, 'product') &&
+      !isSoftDeletedRecord(p) &&
+      !isDemoRecord(p, 'product') &&
       (p.isMaterial || String(p.id || '').startsWith('MAT-'))
   );
 
   const bomProducts = (products || []).filter(
     (p) =>
       p &&
-      !isDemoRecordId(p.id, 'product') &&
+      !isSoftDeletedRecord(p) &&
+      !isDemoRecord(p, 'product') &&
       Array.isArray(p.recipe) &&
       p.recipe.length > 0
   );
@@ -283,7 +314,7 @@ export function evaluateBomSetup({ products = [], orders = [] } = {}) {
   const bomProductIds = new Set(bomProducts.map((p) => p.id));
 
   const nonDemoOrders = (orders || []).filter(
-    (o) => o && !isDemoRecordId(o.id, 'order')
+    (o) => o && !isSoftDeletedRecord(o) && !isDemoRecord(o, 'order')
   );
   const testBomSaleDone =
     attachBomDone &&
@@ -343,7 +374,8 @@ export function evaluateCodSetup({
   const onlineOrderDone = (orders || []).some(
     (o) =>
       o &&
-      !isDemoRecordId(o.id, 'order') &&
+      !isSoftDeletedRecord(o) &&
+      !isDemoRecord(o, 'order') &&
       Boolean(
         String(o.trackingCode || '').trim() ||
           String(o.shippingCarrier || o.carrier || '').trim() ||
@@ -354,12 +386,17 @@ export function evaluateCodSetup({
 
   const codReconcileDone =
     (orders || []).some(
-      (o) => o && !isDemoRecordId(o.id, 'order') && o.codStatus === 'received'
+      (o) =>
+        o &&
+        !isSoftDeletedRecord(o) &&
+        !isDemoRecord(o, 'order') &&
+        o.codStatus === 'received'
     ) ||
     (cashbook || []).some(
       (c) =>
         c &&
-        !isDemoRecordId(c.id, 'cashbook') &&
+        !isSoftDeletedRecord(c) &&
+        !isDemoRecord(c, 'cashbook') &&
         c.type === 'in' &&
         (String(c.category || '').toLowerCase().includes('cod') ||
           String(c.title || '').toLowerCase().includes('cod'))

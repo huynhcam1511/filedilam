@@ -46,9 +46,19 @@ import {
   resolveIndustryPreset,
 } from './industryPresets';
 import { LAST_WS_STORAGE_KEY, loadShopBrand } from './shopTheme';
-import { isDemoRecordId } from './setupProgress';
+import { isDemoRecord, isDemoRecordId } from './setupProgress';
 import { isCleanVietnameseMessage, translateAppError } from './errorMessages';
 import { applySessionCheckoutToPackages } from './sessionPackages';
+import {
+  addOrMergeLot,
+  deductLotsFefo,
+  deductVariantStock,
+  hasTrackedVariantStocks,
+  normalizeExpiryIso,
+  restoreVariantStock,
+  reverseLotAllocations,
+  sumVariantStocks,
+} from './inventoryLots';
 
 export const CORE_VERSION = 'v2.1.0';
 export const DEFAULT_VERSIONS = {
@@ -824,6 +834,12 @@ export async function clearWorkspaceDemoData(wsId) {
     bookings: new Set(['BOK-910001', 'BOK-910002', 'BOK-910003', 'BOK-910004', 'BOK-910005']),
     combos: new Set(['CMB-910001', 'CMB-910002', 'CMB-910003']),
     partners: new Set(),
+    productCategories: new Set(),
+    optionGroups: new Set(),
+    priceBooks: new Set(),
+    customerGroups: new Set(),
+    cashbookCategories: new Set(),
+    kitchen_tickets: new Set(),
     roster: new Set(['default']),
   };
   const allIndustryIds = Array.from(
@@ -845,6 +861,11 @@ export async function clearWorkspaceDemoData(wsId) {
     (extra.bookings || []).forEach((x) => demoSets.bookings.add(x.id));
     (extra.combos || []).forEach((x) => demoSets.combos.add(x.id));
     (extra.partners || []).forEach((x) => demoSets.partners.add(x.id));
+    (extra.productCategories || []).forEach((x) => demoSets.productCategories.add(x.id));
+    (extra.optionGroups || []).forEach((x) => demoSets.optionGroups.add(x.id));
+    (extra.priceBooks || []).forEach((x) => demoSets.priceBooks.add(x.id));
+    (extra.customerGroups || []).forEach((x) => demoSets.customerGroups.add(x.id));
+    (extra.cashbookCategories || []).forEach((x) => demoSets.cashbookCategories.add(x.id));
   });
 
   const kindBySubcol = {
@@ -865,14 +886,10 @@ export async function clearWorkspaceDemoData(wsId) {
     if (snap.empty) continue;
     const kind = kindBySubcol[subcol];
     const toDelete = snap.docs.filter((d) => {
-      if (subcol === 'roster') return d.id === 'default';
       const data = d.data() || {};
       if (data.isDemo === false) return false;
-      return (
-        idSet.has(d.id) ||
-        (kind && isDemoRecordId(d.id, kind)) ||
-        (subcol === 'products' && /^sp-\d+$/i.test(d.id))
-      );
+      if (subcol === 'roster') return d.id === 'default';
+      return isDemoRecord({ ...data, id: d.id }, kind, idSet);
     });
     for (let i = 0; i < toDelete.length; i += 400) {
       const batch = writeBatch(db);
@@ -887,7 +904,7 @@ export async function clearWorkspaceDemoData(wsId) {
     const wsSnap = await getDoc(wsRef);
     const existingPromos = wsSnap.exists() ? wsSnap.data()?.promotions : null;
     if (Array.isArray(existingPromos)) {
-      wsPatch.promotions = existingPromos.filter((p) => !isDemoRecordId(p?.id, 'promotion'));
+      wsPatch.promotions = existingPromos.filter((p) => !isDemoRecord(p, 'promotion'));
     }
   } catch {}
   await setDoc(wsRef, wsPatch, { merge: true });
@@ -1652,15 +1669,66 @@ export async function checkoutOrderTransaction({
     const loyaltyBalanceAfter = Math.max(0, currentPoints - cleanPointsRedeemed + cleanPointsEarned);
 
     const deductions = computeStockDeductions(cartItems, productDocsMap);
+    const workingLots = {};
+    const workingVariants = {};
+    const lotsTouched = new Set();
+    const variantsTouched = new Set();
+    const itemLotAllocations = cartItems.map(() => []);
+
+    cartItems.forEach((it, idx) => {
+      if (!it || it.isSessionRedeem) return;
+      const targetId = it.id;
+      const pData = targetId ? productDocsMap[targetId] : null;
+      if (!pData) return;
+      const itemQty = Math.max(0, Number(it.qty) || 0);
+      if (itemQty <= 0) return;
+
+      const useRecipeOnSale =
+        Array.isArray(pData.recipe) && pData.recipe.length > 0 && pData.deductMode !== 'finished';
+
+      if (it.variantId || it.variantName) {
+        const curVariants = workingVariants[targetId] ?? (Array.isArray(pData.variants) ? pData.variants : []);
+        if (hasTrackedVariantStocks(curVariants)) {
+          workingVariants[targetId] = deductVariantStock(curVariants, it.variantId || it.variantName, itemQty);
+          variantsTouched.add(targetId);
+        }
+      }
+      if (
+        (!useRecipeOnSale || (Array.isArray(pData.lots) && pData.lots.length > 0)) &&
+        (pData.trackExpiry || (Array.isArray(pData.lots) && pData.lots.length > 0))
+      ) {
+        const curLots = workingLots[targetId] ?? (Array.isArray(pData.lots) ? pData.lots : []);
+        if (curLots.length > 0) {
+          const { nextLots, lotAllocations } = deductLotsFefo(curLots, itemQty);
+          workingLots[targetId] = nextLots;
+          lotsTouched.add(targetId);
+          itemLotAllocations[idx] = lotAllocations;
+        }
+      }
+    });
+
     for (const [targetId, deductQty] of Object.entries(deductions)) {
       const entry = snapMap.get(targetId);
       if (entry?.pSnap?.exists()) {
-        const curStock = Number(entry.pSnap.data().stock || 0);
-        const nextStock = Math.max(0, Math.round((curStock - deductQty) * 10000) / 10000);
-        tx.update(entry.pRef, {
+        const pData = entry.pSnap.data() || {};
+        const curStock = Number(pData.stock || 0);
+        if (!lotsTouched.has(targetId) && (pData.trackExpiry || (Array.isArray(pData.lots) && pData.lots.length > 0)) && deductQty > 0) {
+          const { nextLots } = deductLotsFefo(pData.lots || [], deductQty);
+          workingLots[targetId] = nextLots;
+          lotsTouched.add(targetId);
+        }
+        const nextVariants = variantsTouched.has(targetId) ? workingVariants[targetId] : pData.variants;
+        const nextStock =
+          variantsTouched.has(targetId) && hasTrackedVariantStocks(nextVariants)
+            ? sumVariantStocks(nextVariants)
+            : Math.max(0, Math.round((curStock - deductQty) * 10000) / 10000);
+        const productUpdate = {
           stock: nextStock,
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (variantsTouched.has(targetId)) productUpdate.variants = nextVariants;
+        if (lotsTouched.has(targetId)) productUpdate.lots = workingLots[targetId];
+        tx.update(entry.pRef, productUpdate);
       }
     }
 
@@ -1706,19 +1774,28 @@ export async function checkoutOrderTransaction({
 
     tx.set(orderRef, {
       id: orderId,
+      isDemo: false,
       orderMode: orderMode || (isDeliveryMode ? 'delivery' : 'standard'),
-      items: cartItems.map((it) => ({
-        id: it.id,
-        productId: it.id,
-        name: it.name,
-        price: it.price,
-        qty: it.qty,
-        note: it.note || '',
-        itemDiscount: Number(it.itemDiscount) || 0,
-        ...(it.weightGram !== undefined ? { weightGram: Math.max(0, Number(it.weightGram) || 0) } : {}),
-        ...(it.isSessionRedeem ? { isSessionRedeem: true } : {}),
-        ...(it.sessionPackageId ? { sessionPackageId: String(it.sessionPackageId) } : {}),
-      })),
+      items: cartItems.map((it, idx) => {
+        const allocs = itemLotAllocations[idx];
+        return {
+          id: it.id,
+          productId: it.id,
+          name: it.name,
+          price: it.price,
+          qty: it.qty,
+          note: it.note || '',
+          itemDiscount: Number(it.itemDiscount) || 0,
+          ...(it.weightGram !== undefined ? { weightGram: Math.max(0, Number(it.weightGram) || 0) } : {}),
+          ...(it.variantId ? { variantId: String(it.variantId) } : {}),
+          ...(it.variantName ? { variantName: String(it.variantName) } : {}),
+          ...(it.size ? { size: String(it.size) } : {}),
+          ...(it.color ? { color: String(it.color) } : {}),
+          ...(Array.isArray(allocs) && allocs.length > 0 ? { lotAllocations: allocs } : {}),
+          ...(it.isSessionRedeem ? { isSessionRedeem: true } : {}),
+          ...(it.sessionPackageId ? { sessionPackageId: String(it.sessionPackageId) } : {}),
+        };
+      }),
       subtotal: totals.subtotal,
       discount: totals.discount,
       surcharge: Number(totals.surcharge) || 0,
@@ -1778,6 +1855,7 @@ export async function checkoutOrderTransaction({
       const debtRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', debtId);
       tx.set(debtRef, {
         id: debtId,
+        isDemo: false,
         type: 'debt',
         debtType: 'customer',
         title: `Ghi nợ đơn ${orderId}`,
@@ -1807,6 +1885,7 @@ export async function checkoutOrderTransaction({
           : 'Tiền mặt tại két');
       tx.set(txnRef, {
         id: txnId,
+        isDemo: false,
         type: 'in',
         source: 'pos_order',
         includeInPnl: false,
@@ -1848,6 +1927,7 @@ export async function checkoutOrderTransaction({
       const targetPartnerRef = partnerRef || createdPartnerRef;
       tx.set(targetPartnerRef, {
         id: resolvedCustomerId,
+        isDemo: false,
         kind: 'customer',
         name: String(
           customerName || (storedCustomerPhone ? `Khách ${storedCustomerPhone}` : 'Khách liệu trình')
@@ -1968,9 +2048,16 @@ export async function createStockInTransaction({
 
     const curStock = targetSnap.exists() ? Number(targetSnap.data().stock || 0) : Number(target.stock || 0);
     const nextStock = Math.max(0, Math.round((curStock + Number(deltaQty || 0)) * 10000) / 10000);
+    const isInboundLotSlip = record.slipType === 'NHAP' || record.slipType === 'SAN_XUAT';
+    const rawLotCode = String(record.lotCode || '').trim();
+    const rawExpiryIso = normalizeExpiryIso(record.expiryDate || '');
+    const hasLotInput = isInboundLotSlip && Number(deltaQty || 0) > 0 && Boolean(rawLotCode || rawExpiryIso);
 
     tx.set(stockInRef, {
       ...record,
+      ...(rawLotCode ? { lotCode: rawLotCode } : {}),
+      ...(rawExpiryIso ? { expiryDate: rawExpiryIso } : {}),
+      isDemo: record.isDemo !== undefined ? record.isDemo : false,
       status: record.status || 'active',
       stockRestored: false,
       debtEntryId: debtEntry?.id || record.debtEntryId || '',
@@ -1981,21 +2068,43 @@ export async function createStockInTransaction({
     });
 
     if (targetSnap.exists()) {
+      const existingData = targetSnap.data() || {};
+      const nextLots = hasLotInput
+        ? addOrMergeLot(existingData.lots || [], {
+            lotCode: rawLotCode,
+            expiryDate: rawExpiryIso,
+            qty: Number(deltaQty || 0),
+            cost: costVal,
+            stockInId: record.id,
+          })
+        : null;
       tx.update(targetProdRef, {
         stock: nextStock,
-        ...(record.slipType === 'NHAP' || record.slipType === 'SAN_XUAT' ? { cost: costVal } : {}),
+        ...(isInboundLotSlip ? { cost: costVal } : {}),
+        ...(nextLots ? { trackExpiry: true, lots: nextLots } : {}),
         updatedAt: serverTimestamp(),
       });
     } else {
+      const nextLots = hasLotInput
+        ? addOrMergeLot([], {
+            lotCode: rawLotCode,
+            expiryDate: rawExpiryIso,
+            qty: Number(deltaQty || 0),
+            cost: costVal,
+            stockInId: record.id,
+          })
+        : null;
       tx.set(
         targetProdRef,
         {
           id: target.id,
+          isDemo: target.isDemo !== undefined ? target.isDemo : false,
           name: target.name || target.displayName || 'Sản phẩm',
           category: target.category || 'Sản phẩm',
           price: Number(target.price) || 0,
           cost: record.slipType === 'NHAP' ? costVal : Number(target.cost) || 0,
           stock: nextStock,
+          ...(nextLots ? { trackExpiry: true, lots: nextLots } : {}),
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -2013,6 +2122,7 @@ export async function createStockInTransaction({
     if (debtEntry?.id) {
       tx.set(doc(db, 'webapp_workspaces', wsId, 'cashbook', debtEntry.id), {
         ...debtEntry,
+        isDemo: debtEntry.isDemo !== undefined ? debtEntry.isDemo : false,
         refStockInId: record.id,
         partnerId: record.supplierId || '',
         branchId: record.warehouseId || 'KHO-100001',
@@ -2024,6 +2134,7 @@ export async function createStockInTransaction({
     if (paidTxnEntry?.id) {
       tx.set(doc(db, 'webapp_workspaces', wsId, 'cashbook', paidTxnEntry.id), {
         ...paidTxnEntry,
+        isDemo: paidTxnEntry.isDemo !== undefined ? paidTxnEntry.isDemo : false,
         refStockInId: record.id,
         partnerId: record.supplierId || '',
         branchId: record.warehouseId || 'KHO-100001',
@@ -2087,24 +2198,61 @@ export async function cancelStockInTransaction({
     }
 
     tx.update(stockInRef, {
+      active: false,
       status: 'cancelled',
       stockRestored: true,
       cancelledAt: serverTimestamp(),
+      deletedAt: serverTimestamp(),
+      deletedAtMs: Date.now(),
       cancelledBy: user.uid,
       cancelledByName: user.displayName || user.email || '',
       updatedAt: serverTimestamp(),
     });
 
     if (prodRef && prodSnap?.exists()) {
-      const nextStock = computeStockCancelReversal(curRecord, prodSnap.data()?.stock || 0);
-      tx.update(prodRef, { stock: nextStock, updatedAt: serverTimestamp() });
+      const prodData = prodSnap.data() || {};
+      const nextStock = computeStockCancelReversal(curRecord, prodData.stock || 0);
+      const isInboundSlip = curRecord.slipType === 'NHAP' || curRecord.slipType === 'SAN_XUAT';
+      const curLotCode = String(curRecord.lotCode || record.lotCode || '').trim().toLowerCase();
+      const curExpiryIso = normalizeExpiryIso(curRecord.expiryDate || record.expiryDate || '');
+      let nextLots = null;
+      if (isInboundSlip && Array.isArray(prodData.lots) && prodData.lots.length > 0 && (curLotCode || curExpiryIso || curRecord.id)) {
+        let remainingReverse = Math.max(0, Math.abs(Number(curRecord.qty ?? record.qty ?? 0) || 0));
+        if (remainingReverse > 0) {
+          nextLots = prodData.lots.map((lot) => {
+            if (!lot || remainingReverse <= 0) return lot;
+            const matchesStockIn = Boolean(curRecord.id && lot.stockInId === curRecord.id);
+            const matchesLotMeta =
+              (curLotCode && String(lot.lotCode || '').trim().toLowerCase() === curLotCode && (!curExpiryIso || normalizeExpiryIso(lot.expiryDate) === curExpiryIso)) ||
+              (!curLotCode && curExpiryIso && normalizeExpiryIso(lot.expiryDate) === curExpiryIso);
+            if (!matchesStockIn && !matchesLotMeta) return lot;
+            const curQty = Math.max(0, Number(lot.qty) || 0);
+            const deductAmt = Math.min(curQty, remainingReverse);
+            remainingReverse = Math.round((remainingReverse - deductAmt) * 10000) / 10000;
+            const updatedQty = Math.max(0, Math.round((curQty - deductAmt) * 10000) / 10000);
+            return {
+              ...lot,
+              qty: updatedQty,
+              ...(updatedQty <= 0 && matchesStockIn ? { active: false } : {}),
+              updatedAtMs: Date.now(),
+            };
+          });
+        }
+      }
+      tx.update(prodRef, {
+        stock: nextStock,
+        ...(nextLots ? { lots: nextLots } : {}),
+        updatedAt: serverTimestamp(),
+      });
     }
 
     for (const cRef of cbSnaps) {
       tx.update(cRef, {
+        active: false,
         status: 'cancelled',
         includeInPnl: false,
         cancelledAt: serverTimestamp(),
+        deletedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     }
@@ -2165,15 +2313,54 @@ export async function updateOrderShippingStatus(wsId, order, nextStatus, extra =
       }
 
       const additions = computeStockDeductions(curOrder.items, productDocsMap);
+      const workingLots = {};
+      const workingVariants = {};
+      const lotsTouched = new Set();
+      const variantsTouched = new Set();
+
+      curOrder.items.forEach((item) => {
+        if (!item || item.isSessionRedeem) return;
+        const targetId = item.id;
+        const pData = targetId ? productDocsMap[targetId] : null;
+        if (!pData) return;
+        const itemQty = Math.max(0, Number(item.qty) || 0);
+        const useRecipeOnSale =
+          Array.isArray(pData.recipe) && pData.recipe.length > 0 && pData.deductMode !== 'finished';
+        if (
+          Array.isArray(item.lotAllocations) &&
+          item.lotAllocations.length > 0 &&
+          (!useRecipeOnSale || (Array.isArray(pData.lots) && pData.lots.length > 0))
+        ) {
+          const curLots = workingLots[targetId] ?? (Array.isArray(pData.lots) ? pData.lots : []);
+          workingLots[targetId] = reverseLotAllocations(curLots, item.lotAllocations);
+          lotsTouched.add(targetId);
+        }
+        if (itemQty > 0 && (item.variantId || item.variantName)) {
+          const curVariants = workingVariants[targetId] ?? (Array.isArray(pData.variants) ? pData.variants : []);
+          if (hasTrackedVariantStocks(curVariants)) {
+            workingVariants[targetId] = restoreVariantStock(curVariants, item.variantId || item.variantName, itemQty);
+            variantsTouched.add(targetId);
+          }
+        }
+      });
+
       for (const [targetId, addQty] of Object.entries(additions)) {
         const entry = snapMap.get(targetId);
         if (entry?.pSnap?.exists()) {
-          const curStock = Number(entry.pSnap.data().stock || 0);
-          const nextStock = Math.round((curStock + addQty) * 10000) / 10000;
-          tx.update(entry.pRef, {
+          const pData = entry.pSnap.data() || {};
+          const curStock = Number(pData.stock || 0);
+          const nextVariants = variantsTouched.has(targetId) ? workingVariants[targetId] : pData.variants;
+          const nextStock =
+            variantsTouched.has(targetId) && hasTrackedVariantStocks(nextVariants)
+              ? sumVariantStocks(nextVariants)
+              : Math.round((curStock + addQty) * 10000) / 10000;
+          const productUpdate = {
             stock: nextStock,
             updatedAt: serverTimestamp(),
-          });
+          };
+          if (variantsTouched.has(targetId)) productUpdate.variants = nextVariants;
+          if (lotsTouched.has(targetId)) productUpdate.lots = workingLots[targetId];
+          tx.update(entry.pRef, productUpdate);
         }
       }
       nextStockRestored = true;
@@ -2278,15 +2465,54 @@ export async function deleteOrderTransaction({
     }
 
     if (shouldRestoreStock) {
+      const workingLots = {};
+      const workingVariants = {};
+      const lotsTouched = new Set();
+      const variantsTouched = new Set();
+
+      curOrder.items.forEach((item) => {
+        if (!item || item.isSessionRedeem) return;
+        const targetId = item.id;
+        const pData = targetId ? productDocsMap[targetId] : null;
+        if (!pData) return;
+        const itemQty = Math.max(0, Number(item.qty) || 0);
+        const useRecipeOnSale =
+          Array.isArray(pData.recipe) && pData.recipe.length > 0 && pData.deductMode !== 'finished';
+        if (
+          Array.isArray(item.lotAllocations) &&
+          item.lotAllocations.length > 0 &&
+          (!useRecipeOnSale || (Array.isArray(pData.lots) && pData.lots.length > 0))
+        ) {
+          const curLots = workingLots[targetId] ?? (Array.isArray(pData.lots) ? pData.lots : []);
+          workingLots[targetId] = reverseLotAllocations(curLots, item.lotAllocations);
+          lotsTouched.add(targetId);
+        }
+        if (itemQty > 0 && (item.variantId || item.variantName)) {
+          const curVariants = workingVariants[targetId] ?? (Array.isArray(pData.variants) ? pData.variants : []);
+          if (hasTrackedVariantStocks(curVariants)) {
+            workingVariants[targetId] = restoreVariantStock(curVariants, item.variantId || item.variantName, itemQty);
+            variantsTouched.add(targetId);
+          }
+        }
+      });
+
       for (const [targetId, addQty] of Object.entries(additions)) {
         const entry = snapMap.get(targetId);
         if (entry?.pSnap?.exists()) {
-          const curStock = Number(entry.pSnap.data().stock || 0);
-          const nextStock = Math.round((curStock + addQty) * 10000) / 10000;
-          tx.update(entry.pRef, {
+          const pData = entry.pSnap.data() || {};
+          const curStock = Number(pData.stock || 0);
+          const nextVariants = variantsTouched.has(targetId) ? workingVariants[targetId] : pData.variants;
+          const nextStock =
+            variantsTouched.has(targetId) && hasTrackedVariantStocks(nextVariants)
+              ? sumVariantStocks(nextVariants)
+              : Math.round((curStock + addQty) * 10000) / 10000;
+          const productUpdate = {
             stock: nextStock,
             updatedAt: serverTimestamp(),
-          });
+          };
+          if (variantsTouched.has(targetId)) productUpdate.variants = nextVariants;
+          if (lotsTouched.has(targetId)) productUpdate.lots = workingLots[targetId];
+          tx.update(entry.pRef, productUpdate);
         }
       }
       restoredAdditions = additions;
@@ -2294,9 +2520,11 @@ export async function deleteOrderTransaction({
 
     for (const cRef of cbRefsToDelete) {
       tx.update(cRef, {
+        active: false,
         status: 'cancelled',
         includeInPnl: false,
         cancelledAt: serverTimestamp(),
+        deletedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     }
@@ -2308,6 +2536,7 @@ export async function deleteOrderTransaction({
       stockRestored: Boolean(curOrder.stockRestored) || shouldRestoreStock,
       ...(curOrder.paymentMethod === 'cod' ? { codStatus: 'failed' } : {}),
       cancelledAt: serverTimestamp(),
+      deletedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
   });
@@ -2340,6 +2569,7 @@ export async function confirmOrderCodReceived(wsId, order) {
     if (netAmount > 0) {
       tx.set(cashRef, {
         id: txnId,
+        isDemo: false,
         type: 'in',
         category: 'T01 - Nhận COD',
         title: `Nhận COD đơn ${curOrder.id}${curOrder.carrier ? ` (${curOrder.carrier})` : ''}`,
@@ -2405,6 +2635,7 @@ export async function batchConfirmOrdersCod(wsId, ordersList = [], accountLabel 
     const todayVn = todayIso.split('-').reverse().join('/');
     batch.set(cashRef, {
       id: txnId,
+      isDemo: false,
       type: 'in',
       category: 'T01 - Nhận COD',
       ...(accountLabel ? { accountLabel } : {}),
@@ -2637,10 +2868,14 @@ export function subscribeWorkspaceSubcollection(wsId, subcol, onData, onError) {
   );
 }
 
-export async function saveWorkspaceSubdoc(wsId, subcol, record = {}, { isDemoMode = false } = {}) {
+export async function saveWorkspaceSubdoc(wsId, subcol, record = {}, { isDemoMode = false, isUpdate = false } = {}) {
   const prefix = SUBCOL_ID_PREFIX[subcol] || 'REC';
   const docId = String(record?.id || '').trim() || (subcol === 'loyaltyConfig' ? 'default' : generateRecordId(prefix));
-  const cleanRecord = { ...record, id: docId };
+  const cleanRecord = {
+    ...record,
+    id: docId,
+    isDemo: record?.isDemo !== undefined ? record.isDemo : false,
+  };
 
   if (isDemoMode || !wsId) {
     const cur = loadDemoSubcollection(wsId || 'demo', subcol, []);
@@ -2656,30 +2891,37 @@ export async function saveWorkspaceSubdoc(wsId, subcol, record = {}, { isDemoMod
     ...cleanRecord,
     updatedAt: serverTimestamp(),
   };
-  if (!cleanRecord.createdAt) {
+  if (!cleanRecord.createdAt && !isUpdate) {
     payload.createdAt = serverTimestamp();
   }
   await setDoc(ref, payload, { merge: true });
   return cleanRecord;
 }
 
-export async function deleteWorkspaceSubdoc(wsId, subcol, docId, { isDemoMode = false, softArchive = false } = {}) {
+export async function deleteWorkspaceSubdoc(wsId, subcol, docId, { isDemoMode = false, softArchive = true } = {}) {
   if (!subcol || !docId) return;
   if (isDemoMode || !wsId) {
     const cur = loadDemoSubcollection(wsId || 'demo', subcol, []);
-    const next = softArchive
-      ? cur.map((it) => (it?.id === docId ? { ...it, active: false, status: 'cancelled' } : it))
-      : cur.filter((it) => it?.id !== docId);
+    const next = cur.map((it) =>
+      it?.id === docId
+        ? { ...it, active: false, status: 'cancelled', deletedAtMs: Date.now() }
+        : it
+    );
     saveDemoSubcollection(wsId || 'demo', subcol, next);
     return;
   }
 
   const ref = doc(db, 'webapp_workspaces', wsId, subcol, docId);
-  if (softArchive) {
-    await setDoc(ref, { active: false, status: 'cancelled', updatedAt: serverTimestamp() }, { merge: true });
-  } else {
-    await deleteDoc(ref);
-  }
+  await setDoc(
+    ref,
+    {
+      active: false,
+      status: 'cancelled',
+      deletedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
 }
 
 export async function createBookingWithDepositTransaction({ user, wsId, booking = {}, isDemoMode = false }) {
@@ -2695,6 +2937,7 @@ export async function createBookingWithDepositTransaction({ user, wsId, booking 
   const savedBooking = {
     ...booking,
     id: bookingId,
+    isDemo: booking?.isDemo !== undefined ? booking.isDemo : false,
     depositAmount,
     depositTxnId: txnId,
     status: booking?.status || 'confirmed',
@@ -2703,6 +2946,7 @@ export async function createBookingWithDepositTransaction({ user, wsId, booking 
   const depositTxn = needsDepositTxn
     ? {
         id: txnId,
+        isDemo: false,
         type: 'in',
         source: 'booking_deposit',
         bookingId,

@@ -15,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { darkenHex, getShopTheme } from '../services/shopTheme';
-import { evaluatePosPasscodeSetup, evaluateStoreSetup } from '../services/setupProgress';
+import { evaluatePosPasscodeSetup, evaluateStoreSetup, isSoftDeletedRecord } from '../services/setupProgress';
 import {
   buildTimeSeries,
   buildUsageMeters,
@@ -203,16 +203,19 @@ export default function DashboardPage({
   // Anchor "Kết quả hôm nay" cleanly to today if data exists today, else latest dataset date
   const todayStats = useMemo(() => {
     const now = new Date();
-    const validOrders = (orders || []).filter((o) => o.status !== 'refunded');
+    const validOrders = (orders || []).filter(
+      (o) => o && o.status !== 'refunded' && o.shippingStatus !== 'cancelled' && !isSoftDeletedRecord(o)
+    );
+    const validCashbook = (cashbook || []).filter((c) => c && !isSoftDeletedRecord(c));
     const hasTodayData =
       filterByPeriod(validOrders, 'today', now).length > 0 ||
-      filterByPeriod(cashbook, 'today', now).length > 0;
+      filterByPeriod(validCashbook, 'today', now).length > 0;
 
     let anchorDate = now;
     let isAnchoredToLatest = false;
     if (!hasTodayData) {
       let latest = null;
-      [...validOrders, ...(cashbook || [])].forEach((it) => {
+      [...validOrders, ...validCashbook].forEach((it) => {
         const d = parseItemDate(it);
         if (d && (!latest || d > latest)) latest = d;
       });
@@ -223,7 +226,7 @@ export default function DashboardPage({
     }
 
     const todayOrders = filterByPeriod(validOrders, 'today', anchorDate);
-    const todayCashbook = filterByPeriod(cashbook, 'today', anchorDate);
+    const todayCashbook = filterByPeriod(validCashbook, 'today', anchorDate);
 
     const yesterday = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate() - 1);
     const priorOrders = filterByPeriod(validOrders, 'today', yesterday);
@@ -297,7 +300,7 @@ export default function DashboardPage({
       }
     }
 
-    const openShifts = (shifts || []).filter((s) => s && s.status === 'open');
+    const openShifts = (shifts || []).filter((s) => s && !isSoftDeletedRecord(s) && s.status === 'open');
     const openShiftCash = openShifts.reduce((sum, s) => sum + (Number(s.openingCash) || 0), 0);
 
     return {
@@ -341,7 +344,9 @@ export default function DashboardPage({
   );
 
   const actionQueue = useMemo(() => {
-    const valid = (orders || []).filter((o) => o && o.status !== 'refunded');
+    const valid = (orders || []).filter(
+      (o) => o && o.status !== 'refunded' && o.shippingStatus !== 'cancelled' && !isSoftDeletedRecord(o)
+    );
     const debtOrders = valid.filter(
       (o) =>
         o.status !== 'paid' &&
@@ -479,7 +484,12 @@ export default function DashboardPage({
   const lowStockItems = useMemo(
     () =>
       (products || []).filter(
-        (p) => !p.isMaterial && !p.isSemiFinished && Number(p.stock ?? 0) <= Number(p.minStock ?? 5)
+        (p) =>
+          p &&
+          !isSoftDeletedRecord(p) &&
+          !p.isMaterial &&
+          !p.isSemiFinished &&
+          Number(p.stock ?? 0) <= Number(p.minStock ?? 5)
       ),
     [products]
   );
@@ -509,21 +519,24 @@ export default function DashboardPage({
     () =>
       productsCount !== undefined && productsCount !== null
         ? Math.max(0, Number(productsCount) || 0)
-        : (products || []).filter((p) => p && p.active !== false && p.status !== 'cancelled').length,
+        : (products || []).filter((p) => p && !isSoftDeletedRecord(p)).length,
     [productsCount, products]
   );
   const resolvedMonthlyOrdersCount = useMemo(
     () =>
       monthlyOrdersCount !== undefined && monthlyOrdersCount !== null
         ? Math.max(0, Number(monthlyOrdersCount) || 0)
-        : filterByPeriod(orders || [], 'month').length,
+        : filterByPeriod(
+            (orders || []).filter((o) => o && !isSoftDeletedRecord(o) && o.shippingStatus !== 'cancelled'),
+            'month'
+          ).length,
     [monthlyOrdersCount, orders]
   );
   const resolvedStaffCount = useMemo(
     () =>
       staffCount !== undefined && staffCount !== null
         ? Math.max(0, Number(staffCount) || 0)
-        : (staffList || []).filter((e) => e && e.loginEnabled && e.status !== 'inactive' && e.status !== 'cancelled').length,
+        : (staffList || []).filter((e) => e && e.loginEnabled && e.status !== 'inactive' && !isSoftDeletedRecord(e)).length,
     [staffCount, staffList]
   );
   const resolvedDevicesCount = useMemo(

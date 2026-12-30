@@ -13,6 +13,7 @@ import PasswordConfirmDialog from '../components/PasswordConfirmDialog';
 import EChartBox from '../components/EChartBox';
 import SpotlightTour from '../components/SpotlightTour';
 import { loadSecurityConfig } from '../services/auditLog';
+import { isSoftDeletedRecord } from '../services/setupProgress';
 import { getShopTheme } from '../services/shopTheme';
 import {
   canUseProAction,
@@ -216,7 +217,8 @@ function isOrderCancelledOrReturned(o) {
     o?.status === 'refunded' ||
     o?.status === 'cancelled' ||
     o?.shippingStatus === 'returned' ||
-    o?.shippingStatus === 'cancelled'
+    o?.shippingStatus === 'cancelled' ||
+    isSoftDeletedRecord(o)
   );
 }
 
@@ -302,7 +304,9 @@ function buildRevenueColumns(firstLabel) {
 
 function computePnlStructure({ orders = [], cashbook = [], products = [], periodKey, anchor }) {
   const periodOrders = filterByPeriod(orders, periodKey, anchor);
-  const periodCashbook = filterByPeriod(cashbook, periodKey, anchor);
+  const periodCashbook = filterByPeriod(cashbook, periodKey, anchor).filter(
+    (c) => c && !isSoftDeletedRecord(c)
+  );
   const costMap = {};
   (products || []).forEach((p) => {
     const c = Number(p.cost) || 0;
@@ -363,7 +367,7 @@ function computePnlStructure({ orders = [], cashbook = [], products = [], period
   let g2OtherIn = 0;
 
   periodCashbook.forEach((c) => {
-    if (!c || c.includeInPnl === false || c.source === 'pos_order') return;
+    if (!c || isSoftDeletedRecord(c) || c.includeInPnl === false || c.source === 'pos_order') return;
     const amt = Math.max(0, Number(c.amount) || 0);
     if (!amt) return;
     const raw = `${c.expenseGroup || ''} ${c.category || ''} ${c.title || ''} ${c.categoryId || ''}`.toLowerCase();
@@ -531,16 +535,22 @@ export default function ReportsCatalogPage({
       matchesTimeSlot(o, timeSlot)
     );
     const validOrders = periodOrdersRaw.filter((o) => !isOrderCancelledOrReturned(o));
-    const periodCashbook = filterByPeriod(cashbook || [], activePeriodKey, anchorDate);
+    const periodCashbook = filterByPeriod(cashbook || [], activePeriodKey, anchorDate).filter(
+      (c) => c && !isSoftDeletedRecord(c)
+    );
     const periodStockIns = filterByPeriod(stockIns || [], activePeriodKey, anchorDate).filter(
-      (s) => s && s.status !== 'cancelled'
+      (s) => s && !isSoftDeletedRecord(s)
     );
-    const activeProducts = (products || []).filter(
-      (p) => p && p.active !== false && p.status !== 'cancelled'
+    const activeProducts = (products || []).filter((p) => p && !isSoftDeletedRecord(p));
+    const periodBookings = filterByPeriod(bookings || [], activePeriodKey, anchorDate).filter(
+      (b) => b && !isSoftDeletedRecord(b)
     );
-    const periodBookings = filterByPeriod(bookings || [], activePeriodKey, anchorDate);
-    const periodAttendance = filterByPeriod(attendance || [], activePeriodKey, anchorDate);
-    const periodShifts = filterByPeriod(shifts || [], activePeriodKey, anchorDate);
+    const periodAttendance = filterByPeriod(attendance || [], activePeriodKey, anchorDate).filter(
+      (a) => a && !isSoftDeletedRecord(a)
+    );
+    const periodShifts = filterByPeriod(shifts || [], activePeriodKey, anchorDate).filter(
+      (s) => s && !isSoftDeletedRecord(s)
+    );
 
     const costMap = {};
     const unitMap = {};
@@ -1283,6 +1293,7 @@ export default function ReportsCatalogPage({
       if (effectiveSub === 'debt_customer' || effectiveSub === 'debt_supplier') {
         const isSup = effectiveSub === 'debt_supplier';
         const partnerRows = (partners || [])
+          .filter((p) => p && !isSoftDeletedRecord(p))
           .filter((p) => (isSup ? p.kind === 'supplier' : p.kind !== 'supplier'))
           .filter((p) => Number(p.debtBalance ?? p.debt ?? 0) > 0)
           .map((p) => ({
@@ -1293,6 +1304,7 @@ export default function ReportsCatalogPage({
             amount: Number(p.debtBalance ?? p.debt ?? 0),
           }));
         const cbDebts = (cashbook || [])
+          .filter((c) => c && !isSoftDeletedRecord(c))
           .filter((c) => c.type === 'debt' && (isSup ? c.debtType === 'supplier' || String(c.id || '').startsWith('SUP-') : c.debtType !== 'supplier' && !String(c.id || '').startsWith('SUP-')))
           .map((d) => ({
             id: d.id,
@@ -1393,7 +1405,9 @@ export default function ReportsCatalogPage({
     // 5. BÁO CÁO KHUYẾN MÃI (`report_promotions`)
     // ------------------------------------------------------------------
     if (normalizedTab === 'report_promotions') {
-      const configuredPromos = (Array.isArray(promotions) && promotions.length ? promotions : loadPromotions(wsId, null)) || [];
+      const configuredPromos = (
+        (Array.isArray(promotions) && promotions.length ? promotions : loadPromotions(wsId, null)) || []
+      ).filter((p) => p && !isSoftDeletedRecord(p));
       const isDirectDiscount = subReportId === 'discounts';
       const map = new Map();
 

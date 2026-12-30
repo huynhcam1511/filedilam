@@ -21,6 +21,7 @@ import {
 import { db } from '../firebase';
 import { getTodayKey, computeRecipeCost, validateProductionOrder, computeAttendanceHours, computeStockInTotals } from '../services/quota';
 import { cancelStockInTransaction, computeStockCancelReversal, createStockInTransaction } from '../services/posStore';
+import { addOrMergeLot, formatExpiryDmy, normalizeExpiryIso } from '../services/inventoryLots';
 import { DEFAULT_SHIFT_CHECKLISTS } from '../services/masterCatalogs';
 import { isDateLocked, loadSecurityConfig, normalizeDateToYmd } from '../services/auditLog';
 import { translateAppError } from '../services/errorMessages';
@@ -127,7 +128,7 @@ export function ShiftsPage({
   };
 
   const activeShift = useMemo(
-    () => (shifts || []).find((s) => s.status === 'open') || null,
+    () => (shifts || []).find((s) => s && s.status === 'open' && s.active !== false && !s.deletedAt && !s.deletedAtMs) || null,
     [shifts]
   );
 
@@ -174,8 +175,12 @@ export function ShiftsPage({
       return str.includes(shiftDate.split('-').reverse().join('/')) || str.includes(shiftDate);
     };
 
-    const dayOrders = (orders || []).filter(isInShiftDay);
-    const dayCashbook = (cashbook || []).filter(isInShiftDay);
+    const dayOrders = (orders || []).filter(
+      (o) => o && o.status !== 'cancelled' && o.active !== false && !o.deletedAt && !o.deletedAtMs && isInShiftDay(o)
+    );
+    const dayCashbook = (cashbook || []).filter(
+      (c) => c && c.status !== 'cancelled' && c.active !== false && !c.deletedAt && !c.deletedAtMs && isInShiftDay(c)
+    );
 
     let cashSales = 0;
     let qrSales = 0;
@@ -213,6 +218,8 @@ export function ShiftsPage({
     const matchedEmp = (staffList || []).find((s) => s.name === staffName) || staffList[0] || null;
     const record = {
       id,
+      isDemo: false,
+      active: true,
       status: 'open',
       staffId: matchedEmp?.id || '',
       staffName: staffName.trim() || matchedEmp?.name || 'Thu ngân',
@@ -238,6 +245,8 @@ export function ShiftsPage({
       const attId = `ATD-${Date.now().toString().slice(-6)}`;
       const attRec = {
         id: attId,
+        isDemo: false,
+        active: true,
         staffId: matchedEmp?.id || '',
         staffName: record.staffName,
         shiftId: id,
@@ -329,7 +338,10 @@ export function ShiftsPage({
   const eodCashNum = eodCashCounted === '' ? shiftStats.expectedCash : Number(eodCashCounted) || 0;
   const eodCashDiff = eodCashNum - shiftStats.expectedCash;
   const eodProducts = useMemo(() => {
-    const sorted = [...(products || [])].sort((a, b) => (b.isMaterial ? 1 : 0) - (a.isMaterial ? 1 : 0));
+    const activeProds = (products || []).filter(
+      (p) => p && p.active !== false && p.status !== 'cancelled' && !p.deletedAt && !p.deletedAtMs
+    );
+    const sorted = [...activeProds].sort((a, b) => (b.isMaterial ? 1 : 0) - (a.isMaterial ? 1 : 0));
     return sorted.slice(0, 12);
   }, [products]);
 
@@ -351,6 +363,8 @@ export function ShiftsPage({
       const adjId = `TXN-${Date.now().toString().slice(-6)}`;
       const adjEntry = {
         id: adjId,
+        isDemo: false,
+        active: true,
         type: eodCashDiff > 0 ? 'in' : 'out',
         ...(eodCashDiff < 0 ? { expenseGroup: 'Chi khác' } : {}),
         title: `Cân bằng lệch két cuối ngày ${todayVn} (${eodCashDiff > 0 ? 'Thừa két' : 'Thiếu két'})`,
@@ -448,6 +462,9 @@ export function ShiftsPage({
     if (!newChkTitle.trim()) return;
     const item = {
       id: `CHKL-${Date.now().toString().slice(-6)}`,
+      isDemo: false,
+      active: true,
+      status: 'active',
       stage: newChkStage,
       role: newChkRole,
       title: newChkTitle.trim(),
@@ -461,13 +478,13 @@ export function ShiftsPage({
   };
 
   const activeChecklists = useMemo(
-    () => checklists.filter((c) => c && c.status !== 'cancelled' && c.active !== false),
+    () => checklists.filter((c) => c && c.status !== 'cancelled' && c.active !== false && !c.deletedAt && !c.deletedAtMs),
     [checklists]
   );
 
   const filteredChecklists = useMemo(() => {
     return checklists.filter((c) => {
-      const isCancelled = c.status === 'cancelled' || c.active === false;
+      const isCancelled = c.status === 'cancelled' || c.active === false || Boolean(c.deletedAt || c.deletedAtMs);
       if (chkStatusFilter === 'active' && isCancelled) return false;
       if (chkStatusFilter === 'cancelled' && !isCancelled) return false;
       return true;
@@ -622,7 +639,65 @@ export function ShiftsPage({
 
       {subTab === 'shifts' && (
       <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
+        <MobileListView
+          isEmpty={filteredShifts.length === 0}
+          emptyText={
+            shifts.length === 0
+              ? 'Chưa có ca làm việc nào được ghi nhận. Bấm "Mở ca" để bắt đầu kiểm soát tiền két.'
+              : 'Không có ca làm việc nào phù hợp với bộ lọc.'
+          }
+        >
+          {filteredShifts.map((s) => {
+            const cashVal = s.status === 'open' ? shiftStats.cashSales : s.cashSales;
+            const qrVal = s.status === 'open' ? shiftStats.qrSales : s.qrSales;
+            const diffNum = Number(s.diff) || 0;
+            return (
+              <MobileListRow
+                key={s.id}
+                onClick={() => setDetailShift(s)}
+                code={s.id}
+                title={s.staffName || 'Nhân viên ca'}
+                subtitle={`${s.shiftSlot ? `${s.shiftSlot} • ` : ''}Mở: ${s.openedAtStr || s.date || '—'}${s.status === 'open' ? '' : ` • Đóng: ${s.closedAtStr || '—'}`}`}
+                status={{
+                  label: s.status === 'open' ? 'Đang mở' : diffNum === 0 ? 'Khớp két' : `Lệch ${formatVnd(diffNum)}`,
+                  dotClass:
+                    s.status === 'open'
+                      ? 'bg-[var(--fdl-primary)]'
+                      : diffNum === 0
+                      ? 'bg-emerald-600' // semantic-status
+                      : 'bg-rose-500',
+                }}
+                amount={formatVnd((Number(cashVal) || 0) + (Number(qrVal) || 0))}
+                metaLeft={`Đầu ca: ${formatVnd(s.openingCash ?? s.openCash ?? 0)} • TM: ${formatVnd(cashVal)} • QR: ${formatVnd(qrVal)}`}
+                actions={
+                  <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => handlePrintShiftSlip(s)}
+                      className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 inline-flex items-center gap-1"
+                    >
+                      <Printer className="w-3.5 h-3.5" /> In
+                    </button>
+                    {s.status === 'open' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClosingCash(String(shiftStats.expectedCash));
+                          setDrawerOpen(true);
+                        }}
+                        className="min-h-[36px] px-2.5 rounded-lg border border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-xs font-semibold text-[var(--fdl-primary-text)] inline-flex items-center gap-1"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Chốt ca
+                      </button>
+                    )}
+                  </div>
+                }
+              />
+            );
+          })}
+        </MobileListView>
+
+        <table className="hidden md:table w-full text-left border-collapse">
           <thead>
             <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã ca</th>
@@ -759,7 +834,53 @@ export function ShiftsPage({
 
       {subTab === 'checklist' && (
       <div className="flex-1 min-h-0 overflow-auto">
-        <table className="w-full text-left border-collapse">
+        <MobileListView
+          isEmpty={filteredChecklists.length === 0}
+          emptyText="Không có đầu việc Checklist nào phù hợp với bộ lọc."
+        >
+          {filteredChecklists.map((chk) => {
+            const isDone = (activeShift?.checklistDoneIds || []).includes(chk.id);
+            const isCancelled = chk.status === 'cancelled' || chk.active === false || Boolean(chk.deletedAt || chk.deletedAtMs);
+            return (
+              <MobileListRow
+                key={chk.id}
+                code={chk.id}
+                title={chk.title}
+                subtitle={`${chk.stage} • Phụ trách: ${chk.role || 'Thu ngân'}`}
+                status={{
+                  label: isCancelled ? 'Đã hủy' : isDone ? 'Đã xong' : 'Chưa xong',
+                  dotClass: isCancelled ? 'bg-rose-500' : isDone ? 'bg-emerald-600' : 'bg-amber-500', // semantic-status
+                }}
+                actions={
+                  <div className="flex items-center gap-2">
+                    <label className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 bg-white inline-flex items-center gap-1.5 text-xs font-medium text-slate-800">
+                      <input
+                        type="checkbox"
+                        disabled={!activeShift || isCancelled}
+                        checked={isDone}
+                        onChange={() => handleToggleChecklistItem(chk.id)}
+                        className="w-4 h-4 accent-[var(--fdl-primary)]"
+                      />
+                      <span>{isDone ? 'Xong' : 'Đánh dấu'}</span>
+                    </label>
+                    {!isCancelled && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteChk(chk)}
+                        aria-label={`Hủy ${chk.id}`}
+                        className="min-h-[36px] px-2.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-medium inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Hủy
+                      </button>
+                    )}
+                  </div>
+                }
+              />
+            );
+          })}
+        </MobileListView>
+
+        <table className="hidden md:table w-full text-left border-collapse">
           <thead>
             <tr className="text-xs font-semibold text-slate-700">
               <th className="sticky top-0 z-20 bg-white h-10 px-4 py-2.5 border-b border-slate-200 w-14 whitespace-nowrap">Xong</th>
@@ -773,7 +894,7 @@ export function ShiftsPage({
           <tbody className="text-xs">
             {filteredChecklists.map((chk) => {
               const isDone = (activeShift?.checklistDoneIds || []).includes(chk.id);
-              const isCancelled = chk.status === 'cancelled' || chk.active === false;
+              const isCancelled = chk.status === 'cancelled' || chk.active === false || Boolean(chk.deletedAt || chk.deletedAtMs);
               const chkMenuOpen = openMenuId === chk.id;
               return (
                 <tr key={chk.id} className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-60' : ''}`}>
@@ -1415,7 +1536,7 @@ export function ShiftsPage({
           if (confirmDeleteChk) {
             persistChecklists(
               checklists.map((x) =>
-                x.id === confirmDeleteChk.id ? { ...x, active: false, status: 'cancelled' } : x
+                x.id === confirmDeleteChk.id ? { ...x, active: false, status: 'cancelled', deletedAtMs: Date.now() } : x
               )
             );
           }
@@ -1524,6 +1645,7 @@ export function StockInPage({
       supplierId: '',
       supplier: '',
       invoiceCode: '',
+      lotCode: '',
       stockDate: new Date().toISOString().slice(0, 10).split('-').reverse().join('/'),
       expiryDate: '',
       lotNote: '',
@@ -1559,6 +1681,7 @@ export function StockInPage({
   const supplierId = stockInDraft.supplierId || '';
   const supplier = stockInDraft.supplier || '';
   const invoiceCode = stockInDraft.invoiceCode || '';
+  const lotCode = stockInDraft.lotCode || '';
   const stockDate = stockInDraft.stockDate ?? '';
   const expiryDate = stockInDraft.expiryDate || '';
   const lotNote = stockInDraft.lotNote || '';
@@ -1637,10 +1760,12 @@ export function StockInPage({
     [securityConfig, wsId, user?.email]
   );
 
-  const warehouseOptions = useMemo(
-    () => (Array.isArray(catalogs?.warehouses) && catalogs.warehouses.length ? catalogs.warehouses : [{ id: 'KHO-100001', name: 'Kho chính cửa hàng' }]),
-    [catalogs]
-  );
+  const warehouseOptions = useMemo(() => {
+    const activeWh = (Array.isArray(catalogs?.warehouses) ? catalogs.warehouses : []).filter(
+      (w) => w && w.active !== false && w.status !== 'cancelled' && !w.deletedAt && !w.deletedAtMs
+    );
+    return activeWh.length ? activeWh : [{ id: 'KHO-100001', name: 'Kho chính cửa hàng' }];
+  }, [catalogs]);
 
   const unitOptions = useMemo(() => {
     const base = Array.isArray(catalogs?.units) && catalogs.units.length
@@ -1667,12 +1792,15 @@ export function StockInPage({
   }, [stockIns]);
 
   const drawerProducts = useMemo(() => {
+    const activeProds = (products || []).filter(
+      (p) => p && p.active !== false && p.status !== 'cancelled' && !p.deletedAt && !p.deletedAtMs
+    );
     if (slipType === 'SAN_XUAT') {
-      const withRecipe = products.filter((p) => !p.isMaterial && !String(p.id || '').startsWith('MAT-') && Array.isArray(p.recipe) && p.recipe.length > 0);
-      return withRecipe.length ? withRecipe : products.filter((p) => !p.isMaterial && !String(p.id || '').startsWith('MAT-'));
+      const withRecipe = activeProds.filter((p) => !p.isMaterial && !String(p.id || '').startsWith('MAT-') && Array.isArray(p.recipe) && p.recipe.length > 0);
+      return withRecipe.length ? withRecipe : activeProds.filter((p) => !p.isMaterial && !String(p.id || '').startsWith('MAT-'));
     }
-    if (drawerKindFilter === 'all') return products;
-    return products.filter((p) => {
+    if (drawerKindFilter === 'all') return activeProds;
+    return activeProds.filter((p) => {
       const id = String(p.id || '').toUpperCase();
       const cat = String(p.category || '').toLowerCase();
       if (drawerKindFilter === 'mat') return id.startsWith('MAT-') || cat.includes('nguyên liệu');
@@ -1687,7 +1815,7 @@ export function StockInPage({
       const pid = String(s.productId || '').toUpperCase();
       if (isProductionMode && s.slipType !== 'SAN_XUAT') return false;
       if (!isProductionMode && s.slipType === 'SAN_XUAT' && kindFilter === 'all') return false;
-      const isCancelled = s.status === 'cancelled';
+      const isCancelled = s.status === 'cancelled' || s.active === false || Boolean(s.deletedAt || s.deletedAtMs);
       if (statusFilter === 'active' && isCancelled) return false;
       if (statusFilter === 'cancelled' && !isCancelled) return false;
       const matchKind =
@@ -1781,6 +1909,52 @@ export function StockInPage({
     const uniqueCbIds = Array.from(new Set(linkedCbIds.filter(Boolean)));
     const curProd = products.find((p) => p.id === cancelTarget.productId);
     const reversedStock = curProd ? computeStockCancelReversal(cancelTarget, curProd.stock || 0) : undefined;
+    const isInboundSlip = cancelTarget.slipType === 'NHAP' || cancelTarget.slipType === 'SAN_XUAT';
+    const curLotCode = String(cancelTarget.lotCode || '').trim().toLowerCase();
+    const curExpiryIso = normalizeExpiryIso(cancelTarget.expiryDate || '');
+    let reversedLots = null;
+    if (
+      isInboundSlip &&
+      curProd &&
+      Array.isArray(curProd.lots) &&
+      curProd.lots.length > 0 &&
+      (curLotCode || curExpiryIso || cancelTarget.id)
+    ) {
+      let remainingReverse = Math.max(0, Math.abs(Number(cancelTarget.qty || 0) || 0));
+      if (remainingReverse > 0) {
+        reversedLots = curProd.lots.map((lot) => {
+          if (!lot || remainingReverse <= 0) return lot;
+          const matchesStockIn = Boolean(cancelTarget.id && lot.stockInId === cancelTarget.id);
+          const matchesLotMeta =
+            (curLotCode && String(lot.lotCode || '').trim().toLowerCase() === curLotCode && (!curExpiryIso || normalizeExpiryIso(lot.expiryDate) === curExpiryIso)) ||
+            (!curLotCode && curExpiryIso && normalizeExpiryIso(lot.expiryDate) === curExpiryIso);
+          if (!matchesStockIn && !matchesLotMeta) return lot;
+          const curQty = Math.max(0, Number(lot.qty) || 0);
+          const deductAmt = Math.min(curQty, remainingReverse);
+          remainingReverse = Math.round((remainingReverse - deductAmt) * 10000) / 10000;
+          const updatedQty = Math.max(0, Math.round((curQty - deductAmt) * 10000) / 10000);
+          return {
+            ...lot,
+            qty: updatedQty,
+            ...(updatedQty <= 0 && matchesStockIn ? { active: false } : {}),
+            updatedAtMs: Date.now(),
+          };
+        });
+      }
+    }
+    const cancelledSlipPayload = {
+      ...cancelTarget,
+      ...(reversedLots ? { reversedLots } : {}),
+    };
+    const applyLocalCancelPatch = () => {
+      onLocalCancelStockIn?.(cancelledSlipPayload, reversedStock, uniqueCbIds);
+      if (curProd && reversedLots) {
+        onLocalProductPatch?.(curProd.id, {
+          ...(reversedStock !== undefined ? { stock: reversedStock } : {}),
+          lots: reversedLots,
+        });
+      }
+    };
 
     setCancellingSlip(true);
     try {
@@ -1792,15 +1966,15 @@ export function StockInPage({
           linkedCashbookIds: uniqueCbIds,
         });
         if (res?.mode === 'not_found_fallback') {
-          onLocalCancelStockIn?.(cancelTarget, reversedStock, uniqueCbIds);
+          applyLocalCancelPatch();
         }
       } else {
-        onLocalCancelStockIn?.(cancelTarget, reversedStock, uniqueCbIds);
+        applyLocalCancelPatch();
       }
       showBanner(`Đã hủy phiếu ${cancelTarget.id} và hoàn ngược tồn kho.`, 'ok', 4000);
     } catch (err) {
       if (err?.message === 'STOCK_SLIP_NOT_FOUND') {
-        onLocalCancelStockIn?.(cancelTarget, reversedStock, uniqueCbIds);
+        applyLocalCancelPatch();
         showBanner(`Đã hủy phiếu ${cancelTarget.id} và hoàn ngược tồn kho.`, 'ok', 4000);
       } else if (err?.message === 'ALREADY_CANCELLED') {
         showBanner(`Phiếu ${cancelTarget.id} đã được hủy trước đó.`, 'err', 4000);
@@ -1879,8 +2053,15 @@ export function StockInPage({
       (supplierId && supplierPartners.find((p) => p.id === supplierId)) ||
       supplierPartners.find((p) => supplier.trim() && String(p.name || '').toLowerCase() === supplier.trim().toLowerCase());
     const resolvedSupplierId = slipType === 'NHAP' ? (matchedSup?.id || supplierId || '') : '';
+    const isLotSlip = slipType === 'NHAP' || slipType === 'SAN_XUAT';
+    const normExpiry = isLotSlip ? normalizeExpiryIso(expiryDate) : '';
+    const resolvedLotCode = isLotSlip
+      ? ((lotCode || '').trim() || (normExpiry ? `LOT-${normExpiry.replace(/-/g, '')}` : ''))
+      : '';
     const record = {
       id,
+      isDemo: false,
+      active: true,
       slipType,
       warehouseId: whObj?.id || 'KHO-100001',
       branchId: whObj?.id || 'KHO-100001',
@@ -1913,7 +2094,8 @@ export function StockInPage({
       supplierId: resolvedSupplierId,
       supplier: slipType === 'NHAP' ? (supplier.trim() || 'Nhà cung cấp lẻ') : slipType === 'SAN_XUAT' ? `Sản xuất từ ${(target.recipe || []).length} NL` : slipType === 'XUAT' ? exportReason : 'Kiểm kê thực tế',
       invoiceCode: invoiceCode.trim(),
-      expiryDate: (expiryDate || '').trim(),
+      lotCode: resolvedLotCode,
+      expiryDate: normExpiry,
       note: lotNote.trim(),
       payMode: slipType === 'NHAP' ? payMode : 'internal',
       staffId: user?.uid || '',
@@ -1935,6 +2117,7 @@ export function StockInPage({
       if (debtAmount > 0) {
         supEntry = {
           id: `SUP-${suffix}`,
+          isDemo: false,
           type: 'debt',
           debtType: 'supplier',
           paymentMethod: payMode,
@@ -1950,6 +2133,7 @@ export function StockInPage({
       if (actualPaid > 0) {
         txnEntry = {
           id: `TXN-${suffix}`,
+          isDemo: false,
           type: 'out',
           expenseGroup: 'Nhập hàng',
           categoryId: 'CAT-NHAP-HANG',
@@ -1985,6 +2169,16 @@ export function StockInPage({
     } else {
       if (typeof onLocalStockIn === 'function') {
         onLocalStockIn(record, target, deltaQty, (slipType === 'NHAP' || slipType === 'SAN_XUAT') ? costVal : undefined);
+      }
+      if (isLotSlip && (resolvedLotCode || normExpiry)) {
+        const nextLots = addOrMergeLot(target.lots, {
+          lotCode: resolvedLotCode,
+          expiryDate: normExpiry,
+          qty: displayQty,
+          cost: costVal,
+          stockInId: id,
+        });
+        onLocalProductPatch?.(target.id, { trackExpiry: true, lots: nextLots });
       }
       if (recipeDeductions.length > 0) {
         recipeDeductions.forEach((r) => {
@@ -2227,22 +2421,27 @@ export function StockInPage({
       </header>
 
       {/* KPI Strip */}
+      {(() => {
+        const kpiSlips = statusFilter === 'cancelled'
+          ? filtered
+          : filtered.filter((r) => r.status !== 'cancelled' && r.active !== false && !r.deletedAt && !r.deletedAtMs);
+        return (
       <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
         <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Tổng phiếu nhập</p>
-          <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{filtered.length} phiếu</p>
+          <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{kpiSlips.length} phiếu</p>
         </div>
         <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Tổng giá trị nhập</p>
           <p className="text-base font-bold font-heading text-[var(--fdl-primary-text)] tabular-nums mt-0.5">
-            {formatVnd(filtered.reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
+            {formatVnd(kpiSlips.reduce((s, r) => s + (Number(r.totalAmount) || 0), 0))}
           </p>
         </div>
         <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Đã thanh toán NCC</p>
           <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">
             {formatVnd(
-              filtered.reduce((sum, s) => {
+              kpiSlips.reduce((sum, s) => {
                 const paid =
                   s.paidAmount !== undefined && s.paidAmount !== null
                     ? Number(s.paidAmount) || 0
@@ -2258,7 +2457,7 @@ export function StockInPage({
           <p className="text-[11px] font-light text-slate-900">Công nợ NCC</p>
           <p className="text-base font-bold font-heading text-amber-600 tabular-nums mt-0.5">
             {formatVnd(
-              filtered.reduce((sum, s) => {
+              kpiSlips.reduce((sum, s) => {
                 const debt =
                   s.debtAmount !== undefined && s.debtAmount !== null
                     ? Number(s.debtAmount) || 0
@@ -2271,6 +2470,8 @@ export function StockInPage({
           </p>
         </div>
       </div>
+        );
+      })()}
 
       {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
       <div className="flex-1 min-h-0 overflow-auto">
@@ -2318,7 +2519,8 @@ export function StockInPage({
           </thead>
           <tbody>
             {filtered.map((s) => {
-              const isCancelled = s.status === 'cancelled';
+              const isCancelled = s.status === 'cancelled' || s.active === false || Boolean(s.deletedAt || s.deletedAtMs);
+              const expiryDmy = formatExpiryDmy(s.expiryDate) || s.expiryDate || '';
               const menuOpen = openMenuId === s.id;
               return (
               <tr
@@ -2341,7 +2543,8 @@ export function StockInPage({
                 </td>
                 <td className="px-4 py-3.5 font-mono text-xs font-light text-slate-900 whitespace-nowrap">
                   <div>{s.date}</div>
-                  {s.expiryDate && <div className="text-[11px] text-amber-600">HSD: {s.expiryDate}</div>}
+                  {s.lotCode && <div className="text-[11px] text-slate-700">Lô: {s.lotCode}</div>}
+                  {expiryDmy && <div className="text-[11px] text-amber-600">HSD: {expiryDmy}</div>}
                 </td>
                 <td className="px-4 py-3.5 text-xs">
                   <div className="font-semibold text-slate-900">{s.productName}</div>
@@ -2663,6 +2866,35 @@ export function StockInPage({
                 </div>
               )}
 
+              {(slipType === 'NHAP' || slipType === 'SAN_XUAT') && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Số lô</label>
+                    <input
+                      type="text"
+                      value={lotCode}
+                      onChange={(e) => updateStockInDraft({ lotCode: e.target.value })}
+                      placeholder="Tự sinh nếu có HSD"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Hạn sử dụng (dd/mm/yyyy)</label>
+                    <input
+                      type="text"
+                      value={expiryDate}
+                      onChange={(e) => updateStockInDraft({ expiryDate: e.target.value })}
+                      onBlur={() => {
+                        const norm = normalizeExpiryIso(expiryDate);
+                        if (norm) updateStockInDraft({ expiryDate: formatExpiryDmy(norm) });
+                      }}
+                      placeholder="dd/mm/yyyy"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
+                    />
+                  </div>
+                </div>
+              )}
+
               {slipType === 'SAN_XUAT' && (
                 <div className="pt-3 border-t border-slate-100 space-y-2">
                   <div className="flex items-center justify-between gap-2 text-xs">
@@ -2879,27 +3111,15 @@ export function StockInPage({
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Ngày nhập kho (dd/mm/yyyy)</label>
-                        <input
-                          type="text"
-                          value={stockDate}
-                          onChange={(e) => updateStockInDraft({ stockDate: e.target.value })}
-                          placeholder="dd/mm/yyyy"
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block font-semibold text-slate-700 mb-1">Hạn sử dụng (dd/mm/yyyy)</label>
-                        <input
-                          type="text"
-                          value={expiryDate}
-                          onChange={(e) => updateStockInDraft({ expiryDate: e.target.value })}
-                          placeholder="dd/mm/yyyy"
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
-                        />
-                      </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Ngày nhập kho (dd/mm/yyyy)</label>
+                      <input
+                        type="text"
+                        value={stockDate}
+                        onChange={(e) => updateStockInDraft({ stockDate: e.target.value })}
+                        placeholder="dd/mm/yyyy"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)]"
+                      />
                     </div>
 
                     <div>
@@ -2963,20 +3183,20 @@ export function classifyExpenseGroup(entry) {
 const getDefaultRecurringTemplates = (industryId = 'retail_fnb') => {
   if (industryId === 'ecom') {
     return [
-      { id: 'REC-200001', title: 'Thuê kho đóng hàng & livestream', group: 'Mặt bằng', amount: 4500000, dueDay: 5, payMethod: 'transfer', active: true },
-      { id: 'REC-200002', title: 'Lương nhân viên đóng gói & trực live', group: 'Nhân viên', amount: 4800000, dueDay: 28, payMethod: 'transfer', active: true },
-      { id: 'REC-200003', title: 'Điện nước kho bãi', group: 'Điện nước', amount: 650000, dueDay: 15, payMethod: 'transfer', active: true },
-      { id: 'REC-200004', title: 'Internet cáp quang & phần mềm quản lý sàn', group: 'Internet & POS', amount: 450000, dueDay: 20, payMethod: 'transfer', active: true },
-      { id: 'REC-200005', title: 'Bảo trì đèn livestream & máy in đơn', group: 'Bảo trì & Vệ sinh', amount: 300000, dueDay: 25, payMethod: 'cash', active: true },
+      { id: 'REC-200001', title: 'Thuê kho đóng hàng & livestream', group: 'Mặt bằng', amount: 4500000, dueDay: 5, payMethod: 'transfer', active: true, isDemo: true },
+      { id: 'REC-200002', title: 'Lương nhân viên đóng gói & trực live', group: 'Nhân viên', amount: 4800000, dueDay: 28, payMethod: 'transfer', active: true, isDemo: true },
+      { id: 'REC-200003', title: 'Điện nước kho bãi', group: 'Điện nước', amount: 650000, dueDay: 15, payMethod: 'transfer', active: true, isDemo: true },
+      { id: 'REC-200004', title: 'Internet cáp quang & phần mềm quản lý sàn', group: 'Internet & POS', amount: 450000, dueDay: 20, payMethod: 'transfer', active: true, isDemo: true },
+      { id: 'REC-200005', title: 'Bảo trì đèn livestream & máy in đơn', group: 'Bảo trì & Vệ sinh', amount: 300000, dueDay: 25, payMethod: 'cash', active: true, isDemo: true },
     ];
   }
   return [
-    { id: 'REC-100001', title: 'Tiền thuê mặt bằng tháng', group: 'Mặt bằng', amount: 8000000, dueDay: 5, payMethod: 'transfer', active: true },
-    { id: 'REC-100002', title: 'Tiền điện, nước sinh hoạt', group: 'Điện nước', amount: 1550000, dueDay: 15, payMethod: 'transfer', active: true },
-    { id: 'REC-100003', title: 'Internet cáp quang & phần mềm POS', group: 'Internet & POS', amount: 350000, dueDay: 20, payMethod: 'transfer', active: true },
-    { id: 'REC-100004', title: 'Lương cứng nhân viên & phụ cấp', group: 'Nhân viên', amount: 7500000, dueDay: 28, payMethod: 'transfer', active: true },
-    { id: 'REC-100005', title: 'Bảo trì máy pha, rác & vệ sinh', group: 'Chi khác', amount: 450000, dueDay: 25, payMethod: 'cash', active: true },
-    { id: 'REC-100006', title: 'Quỹ dự phòng sửa chữa thiết bị', group: 'Chi khác', amount: 500000, dueDay: 1, payMethod: 'cash', active: false },
+    { id: 'REC-100001', title: 'Tiền thuê mặt bằng tháng', group: 'Mặt bằng', amount: 8000000, dueDay: 5, payMethod: 'transfer', active: true, isDemo: true },
+    { id: 'REC-100002', title: 'Tiền điện, nước sinh hoạt', group: 'Điện nước', amount: 1550000, dueDay: 15, payMethod: 'transfer', active: true, isDemo: true },
+    { id: 'REC-100003', title: 'Internet cáp quang & phần mềm POS', group: 'Internet & POS', amount: 350000, dueDay: 20, payMethod: 'transfer', active: true, isDemo: true },
+    { id: 'REC-100004', title: 'Lương cứng nhân viên & phụ cấp', group: 'Nhân viên', amount: 7500000, dueDay: 28, payMethod: 'transfer', active: true, isDemo: true },
+    { id: 'REC-100005', title: 'Bảo trì máy pha, rác & vệ sinh', group: 'Chi khác', amount: 450000, dueDay: 25, payMethod: 'cash', active: true, isDemo: true },
+    { id: 'REC-100006', title: 'Quỹ dự phòng sửa chữa thiết bị', group: 'Chi khác', amount: 500000, dueDay: 1, payMethod: 'cash', active: false, isDemo: true },
   ];
 };
 
@@ -3005,13 +3225,16 @@ export function RecurringExpensesPage({
 }) {
   const fixedExpenseGroupOptions = useMemo(() => {
     const fixedFromCat = (catalogs?.expenseCategories || [])
-      .filter((e) => e.kind === 'fixed')
+      .filter((e) => e && e.kind === 'fixed' && e.active !== false && e.status !== 'cancelled' && !e.deletedAt && !e.deletedAtMs)
       .map((e) => e.name);
     return fixedFromCat.length ? fixedFromCat : RECURRING_EXPENSE_GROUPS;
   }, [catalogs]);
   const paymentAccountOptions = useMemo(() => {
-    return Array.isArray(catalogs?.paymentAccounts) && catalogs.paymentAccounts.length
-      ? catalogs.paymentAccounts
+    const activeAccounts = (Array.isArray(catalogs?.paymentAccounts) ? catalogs.paymentAccounts : []).filter(
+      (a) => a && a.active !== false && a.status !== 'cancelled' && !a.deletedAt && !a.deletedAtMs
+    );
+    return activeAccounts.length
+      ? activeAccounts
       : [
           { id: 'transfer', label: 'Chi bằng Chuyển khoản', type: 'bank' },
           { id: 'cash', label: 'Chi bằng Tiền mặt', type: 'cash' },
@@ -3123,7 +3346,7 @@ export function RecurringExpensesPage({
   }, [cashbook]);
 
   const isRecurringCashbookEntry = (c) => {
-    if (!c || c.type !== 'out') return false;
+    if (!c || c.type !== 'out' || c.status === 'cancelled' || c.active === false || c.deletedAt || c.deletedAtMs) return false;
     if (c.recurringId) return true;
     const grp = c.expenseGroup || classifyExpenseGroup(c);
     if (grp === 'Nhập hàng' || /^nhập\s/i.test(String(c.title || ''))) return false;
@@ -3145,7 +3368,10 @@ export function RecurringExpensesPage({
     });
   };
 
-  const activeItems = useMemo(() => items.filter((i) => i.active && i.status !== 'cancelled'), [items]);
+  const activeItems = useMemo(
+    () => items.filter((i) => i.active && i.status !== 'cancelled' && !i.deletedAt && !i.deletedAtMs),
+    [items]
+  );
 
   const unpaidActiveItems = useMemo(
     () => activeItems.filter((i) => Number(i.amount) > 0 && !isItemPaidThisMonth(i)),
@@ -3214,7 +3440,7 @@ export function RecurringExpensesPage({
   const handleDelete = (id) => {
     persist(
       items.map((it) =>
-        it.id === id ? { ...it, active: false, status: 'cancelled' } : it
+        it.id === id ? { ...it, active: false, status: 'cancelled', deletedAtMs: Date.now() } : it
       )
     );
   };
@@ -3283,6 +3509,7 @@ export function RecurringExpensesPage({
         ...items,
         {
           id: `REC-${Date.now().toString().slice(-6)}`,
+          isDemo: false,
           ...commonPayload,
         },
       ]);
@@ -3299,6 +3526,8 @@ export function RecurringExpensesPage({
     const partnerLabel = it.partner ? `${it.partner} • ${methodLabel}` : `${it.group} • ${methodLabel}`;
     const entry = {
       id,
+      isDemo: false,
+      active: true,
       type: 'out',
       recurringId: it.id,
       expenseGroup: it.group,
@@ -3354,7 +3583,7 @@ export function RecurringExpensesPage({
         if (!hay.includes(q)) return false;
       }
       if (groupFilter !== 'ALL' && (it.group || 'Chi khác') !== groupFilter) return false;
-      const isCancelled = it.status === 'cancelled';
+      const isCancelled = it.status === 'cancelled' || Boolean(it.deletedAt || it.deletedAtMs);
       if (statusFilter === 'active' && isCancelled) return false;
       if (statusFilter === 'paused' && (isCancelled || it.active !== false)) return false;
       if (statusFilter === 'cancelled' && !isCancelled) return false;

@@ -6,6 +6,7 @@ import {
   FilePlus2,
   Loader2,
   MapPin,
+  Phone,
   Sparkles,
   Store,
   User,
@@ -44,6 +45,7 @@ export default function OnboardingModal({
   initialCustomIndustryName = '',
   initialBusinessTypes = null,
   initialOwnerName = '',
+  initialPhone = '',
   initialProvince = '',
   onClose,
   onComplete,
@@ -51,6 +53,7 @@ export default function OnboardingModal({
   const [step, setStep] = useState(1);
   const [salutation, setSalutation] = useState('Anh');
   const [ownerName, setOwnerName] = useState(initialOwnerName || '');
+  const [phone, setPhone] = useState(initialPhone || '');
   const [industryId, setIndustryId] = useState(() => {
     const clean = String(initialIndustryId || '').trim().toLowerCase();
     if (clean === 'custom') return 'custom';
@@ -83,6 +86,7 @@ export default function OnboardingModal({
     setStep(1);
     setSalutation('Anh');
     setOwnerName(initialOwnerName || '');
+    setPhone(initialPhone || '');
     setShopName(initialShopName || '');
     setShopCode(generateShopCode());
     setSlugStatus('idle');
@@ -112,7 +116,7 @@ export default function OnboardingModal({
         : ['Tại quầy (POS)']
     );
     setMode('sample');
-  }, [open, initialIndustryId, initialCustomIndustryName, initialBusinessTypes, initialOwnerName, initialShopName]);
+  }, [open, initialIndustryId, initialCustomIndustryName, initialBusinessTypes, initialOwnerName, initialPhone, initialShopName]);
 
   useEffect(() => {
     if (!open || step !== 3) return undefined;
@@ -246,6 +250,7 @@ export default function OnboardingModal({
       onComplete?.({
         salutation,
         ownerName: String(ownerName || '').trim(),
+        phone: String(phone || '').trim(),
         industryId: finalIndustryId,
         customIndustryName: cleanCustomIndustryName,
         businessTypes:
@@ -277,6 +282,7 @@ export default function OnboardingModal({
       onComplete?.({
         salutation,
         ownerName: String(ownerName || initialOwnerName || '').trim(),
+        phone: String(phone || initialPhone || '').trim(),
         industryId: finalIndustryId,
         customIndustryName: cleanCustomIndustryName,
         businessTypes:
@@ -429,6 +435,26 @@ export default function OnboardingModal({
               </button>
             </div>
 
+            <div className="space-y-1.5">
+              <label
+                htmlFor="onboarding-trial-phone"
+                className="block text-xs font-semibold text-slate-900"
+              >
+                Số điện thoại cửa hàng / Hotline
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="onboarding-trial-phone"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="VD: 0938 134 576 (hiển thị trên hóa đơn & hỗ trợ)"
+                  className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-base md:text-[13px] font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                />
+              </div>
+            </div>
+
             <div className="pt-2 border-t border-slate-100 text-[11px] font-light text-slate-900 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span>
                 Ngành: <strong className="font-semibold text-slate-900">{selectedPreset.name}</strong>
@@ -574,23 +600,45 @@ export default function OnboardingModal({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="onboarding-owner-name"
-                  className="block text-xs font-semibold text-slate-900"
-                >
-                  Tên chủ tiệm / Người quản lý
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="onboarding-owner-name"
-                    type="text"
-                    value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    placeholder={`VD: ${salutation === 'Shop' ? 'Tiệm Minh Anh' : 'Minh Anh'}`}
-                    className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
-                  />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="onboarding-owner-name"
+                    className="block text-xs font-semibold text-slate-900"
+                  >
+                    Tên chủ tiệm / Người quản lý
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="onboarding-owner-name"
+                      type="text"
+                      value={ownerName}
+                      onChange={(e) => setOwnerName(e.target.value)}
+                      placeholder={`VD: ${salutation === 'Shop' ? 'Tiệm Minh Anh' : 'Minh Anh'}`}
+                      className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-base md:text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="onboarding-shop-phone"
+                    className="block text-xs font-semibold text-slate-900"
+                  >
+                    Số điện thoại cửa hàng
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="onboarding-shop-phone"
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="VD: 0938 134 576"
+                      className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-200 bg-white text-base md:text-[13px] font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                    />
+                  </div>
                 </div>
               </div>
 

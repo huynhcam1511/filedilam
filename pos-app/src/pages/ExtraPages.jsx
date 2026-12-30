@@ -47,6 +47,7 @@ import {
   getPosLockModeStorage,
   normalizeDateToYmd,
   normalizePosLockIdleMinutes,
+  SECURITY_NAV_LABELS,
   setPosLockModeStorage,
 } from '../services/auditLog';
 import {
@@ -81,9 +82,11 @@ import {
   INDUSTRY_CATEGORIES_L1,
   VALID_BUSINESS_TYPE_IDS,
   getDefaultBusinessTypesForIndustry,
+  normalizeIndustryId,
   resolveIndustryPreset,
   resolveWorkspaceBusinessTypes,
 } from '../services/industryPresets';
+import { FNB_OPTION_INDUSTRIES } from '../components/SidebarNav';
 import * as shopThemeService from '../services/shopTheme';
 import {
   COLOR_FAMILIES,
@@ -591,6 +594,9 @@ export function LowStockPage({ products = [], onGoInventory, onOpenTour }) {
     () =>
       (products || [])
         .filter((p) => {
+          if (!p || p.active === false || p.status === 'cancelled' || p.deletedAt || p.deletedAtMs) {
+            return false;
+          }
           const minLimit = Math.max(0, Number(p.minStock ?? 5));
           return Number(p.stock ?? 0) <= minLimit;
         })
@@ -952,7 +958,7 @@ export function CustomersPage({
 
   const groupNameOptions = useMemo(() => {
     const names = effectiveGroups
-      .filter((g) => g && g.status !== 'cancelled' && g.active !== false)
+      .filter((g) => g && g.status !== 'cancelled' && g.active !== false && !g.deletedAt && !g.deletedAtMs)
       .map((g) => g.name)
       .filter(Boolean);
     return names.length > 0 ? names : CUSTOMER_GROUPS_FALLBACK;
@@ -1024,7 +1030,8 @@ export function CustomersPage({
 
     const partnerRows = (partners || []).map((p) => {
       const kind = p.kind === 'supplier' ? 'supplier' : 'customer';
-      const isCancelled = p.status === 'cancelled' || p.active === false;
+      const isCancelled =
+        p.status === 'cancelled' || p.active === false || Boolean(p.deletedAt || p.deletedAtMs);
       const openDebt = (cashbook || [])
         .filter(
           (c) =>
@@ -1081,7 +1088,8 @@ export function CustomersPage({
       .map((c) => {
         const sup = isSupEntry(c);
         const linked = c.partnerId ? partnerById.get(c.partnerId) : null;
-        const isCancelled = c.status === 'cancelled';
+        const isCancelled =
+          c.status === 'cancelled' || c.active === false || Boolean(c.deletedAt || c.deletedAtMs);
         return {
           id: c.id || (sup ? 'SUP-000000' : 'DEB-000000'),
           rowType: 'debt',
@@ -1169,7 +1177,8 @@ export function CustomersPage({
     const q = query.trim().toLowerCase();
     return effectiveGroups.filter((g) => {
       if (!g) return false;
-      const isCancelled = g.status === 'cancelled' || g.active === false;
+      const isCancelled =
+        g.status === 'cancelled' || g.active === false || Boolean(g.deletedAt || g.deletedAtMs);
       if (groupStatusFilter === 'active' && isCancelled) return false;
       if (groupStatusFilter === 'cancelled' && !isCancelled) return false;
       if (!q) return true;
@@ -1223,7 +1232,13 @@ export function CustomersPage({
     if (!isDemoMode && wsId && user?.uid) {
       await setDoc(
         doc(db, 'webapp_workspaces', wsId, 'cashbook', row.id),
-        { status: 'cancelled', includeInPnl: false, updatedAt: serverTimestamp() },
+        {
+          active: false,
+          status: 'cancelled',
+          includeInPnl: false,
+          deletedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
         { merge: true }
       ).catch(() => {});
     }
@@ -1249,6 +1264,7 @@ export function CustomersPage({
 
     const partnerRecord = {
       id: partnerId,
+      isDemo: existingPartner?.isDemo !== undefined ? existingPartner.isDemo : false,
       kind: partnerKind,
       name: partnerName.trim(),
       phone: partnerPhone.trim(),
@@ -1296,6 +1312,7 @@ export function CustomersPage({
       createdDebtId = `${isSup ? 'SUP' : 'DEB'}-${stamp}`;
       const entry = {
         id: createdDebtId,
+        isDemo: false,
         type: 'debt',
         debtType: isSup ? 'supplier' : 'customer',
         partnerId,
@@ -1408,10 +1425,14 @@ export function CustomersPage({
     setGroupSaving(true);
     try {
       const id = editingGroupId || generateRecordId('CGR');
+      const existingGroup = editingGroupId
+        ? effectiveGroups.find((g) => g?.id === editingGroupId)
+        : null;
       const discountPercent = Math.max(0, Math.min(100, Number(groupDiscount) || 0));
       const minSpend = Math.max(0, Number(String(groupMinSpend || '').replace(/[^\d]/g, '')) || 0);
       const record = {
         id,
+        isDemo: existingGroup?.isDemo !== undefined ? existingGroup.isDemo : false,
         name: cleanName,
         discountPercent,
         minSpend,
@@ -2886,7 +2907,7 @@ const SPOKE_TITLES = {
   payment: 'Sổ quỹ & Phương thức thanh toán',
   print: 'Thiết lập in & Mẫu in',
   roles: 'Quản lý người dùng & Phân quyền',
-  security: 'Bảo mật & Khóa sổ',
+  security: SECURITY_NAV_LABELS.securityLabel,
   logs: 'Nhật ký hệ thống',
   clear_demo: 'Xóa dữ liệu mẫu',
   subscription: 'Gói dịch vụ & Hạn mức',
@@ -3200,6 +3221,23 @@ export function SimpleSettingsPage({
     return raw.endsWith('@phone.filedilam.vn') ? '' : raw;
   });
   const [shopPhone, setShopPhone] = useState(initialBrand.phone || workspace?.phone || '');
+  const validateShopPhone = (val) => {
+    const raw = String(val || '').trim();
+    if (!raw) return 'Vui lòng nhập số điện thoại / hotline cửa hàng.';
+    let cleaned = raw.replace(/[\s.\-()]/g, '');
+    if (cleaned.startsWith('+84')) cleaned = `0${cleaned.slice(3)}`;
+    else if (cleaned.startsWith('84') && cleaned.length >= 10 && cleaned.length <= 12) {
+      cleaned = `0${cleaned.slice(2)}`;
+    }
+    const digits = cleaned.replace(/\D/g, '');
+    if (!/^0\d{8,10}$/.test(digits)) {
+      return 'Số điện thoại chưa đúng định dạng (VD: 0938 134 576).';
+    }
+    return '';
+  };
+  const [shopPhoneError, setShopPhoneError] = useState(() =>
+    validateShopPhone(initialBrand.phone || workspace?.phone || '')
+  );
   const [shopAddress, setShopAddress] = useState(
     initialBrand.address || workspace?.addressMeta?.address || workspace?.address || ''
   );
@@ -3517,6 +3555,10 @@ export function SimpleSettingsPage({
   const [orderPrefix, setOrderPrefix] = useState(() => workspace?.orderPrefix || 'POS');
   const [lockOrderEditTime, setLockOrderEditTime] = useState(() => Boolean(workspace?.lockOrderEditTime));
   const [enableShiftClosing, setEnableShiftClosing] = useState(() => workspace?.enableShiftClosing !== false);
+  const [enableKitchenFlow, setEnableKitchenFlow] = useState(() => {
+    if (workspace?.enableKitchenFlow !== undefined) return Boolean(workspace.enableKitchenFlow);
+    return FNB_OPTION_INDUSTRIES.has(normalizeIndustryId(workspace?.industryId || workspace?.industry || industryId || 'retail_fnb'));
+  });
   const [shopSlug, setShopSlug] = useState(
     () =>
       workspace?.shopSlug ||
@@ -3838,6 +3880,7 @@ export function SimpleSettingsPage({
   const settingsMountedRef = useRef(false);
 
   const persistAllSettings = async () => {
+    setShopPhoneError(validateShopPhone(shopPhone));
     const cleanShop = shopName.trim() || 'Cửa hàng của tôi';
     const cleanBin = bankBin.trim();
     const cleanAcc = bankAcc.trim();
@@ -3946,6 +3989,7 @@ export function SimpleSettingsPage({
       orderPrefix: orderPrefix.trim() || 'POS',
       lockOrderEditTime: Boolean(lockOrderEditTime),
       enableShiftClosing: Boolean(enableShiftClosing),
+      enableKitchenFlow: Boolean(enableKitchenFlow),
       shopSlug: cleanSlug,
       enabledPayMethods,
       transferNoteTemplate: transferNoteTemplate.trim() || '{MaDon}',
@@ -4042,6 +4086,7 @@ export function SimpleSettingsPage({
     orderPrefix,
     lockOrderEditTime,
     enableShiftClosing,
+    enableKitchenFlow,
     shopSlug,
     enabledPayMethods,
     transferNoteTemplate,
@@ -5132,11 +5177,27 @@ export function SimpleSettingsPage({
 
   const computedBranchesCount = Math.max(
     1,
-    (safeCatalogs?.warehouses || []).filter((w) => resolveLocationKind(w) === 'branch').length
+    (safeCatalogs?.warehouses || []).filter(
+      (w) =>
+        w &&
+        w.active !== false &&
+        w.status !== 'cancelled' &&
+        !w.deletedAt &&
+        !w.deletedAtMs &&
+        resolveLocationKind(w) === 'branch'
+    ).length
   );
   const computedWarehousesCount = Math.max(
     1,
-    (safeCatalogs?.warehouses || []).filter((w) => resolveLocationKind(w) === 'warehouse').length
+    (safeCatalogs?.warehouses || []).filter(
+      (w) =>
+        w &&
+        w.active !== false &&
+        w.status !== 'cancelled' &&
+        !w.deletedAt &&
+        !w.deletedAtMs &&
+        resolveLocationKind(w) === 'warehouse'
+    ).length
   );
   const effectiveBranchesCount =
     branchesCount !== undefined && branchesCount !== null
@@ -5494,7 +5555,15 @@ export function SimpleSettingsPage({
           slipType: 'Nhập mua NCC',
           supplierName: 'Nhà cung cấp Minh An',
           supplierPhone: '0909123456',
-          warehouseName: (safeCatalogs?.warehouses || [])[0]?.name || 'Kho chính',
+          warehouseName:
+            (safeCatalogs?.warehouses || []).find(
+              (w) =>
+                w &&
+                w.active !== false &&
+                w.status !== 'cancelled' &&
+                !w.deletedAt &&
+                !w.deletedAtMs
+            )?.name || 'Kho chính',
           staffName: displayCashier,
           createdAt: nowIso,
           note: 'Nhập hàng định kỳ đầu tuần',
@@ -5905,34 +5974,73 @@ export function SimpleSettingsPage({
       return;
     }
     const { categoryId, item } = p;
+    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
     if (categoryId === 'productCategories' || categoryId === 'units' || categoryId === 'incomeSources' || categoryId === 'salesChannels') {
       const list = Array.isArray(safeCatalogs[categoryId]) ? safeCatalogs[categoryId] : [];
+      const prevArchived = Array.isArray(safeCatalogs.archivedCatalogItems)
+        ? safeCatalogs.archivedCatalogItems
+        : [];
       onUpdateCatalogs?.({
         ...safeCatalogs,
         [categoryId]: list.filter((x) => x !== item),
+        archivedCatalogItems: [
+          ...prevArchived,
+          {
+            categoryId,
+            value: item,
+            active: false,
+            status: 'cancelled',
+            deletedAt: nowIso,
+            deletedAtMs: nowMs,
+          },
+        ],
       });
     } else if (categoryId === 'expenseCategories') {
       onUpdateCatalogs?.({
         ...safeCatalogs,
-        expenseCategories: (safeCatalogs.expenseCategories || []).filter((x) => x.id !== item.id),
+        expenseCategories: (safeCatalogs.expenseCategories || []).map((x) =>
+          x.id === item.id
+            ? { ...x, active: false, status: 'cancelled', deletedAt: nowIso, deletedAtMs: nowMs }
+            : x
+        ),
       });
     } else if (categoryId === 'paymentAccounts') {
       onUpdateCatalogs?.({
         ...safeCatalogs,
-        paymentAccounts: (safeCatalogs.paymentAccounts || []).filter((x) => x.id !== item.id),
+        paymentAccounts: (safeCatalogs.paymentAccounts || []).map((x) =>
+          x.id === item.id
+            ? { ...x, active: false, status: 'cancelled', deletedAt: nowIso, deletedAtMs: nowMs }
+            : x
+        ),
       });
     } else if (categoryId === 'warehouses') {
       onUpdateCatalogs?.({
         ...safeCatalogs,
-        warehouses: (safeCatalogs.warehouses || []).filter((x) => x.id !== item.id),
+        warehouses: (safeCatalogs.warehouses || []).map((x) =>
+          x.id === item.id
+            ? { ...x, active: false, status: 'cancelled', deletedAt: nowIso, deletedAtMs: nowMs }
+            : x
+        ),
       });
     }
   };
 
+  const isActiveCatalogEntry = (entry) =>
+    typeof entry === 'string' ||
+    Boolean(
+      entry &&
+        entry.active !== false &&
+        entry.status !== 'cancelled' &&
+        !entry.deletedAt &&
+        !entry.deletedAtMs
+    );
+
   const renderCatalogDrillList = (catIds = [], allowReset = false) => {
     if (activeCatalogId && catIds.includes(activeCatalogId)) {
       const meta = CATALOG_GROUPS_META.find((c) => c.id === activeCatalogId) || CATALOG_GROUPS_META[0];
-      const items = Array.isArray(safeCatalogs[activeCatalogId]) ? safeCatalogs[activeCatalogId] : [];
+      const rawItems = Array.isArray(safeCatalogs[activeCatalogId]) ? safeCatalogs[activeCatalogId] : [];
+      const items = rawItems.filter(isActiveCatalogEntry);
       const minOneRequired =
         activeCatalogId === 'productCategories' ||
         activeCatalogId === 'units' ||
@@ -6094,7 +6202,8 @@ export function SimpleSettingsPage({
           {catIds.map((cid) => {
             const cat = CATALOG_GROUPS_META.find((c) => c.id === cid);
             if (!cat) return null;
-            const items = Array.isArray(safeCatalogs[cat.id]) ? safeCatalogs[cat.id] : [];
+            const rawItems = Array.isArray(safeCatalogs[cat.id]) ? safeCatalogs[cat.id] : [];
+            const items = rawItems.filter(isActiveCatalogEntry);
             const countLabel = items.length > 0 ? `${items.length} ${cat.unitWord}` : `Chưa có ${cat.unitWord}`;
             return (
               <div
@@ -6542,13 +6651,40 @@ export function SimpleSettingsPage({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Số điện thoại / Hotline</label>
+                    <label
+                      htmlFor="settings-shop-phone"
+                      className="block text-xs font-medium text-slate-700 mb-1"
+                    >
+                      Số điện thoại / Hotline <span className="text-rose-600">*</span>
+                    </label>
                     <input
+                      id="settings-shop-phone"
                       type="tel"
                       value={shopPhone}
-                      onChange={(e) => setShopPhone(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setShopPhone(v);
+                        setShopPhoneError(validateShopPhone(v));
+                      }}
+                      onBlur={(e) => setShopPhoneError(validateShopPhone(e.target.value))}
+                      placeholder="VD: 0938 134 576"
+                      className={`w-full h-9 px-3 rounded-lg border text-base md:text-xs font-mono text-slate-900 focus:outline-none ${
+                        shopPhoneError
+                          ? 'border-rose-500 focus:border-rose-600'
+                          : 'border-slate-200 focus:border-[var(--fdl-primary)]'
+                      }`}
                     />
+                    <p className="text-[11px] font-light text-slate-900 mt-1">
+                      Hiển thị trên hóa đơn &amp; phiếu giao hàng; dùng hỗ trợ khôi phục tài khoản
+                    </p>
+                    {shopPhoneError && (
+                      <div
+                        role="alert"
+                        className="border-l-2 border-rose-600 pl-2.5 py-0.5 mt-1 text-xs font-medium text-rose-600"
+                      >
+                        {shopPhoneError}
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">Email nhận thông báo &amp; báo cáo</label>
@@ -7210,7 +7346,7 @@ export function SimpleSettingsPage({
                   </div>
 
                   <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
-                    {(safeCatalogs.warehouses || []).map((wh) => {
+                    {(safeCatalogs.warehouses || []).filter(isActiveCatalogEntry).map((wh, _idx, activeWhList) => {
                       const locKind = resolveLocationKind(wh);
                       return (
                       <div key={wh.id} className="py-3 flex items-center justify-between gap-4">
@@ -7242,7 +7378,7 @@ export function SimpleSettingsPage({
                             <Pencil className="w-3 h-3" />
                             <span>Sửa</span>
                           </button>
-                          {(safeCatalogs.warehouses || []).length > 1 && (
+                          {activeWhList.length > 1 && (
                             <button
                               type="button"
                               onClick={() =>
@@ -7501,6 +7637,31 @@ export function SimpleSettingsPage({
                       <span
                         className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
                           enableShiftClosing ? 'translate-x-5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="py-3.5 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-900">Bật quy trình Bếp / Bar &amp; Tách gộp bàn</div>
+                      <div className="text-[11px] font-light text-slate-900">
+                        Hiển thị chọn bàn, tách/gộp bàn, in phiếu bếp (không hiện giá) tại POS và màn hình Bếp / Bar
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={enableKitchenFlow}
+                      aria-label="Bật quy trình Bếp / Bar và Tách gộp bàn"
+                      onClick={() => setEnableKitchenFlow((v) => !v)}
+                      className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                        enableKitchenFlow ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                          enableKitchenFlow ? 'translate-x-5' : 'translate-x-0.5'
                         }`}
                       />
                     </button>
@@ -10159,7 +10320,16 @@ export function SimpleSettingsPage({
                   </div>
 
                   <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
-                    {(safeSec.storeLocations || []).map((loc) => (
+                    {(safeSec.storeLocations || [])
+                      .filter(
+                        (loc) =>
+                          loc &&
+                          loc.active !== false &&
+                          loc.status !== 'cancelled' &&
+                          !loc.deletedAt &&
+                          !loc.deletedAtMs
+                      )
+                      .map((loc) => (
                       <div key={loc.id} className="py-2.5 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-xs font-semibold text-slate-900 truncate">{loc.name}</div>
@@ -10170,7 +10340,17 @@ export function SimpleSettingsPage({
                         <button
                           type="button"
                           onClick={() => {
-                            const nextLocs = (safeSec.storeLocations || []).filter((x) => x.id !== loc.id);
+                            const nextLocs = (safeSec.storeLocations || []).map((x) =>
+                              x.id === loc.id
+                                ? {
+                                    ...x,
+                                    active: false,
+                                    status: 'cancelled',
+                                    deletedAt: new Date().toISOString(),
+                                    deletedAtMs: Date.now(),
+                                  }
+                                : x
+                            );
                             onUpdateSecurityConfig?.(
                               { ...safeSec, storeLocations: nextLocs },
                               `Xóa điểm bán GPS "${loc.name}"`
@@ -10182,7 +10362,14 @@ export function SimpleSettingsPage({
                         </button>
                       </div>
                     ))}
-                    {(safeSec.storeLocations || []).length === 0 && (
+                    {(safeSec.storeLocations || []).filter(
+                      (loc) =>
+                        loc &&
+                        loc.active !== false &&
+                        loc.status !== 'cancelled' &&
+                        !loc.deletedAt &&
+                        !loc.deletedAtMs
+                    ).length === 0 && (
                       <div className="py-4 text-xs font-light text-slate-900">
                         Chưa gắn tọa độ cửa hàng. Bấm &ldquo;Lấy GPS hiện tại&rdquo; khi đang đứng tại tiệm.
                       </div>

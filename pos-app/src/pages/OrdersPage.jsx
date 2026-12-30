@@ -170,6 +170,7 @@ import {
   pushOrderToGhn,
   pushOrderToGhtk,
   pushOrderToVtp,
+  saveWorkspaceSubdoc,
   syncGhnOrders,
   syncGhtkOrders,
   syncVtpOrders,
@@ -194,6 +195,156 @@ import {
   resolveOrdersDefaultCarrierLabel,
 } from '../services/shippingExcel';
 import { canUseProAction, computeStockDeductions, getTodayKey } from '../services/quota';
+import {
+  deductLotsFefo,
+  deductVariantStock,
+  formatExpiryDmy,
+  hasTrackedVariantStocks,
+  restoreVariantStock,
+  reverseLotAllocations,
+  sumVariantStocks,
+} from '../services/inventoryLots';
+
+function computeOrderStockDeductionUpdates(orderItems = [], productsById = {}) {
+  const workingLots = {};
+  const workingVariants = {};
+  const lotsTouched = new Set();
+  const variantsTouched = new Set();
+
+  const itemsWithLots = (Array.isArray(orderItems) ? orderItems : []).map((it) => {
+    if (!it || it.isSessionRedeem) return it;
+    const targetId = it.id;
+    const pData = targetId ? productsById[targetId] : null;
+    if (!pData) return it;
+    const itemQty = Math.max(0, Number(it.qty) || 0);
+    if (itemQty <= 0) return it;
+
+    const useRecipeOnSale =
+      Array.isArray(pData.recipe) && pData.recipe.length > 0 && pData.deductMode !== 'finished';
+
+    if (it.variantId || it.variantName) {
+      const curVariants =
+        workingVariants[targetId] ?? (Array.isArray(pData.variants) ? pData.variants : []);
+      if (hasTrackedVariantStocks(curVariants)) {
+        workingVariants[targetId] = deductVariantStock(
+          curVariants,
+          it.variantId || it.variantName,
+          itemQty
+        );
+        variantsTouched.add(targetId);
+      }
+    }
+
+    let nextItemAllocs = Array.isArray(it.lotAllocations) ? it.lotAllocations : [];
+    if (
+      (!useRecipeOnSale || (Array.isArray(pData.lots) && pData.lots.length > 0)) &&
+      (pData.trackExpiry || (Array.isArray(pData.lots) && pData.lots.length > 0))
+    ) {
+      const curLots = workingLots[targetId] ?? (Array.isArray(pData.lots) ? pData.lots : []);
+      if (curLots.length > 0) {
+        const { nextLots, lotAllocations } = deductLotsFefo(curLots, itemQty);
+        workingLots[targetId] = nextLots;
+        lotsTouched.add(targetId);
+        nextItemAllocs = lotAllocations;
+      }
+    }
+
+    return {
+      ...it,
+      ...(nextItemAllocs.length > 0 ? { lotAllocations: nextItemAllocs } : {}),
+    };
+  });
+
+  const deductions = computeStockDeductions(itemsWithLots, productsById);
+  const productUpdates = [];
+  Object.entries(deductions).forEach(([targetId, subQty]) => {
+    const target = productsById[targetId];
+    if (!target) return;
+    if (
+      !lotsTouched.has(targetId) &&
+      (target.trackExpiry || (Array.isArray(target.lots) && target.lots.length > 0)) &&
+      subQty > 0
+    ) {
+      const { nextLots } = deductLotsFefo(target.lots || [], subQty);
+      workingLots[targetId] = nextLots;
+      lotsTouched.add(targetId);
+    }
+    const nextVariants = variantsTouched.has(targetId)
+      ? workingVariants[targetId]
+      : target.variants;
+    const nextStock =
+      variantsTouched.has(targetId) && hasTrackedVariantStocks(nextVariants)
+        ? sumVariantStocks(nextVariants)
+        : Math.max(0, Math.round((Number(target.stock || 0) - subQty) * 10000) / 10000);
+    productUpdates.push({
+      id: targetId,
+      stock: nextStock,
+      ...(variantsTouched.has(targetId) ? { variants: nextVariants } : {}),
+      ...(lotsTouched.has(targetId) ? { lots: workingLots[targetId] } : {}),
+    });
+  });
+
+  return { itemsWithLots, productUpdates };
+}
+
+function computeOrderStockRestoreUpdates(orderItems = [], productsById = {}) {
+  const workingLots = {};
+  const workingVariants = {};
+  const lotsTouched = new Set();
+  const variantsTouched = new Set();
+
+  (Array.isArray(orderItems) ? orderItems : []).forEach((item) => {
+    if (!item || item.isSessionRedeem) return;
+    const targetId = item.id;
+    const pData = targetId ? productsById[targetId] : null;
+    if (!pData) return;
+    const itemQty = Math.max(0, Number(item.qty) || 0);
+    const useRecipeOnSale =
+      Array.isArray(pData.recipe) && pData.recipe.length > 0 && pData.deductMode !== 'finished';
+    if (
+      Array.isArray(item.lotAllocations) &&
+      item.lotAllocations.length > 0 &&
+      (!useRecipeOnSale || (Array.isArray(pData.lots) && pData.lots.length > 0))
+    ) {
+      const curLots = workingLots[targetId] ?? (Array.isArray(pData.lots) ? pData.lots : []);
+      workingLots[targetId] = reverseLotAllocations(curLots, item.lotAllocations);
+      lotsTouched.add(targetId);
+    }
+    if (itemQty > 0 && (item.variantId || item.variantName)) {
+      const curVariants =
+        workingVariants[targetId] ?? (Array.isArray(pData.variants) ? pData.variants : []);
+      if (hasTrackedVariantStocks(curVariants)) {
+        workingVariants[targetId] = restoreVariantStock(
+          curVariants,
+          item.variantId || item.variantName,
+          itemQty
+        );
+        variantsTouched.add(targetId);
+      }
+    }
+  });
+
+  const additions = computeStockDeductions(orderItems || [], productsById);
+  const productUpdates = [];
+  Object.entries(additions).forEach(([targetId, addQty]) => {
+    const target = productsById[targetId];
+    if (!target) return;
+    const nextVariants = variantsTouched.has(targetId)
+      ? workingVariants[targetId]
+      : target.variants;
+    const nextStock =
+      variantsTouched.has(targetId) && hasTrackedVariantStocks(nextVariants)
+        ? sumVariantStocks(nextVariants)
+        : Math.round((Number(target.stock || 0) + addQty) * 10000) / 10000;
+    productUpdates.push({
+      id: targetId,
+      stock: nextStock,
+      ...(variantsTouched.has(targetId) ? { variants: nextVariants } : {}),
+      ...(lotsTouched.has(targetId) ? { lots: workingLots[targetId] } : {}),
+    });
+  });
+  return productUpdates;
+}
 
 const STATUS_BADGE_MAP = {
   new: 'bg-slate-100 text-slate-700',
@@ -882,7 +1033,10 @@ export default function OrdersPage({
       const nowTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       const ordersToCreate = [];
       const cashbookToCreate = [];
-      const matchedItemsForStock = [];
+      const stateById = Object.fromEntries(
+        Object.entries(productsById).map(([k, v]) => [k, { ...v }])
+      );
+      const productPatchesMap = new Map();
 
       newOrders.forEach((rawOrder) => {
         const { isDuplicate: _omitDup, ...cleanOrder } = rawOrder;
@@ -896,9 +1050,31 @@ export default function OrdersPage({
         const stockRestored =
           cleanOrder.shippingStatus === 'cancelled' || cleanOrder.shippingStatus === 'returned';
 
+        let finalItems = Array.isArray(cleanOrder.items) ? cleanOrder.items : [];
+        if (importDeductStock && !stockRestored && finalItems.length > 0) {
+          const matchedForOrder = finalItems.filter((it) => it?.matched && it?.id);
+          if (matchedForOrder.length > 0) {
+            const { itemsWithLots, productUpdates } = computeOrderStockDeductionUpdates(
+              matchedForOrder,
+              stateById
+            );
+            let mIdx = 0;
+            finalItems = finalItems.map((it) =>
+              it?.matched && it?.id ? itemsWithLots[mIdx++] || it : it
+            );
+            productUpdates.forEach((pu) => {
+              stateById[pu.id] = { ...stateById[pu.id], ...pu };
+              productPatchesMap.set(pu.id, pu);
+            });
+          }
+        }
+
         const finalOrder = {
           ...cleanOrder,
+          items: finalItems,
           id: orderId,
+          isDemo: false,
+          active: cleanOrder.shippingStatus !== 'cancelled',
           timeStr: cleanOrder.timeStr || nowTimeStr,
           branchId: branchId || '',
           cashierId: user?.uid || '',
@@ -916,6 +1092,8 @@ export default function OrdersPage({
         ) {
           cashbookToCreate.push({
             id: generateRecordId('TXN'),
+            isDemo: false,
+            active: true,
             type: 'in',
             category: 'T01 - Doanh thu sàn TMĐT',
             title: `Doanh thu sàn ${finalOrder.channel || 'TMĐT'} (${finalOrder.platformOrderId || orderId})`,
@@ -930,29 +1108,9 @@ export default function OrdersPage({
             dateStr: finalOrder.dateStr,
           });
         }
-
-        if (importDeductStock && !stockRestored) {
-          (finalOrder.items || []).forEach((it) => {
-            if (it?.matched && it?.id) {
-              matchedItemsForStock.push(it);
-            }
-          });
-        }
       });
 
-      const deductions = importDeductStock
-        ? computeStockDeductions(matchedItemsForStock, productsById)
-        : {};
-      const productPatches = [];
-      Object.entries(deductions).forEach(([targetId, subQty]) => {
-        const target = productsById[targetId];
-        if (!target) return;
-        const nextStock = Math.max(
-          0,
-          Math.round((Number(target.stock || 0) - subQty) * 10000) / 10000
-        );
-        productPatches.push({ id: targetId, stock: nextStock });
-      });
+      const productPatches = Array.from(productPatchesMap.values());
 
       if (!isDemoMode && wsId) {
         const ops = [];
@@ -974,7 +1132,12 @@ export default function OrdersPage({
           ops.push({
             kind: 'update',
             ref: doc(db, 'webapp_workspaces', wsId, 'products', pp.id),
-            data: { stock: pp.stock, updatedAt: serverTimestamp() },
+            data: {
+              stock: pp.stock,
+              ...(pp.variants ? { variants: pp.variants } : {}),
+              ...(pp.lots ? { lots: pp.lots } : {}),
+              updatedAt: serverTimestamp(),
+            },
           });
         });
 
@@ -994,7 +1157,13 @@ export default function OrdersPage({
       }
 
       ordersToCreate.forEach((ord) => onLocalOrderAdd?.(ord));
-      productPatches.forEach((pp) => onLocalProductPatch?.(pp.id, { stock: pp.stock }));
+      productPatches.forEach((pp) =>
+        onLocalProductPatch?.(pp.id, {
+          stock: pp.stock,
+          ...(pp.variants ? { variants: pp.variants } : {}),
+          ...(pp.lots ? { lots: pp.lots } : {}),
+        })
+      );
       cashbookToCreate.forEach((txn) => onLocalCashbookAdd?.(txn));
 
       const dupCount = importPreview?.duplicateOrders?.length || 0;
@@ -1031,14 +1200,13 @@ export default function OrdersPage({
       }
       if (shouldRestoreLocal && typeof onLocalProductPatch === 'function') {
         const byId = Object.fromEntries((products || []).map((p) => [p.id, p]));
-        const additions = computeStockDeductions(order.items || [], byId);
-        Object.entries(additions).forEach(([targetId, addQty]) => {
-          const target = byId[targetId];
-          if (target) {
-            onLocalProductPatch(targetId, {
-              stock: Math.round((Number(target.stock || 0) + addQty) * 10000) / 10000,
-            });
-          }
+        const restoreUpdates = computeOrderStockRestoreUpdates(order.items || [], byId);
+        restoreUpdates.forEach((ru) => {
+          onLocalProductPatch(ru.id, {
+            stock: ru.stock,
+            ...(ru.variants ? { variants: ru.variants } : {}),
+            ...(ru.lots ? { lots: ru.lots } : {}),
+          });
         });
       }
       const patch = {
@@ -1155,14 +1323,13 @@ export default function OrdersPage({
 
       if (shouldRestoreLocal && typeof onLocalProductPatch === 'function') {
         const byId = Object.fromEntries((products || []).map((p) => [p.id, p]));
-        const additions = computeStockDeductions(order.items || [], byId);
-        Object.entries(additions).forEach(([targetId, addQty]) => {
-          const target = byId[targetId];
-          if (target) {
-            onLocalProductPatch(targetId, {
-              stock: Math.round((Number(target.stock || 0) + addQty) * 10000) / 10000,
-            });
-          }
+        const restoreUpdates = computeOrderStockRestoreUpdates(order.items || [], byId);
+        restoreUpdates.forEach((ru) => {
+          onLocalProductPatch(ru.id, {
+            stock: ru.stock,
+            ...(ru.variants ? { variants: ru.variants } : {}),
+            ...(ru.lots ? { lots: ru.lots } : {}),
+          });
         });
       }
 
@@ -1171,6 +1338,7 @@ export default function OrdersPage({
         status: 'cancelled',
         shippingStatus: 'cancelled',
         active: false,
+        deletedAtMs: Date.now(),
         stockRestored: Boolean(order.stockRestored) || shouldRestoreLocal,
         ...(order.paymentMethod === 'cod' ? { codStatus: 'failed' } : {}),
       };
@@ -1208,6 +1376,8 @@ export default function OrdersPage({
       if (netAmount > 0 && typeof onLocalCashbookAdd === 'function') {
         onLocalCashbookAdd({
           id: `TXN-${Date.now().toString().slice(-6)}`,
+          isDemo: false,
+          active: true,
           type: 'in',
           category: 'T01 - Nhận COD',
           title: `Nhận COD đơn ${order.id}${order.carrier ? ` (${order.carrier})` : ''}`,
@@ -1234,6 +1404,7 @@ export default function OrdersPage({
       const isInactive =
         !o ||
         o.active === false ||
+        Boolean(o.deletedAt || o.deletedAtMs) ||
         o.status === 'cancelled' ||
         o.shippingStatus === 'cancelled' ||
         o.status === 'refunded' ||
@@ -1254,6 +1425,7 @@ export default function OrdersPage({
       if (
         !o ||
         o.active === false ||
+        Boolean(o.deletedAt || o.deletedAtMs) ||
         o.status === 'cancelled' ||
         o.shippingStatus === 'cancelled' ||
         o.status === 'refunded' ||
@@ -1419,6 +1591,8 @@ export default function OrdersPage({
         const todayIso = getTodayKey();
         onLocalCashbookAdd({
           id: `TXN-${Date.now().toString().slice(-6)}`,
+          isDemo: false,
+          active: true,
           type: 'in',
           category: 'T01 - Nhận COD',
           accountLabel: codAccountLabel,
@@ -1449,15 +1623,52 @@ export default function OrdersPage({
     const prod = sellableProducts.find((p) => p.id === cProdId);
     if (!prod) return;
     const qtyNum = Math.max(1, Number(cQty) || 1);
-    const unitPrice = cChannel === 'Khách sỉ / Đại lý' && Number(prod.wholesalePrice) > 0 ? Number(prod.wholesalePrice) : Number(prod.price) || 0;
+    const activeVariants = Array.isArray(prod.variants)
+      ? prod.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled')
+      : [];
+    const chosenVar = quickOrderDraft.cVariantId
+      ? activeVariants.find((v) => (v.id || v.name) === quickOrderDraft.cVariantId)
+      : null;
+    const baseUnitPrice =
+      cChannel === 'Khách sỉ / Đại lý' && Number(prod.wholesalePrice) > 0
+        ? Number(prod.wholesalePrice)
+        : Number(prod.price) || 0;
+    const unitPrice = chosenVar
+      ? chosenVar.price !== undefined && chosenVar.price !== null && chosenVar.price !== ''
+        ? Number(chosenVar.price) || 0
+        : baseUnitPrice + (Number(chosenVar.extraPrice) || 0)
+      : baseUnitPrice;
     const unitWeight = Number(prod.weightGram) > 0 ? Number(prod.weightGram) : 250;
+    const varKey = chosenVar ? chosenVar.id || chosenVar.name || '' : '';
+    const varName = chosenVar
+      ? chosenVar.name || [chosenVar.size, chosenVar.color].filter(Boolean).join(' / ')
+      : '';
     updateQuickOrderDraft((prev) => {
       const prevCart = Array.isArray(prev.cCart) ? prev.cCart : [];
-      const idx = prevCart.findIndex((x) => x.id === prod.id);
+      const idx = prevCart.findIndex(
+        (x) => x.id === prod.id && String(x.variantId || x.variantName || '') === String(varKey)
+      );
       const next =
         idx >= 0
           ? prevCart.map((x, i) => (i === idx ? { ...x, qty: x.qty + qtyNum } : x))
-          : [...prevCart, { id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum, weightGram: unitWeight }];
+          : [
+              ...prevCart,
+              {
+                id: prod.id,
+                name: prod.displayName || prod.name,
+                price: unitPrice,
+                qty: qtyNum,
+                weightGram: unitWeight,
+                ...(chosenVar
+                  ? {
+                      variantId: chosenVar.id || '',
+                      variantName: varName,
+                      size: chosenVar.size || '',
+                      color: chosenVar.color || '',
+                    }
+                  : {}),
+              },
+            ];
       recalcQuickCartFee(next, prev.cChannel);
       return {
         ...prev,
@@ -1484,16 +1695,61 @@ export default function OrdersPage({
       const prod = sellableProducts.find((p) => p.id === cProdId) || sellableProducts[0];
       if (!prod) return;
       const qtyNum = Math.max(1, Number(cQty) || 1);
-      const unitPrice = cChannel === 'Khách sỉ / Đại lý' && Number(prod.wholesalePrice) > 0 ? Number(prod.wholesalePrice) : Number(prod.price) || 0;
+      const activeVariants = Array.isArray(prod.variants)
+        ? prod.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled')
+        : [];
+      const chosenVar = quickOrderDraft.cVariantId
+        ? activeVariants.find((v) => (v.id || v.name) === quickOrderDraft.cVariantId)
+        : null;
+      const baseUnitPrice = cChannel === 'Khách sỉ / Đại lý' && Number(prod.wholesalePrice) > 0 ? Number(prod.wholesalePrice) : Number(prod.price) || 0;
+      const unitPrice = chosenVar
+        ? chosenVar.price !== undefined && chosenVar.price !== null && chosenVar.price !== ''
+          ? Number(chosenVar.price) || 0
+          : baseUnitPrice + (Number(chosenVar.extraPrice) || 0)
+        : baseUnitPrice;
       const unitWeight = Number(prod.weightGram) > 0 ? Number(prod.weightGram) : 250;
-      orderItems = [{ id: prod.id, name: prod.displayName || prod.name, price: unitPrice, qty: qtyNum, weightGram: unitWeight }];
+      const varName = chosenVar
+        ? chosenVar.name || [chosenVar.size, chosenVar.color].filter(Boolean).join(' / ')
+        : '';
+      orderItems = [
+        {
+          id: prod.id,
+          name: prod.displayName || prod.name,
+          price: unitPrice,
+          qty: qtyNum,
+          weightGram: unitWeight,
+          ...(chosenVar
+            ? {
+                variantId: chosenVar.id || '',
+                variantName: varName,
+                size: chosenVar.size || '',
+                color: chosenVar.color || '',
+              }
+            : {}),
+        },
+      ];
     }
-    const subtotal = orderItems.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
+    const baseOrderItems = orderItems.map((it) => ({
+      ...it,
+      ...(it.variantId ? { variantId: it.variantId } : {}),
+      ...(it.variantName ? { variantName: it.variantName } : {}),
+      ...(it.size ? { size: it.size } : {}),
+      ...(it.color ? { color: it.color } : {}),
+      ...(Array.isArray(it.lotAllocations) && it.lotAllocations.length > 0
+        ? { lotAllocations: it.lotAllocations }
+        : {}),
+    }));
+    const productsById = Object.fromEntries((products || []).map((p) => [p.id, p]));
+    const { itemsWithLots: normalizedOrderItems, productUpdates } = computeOrderStockDeductionUpdates(
+      baseOrderItems,
+      productsById
+    );
+    const subtotal = normalizedOrderItems.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
     const discountNum = Math.min(subtotal, Number(String(cDiscount || '').replace(/[^\d]/g, '')) || 0);
     const surchargeNum = Number(String(cSurcharge || '').replace(/[^\d]/g, '')) || 0;
     const total = Math.max(0, subtotal - discountNum + surchargeNum);
     const feeNum = Number(String(cPlatformFee || '').replace(/[^\d]/g, '')) || 0;
-    const resolvedWeight = Math.max(0, Number(cWeightGram) || computeCartWeightGram(orderItems));
+    const resolvedWeight = Math.max(0, Number(cWeightGram) || computeCartWeightGram(normalizedOrderItems));
     const now = new Date();
     const dateIso = now.toISOString().slice(0, 10);
     const dateStr = formatDateVN(dateIso);
@@ -1508,6 +1764,8 @@ export default function OrdersPage({
     const resolvedDebt = cPayMethod === 'debt' ? total : 0;
     const newOrder = {
       id: orderId,
+      isDemo: false,
+      active: true,
       orderMode: 'delivery',
       date: dateIso,
       dateStr,
@@ -1536,7 +1794,7 @@ export default function OrdersPage({
       cashierId: user?.uid || '',
       cashierName: user?.displayName || '',
       note: cNote.trim(),
-      items: orderItems,
+      items: normalizedOrderItems,
       subtotal,
       discount: discountNum,
       surcharge: surchargeNum,
@@ -1552,10 +1810,21 @@ export default function OrdersPage({
         showToast(translateAppError(err, 'Không thể tạo đơn hàng. Vui lòng thử lại.'), 'err');
         return;
       }
+      if (productUpdates.length > 0) {
+        await Promise.all(
+          productUpdates.map((pp) =>
+            saveWorkspaceSubdoc(wsId, 'products', pp, { isDemoMode: false, isUpdate: true }).catch(
+              () => {}
+            )
+          )
+        );
+      }
       if (resolvedDebt > 0) {
         const debtId = `DEB-${Date.now().toString().slice(-6)}`;
         const debtEntry = {
           id: debtId,
+          isDemo: false,
+          active: true,
           type: 'debt',
           debtType: 'customer',
           title: `Ghi nợ đơn ${orderId}`,
@@ -1578,6 +1847,8 @@ export default function OrdersPage({
     } else if (resolvedDebt > 0 && typeof onLocalCashbookAdd === 'function') {
       onLocalCashbookAdd({
         id: `DEB-${Date.now().toString().slice(-6)}`,
+        isDemo: false,
+        active: true,
         type: 'debt',
         debtType: 'customer',
         title: `Ghi nợ đơn ${orderId}`,
@@ -1593,15 +1864,12 @@ export default function OrdersPage({
       });
     }
     if (typeof onLocalProductPatch === 'function') {
-      const byId = Object.fromEntries((products || []).map((p) => [p.id, p]));
-      const deductions = computeStockDeductions(newOrder.items, byId);
-      Object.entries(deductions).forEach(([targetId, subQty]) => {
-        const target = byId[targetId];
-        if (target) {
-          onLocalProductPatch(targetId, {
-            stock: Math.max(0, Math.round((Number(target.stock || 0) - subQty) * 10000) / 10000),
-          });
-        }
+      productUpdates.forEach((pp) => {
+        onLocalProductPatch(pp.id, {
+          stock: pp.stock,
+          ...(pp.variants ? { variants: pp.variants } : {}),
+          ...(pp.lots ? { lots: pp.lots } : {}),
+        });
       });
     }
     onLocalOrderAdd?.(newOrder);
@@ -1616,7 +1884,7 @@ export default function OrdersPage({
       const matchMethod = methodFilter === 'ALL' || o.paymentMethod === methodFilter;
       const matchChannel = channelFilter === 'ALL' || (o.channel || 'Tại quầy') === channelFilter;
       const st = o.shippingStatus || 'completed';
-      const isCancelledOrder = st === 'cancelled' || o.status === 'cancelled' || o.active === false;
+      const isCancelledOrder = st === 'cancelled' || o.status === 'cancelled' || o.active === false || Boolean(o.deletedAt || o.deletedAtMs);
       const matchShipping =
         shippingFilter === 'ALL' ||
         (shippingFilter === 'ACTIVE' ? !isCancelledOrder : st === shippingFilter);
@@ -2178,8 +2446,21 @@ export default function OrdersPage({
                       {o.customerPhone && <div className="text-[11px] font-light text-slate-900 tabular-nums">{o.customerPhone}</div>}
                     </td>
                     <td className="px-3 py-2 text-xs font-normal text-slate-900 min-w-[210px] max-w-[300px]">
-                      <div className="line-clamp-2" title={(o.items || []).map((it) => `${it.name} (x${it.qty})`).join(', ')}>
-                        {(o.items || []).map((it) => `${it.name} (x${it.qty})`).join(', ')}
+                      <div
+                        className="line-clamp-2"
+                        title={(o.items || [])
+                          .map((it) => {
+                            const vLabel = it.variantName || [it.size, it.color].filter(Boolean).join(' / ');
+                            return `${it.name}${vLabel ? ` (${vLabel})` : ''} (x${it.qty})`;
+                          })
+                          .join(', ')}
+                      >
+                        {(o.items || [])
+                          .map((it) => {
+                            const vLabel = it.variantName || [it.size, it.color].filter(Boolean).join(' / ');
+                            return `${it.name}${vLabel ? ` (${vLabel})` : ''} (x${it.qty})`;
+                          })
+                          .join(', ')}
                       </div>
                     </td>
                     {(showChannel || showShipping) && (
@@ -3074,15 +3355,36 @@ export default function OrdersPage({
             <div className="pt-3 border-t border-slate-100">
               <div className="text-xs font-semibold text-slate-700 mb-2">Danh sách sản phẩm</div>
               <div className="divide-y divide-slate-100 border-t border-slate-100">
-                {(detailOrder.items || []).map((it, idx) => (
-                  <div key={idx} className="py-2 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-medium text-slate-900 truncate">{it.name}</div>
-                      <div className="text-[11px] font-light text-slate-900">SL: {it.qty} × {formatVnd(it.price)}</div>
+                {(detailOrder.items || []).map((it, idx) => {
+                  const variantLabel = it.variantName || [it.size, it.color].filter(Boolean).join(' / ');
+                  const lotAllocs = Array.isArray(it.lotAllocations) ? it.lotAllocations : [];
+                  return (
+                    <div key={idx} className="py-2 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-slate-900 truncate">
+                          {it.name}
+                          {variantLabel && (
+                            <span className="ml-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)]">
+                              ({variantLabel})
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-light text-slate-900">SL: {it.qty} × {formatVnd(it.price)}</div>
+                        {lotAllocs.length > 0 && (
+                          <div className="text-[11px] font-mono font-light text-slate-700 mt-0.5 space-y-0.5">
+                            {lotAllocs.map((a, aIdx) => (
+                              <div key={aIdx}>
+                                Lô: {a.lotCode || a.lotId}
+                                {a.expiryDate ? ` • HSD: ${formatExpiryDmy(a.expiryDate) || a.expiryDate}` : ''} × {a.qty}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="font-bold text-slate-900 tabular-nums shrink-0">{formatVnd((Number(it.price) || 0) * (Number(it.qty) || 0))}</div>
                     </div>
-                    <div className="font-bold text-slate-900 tabular-nums shrink-0">{formatVnd((Number(it.price) || 0) * (Number(it.qty) || 0))}</div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </>
@@ -3242,7 +3544,16 @@ export default function OrdersPage({
               <SaasSelect
                 value={cProdId}
                 size="md"
-                onChange={(v) => updateQuickOrderDraft({ cProdId: v })}
+                onChange={(v) => {
+                  const found = sellableProducts.find((p) => p.id === v);
+                  const firstVar = Array.isArray(found?.variants)
+                    ? found.variants.find((vr) => vr && vr.active !== false && vr.status !== 'cancelled')
+                    : null;
+                  updateQuickOrderDraft({
+                    cProdId: v,
+                    cVariantId: firstVar ? firstVar.id || firstVar.name || '' : '',
+                  });
+                }}
                 options={sellableProducts.map((p) => ({
                   value: p.id,
                   label: `${p.displayName || p.name} • ${formatVnd(p.price)}`,
@@ -3265,14 +3576,47 @@ export default function OrdersPage({
               + Thêm
             </button>
           </div>
+          {(() => {
+            const selectedProd = sellableProducts.find((p) => p.id === cProdId);
+            const activeVars = Array.isArray(selectedProd?.variants)
+              ? selectedProd.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled')
+              : [];
+            if (activeVars.length === 0) return null;
+            return (
+              <div className="mt-1.5">
+                <SaasSelect
+                  value={quickOrderDraft.cVariantId || ''}
+                  size="sm"
+                  placeholder="Chọn Size / Màu / Biến thể..."
+                  onChange={(v) => updateQuickOrderDraft({ cVariantId: v })}
+                  options={[
+                    { value: '', label: 'Mặc định (không chọn biến thể)' },
+                    ...activeVars.map((v) => {
+                      const vLabel = v.name || [v.size, v.color].filter(Boolean).join(' / ');
+                      return {
+                        value: v.id || v.name,
+                        label: `${vLabel}${v.stock !== undefined ? ` • Tồn ${v.stock}` : ''}`,
+                      };
+                    }),
+                  ]}
+                />
+              </div>
+            );
+          })()}
         </div>
 
         {cCart.length > 0 && (
           <div className="pt-2 border-t border-slate-100 divide-y divide-slate-100">
-            {cCart.map((it) => (
-              <div key={it.id} className="py-2 flex items-center justify-between gap-2">
+            {cCart.map((it, idx) => {
+              const itemKey = `${it.id}-${it.variantId || it.variantName || idx}`;
+              const variantLabel = it.variantName || [it.size, it.color].filter(Boolean).join(' / ');
+              return (
+              <div key={itemKey} className="py-2 flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-slate-900 truncate">{it.name}</div>
+                  <div className="text-xs font-semibold text-slate-900 truncate">
+                    {it.name}
+                    {variantLabel ? ` (${variantLabel})` : ''}
+                  </div>
                   <div className="text-[11px] font-light text-slate-900 tabular-nums">{formatVnd(it.price)}</div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -3281,7 +3625,7 @@ export default function OrdersPage({
                     onClick={() => {
                       updateQuickOrderDraft((prev) => {
                         const next = (prev.cCart || [])
-                          .map((x) => (x.id === it.id ? { ...x, qty: x.qty - 1 } : x))
+                          .map((x, i) => (i === idx ? { ...x, qty: x.qty - 1 } : x))
                           .filter((x) => x.qty > 0);
                         recalcQuickCartFee(next, prev.cChannel);
                         return {
@@ -3300,8 +3644,8 @@ export default function OrdersPage({
                     type="button"
                     onClick={() => {
                       updateQuickOrderDraft((prev) => {
-                        const next = (prev.cCart || []).map((x) =>
-                          x.id === it.id ? { ...x, qty: x.qty + 1 } : x
+                        const next = (prev.cCart || []).map((x, i) =>
+                          i === idx ? { ...x, qty: x.qty + 1 } : x
                         );
                         recalcQuickCartFee(next, prev.cChannel);
                         return {
@@ -3319,7 +3663,7 @@ export default function OrdersPage({
                     type="button"
                     onClick={() => {
                       updateQuickOrderDraft((prev) => {
-                        const next = (prev.cCart || []).filter((x) => x.id !== it.id);
+                        const next = (prev.cCart || []).filter((_, i) => i !== idx);
                         recalcQuickCartFee(next, prev.cChannel);
                         return {
                           ...prev,
@@ -3334,7 +3678,8 @@ export default function OrdersPage({
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
             <div className="py-2 flex items-center justify-between text-xs font-semibold text-slate-900">
               <span>Tạm tính ({cCart.reduce((s, x) => s + x.qty, 0)} SP)</span>
               <span className="tabular-nums text-[var(--fdl-primary-text)]">

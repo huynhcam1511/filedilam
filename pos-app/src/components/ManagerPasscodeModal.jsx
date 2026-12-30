@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Delete, Eye, EyeOff, KeyRound, Lock, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Delete, Eye, EyeOff, KeyRound, Lock, X } from 'lucide-react';
 import PasswordConfirmDialog from './PasswordConfirmDialog';
 import {
   hashManagerPasscode,
@@ -10,6 +10,7 @@ import {
   clearPasscodeLockoutState,
   loadPasscodeLockoutState,
   savePasscodeLockoutState,
+  SECURITY_NAV_LABELS,
 } from '../services/auditLog';
 
 const KEYPAD_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -605,6 +606,14 @@ export default function ManagerPasscodeModal({
               <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900 leading-relaxed">
                 Vui lòng nhờ Chủ cửa hàng xác thực để đặt lại Passcode.
               </div>
+            )}
+
+            {!isResetMode && (
+              <p className="text-[11px] text-slate-400 text-center leading-relaxed">
+                Chủ quán có thể tắt Passcode tại {SECURITY_NAV_LABELS.settingsLabel}
+                <ChevronRight className="w-3 h-3 inline mx-0.5 align-text-bottom" />
+                {SECURITY_NAV_LABELS.securityLabel}
+              </p>
             )}
           </div>
 

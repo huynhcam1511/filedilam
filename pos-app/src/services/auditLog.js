@@ -1,3 +1,8 @@
+export const SECURITY_NAV_LABELS = {
+  settingsLabel: 'Thiết lập',
+  securityLabel: 'Bảo mật & Khóa sổ',
+};
+
 export function getAuditLogStorageKey(wsId) {
   return `fdl_audit_logs_${wsId || 'demo'}`;
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { ChevronDown, HelpCircle, MoreVertical, Pencil, Plus, Printer, Search, Trash2, X } from 'lucide-react';
 import { db } from '../firebase';
 import { EXPENSE_GROUPS } from './CoreOperationsPages';
@@ -186,21 +186,24 @@ export default function CashbookPage({
   const [localCatsFallback, setLocalCatsFallback] = useState(() =>
     DEFAULT_CASHBOOK_CATEGORIES.map((c) => ({ ...c }))
   );
-  const paymentAccounts = useMemo(
-    () =>
+  const paymentAccounts = useMemo(() => {
+    const raw =
       Array.isArray(catalogs?.paymentAccounts) && catalogs.paymentAccounts.length
         ? catalogs.paymentAccounts
         : [
             { id: 'cash', label: 'Tiền mặt tại két' },
             { id: 'bank', label: 'Tài khoản VietQR chính' },
-          ],
-    [catalogs]
-  );
+          ];
+    const active = raw.filter(
+      (a) => a && a.active !== false && a.status !== 'cancelled' && !a.deletedAt && !a.deletedAtMs
+    );
+    return active.length > 0 ? active : [{ id: 'cash', label: 'Tiền mặt tại két' }];
+  }, [catalogs]);
 
   const defaultAccountLabel = useMemo(() => {
-    const defAcc = (catalogs?.paymentAccounts || []).find((a) => a.isDefault) || (catalogs?.paymentAccounts || [])[0];
+    const defAcc = paymentAccounts.find((a) => a.isDefault) || paymentAccounts[0];
     return defAcc?.label || 'Tiền mặt tại két';
-  }, [catalogs]);
+  }, [paymentAccounts]);
 
   const initialCashbookDraft = useMemo(
     () => ({
@@ -260,7 +263,9 @@ export default function CashbookPage({
 
   const dynamicExpenses = useMemo(() => {
     if (Array.isArray(catalogs?.expenseCategories) && catalogs.expenseCategories.length) {
-      return catalogs.expenseCategories;
+      return catalogs.expenseCategories.filter(
+        (e) => e && e.active !== false && e.status !== 'cancelled' && !e.deletedAt && !e.deletedAtMs
+      );
     }
     return EXPENSE_GROUPS.map((g, i) => ({
       id: `EXP-${i}`,
@@ -292,7 +297,7 @@ export default function CashbookPage({
     const q = query.trim().toLowerCase();
     return (cashbook || []).filter((c) => {
       if (c.type !== 'in' && c.type !== 'out') return false;
-      const isCancelled = c.status === 'cancelled';
+      const isCancelled = c.active === false || c.status === 'cancelled' || Boolean(c.deletedAt || c.deletedAtMs);
       if (statusFilter === 'active' && isCancelled) return false;
       if (statusFilter === 'cancelled' && !isCancelled) return false;
       const matchType = typeFilter === 'ALL' || c.type === typeFilter;
@@ -308,8 +313,11 @@ export default function CashbookPage({
   }, [cashbook, query, typeFilter, statusFilter]);
 
   const cashTotals = useMemo(() => {
-    const totalIn = filtered.filter((c) => c.type === 'in').reduce((s, c) => s + (Number(c.amount) || 0), 0);
-    const totalOut = filtered.filter((c) => c.type === 'out').reduce((s, c) => s + (Number(c.amount) || 0), 0);
+    const nonCancelled = filtered.filter(
+      (c) => c.active !== false && c.status !== 'cancelled' && !c.deletedAt && !c.deletedAtMs
+    );
+    const totalIn = nonCancelled.filter((c) => c.type === 'in').reduce((s, c) => s + (Number(c.amount) || 0), 0);
+    const totalOut = nonCancelled.filter((c) => c.type === 'out').reduce((s, c) => s + (Number(c.amount) || 0), 0);
     return { totalIn, totalOut, net: totalIn - totalOut };
   }, [filtered]);
 
@@ -326,14 +334,17 @@ export default function CashbookPage({
   }, [cashbookCategories, localCatsFallback]);
 
   const activeCategories = useMemo(
-    () => effectiveCategories.filter((c) => c && c.active !== false && c.status !== 'cancelled'),
+    () =>
+      effectiveCategories.filter(
+        (c) => c && c.active !== false && c.status !== 'cancelled' && !c.deletedAt && !c.deletedAtMs
+      ),
     [effectiveCategories]
   );
 
   const filteredCategories = useMemo(() => {
     const q = catQuery.trim().toLowerCase();
     return effectiveCategories.filter((c) => {
-      const isCancelled = c.active === false || c.status === 'cancelled';
+      const isCancelled = c.active === false || c.status === 'cancelled' || Boolean(c.deletedAt || c.deletedAtMs);
       if (catStatusFilter === 'active' && isCancelled) return false;
       if (catStatusFilter === 'cancelled' && !isCancelled) return false;
       if (catTypeFilter !== 'ALL' && c.type !== catTypeFilter) return false;
@@ -368,7 +379,7 @@ export default function CashbookPage({
     }
     await deleteWorkspaceSubdoc(wsId, 'cashbookCategories', catId, { isDemoMode, softArchive });
     setLocalCatsFallback((prev) =>
-      prev.map((x) => (x.id === catId ? { ...x, active: false, status: 'cancelled' } : x))
+      prev.map((x) => (x.id === catId ? { ...x, active: false, status: 'cancelled', deletedAtMs: Date.now() } : x))
     );
   };
 
@@ -411,6 +422,7 @@ export default function CashbookPage({
       const payload = {
         ...(editingCat || {}),
         id: nextId,
+        isDemo: editingCat?.isDemo !== undefined ? editingCat.isDemo : false,
         key: editingCat?.key || nextId.toLowerCase(),
         name: cleanName,
         type: catType,
@@ -535,6 +547,7 @@ export default function CashbookPage({
       const matchedCatObj = effectiveCategories.find((c) => c.id === selectedCashbookCatId);
       const entry = {
         id,
+        isDemo: false,
         type,
         ...(matchedCatObj ? { pnlGroup: matchedCatObj.pnlGroup || '', category: matchedCatObj.name } : {}),
         ...(type === 'out'
@@ -612,9 +625,11 @@ export default function CashbookPage({
       await setDoc(
         doc(db, 'webapp_workspaces', wsId, 'cashbook', id),
         {
+          active: false,
           status: 'cancelled',
           includeInPnl: false,
           cancelledAt: serverTimestamp(),
+          deletedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -763,7 +778,7 @@ export default function CashbookPage({
           >
             {filteredCategories.map((cat) => {
               const isIn = cat.type === 'in';
-              const isCancelled = cat.active === false || cat.status === 'cancelled';
+              const isCancelled = cat.active === false || cat.status === 'cancelled' || Boolean(cat.deletedAt || cat.deletedAtMs);
               return (
                 <MobileListRow
                   key={`mob-cat-${cat.id}`}
@@ -803,7 +818,7 @@ export default function CashbookPage({
                 filteredCategories.map((cat) => {
                   const inPnl = cat.includeInPnl !== false;
                   const isIn = cat.type === 'in';
-                  const isCancelled = cat.active === false || cat.status === 'cancelled';
+                  const isCancelled = cat.active === false || cat.status === 'cancelled' || Boolean(cat.deletedAt || cat.deletedAtMs);
                   const menuOpen = openMenuId === `cat_${cat.id}`;
                   return (
                     <tr
@@ -929,7 +944,7 @@ export default function CashbookPage({
           emptyText="Không có phiếu thu – chi nào phù hợp bộ lọc."
         >
           {filtered.map((c) => {
-            const isCancelled = c.status === 'cancelled';
+            const isCancelled = c.active === false || c.status === 'cancelled' || Boolean(c.deletedAt || c.deletedAtMs);
             const typeLabel = c.type === 'in' ? 'Thu tiền' : c.type === 'out' ? 'Chi tiền' : 'Công nợ';
             const typeDot = isCancelled ? 'bg-rose-500' : c.type === 'in' ? 'bg-emerald-600' : c.type === 'out' ? 'bg-rose-500' : 'bg-amber-500'; // semantic-status
             const amountColor = isCancelled ? 'text-slate-400 line-through' : c.type === 'in' ? 'text-emerald-700' : c.type === 'out' ? 'text-rose-600' : 'text-amber-600'; // semantic-status
@@ -969,7 +984,7 @@ export default function CashbookPage({
           </thead>
           <tbody>
             {filtered.map((c) => {
-              const isCancelled = c.status === 'cancelled';
+              const isCancelled = c.active === false || c.status === 'cancelled' || Boolean(c.deletedAt || c.deletedAtMs);
               return (
               <tr
                 key={c.id}
@@ -1284,7 +1299,15 @@ export default function CashbookPage({
               className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
             />
             {(partnerType === 'customer' || partnerType === 'supplier') &&
-              (partners || []).some((p) => (partnerType === 'supplier' ? p.kind === 'supplier' : p.kind !== 'supplier')) && (
+              (partners || []).some(
+                (p) =>
+                  p &&
+                  p.active !== false &&
+                  p.status !== 'cancelled' &&
+                  !p.deletedAt &&
+                  !p.deletedAtMs &&
+                  (partnerType === 'supplier' ? p.kind === 'supplier' : p.kind !== 'supplier')
+              ) && (
                 <div className="mt-1">
                   <SaasSelect
                     value={partnerId}
@@ -1299,7 +1322,15 @@ export default function CashbookPage({
                       }));
                     }}
                     options={(partners || [])
-                      .filter((p) => (partnerType === 'supplier' ? p.kind === 'supplier' : p.kind !== 'supplier'))
+                      .filter(
+                        (p) =>
+                          p &&
+                          p.active !== false &&
+                          p.status !== 'cancelled' &&
+                          !p.deletedAt &&
+                          !p.deletedAtMs &&
+                          (partnerType === 'supplier' ? p.kind === 'supplier' : p.kind !== 'supplier')
+                      )
                       .map((p) => ({ value: p.id, label: `${p.name}${p.phone ? ` (${p.phone})` : ''}` }))}
                   />
                 </div>

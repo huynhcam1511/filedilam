@@ -96,3 +96,12 @@ Tài liệu này ghi nhận các hạng mục nâng cao **ngoài phạm vi phát
   - **Đăng nhập POS theo Mã thiết bị / Quầy:** Màn hình chọn nhanh *Chủ cửa hàng / Quản lý* vs *Thiết bị Quầy POS* (khóa chặt phiên thu ngân tại quầy bằng Passcode 6 số).
 - **Hạng mục Marketing & Onboarding khách hàng:**
   - **Template Poster "FILE ĐI LÀM × [Tên Quán/Shop]" tự động:** Sau khi khách hoàn tất onboard/lên đơn đầu tiên, tạo nhanh 1 mẫu ảnh/poster đồng hành (logo thương hiệu + ảnh sản phẩm/quán + 3–4 điểm nổi bật + lời cảm ơn) để gửi tặng khách đăng Zalo/Facebook, thúc đẩy referral tự nhiên.
+
+## 11. Bộ Thuế Hộ Kinh Doanh (7 Đầu sổ TT88, Tự tính Thuế & Hóa đơn Đầu vào XML) — Giai đoạn sau Tết / Thành lập HKD
+- **Mục tiêu:** Khi sản phẩm đạt doanh thu ổn định (tự nuôi chi phí vận hành) và chính thức thành lập Hộ kinh doanh (HKD) sau Tết, mở rộng bộ công cụ phục vụ tệp HKD kê khai thuế chuẩn quy định mới và tạo thêm nguồn thu Add-on / đối tác.
+- **Nhóm tự làm trên lõi FILE ĐI LÀM (không phụ thuộc bên thứ 3):**
+  - **Tự động tính thuế GTGT & TNCN theo từng hóa đơn và theo kỳ:** Cấu hình tỷ lệ thuế HKD theo ngành (`1% + 0.5%`, `3% + 1.5%`, `5% + 2%`) $\rightarrow$ tự tính thuế dự kiến trên từng đơn `POS-` và bảng tổng hợp Thuế Tháng/Quý trong Báo cáo Tài chính.
+  - **Xuất 7 đầu sổ kế toán Hộ kinh doanh chuẩn Thông tư 88 (`XLSX`):** Tổng hợp từ dữ liệu 8 Core (Doanh thu, Nhập–Xuất–Tồn, Sổ Quỹ, Chi phí, Công nợ, Lương) ra đúng mẫu Excel 7 đầu sổ để chủ tiệm nộp hoặc gửi kế toán.
+  - **Nhập Hóa đơn đầu vào từ file XML / Excel tải từ `hoadondientu.gdt.gov.vn`:** Bóc tách MST nhà cung cấp, mặt hàng, tiền hàng, VAT từ file XML để tạo nhanh phiếu Nhập kho / Phiếu chi (tránh rủi ro bị chặn CAPTCHA khi crawl trực tiếp).
+- **Nhóm kết nối đối tác pháp lý (Add-on gói Pro / Hoa hồng đại lý):**
+  - Kết nối API tổ chức phát hành Hóa đơn điện tử được Tổng cục Thuế cấp phép (MISA meInvoice, Viettel S-Invoice, VNPT, EasyInvoice...) + Chữ ký số của HKD (kết hợp Mục 3 *Hóa đơn điện tử* ở trên).

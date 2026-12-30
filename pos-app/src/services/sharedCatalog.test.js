@@ -77,18 +77,23 @@ const EXPECTED_AUTO_ABSORBED_TOGGLES = [
   },
   {
     name: 'Màn hình bếp / Bar',
-    active: false,
+    active: true,
     indIds: ['retail_fnb', 'restaurant'],
   },
   {
     name: 'Tách / Gộp bàn & Phiếu bếp',
-    active: false,
+    active: true,
     indIds: ['restaurant'],
   },
   {
     name: 'Quản lý Số lô & HSD',
-    active: false,
+    active: true,
     indIds: ['central_kitchen', 'grocery', 'seafood_fresh', 'beauty_cosmetics', 'mom_baby', 'pharmacy', 'pet_agri'],
+  },
+  {
+    name: 'Quản lý Size / Màu & Biến thể',
+    active: true,
+    indIds: ['fashion', 'textile_garment'],
   },
   {
     name: 'IMEI / Serial & Bảo hành',
@@ -304,11 +309,11 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
 
     const fnb = catalog.industries.find((x) => x.id === 'retail_fnb');
     const rest = catalog.industries.find((x) => x.id === 'restaurant');
-    assert.ok(fnb && fnb.indCode === 'IND-482910' && fnb.hasDemoSeed === true && fnb.version === 'v2.1.0');
-    assert.ok(rest && rest.indCode === 'IND-594820' && rest.hasDemoSeed === true && rest.version === 'v2.0.0');
+    assert.ok(fnb && fnb.indCode === 'IND-482910' && fnb.hasDemoSeed === true && fnb.version === 'v2.2.0');
+    assert.ok(rest && rest.indCode === 'IND-594820' && rest.hasDemoSeed === true && rest.version === 'v2.2.0');
     assert.ok(fnb.featureRecords.some((r) => r.moduleId === 'pos' && r.kind === 'core' && r.status === 'done'));
     assert.ok(fnb.featureRecords.some((r) => r.moduleId === 'toggle_in_tach_tem_tung_ly_combo_50x30' && r.status === 'done'));
-    assert.ok(rest.featureRecords.some((r) => r.moduleId === 'toggle_tach_gop_ban_phieu_bep' && r.status === 'plan'));
+    assert.ok(rest.featureRecords.some((r) => r.moduleId === 'toggle_tach_gop_ban_phieu_bep' && r.status === 'done'));
   });
 
   it('includes all 21 Core 1–5 modules (all active: true), including the 5 required system modules', () => {

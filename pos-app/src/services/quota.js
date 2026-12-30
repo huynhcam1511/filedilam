@@ -584,9 +584,23 @@ function resolveAnchorDate(orders = [], cashbook = []) {
 export function summarizePeriodFinancials({ orders = [], cashbook = [], products = [], period = '7d' }) {
   const anchor = resolveAnchorDate(orders, cashbook);
   const filteredOrders = filterByPeriod(orders, period, anchor).filter(
-    (o) => o.status !== 'refunded' && o.status !== 'cancelled' && o.shippingStatus !== 'cancelled'
+    (o) =>
+      o &&
+      o.status !== 'refunded' &&
+      o.status !== 'cancelled' &&
+      o.shippingStatus !== 'cancelled' &&
+      o.active !== false &&
+      !o.deletedAt &&
+      !o.deletedAtMs
   );
-  const filteredCashbook = filterByPeriod(cashbook, period, anchor).filter((c) => c.status !== 'cancelled');
+  const filteredCashbook = filterByPeriod(cashbook, period, anchor).filter(
+    (c) =>
+      c &&
+      c.status !== 'cancelled' &&
+      c.active !== false &&
+      !c.deletedAt &&
+      !c.deletedAtMs
+  );
 
   const costMap = {};
   (products || []).forEach((p) => {
@@ -814,10 +828,10 @@ export function buildTimeSeries({ filteredOrders = [], filteredCashbook = [], pe
 }
 
 export const DEFAULT_PROMOTIONS = [
-  { id: 'PRM-100001', label: 'Giờ vàng (-10%)', type: 'percent', val: 10, reason: 'KM Giờ vàng 10%', active: true },
-  { id: 'PRM-100002', label: 'Khách VIP (-15%)', type: 'percent', val: 15, reason: 'KM Khách VIP 15%', active: true },
-  { id: 'PRM-100003', label: 'Ưu đãi (-20%)', type: 'percent', val: 20, reason: 'KM Ưu đãi 20%', active: true },
-  { id: 'PRM-100004', label: 'Combo (-15.000đ)', type: 'amount', val: 15000, reason: 'KM Combo 15k', active: true },
+  { id: 'PRM-100001', label: 'Giờ vàng (-10%)', type: 'percent', val: 10, reason: 'KM Giờ vàng 10%', active: true, isDemo: true },
+  { id: 'PRM-100002', label: 'Khách VIP (-15%)', type: 'percent', val: 15, reason: 'KM Khách VIP 15%', active: true, isDemo: true },
+  { id: 'PRM-100003', label: 'Ưu đãi (-20%)', type: 'percent', val: 20, reason: 'KM Ưu đãi 20%', active: true, isDemo: true },
+  { id: 'PRM-100004', label: 'Combo (-15.000đ)', type: 'amount', val: 15000, reason: 'KM Combo 15k', active: true, isDemo: true },
 ];
 
 export function loadPromotions(wsId, workspace, { includeCancelled = false } = {}) {
@@ -835,7 +849,7 @@ export function loadPromotions(wsId, workspace, { includeCancelled = false } = {
   }
   const resolved = Array.isArray(list) ? list : DEFAULT_PROMOTIONS;
   if (includeCancelled) return resolved;
-  return resolved.filter((p) => p?.status !== 'cancelled');
+  return resolved.filter((p) => p && p.status !== 'cancelled' && !p.deletedAt && !p.deletedAtMs);
 }
 
 export const DEFAULT_PRINT_PAPER_SIZES_BY_TYPE = {
@@ -1271,7 +1285,16 @@ export function computeEmployeePayroll(emp, attendanceList = [], roster = {}, mo
   let matchedOrdersCount = 0;
   if (Array.isArray(orders) && orders.length > 0) {
     orders.forEach((o) => {
-      if (!o || o.status === 'refunded') return;
+      if (
+        !o ||
+        o.status === 'refunded' ||
+        o.status === 'cancelled' ||
+        o.shippingStatus === 'cancelled' ||
+        o.active === false ||
+        Boolean(o.deletedAt || o.deletedAtMs)
+      ) {
+        return;
+      }
       const matchesEmp =
         (emp.id && o.staffId && o.staffId === emp.id) ||
         (emp.name && o.cashierName && o.cashierName === emp.name);
