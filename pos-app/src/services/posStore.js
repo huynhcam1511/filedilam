@@ -433,7 +433,8 @@ export async function resolveShopCodeOrSlug({ shopCode = '', shopSlug = '' } = {
 }
 
 export function getWorkspaceId(uid, industryId = 'retail_fnb') {
-  const ind = String(industryId || '').trim();
+  const raw = String(industryId || '').trim();
+  const ind = /^ind-\d+$/i.test(raw) ? resolveIndustryPreset(raw).id : raw;
   if (!ind || ind === 'retail_fnb' || ind === 'core') {
     return `${uid}_${APP_ID}`;
   }
@@ -542,10 +543,11 @@ const LEGACY_INDUSTRY_MIGRATION_SOURCES = {
 
 export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb', options = {}) {
   const customIndustryNameArg = String(options?.customIndustryName || '').trim();
-  const rawInd = String(industryId || 'retail_fnb').trim() || 'retail_fnb';
-  const presetInfo = resolveIndustryPreset(rawInd, customIndustryNameArg);
-  const isCustomInd = rawInd.toLowerCase() === 'custom';
-  // Keep raw industry ID for wsId resolution so legacy workspaces (e.g. _pos_ecom) are NEVER orphaned
+  const rawIndArg = String(industryId || 'retail_fnb').trim() || 'retail_fnb';
+  const presetInfo = resolveIndustryPreset(rawIndArg, customIndustryNameArg);
+  const isCustomInd = rawIndArg.toLowerCase() === 'custom';
+  // Resolve IND-XXXXXX codes before wsId derivation while keeping legacy keys (e.g. _pos_ecom) intact
+  const rawInd = /^ind-\d+$/i.test(rawIndArg) ? (presetInfo?.id || rawIndArg) : rawIndArg;
   const ind = isCustomInd ? 'custom' : rawInd;
   let wsId = getWorkspaceId(user.uid, ind);
   let wsRef = doc(db, 'webapp_workspaces', wsId);
@@ -578,8 +580,8 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb', op
         break;
       }
     }
-    // Also recover any existing real workspace owned by this user (e.g. logged in on fresh browser without fdl_launch_ctx)
-    if (!recovered && (!options?.explicitIndustry || legacySources.length > 0)) {
+    // Also recover any existing real workspace owned by this user (ONLY when industry was NOT explicitly chosen via URL ?industry=)
+    if (!recovered && !options?.explicitIndustry) {
       try {
         const ownedSnap = await getDocs(
           query(collection(db, 'webapp_workspaces'), where('ownerUid', '==', user.uid), limit(10))
@@ -819,7 +821,8 @@ export async function clearWorkspaceDemoData(wsId) {
       ...DEMO_STAFF.map((x) => x.id),
     ]),
     attendance: new Set(DEMO_ATTENDANCE.map((x) => x.id)),
-    bookings: new Set(['BOK-910001', 'BOK-910002', 'BOK-910003', 'BOK-910004']),
+    bookings: new Set(['BOK-910001', 'BOK-910002', 'BOK-910003', 'BOK-910004', 'BOK-910005']),
+    combos: new Set(['CMB-910001', 'CMB-910002', 'CMB-910003']),
     partners: new Set(),
     roster: new Set(['default']),
   };
@@ -840,6 +843,7 @@ export async function clearWorkspaceDemoData(wsId) {
     (ds.attendance || []).forEach((x) => demoSets.attendance.add(x.id));
     const extra = getExtraDemoCollections(indId);
     (extra.bookings || []).forEach((x) => demoSets.bookings.add(x.id));
+    (extra.combos || []).forEach((x) => demoSets.combos.add(x.id));
     (extra.partners || []).forEach((x) => demoSets.partners.add(x.id));
   });
 
@@ -850,6 +854,7 @@ export async function clearWorkspaceDemoData(wsId) {
     staff: 'staff',
     attendance: 'attendance',
     bookings: 'booking',
+    combos: 'combo',
     partners: 'partner',
     stock_ins: 'stockIn',
     shifts: 'shift',
@@ -873,11 +878,16 @@ export async function clearWorkspaceDemoData(wsId) {
     }
   }
 
-  await setDoc(
-    doc(db, 'webapp_workspaces', wsId),
-    { demoCleared: true, updatedAt: serverTimestamp() },
-    { merge: true }
-  );
+  const wsRef = doc(db, 'webapp_workspaces', wsId);
+  const wsPatch = { demoCleared: true, updatedAt: serverTimestamp() };
+  try {
+    const wsSnap = await getDoc(wsRef);
+    const existingPromos = wsSnap.exists() ? wsSnap.data()?.promotions : null;
+    if (Array.isArray(existingPromos)) {
+      wsPatch.promotions = existingPromos.filter((p) => !isDemoRecordId(p?.id, 'promotion'));
+    }
+  } catch {}
+  await setDoc(wsRef, wsPatch, { merge: true });
 }
 
 export function getLocalTodayKey(dateInput = new Date()) {
@@ -1243,15 +1253,47 @@ export async function submitWeeklyFeedback(user, payload = {}) {
   return { ok: true, id: fbId, dismissed };
 }
 
-export async function fetchWeeklyFeedbackTelemetryDoneWeek(uid) {
+export async function fetchUserTelemetryFlags(uid) {
   const cleanUid = String(uid || '').trim();
-  if (!cleanUid) return '';
+  if (!cleanUid) return { weeklyFeedbackDoneWeek: '', spotlightTourSeen: false };
   try {
     const snap = await getDoc(doc(db, 'webapp_telemetry', `${cleanUid}_${APP_ID}`));
-    if (!snap.exists()) return '';
-    return String(snap.data()?.meta?.weeklyFeedbackDoneWeek || '').trim();
+    if (!snap.exists()) return { weeklyFeedbackDoneWeek: '', spotlightTourSeen: false };
+    const meta = snap.data()?.meta || {};
+    return {
+      weeklyFeedbackDoneWeek: String(meta.weeklyFeedbackDoneWeek || '').trim(),
+      spotlightTourSeen: Boolean(meta.spotlightTourSeen),
+    };
   } catch {
-    return '';
+    return { weeklyFeedbackDoneWeek: '', spotlightTourSeen: false };
+  }
+}
+
+export async function fetchWeeklyFeedbackTelemetryDoneWeek(uid) {
+  const flags = await fetchUserTelemetryFlags(uid);
+  return flags.weeklyFeedbackDoneWeek;
+}
+
+export async function markSpotlightTourSeenTelemetry(uid) {
+  const cleanUid = String(uid || '').trim();
+  if (!cleanUid) return false;
+  try {
+    await setDoc(
+      doc(db, 'webapp_telemetry', `${cleanUid}_${APP_ID}`),
+      {
+        uid: cleanUid,
+        appId: APP_ID,
+        lastSeenAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        meta: {
+          spotlightTourSeen: true,
+        },
+      },
+      { merge: true }
+    );
+    return true;
+  } catch {
+    return false;
   }
 }
 

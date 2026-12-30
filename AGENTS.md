@@ -111,7 +111,7 @@ Mọi sản phẩm Google Sheets / Tài liệu bán kèm trên `/ecom` thuộc �
 
 ## 6. QUY CHUẨN LẬP KẾ HOẠCH (`/plan`) & THEO DÕI TIẾN ĐỘ (`/teamwork`)
 
-1. **Một Plan theo ngày đặt tại gốc Workspace (dùng chung mọi đoạn chat):** Mỗi ngày dùng duy nhất **1 file Plan tại thư mục gốc workspace** theo định dạng `PLAN_DDMM.md` (hiện tại: `PLAN_2912.md`; sang ngày mới tạo file mới kế thừa các hạng mục chưa xong để tránh phình file). Khi có yêu cầu hoặc góp ý mới trong ngày, **gom thẳng vào file Plan của ngày đó ở gốc workspace** theo các Phase tiếp nối — **tuyệt đối không** lưu bản gốc riêng trong `brain/<conversation-id>/` khiến các đoạn chat khác nhau bị lệch dữ liệu.
+1. **Một Plan theo ngày đặt tại gốc Workspace (dùng chung mọi đoạn chat):** Mỗi ngày dùng duy nhất **1 file Plan tại thư mục gốc workspace** theo định dạng `PLAN_DDMM.md` (hiện tại: `PLAN_3012.md`; sang ngày mới tạo file mới kế thừa các hạng mục chưa xong để tránh phình file). Khi có yêu cầu hoặc góp ý mới trong ngày, **gom thẳng vào file Plan của ngày đó ở gốc workspace** theo các Phase tiếp nối — **tuyệt đối không** lưu bản gốc riêng trong `brain/<conversation-id>/` khiến các đoạn chat khác nhau bị lệch dữ liệu.
 2. **Cấu trúc đánh số La Mã bắt buộc (`PHASE I, II, III...` → `I.1, I.2...`):**
    - Mỗi đợt công việc chia thành **`PHASE I`**, **`PHASE II`**, **`PHASE III`**...
    - Bên trong mỗi Phase đánh mã hạng mục thống nhất **`I.1`, `I.2`, ..., `II.1`, `II.2`**...

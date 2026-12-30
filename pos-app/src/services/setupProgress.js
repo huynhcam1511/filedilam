@@ -15,8 +15,7 @@ const DEMO_ORDER_PATTERNS = [
 ];
 
 const DEMO_STAFF_PATTERNS = [
-  /^EMP-10000[123]$/,
-  /^EMP-20000[123]$/,
+  /^EMP-[12]0000[1-9]$/,
 ];
 
 const DEMO_CASHBOOK_PATTERNS = [
@@ -43,7 +42,15 @@ const DEMO_BOOKING_PATTERNS = [
 ];
 
 const DEMO_PARTNER_PATTERNS = [
-  /^CUS-910/i,
+  /^(CUS|SUP)-910\d{3}$/i,
+];
+
+const DEMO_PROMO_PATTERNS = [
+  /^(PRM)-(10000[1-4]|910\d{3})$/,
+];
+
+const DEMO_COMBO_PATTERNS = [
+  /^CMB-910\d{3}$/,
 ];
 
 const PATTERN_BY_KIND = {
@@ -56,6 +63,8 @@ const PATTERN_BY_KIND = {
   attendance: DEMO_ATTENDANCE_PATTERNS,
   booking: DEMO_BOOKING_PATTERNS,
   partner: DEMO_PARTNER_PATTERNS,
+  promotion: DEMO_PROMO_PATTERNS,
+  combo: DEMO_COMBO_PATTERNS,
 };
 
 export function isDemoRecordId(id, kind) {

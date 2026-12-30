@@ -775,6 +775,10 @@ export const INDUSTRY_CATEGORIES_L1_MAP = Object.fromEntries(
   INDUSTRY_CATEGORIES_L1.map((cat) => [cat.id, cat])
 );
 
+export const IND_CODE_TO_L1_ID = Object.fromEntries(
+  INDUSTRY_CATEGORIES_L1.filter((cat) => cat.indCode).map((cat) => [cat.indCode.toLowerCase(), cat.id])
+);
+
 const L2_SEED_BY_L1 = {
   retail_fnb: [
     ['coffee_tea', 'Cà phê & Trà sữa', 'ca phe tra sua coffee milk tea quan nuoc', 'Ly', 'Tiệm Cà Phê & Trà Sữa', 'Quán cà phê, trà sữa, đồ uống mang đi', 'VD: Trà sữa Oolong kem cheese', 'VD: Size L / 50% đường / Ít đá'],
@@ -1398,12 +1402,14 @@ function buildL2Preset(l2Item) {
 export function normalizeIndustryId(industryId) {
   const clean = String(industryId || '').trim().toLowerCase();
   if (!clean) return 'retail_fnb';
+  if (IND_CODE_TO_L1_ID[clean]) return IND_CODE_TO_L1_ID[clean];
   return LEGACY_INDUSTRY_ALIAS[clean] || clean;
 }
 
 export function getIndustryPreset(industryId) {
   const raw = String(industryId || '').trim().toLowerCase();
-  const mapped = LEGACY_INDUSTRY_ALIAS[raw] || raw;
+  const byIndCode = IND_CODE_TO_L1_ID[raw];
+  const mapped = byIndCode || LEGACY_INDUSTRY_ALIAS[raw] || raw;
   const l2Match = INDUSTRY_CATALOG_L2_MAP[raw] || INDUSTRY_CATALOG_L2_MAP[mapped];
   const base =
     INDUSTRY_PRESETS[raw] ||
@@ -1450,6 +1456,10 @@ export function resolveIndustryPreset(industryId, customIndustryName = '') {
   const resolveChain = (id) => {
     const target = String(id || '').trim().toLowerCase();
     if (!target) return null;
+    if (IND_CODE_TO_L1_ID[target] && L1_PRESET_MAP[IND_CODE_TO_L1_ID[target]]) {
+      const l1Id = IND_CODE_TO_L1_ID[target];
+      return { ...L1_PRESET_MAP[l1Id], l1Id };
+    }
     if (INDUSTRY_CATALOG_L2_MAP[target]) {
       return buildL2Preset(INDUSTRY_CATALOG_L2_MAP[target]);
     }

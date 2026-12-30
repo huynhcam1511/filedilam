@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  Clock,
   CreditCard,
   Headphones,
   MessageCircle,
@@ -11,13 +12,16 @@ import {
   Receipt,
   Truck,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { darkenHex, getShopTheme } from '../services/shopTheme';
 import { evaluateStoreSetup } from '../services/setupProgress';
 import {
   buildTimeSeries,
+  buildUsageMeters,
   filterByPeriod,
   formatUserIdentity,
+  getTierDisplayName,
   parseItemDate,
   summarizePeriodFinancials,
 } from '../services/quota';
@@ -145,6 +149,15 @@ function parseTimestampMs(item, fallbackTimeStr = '') {
 export default function DashboardPage({
   brandScopeKey,
   tier = 'free',
+  limits = null,
+  activeEntitlement = null,
+  productsCount,
+  monthlyOrdersCount,
+  staffCount,
+  devicesCount,
+  branchesCount,
+  warehousesCount,
+  proActionsCount,
   products = [],
   orders = [],
   cashbook = [],
@@ -279,12 +292,21 @@ export default function DashboardPage({
       }
     }
 
+    const openShifts = (shifts || []).filter((s) => s && s.status === 'open');
+    const openShiftCash = openShifts.reduce((sum, s) => sum + (Number(s.openingCash) || 0), 0);
+
     return {
       anchorLabel: isAnchoredToLatest ? `Ngày ${formatDateDmy(anchorDate)}` : 'Hôm nay',
       isAnchoredToLatest,
       todayRevenue,
       todayOrderCount: todayOrders.length,
       todayAvgOrder,
+      todayExpenses,
+      todayCogs,
+      todayCashOutTotal: todayExpenses + todayCogs,
+      todayCashbookCount: todayCashbook.length,
+      openShiftsCount: openShifts.length,
+      openShiftCash,
       todayNetProfit,
       todayMarginPct,
       todayQr,
@@ -294,7 +316,7 @@ export default function DashboardPage({
       vsPriorText,
       vsPriorPct,
     };
-  }, [orders, cashbook, products]);
+  }, [orders, cashbook, products, shifts]);
 
   // Period-filtered summary & leaderboards
   const periodSummary = useMemo(
@@ -368,6 +390,32 @@ export default function DashboardPage({
       .sort((a, b) => b.value - a.value);
   }, [filteredCashbook, filteredOrders]);
 
+  const expenseDetailBreakdown = useMemo(() => {
+    const detailMap = new Map();
+    (filteredCashbook || [])
+      .filter((c) => c.type === 'out' && c.includeInPnl !== false)
+      .forEach((c) => {
+        const amt = Math.max(0, Number(c.amount) || 0);
+        if (!amt) return;
+        const label =
+          String(c.category || c.title || classifyExpenseGroup(c) || 'Chi khác').trim() || 'Chi khác';
+        detailMap.set(label, (detailMap.get(label) || 0) + amt);
+      });
+    (filteredOrders || []).forEach((o) => {
+      const fee = Math.max(0, Number(o.platformFee) || 0);
+      if (fee > 0) {
+        detailMap.set('Phí sàn TMĐT', (detailMap.get('Phí sàn TMĐT') || 0) + fee);
+      }
+    });
+    const sorted = Array.from(detailMap.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+    if (sorted.length <= 5) return sorted;
+    const top4 = sorted.slice(0, 4);
+    const otherSum = sorted.slice(4).reduce((s, item) => s + item.value, 0);
+    return otherSum > 0 ? [...top4, { name: 'Khoản khác', value: otherSum }] : top4;
+  }, [filteredCashbook, filteredOrders]);
+
   // Top 10 Best-selling Products
   const topProducts = useMemo(() => {
     const soldMap = new Map();
@@ -439,10 +487,71 @@ export default function DashboardPage({
     () => evaluateStoreSetup({ workspace, shopBrand, products, staffList, orders, securityConfig }),
     [workspace, shopBrand, products, staffList, orders, securityConfig]
   );
-  const nextSetupStep = useMemo(
-    () => setupProgress.steps.find((s) => !s.done) || null,
-    [setupProgress]
+
+  // Usage meters (shown in place of Khởi tạo nhanh when setupProgress reaches 5/5)
+  const resolvedProductsCount = useMemo(
+    () =>
+      productsCount !== undefined && productsCount !== null
+        ? Math.max(0, Number(productsCount) || 0)
+        : (products || []).filter((p) => p && p.active !== false && p.status !== 'cancelled').length,
+    [productsCount, products]
   );
+  const resolvedMonthlyOrdersCount = useMemo(
+    () =>
+      monthlyOrdersCount !== undefined && monthlyOrdersCount !== null
+        ? Math.max(0, Number(monthlyOrdersCount) || 0)
+        : filterByPeriod(orders || [], 'month').length,
+    [monthlyOrdersCount, orders]
+  );
+  const resolvedStaffCount = useMemo(
+    () =>
+      staffCount !== undefined && staffCount !== null
+        ? Math.max(0, Number(staffCount) || 0)
+        : (staffList || []).filter((e) => e && e.loginEnabled && e.status !== 'inactive' && e.status !== 'cancelled').length,
+    [staffCount, staffList]
+  );
+  const resolvedDevicesCount = useMemo(
+    () => (devicesCount !== undefined && devicesCount !== null ? Math.max(1, Number(devicesCount) || 1) : 1),
+    [devicesCount]
+  );
+  const resolvedBranchesCount = useMemo(
+    () => (branchesCount !== undefined && branchesCount !== null ? Math.max(1, Number(branchesCount) || 1) : 1),
+    [branchesCount]
+  );
+  const resolvedWarehousesCount = useMemo(
+    () => (warehousesCount !== undefined && warehousesCount !== null ? Math.max(1, Number(warehousesCount) || 1) : 1),
+    [warehousesCount]
+  );
+  const resolvedProActionsCount = useMemo(
+    () => (proActionsCount !== undefined && proActionsCount !== null ? Math.max(0, Number(proActionsCount) || 0) : 0),
+    [proActionsCount]
+  );
+  const usageMeters = useMemo(
+    () =>
+      buildUsageMeters({
+        limits: limits || undefined,
+        productsCount: resolvedProductsCount,
+        monthlyOrdersCount: resolvedMonthlyOrdersCount,
+        staffCount: resolvedStaffCount,
+        devicesCount: resolvedDevicesCount,
+        branchesCount: resolvedBranchesCount,
+        warehousesCount: resolvedWarehousesCount,
+        proActionsCount: resolvedProActionsCount,
+        entitlement: activeEntitlement,
+      }),
+    [
+      limits,
+      resolvedProductsCount,
+      resolvedMonthlyOrdersCount,
+      resolvedStaffCount,
+      resolvedDevicesCount,
+      resolvedBranchesCount,
+      resolvedWarehousesCount,
+      resolvedProActionsCount,
+      activeEntitlement,
+    ]
+  );
+  const resolvedTierLabel = getTierDisplayName(activeEntitlement?.tier || tier || 'free');
 
   // Live Feed (top 12 merging auditLogs, orders, stockIns, shifts, cashbook)
   const liveFeed = useMemo(() => {
@@ -749,17 +858,9 @@ export default function DashboardPage({
     ],
   }), [chartSeries, primaryColor, secondaryColor]);
 
-  // Secondary Chart 3: Clean Expense Breakdown Donut (positive values & clean legend)
-  const expenseChartOption = useMemo(() => {
-    const palette = [
-      primaryColor,
-      secondaryColor,
-      '#475569',
-      '#94a3b8',
-      '#cbd5e1',
-    ];
-    const pieData = expenseBreakdown.length
-      ? expenseBreakdown.map((e, idx) => ({
+  const buildExpensePieOption = (items, emptyText, palette) => {
+    const pieData = items.length
+      ? items.map((e, idx) => ({
           name: e.name,
           value: Math.max(0, Number(e.value) || 0),
           itemStyle: { color: palette[idx % palette.length] },
@@ -776,41 +877,66 @@ export default function DashboardPage({
         borderWidth: 0,
         textStyle: { color: '#fff', fontSize: 11 },
         formatter: (p) =>
-          expenseBreakdown.length
+          items.length
             ? `${p.name}: <b>${formatVnd(p.value)}</b> (${p.percent}%)`
-            : 'Chưa có phát sinh chi phí trong kỳ',
+            : emptyText,
       },
       legend: {
-        orient: 'vertical',
-        right: 12,
-        top: 'middle',
+        orient: 'horizontal',
+        bottom: 0,
+        left: 'center',
         itemWidth: 10,
         itemHeight: 10,
+        itemGap: 10,
         textStyle: { fontSize: 11, color: '#334155' },
         formatter: (name) => {
-          const found = expenseBreakdown.find((e) => e.name === name);
-          return found ? `${name} (${formatShort(found.value)})` : name;
+          const str = String(name || '');
+          return str.length > 24 ? `${str.slice(0, 21)}...` : str;
         },
       },
       series: [
         {
           name: 'Chi phí',
           type: 'pie',
-          radius: ['48%', '74%'],
-          center: ['36%', '50%'],
+          radius: ['40%', '62%'],
+          center: ['50%', '40%'],
           avoidLabelOverlap: true,
           itemStyle: { borderColor: '#ffffff', borderWidth: 2 },
           label: {
-            show: expenseBreakdown.length > 0,
-            formatter: (p) => `${p.percent}%`,
+            show: items.length > 0,
+            position: 'inside',
+            formatter: (p) => (p.percent >= 5 ? `${Math.round(p.percent)}%` : ''),
             fontSize: 11,
-            color: '#334155',
+            fontWeight: 600,
+            color: '#ffffff',
           },
+          labelLine: { show: false },
           data: pieData,
         },
       ],
     };
-  }, [expenseBreakdown, primaryColor, secondaryColor]);
+  };
+
+  // Secondary Chart 3: Clean Expense Breakdown Donuts (Group + Specific Items)
+  const expenseChartOption = useMemo(
+    () =>
+      buildExpensePieOption(
+        expenseBreakdown,
+        'Chưa có phát sinh chi phí trong kỳ',
+        [primaryColor, secondaryColor, '#475569', '#94a3b8', '#cbd5e1']
+      ),
+    [expenseBreakdown, primaryColor, secondaryColor]
+  );
+
+  const expenseDetailChartOption = useMemo(
+    () =>
+      buildExpensePieOption(
+        expenseDetailBreakdown,
+        'Chưa có chi tiết khoản chi trong kỳ',
+        ['#0f766e', '#d97706', '#2563eb', '#64748b', '#cbd5e1']
+      ),
+    [expenseDetailBreakdown]
+  );
 
   const activeChartOption =
     chartTab === 'trend'
@@ -840,18 +966,35 @@ export default function DashboardPage({
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
         {isLoading ? (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 animate-pulse">
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="h-24 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-                    <div className="h-3 w-24 rounded bg-slate-100" />
-                    <div className="h-6 w-28 rounded bg-slate-200/70" />
-                    <div className="h-3 w-20 rounded bg-slate-100" />
-                  </div>
-                ))}
+          <div className="space-y-4 animate-pulse">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 items-stretch">
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="h-24 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                      <div className="h-3 w-24 rounded bg-slate-100" />
+                      <div className="h-6 w-28 rounded bg-slate-200/70" />
+                      <div className="h-3 w-20 rounded bg-slate-100" />
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="h-24 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                      <div className="h-3 w-24 rounded bg-slate-100" />
+                      <div className="h-6 w-28 rounded bg-slate-200/70" />
+                      <div className="h-3 w-20 rounded bg-slate-100" />
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="h-80 rounded-xl border border-slate-200 bg-white p-4" />
+              <div className="flex flex-col gap-4">
+                <div className="flex-1 min-h-[140px] rounded-xl border border-slate-200 bg-white p-4" />
+                <div className="h-32 rounded-xl border border-slate-200 bg-white p-4" />
+              </div>
+            </div>
+            <div className="h-80 rounded-xl border border-slate-200 bg-white p-4" />
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 items-stretch">
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
                 <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                   <div className="h-4 w-36 rounded bg-slate-200/70" />
@@ -876,16 +1019,13 @@ export default function DashboardPage({
                   </div>
                 </div>
               </div>
-            </div>
-            <div className="space-y-4">
-              <div className="h-44 rounded-xl border border-slate-200 bg-white p-4" />
-              <div className="h-40 rounded-xl border border-slate-200 bg-white p-4" />
               <div className="h-72 rounded-xl border border-slate-200 bg-white p-4" />
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 items-stretch">
-            {/* LEFT COLUMN (~74%) */}
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 items-stretch">
+            {/* ROW 1 LEFT COLUMN: Kết quả hôm nay + Cần xử lý */}
             <div className="min-w-0 flex flex-col gap-4">
               {/* 1. Kết quả hôm nay (Flat Grid — Zero Nested Cards) */}
               <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -899,46 +1039,45 @@ export default function DashboardPage({
                       <span>{todayStats.anchorLabel}</span>
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {onGoCashbook && (
-                      <button
-                        type="button"
-                        onClick={onGoCashbook}
-                        className="text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline transition"
-                      >
-                        Sổ Thu – Chi
-                      </button>
-                    )}
-                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 xl:grid-cols-4 divide-y xl:divide-y-0 xl:divide-x divide-slate-100">
-                  <div className="px-4 py-3.5 space-y-1">
-                    <div className="text-xs font-normal text-slate-900">Doanh thu hôm nay</div>
+                <div className="grid grid-cols-2 xl:grid-cols-5 divide-y xl:divide-y-0 xl:divide-x divide-slate-100">
+                  <div className="px-4 py-3.5 space-y-1 min-w-0">
+                    <div className="text-xs font-normal text-slate-900 truncate">Doanh thu hôm nay</div>
                     <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
                       <AnimatedNumber value={todayStats.todayRevenue} formatter={formatVnd} enabled={!isLoading} />
                     </div>
-                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
+                    <div className="text-[11px] font-light text-slate-700 tabular-nums truncate">
                       QR {formatShort(todayStats.todayQr)} • Mặt {formatShort(todayStats.todayCash)}
                     </div>
                   </div>
 
-                  <div className="px-4 py-3.5 space-y-1">
-                    <div className="text-xs font-normal text-slate-900">Số đơn</div>
-                    <div className="font-heading text-lg font-bold text-slate-900 tabular-nums">
+                  <div className="px-4 py-3.5 space-y-1 min-w-0">
+                    <div className="text-xs font-normal text-slate-900 truncate">Số đơn</div>
+                    <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
                       <AnimatedNumber
                         value={todayStats.todayOrderCount}
                         formatter={(v) => `${Math.round(v)} đơn`}
                         enabled={!isLoading}
                       />
                     </div>
-                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
+                    <div className="text-[11px] font-light text-slate-700 tabular-nums truncate">
                       TB/đơn: {formatVnd(todayStats.todayAvgOrder)}
                     </div>
                   </div>
 
-                  <div className="px-4 py-3.5 space-y-1">
-                    <div className="text-xs font-normal text-slate-900">Lãi ròng ước tính</div>
+                  <div className="px-4 py-3.5 space-y-1 min-w-0">
+                    <div className="text-xs font-normal text-slate-900 truncate">Chi phí &amp; Giá vốn</div>
+                    <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
+                      <AnimatedNumber value={todayStats.todayCashOutTotal} formatter={formatVnd} enabled={!isLoading} />
+                    </div>
+                    <div className="text-[11px] font-light text-slate-700 tabular-nums truncate">
+                      Chi {formatShort(todayStats.todayExpenses)} • Vốn {formatShort(todayStats.todayCogs)}
+                    </div>
+                  </div>
+
+                  <div className="px-4 py-3.5 space-y-1 min-w-0">
+                    <div className="text-xs font-normal text-slate-900 truncate">Lãi ròng ước tính</div>
                     <div
                       className={`font-heading text-lg font-bold tabular-nums truncate ${
                         todayStats.todayNetProfit < 0 ? 'text-rose-600' : 'text-emerald-700' // semantic-status
@@ -946,16 +1085,16 @@ export default function DashboardPage({
                     >
                       <AnimatedNumber value={todayStats.todayNetProfit} formatter={formatVnd} enabled={!isLoading} />
                     </div>
-                    <div className="text-[11px] font-light text-slate-900 tabular-nums">
+                    <div className="text-[11px] font-light text-slate-700 tabular-nums truncate">
                       Biên ước tính: {todayStats.todayMarginPct}%
                     </div>
                   </div>
 
-                  <div className="px-4 py-3.5 space-y-1">
-                    <div className="text-xs font-normal text-slate-900">So sánh kỳ trước</div>
-                    <div className="flex items-center gap-2">
+                  <div className="px-4 py-3.5 space-y-1 min-w-0">
+                    <div className="text-xs font-normal text-slate-900 truncate">So sánh kỳ trước</div>
+                    <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className={`font-heading text-lg font-bold tabular-nums ${
+                        className={`font-heading text-lg font-bold tabular-nums truncate ${
                           todayStats.vsPriorState === 'up' || todayStats.vsPriorState === 'new'
                             ? 'text-emerald-700' // semantic-status
                             : todayStats.vsPriorState === 'down'
@@ -979,26 +1118,24 @@ export default function DashboardPage({
                         )}
                       </span>
                       {todayStats.vsPriorState === 'new' && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
                           <span>Phát sinh mới</span>
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] font-light text-slate-900 tabular-nums truncate">
+                    <div className="text-[11px] font-light text-slate-700 tabular-nums truncate">
                       Hôm qua: {formatVnd(todayStats.priorRevenue)}
                     </div>
                   </div>
                 </div>
               </section>
 
-              {/* 1.5. Cần xử lý (Flat Cell Row — Zero Nested Cards) */}
+              {/* 1.5. Cần xử lý (5 chỉ số cân đối với Kết quả hôm nay — Không lậm pill) */}
               <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
                   <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                     Cần xử lý
                   </h2>
-                  <span className="text-[11px] font-light text-slate-900">Bấm vào từng mục để mở danh sách lọc sẵn</span>
                 </div>
                 {!showCodDebtDueAlert && !showLowStockAlert ? (
                   <div className="px-4 py-4 flex items-center justify-between gap-3 flex-wrap text-xs">
@@ -1016,186 +1153,355 @@ export default function DashboardPage({
                     )}
                   </div>
                 ) : (
-                  <div
-                    className={`grid grid-cols-1 ${
-                      showCodDebtDueAlert && showLowStockAlert
-                        ? 'sm:grid-cols-3 sm:divide-x'
-                        : showCodDebtDueAlert
-                        ? 'sm:grid-cols-2 sm:divide-x'
-                        : ''
-                    } divide-y sm:divide-y-0 divide-slate-100`}
-                  >
-                    {showCodDebtDueAlert && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onGoOrders?.('debt')}
-                          className="px-4 py-3.5 hover:bg-slate-50/70 text-left flex items-center justify-between gap-3 transition"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
-                              <Receipt className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold text-slate-900 truncate">
-                                Hóa đơn / Công nợ cần xử lý
-                              </div>
-                              <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
-                                <AnimatedNumber
-                                  value={actionQueue.debtCount}
-                                  formatter={(v) => String(Math.round(v))}
-                                  enabled={!isLoading}
-                                />{' '}
-                                hóa đơn •{' '}
-                                <strong className="text-amber-700">
-                                  <AnimatedNumber
-                                    value={actionQueue.debtTotal}
-                                    formatter={formatVnd}
-                                    enabled={!isLoading}
-                                  />
-                                </strong>
-                              </div>
-                            </div>
-                          </div>
-                        </button>
+                  <div className="grid grid-cols-2 xl:grid-cols-5 divide-y xl:divide-y-0 xl:divide-x divide-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => onGoOrders?.('debt')}
+                      className="px-4 py-3.5 hover:bg-slate-50/70 text-left space-y-1 transition min-w-0"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-normal text-slate-900 truncate">
+                        <Receipt className="w-3.5 h-3.5 text-amber-600 shrink-0" strokeWidth={1.6} />
+                        <span className="truncate">Công nợ hóa đơn</span>
+                      </div>
+                      <div className="font-heading text-lg font-bold text-amber-700 tabular-nums truncate">
+                        <AnimatedNumber value={actionQueue.debtTotal} formatter={formatVnd} enabled={!isLoading} />
+                      </div>
+                      <div className="text-[11px] font-light text-slate-700 tabular-nums truncate">
+                        <AnimatedNumber
+                          value={actionQueue.debtCount}
+                          formatter={(v) => `${Math.round(v)} hóa đơn`}
+                          enabled={!isLoading}
+                        />{' '}
+                        chờ thu
+                      </div>
+                    </button>
 
-                        <button
-                          type="button"
-                          onClick={() => onGoOrders?.('pending')}
-                          className="px-4 py-3.5 hover:bg-slate-50/70 text-left flex items-center justify-between gap-3 transition"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-9 h-9 rounded-lg bg-[var(--fdl-primary-soft)] border border-[var(--fdl-primary-border)] text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0">
-                              <Truck className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold text-slate-900 truncate">
-                                Đơn hàng cần xử lý
-                              </div>
-                              <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
-                                <AnimatedNumber
-                                  value={actionQueue.pendingCount}
-                                  formatter={(v) => String(Math.round(v))}
-                                  enabled={!isLoading}
-                                />{' '}
-                                đơn chờ giao / COD •{' '}
-                                <strong className="text-[var(--fdl-primary-text)]">
-                                  <AnimatedNumber
-                                    value={actionQueue.pendingTotal}
-                                    formatter={formatVnd}
-                                    enabled={!isLoading}
-                                  />
-                                </strong>
-                              </div>
-                            </div>
-                          </div>
-                        </button>
-                      </>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => onGoOrders?.('pending')}
+                      className="px-4 py-3.5 hover:bg-slate-50/70 text-left space-y-1 transition min-w-0"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-normal text-slate-900 truncate">
+                        <Truck className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" strokeWidth={1.6} />
+                        <span className="truncate">Đơn chờ giao / COD</span>
+                      </div>
+                      <div className="font-heading text-lg font-bold text-[var(--fdl-primary-text)] tabular-nums truncate">
+                        <AnimatedNumber value={actionQueue.pendingTotal} formatter={formatVnd} enabled={!isLoading} />
+                      </div>
+                      <div className="text-[11px] font-light text-slate-700 tabular-nums truncate">
+                        <AnimatedNumber
+                          value={actionQueue.pendingCount}
+                          formatter={(v) => `${Math.round(v)} đơn`}
+                          enabled={!isLoading}
+                        />{' '}
+                        cần đối soát
+                      </div>
+                    </button>
 
-                    {showLowStockAlert && (
-                      <button
-                        type="button"
-                        onClick={() => (onGoLowStock ? onGoLowStock() : onGoInventory?.())}
-                        className="px-4 py-3.5 hover:bg-slate-50/70 text-left flex items-center justify-between gap-3 transition"
+                    <button
+                      type="button"
+                      onClick={() => (onGoLowStock ? onGoLowStock() : onGoInventory?.())}
+                      className="px-4 py-3.5 hover:bg-slate-50/70 text-left space-y-1 transition min-w-0"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-normal text-slate-900 truncate">
+                        <AlertTriangle
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            lowStockItems.length > 0 ? 'text-amber-600' : 'text-slate-500'
+                          }`}
+                          strokeWidth={1.6}
+                        />
+                        <span className="truncate">Hàng sắp hết tồn</span>
+                      </div>
+                      <div
+                        className={`font-heading text-lg font-bold tabular-nums truncate ${
+                          lowStockItems.length > 0 ? 'text-amber-700' : 'text-slate-900'
+                        }`}
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
-                              lowStockItems.length > 0
-                                ? 'bg-amber-50 border-amber-200 text-amber-700'
-                                : 'bg-slate-50 border-slate-200 text-slate-500'
-                            }`}
-                          >
-                            <AlertTriangle className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 truncate">
-                              Hàng sắp hết tồn kho
-                            </div>
-                            <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
-                              {lowStockItems.length > 0 ? (
-                                <>
-                                  <strong className="text-amber-700">
-                                    <AnimatedNumber
-                                      value={lowStockItems.length}
-                                      formatter={(v) => `${Math.round(v)} mặt hàng`}
-                                      enabled={!isLoading}
-                                    />
-                                  </strong>{' '}
-                                  cần nhập thêm
-                                </>
-                              ) : (
-                                'Tồn kho đang ở mức an toàn'
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </button>
-                    )}
+                        <AnimatedNumber
+                          value={lowStockItems.length}
+                          formatter={(v) => `${Math.round(v)} mặt hàng`}
+                          enabled={!isLoading}
+                        />
+                      </div>
+                      <div className="text-[11px] font-light text-slate-700 truncate">
+                        {lowStockItems.length > 0 ? 'Cần nhập bổ sung' : 'Tồn kho an toàn'}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onGoCashbook?.()}
+                      className="px-4 py-3.5 hover:bg-slate-50/70 text-left space-y-1 transition min-w-0"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-normal text-slate-900 truncate">
+                        <Wallet className="w-3.5 h-3.5 text-slate-600 shrink-0" strokeWidth={1.6} />
+                        <span className="truncate">Thu – Chi hôm nay</span>
+                      </div>
+                      <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
+                        <AnimatedNumber
+                          value={todayStats.todayCashbookCount}
+                          formatter={(v) => `${Math.round(v)} phiếu`}
+                          enabled={!isLoading}
+                        />
+                      </div>
+                      <div className="text-[11px] font-light text-slate-700 tabular-nums truncate">
+                        Chi ngoài: {formatVnd(todayStats.todayExpenses)}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onGoPos?.()}
+                      className="px-4 py-3.5 hover:bg-slate-50/70 text-left space-y-1 transition min-w-0"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-normal text-slate-900 truncate">
+                        <Clock className="w-3.5 h-3.5 text-slate-600 shrink-0" strokeWidth={1.6} />
+                        <span className="truncate">Ca làm việc</span>
+                      </div>
+                      <div className="font-heading text-lg font-bold text-slate-900 tabular-nums truncate">
+                        {todayStats.openShiftsCount > 0 ? `${todayStats.openShiftsCount} ca đang mở` : 'Chưa mở ca'}
+                      </div>
+                      <div className="text-[11px] font-light text-slate-700 tabular-nums truncate">
+                        Đầu két: {formatVnd(todayStats.openShiftCash)}
+                      </div>
+                    </button>
                   </div>
                 )}
               </section>
 
-              {/* 2. Biểu đồ Doanh thu thuần */}
-              <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-                    <div>
+            </div>
+
+            {/* ROW 1 RIGHT COLUMN (~26%): Khởi tạo nhanh / Hạn mức sử dụng (trên) + Hỗ trợ triển khai 1-1 (dưới) */}
+            <aside className="min-w-0 flex flex-col gap-4 h-full">
+              {setupProgress.completed < setupProgress.total ? (
+                <section
+                  data-tour="quick-setup"
+                  className="flex-1 flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 space-y-3"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
                       <h2 className="font-heading text-[13px] font-semibold text-slate-900">
-                        Biểu đồ Doanh thu thuần
+                        Khởi tạo nhanh
                       </h2>
-                      <div className="text-[11px] font-light text-slate-900 tabular-nums">
-                        {formatPeriodLabel(period)} • Tổng thu {formatVnd(periodSummary.totalIn)} • Lãi ròng{' '}
-                        <strong
-                          className={
-                            periodSummary.netCashflow < 0
-                              ? 'text-rose-600'
-                              : 'text-emerald-700' // semantic-status
-                          }
-                        >
-                          {formatVnd(periodSummary.netCashflow)}
-                        </strong>
-                      </div>
+                      <span className="tabular-nums text-xs">
+                        <span className="text-[var(--fdl-primary-text)] font-semibold">
+                          {setupProgress.completed}
+                        </span>
+                        <span className="text-slate-400 font-normal">/{setupProgress.total}</span>
+                      </span>
                     </div>
 
-                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50/70 p-0.5 max-w-full overflow-x-auto no-scrollbar">
-                      {[
-                        { id: 'revenue', label: 'Doanh thu' },
-                        { id: 'trend', label: 'Thu & Lời' },
-                        { id: 'cashflow', label: 'Dòng tiền' },
-                        { id: 'expenses', label: 'Chi phí' },
-                      ].map((ct) => (
+                    <div className="space-y-1">
+                      {setupProgress.steps.map((s) => (
                         <button
-                          key={ct.id}
+                          key={s.id}
                           type="button"
-                          onClick={() => setChartTab(ct.id)}
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition whitespace-nowrap ${
-                            chartTab === ct.id
-                              ? 'bg-white text-[var(--fdl-primary-text)] shadow-sm'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
+                          onClick={() => handleSetupAction(s)}
+                          className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 transition"
                         >
-                          {ct.label}
+                          <span className="flex items-center gap-2 min-w-0">
+                            {s.done ? (
+                              <CheckCircle2 className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
+                            ) : (
+                              <span className="w-4 h-4 rounded-full border border-slate-300 text-[11px] font-semibold text-slate-600 flex items-center justify-center shrink-0">
+                                {s.number}
+                              </span>
+                            )}
+                            <span
+                              className={`text-xs truncate ${
+                                s.done ? 'text-slate-500 line-through' : 'font-medium text-slate-900'
+                              }`}
+                            >
+                              {s.title}
+                            </span>
+                          </span>
+                          {!s.done && (
+                            <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
+                              {s.actionLabel}
+                            </span>
+                          )}
                         </button>
                       ))}
                     </div>
                   </div>
+                </section>
+              ) : (
+                <section
+                  data-tour="usage-quota"
+                  className="flex-1 flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 space-y-2.5"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                        Hạn mức sử dụng
+                      </h2>
+                      <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)] truncate">
+                        {resolvedTierLabel}
+                      </span>
+                    </div>
 
-                  <PeriodFilterBar
-                    period={period}
-                    onChange={setPeriod}
-                    orders={orders}
-                    cashbook={cashbook}
-                    activeTheme={activeTheme}
-                  />
+                    <div className="space-y-2">
+                      {usageMeters.map((m) => {
+                        const isUnlimited = m.max === -1;
+                        const barColor =
+                          !isUnlimited && m.isExhausted
+                            ? 'bg-rose-500'
+                            : !isUnlimited && m.isWarning
+                            ? 'bg-amber-500'
+                            : 'bg-[var(--fdl-primary)]';
+                        const valTone =
+                          !isUnlimited && m.isExhausted
+                            ? 'text-rose-600'
+                            : !isUnlimited && m.isWarning
+                            ? 'text-amber-700'
+                            : 'text-slate-900';
+                        return (
+                          <div key={m.key} className="space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="text-xs text-slate-900 truncate">{m.label}</span>
+                              <span className={`text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${valTone}`}>
+                                {m.used.toLocaleString('vi-VN')} /{' '}
+                                {isUnlimited ? '∞' : `${m.max.toLocaleString('vi-VN')} (${m.pct}%)`}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-sm bg-slate-100 overflow-hidden">
+                              <div
+                                className={`h-full rounded-sm transition-all ${barColor}`}
+                                style={{ width: `${m.pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="pt-1 border-t border-slate-100 flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => (onGoSettings ? onGoSettings('subscription') : onOpenPricing?.())}
+                      className="text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline"
+                    >
+                      Xem chi tiết &amp; Nâng cấp gói
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {/* Banner "Hỗ trợ triển khai 1-1" */}
+              <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                    <span>Hỗ trợ triển khai 1-1</span>
+                  </span>
+                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">Trực tiếp</span>
                 </div>
 
-                <EChartBox key={chartTab} option={activeChartOption} className="w-full h-72" />
-              </section>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 truncate">
+                    Chuyên viên hỗ trợ: Huỳnh Kiến Cẩm
+                  </div>
+                  <div className="text-[11px] font-light text-slate-900 truncate">
+                    Cài đặt menu, máy in &amp; sổ sách cửa hàng
+                  </div>
+                </div>
 
-              {/* 3. Top 10 hàng bán chạy & Top 10 khách mua nhiều nhất */}
-              <div className="flex-1 grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+                <div className="grid grid-cols-2 gap-2">
+                  <a
+                    href="https://zalo.me/0938134576"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                    <span>Chat Zalo</span>
+                  </a>
+                  <a
+                    href="tel:0938134576"
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 tabular-nums transition"
+                  >
+                    <PhoneCall className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span>0938.134.576</span>
+                  </a>
+                </div>
+              </section>
+            </aside>
+            </div>
+
+            {/* ROW 2 (full-width): Biểu đồ Doanh thu thuần */}
+            <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                  <div>
+                    <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                      Biểu đồ Doanh thu thuần
+                    </h2>
+                    <div className="text-[11px] font-light text-slate-900 tabular-nums">
+                      {formatPeriodLabel(period)} • Tổng thu {formatVnd(periodSummary.totalIn)} • Lãi ròng{' '}
+                      <strong
+                        className={
+                          periodSummary.netCashflow < 0
+                            ? 'text-rose-600'
+                            : 'text-emerald-700' // semantic-status
+                        }
+                      >
+                        {formatVnd(periodSummary.netCashflow)}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50/70 p-0.5 max-w-full overflow-x-auto no-scrollbar">
+                    {[
+                      { id: 'revenue', label: 'Doanh thu' },
+                      { id: 'trend', label: 'Thu & Lời' },
+                      { id: 'cashflow', label: 'Dòng tiền' },
+                      { id: 'expenses', label: 'Chi phí' },
+                    ].map((ct) => (
+                      <button
+                        key={ct.id}
+                        type="button"
+                        onClick={() => setChartTab(ct.id)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition whitespace-nowrap ${
+                          chartTab === ct.id
+                            ? 'bg-white text-[var(--fdl-primary-text)] shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {ct.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <PeriodFilterBar
+                  period={period}
+                  onChange={setPeriod}
+                  orders={orders}
+                  cashbook={cashbook}
+                  activeTheme={activeTheme}
+                />
+              </div>
+
+              {chartTab === 'expenses' ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <div className="text-[11px] font-medium text-slate-600 mb-1">Theo nhóm chi phí</div>
+                    <EChartBox key="expenses-group" option={expenseChartOption} className="w-full h-72" />
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-medium text-slate-600 mb-1">Chi tiết khoản chi</div>
+                    <EChartBox key="expenses-detail" option={expenseDetailChartOption} className="w-full h-72" />
+                  </div>
+                </div>
+              ) : (
+                <EChartBox key={chartTab} option={activeChartOption} className="w-full h-72" />
+              )}
+            </section>
+
+            {/* ROW 3: Top 10 hàng bán chạy, Top 10 khách mua nhiều nhất & Hoạt động gần đây */}
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.85fr)_minmax(260px,1fr)] gap-4 items-stretch">
+              <div className="min-w-0 grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch h-full">
                 {/* Top 10 hàng bán chạy */}
                 <section className="rounded-xl border border-slate-200 bg-white overflow-hidden h-full flex flex-col">
                   <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
@@ -1324,180 +1630,9 @@ export default function DashboardPage({
                   )}
                 </section>
               </div>
-            </div>
-
-            {/* RIGHT COLUMN (~26%) */}
-            <aside className="min-w-0 flex flex-col gap-4">
-              {/* 0. Banner "Hỗ trợ triển khai 1-1" */}
-              <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                    <span>Hỗ trợ triển khai 1-1</span>
-                  </span>
-                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">Trực tiếp</span>
-                </div>
-
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-900 truncate">
-                    Chuyên viên hỗ trợ: Huỳnh Kiến Cẩm
-                  </div>
-                  <div className="text-[11px] font-light text-slate-900 truncate">
-                    Cài đặt menu, máy in &amp; sổ sách cửa hàng
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <a
-                    href="https://zalo.me/0938134576"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
-                    <span>Chat Zalo</span>
-                  </a>
-                  <a
-                    href="tel:0938134576"
-                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 tabular-nums transition"
-                  >
-                    <PhoneCall className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span>0938.134.576</span>
-                  </a>
-                </div>
-              </section>
-
-              {/* 1. Thẻ nhắc Khởi tạo nhanh */}
-              {setupProgress.completed < setupProgress.total && (
-                <section
-                  data-tour="quick-setup"
-                  className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-heading text-[13px] font-semibold text-slate-900">
-                      Khởi tạo nhanh
-                    </h2>
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)] tabular-nums">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                      <span>
-                        {setupProgress.completed}/{setupProgress.total}
-                      </span>
-                    </span>
-                  </div>
-
-                  <div className="h-2 w-full rounded-sm bg-slate-100 overflow-hidden">
-                    <div
-                      className="h-full rounded-sm bg-[var(--fdl-primary)] transition-all duration-300"
-                      style={{
-                        width: `${Math.round((setupProgress.completed / setupProgress.total) * 100)}%`,
-                      }}
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    {setupProgress.steps.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => handleSetupAction(s)}
-                        className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 transition"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          {s.done ? (
-                            <CheckCircle2 className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
-                          ) : (
-                            <span className="w-4 h-4 rounded-full border border-slate-300 text-[11px] font-semibold text-slate-600 flex items-center justify-center shrink-0">
-                              {s.number}
-                            </span>
-                          )}
-                          <span
-                            className={`text-xs truncate ${
-                              s.done ? 'text-slate-500 line-through' : 'font-medium text-slate-900'
-                            }`}
-                          >
-                            {s.title}
-                          </span>
-                        </span>
-                        {!s.done && <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">{s.actionLabel}</span>}
-                      </button>
-                    ))}
-                  </div>
-
-                  {nextSetupStep && (
-                    <button
-                      type="button"
-                      onClick={() => handleSetupAction(nextSetupStep)}
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center justify-center transition"
-                    >
-                      <span>{nextSetupStep.actionLabel}</span>
-                    </button>
-                  )}
-                </section>
-              )}
-
-              {/* 2. Tác vụ nhanh */}
-              <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200">
-                  <h2 className="font-heading text-[13px] font-semibold text-slate-900">
-                    Tác vụ nhanh
-                  </h2>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => onGoSettings?.('payment')}
-                    className="w-full px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition"
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <CreditCard className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
-                      <span className="text-xs font-medium text-slate-900 truncate">Cài đặt VietQR</span>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => (onGoLowStock ? onGoLowStock() : onGoInventory?.())}
-                    className="w-full px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition"
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <AlertTriangle
-                        className={`w-4 h-4 shrink-0 ${
-                          showLowStockAlert && lowStockItems.length > 0 ? 'text-amber-500' : 'text-slate-400'
-                        }`}
-                      />
-                      <span className="text-xs font-medium text-slate-900 truncate">Hàng sắp hết</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 shrink-0">
-                      {showLowStockAlert ? (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 tabular-nums">
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              lowStockItems.length > 0 ? 'bg-amber-500' : 'bg-[var(--fdl-primary)]'
-                            }`}
-                          />
-                          <span>{lowStockItems.length}</span>
-                        </span>
-                      ) : (
-                        <span className="text-[11px] font-light text-slate-500">Đã tắt cảnh báo</span>
-                      )}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onGoExpenses?.()}
-                    className="w-full px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 text-left transition"
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <CalendarClock className="w-4 h-4 text-slate-500 shrink-0" />
-                      <span className="text-xs font-medium text-slate-900 truncate">Chi phí định kỳ</span>
-                    </span>
-                  </button>
-                </div>
-              </section>
 
               {/* 3. Hoạt động gần đây (Live Feed) */}
-              <section className="flex-1 flex flex-col rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <section className="h-full flex flex-col rounded-xl border border-slate-200 bg-white overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
                   <h2 className="font-heading text-[13px] font-semibold text-slate-900">
                     Hoạt động gần đây
@@ -1513,7 +1648,7 @@ export default function DashboardPage({
                     Chưa có hoạt động nào được ghi nhận.
                   </div>
                 ) : (
-                  <div className="flex-1 p-4">
+                  <div className="flex-1 p-4 max-h-[340px] overflow-y-auto fdl-thin-scroll">
                     <div className="relative pl-4 space-y-3.5 before:content-[''] before:absolute before:left-[3px] before:top-1.5 before:bottom-1.5 before:w-px before:bg-slate-200">
                       {liveFeed.slice(0, 10).map((ev) => (
                         <div key={ev.id} className="relative">
@@ -1545,7 +1680,7 @@ export default function DashboardPage({
                   </div>
                 )}
               </section>
-            </aside>
+            </div>
           </div>
         )}
       </div>

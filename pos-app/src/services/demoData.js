@@ -634,83 +634,150 @@ const DEFAULT_CUSTOMERS_POOL = [
   { name: 'Chị Phương Linh', phone: '0939876543' },
   { name: 'Anh Đức Thịnh', phone: '0918223344' },
   { name: 'Cô Thanh Hương', phone: '0989223344' },
+  { name: 'Bạn Khánh Vy', phone: '0965432198' },
+  { name: 'Anh Hoàng Nam', phone: '0912345678' },
+  { name: 'Chị Bảo Trân', phone: '0934556677' },
+  { name: 'Văn phòng Tầng 5', phone: '0903554411' },
+  { name: 'Nhóm Sinh viên ĐH KHTN', phone: '0978665544' },
 ];
 
 const SEED_CATALOG_27 = {
   retail_fnb: {
     catIdx: 0,
     defaultChannel: 'Tại quán (POS)',
-    channels: ['Tại quán (POS)', 'Mang đi', 'Giao tận nơi', 'Online (Facebook / Zalo)'],
+    channels: ['Tại quán (POS)', 'Mang đi', 'Giao tận nơi', 'Online (Shopee / Zalo)'],
     area: 'Quầy pha chế',
-    suppliers: ['NCC Cà Phê Tây Nguyên', 'Đại lý Sữa & Trà Minh Phát', 'NCC Bao Bì Xanh'],
-    staff: DEMO_STAFF,
+    suppliers: [
+      'NCC Cà Phê Tây Nguyên',
+      'Đại lý Sữa & Trà Minh Phát',
+      'NCC Bao Bì Xanh',
+      'Lò Bánh Thủ Công Sài Gòn',
+      'Đại lý Nước An Tâm',
+      'Dalatmilk Chính Hãng',
+    ],
+    staff: [
+      ...DEMO_STAFF,
+      {
+        id: 'EMP-100004',
+        name: 'Phạm Gia Huy',
+        phone: '0907778899',
+        role: 'Pha chế ca tối',
+        payPerShift: 175000,
+        otRate: 35000,
+        allowance: 350000,
+        bonus: 150000,
+        deduction: 0,
+        loginEnabled: false,
+        loginEmail: '',
+        accessRole: 'staff',
+        status: 'active',
+      },
+    ],
     products: [
       { name: 'Cà phê Sữa Đá (Ly L)', cat: 'Đồ uống', unit: 'Ly', price: 29000, cost: 9500, stock: 48, minStock: 10, recipe: [{ idx: 0, qty: 0.025 }, { idx: 1, qty: 0.04 }, { idx: 2, qty: 1 }] },
       { name: 'Trà Đào Cam Sả', cat: 'Đồ uống', unit: 'Ly', price: 35000, cost: 12000, stock: 32, minStock: 8, recipe: [{ kind: 'SEM', idx: 0, qty: 0.25 }, { idx: 2, qty: 1 }] },
       { name: 'Trà Sữa Trân Châu Đường Đen', cat: 'Đồ uống', unit: 'Ly', price: 39000, cost: 14000, stock: 4, minStock: 8, recipe: [{ kind: 'SEM', idx: 0, qty: 0.2 }, { kind: 'SEM', idx: 1, qty: 0.06 }, { idx: 2, qty: 1 }] },
-      { name: 'Matcha Latte Kem Cheese', cat: 'Đồ uống', unit: 'Ly', price: 42000, cost: 15500, stock: 24, minStock: 6, recipe: [{ idx: 1, qty: 0.04 }, { idx: 2, qty: 1 }] },
+      { name: 'Matcha Latte Kem Cheese', cat: 'Đồ uống', unit: 'Ly', price: 42000, cost: 15500, stock: 24, minStock: 6, recipe: [{ idx: 5, qty: 0.015 }, { kind: 'SEM', idx: 2, qty: 0.08 }, { idx: 2, qty: 1 }] },
       { name: 'Bạc Xỉu Đá Say', cat: 'Đồ uống', unit: 'Ly', price: 32000, cost: 10500, stock: 40, minStock: 10, recipe: [{ idx: 0, qty: 0.02 }, { idx: 1, qty: 0.05 }, { idx: 2, qty: 1 }] },
-      { name: 'Cà phê Muối Huế', cat: 'Đồ uống', unit: 'Ly', price: 35000, cost: 11500, stock: 30, minStock: 6 },
+      { name: 'Cà phê Muối Huế', cat: 'Đồ uống', unit: 'Ly', price: 35000, cost: 11500, stock: 30, minStock: 6, recipe: [{ idx: 0, qty: 0.025 }, { kind: 'SEM', idx: 2, qty: 0.06 }, { idx: 2, qty: 1 }] },
       { name: 'Bánh Mì Thịt Nguội Đặc Biệt', cat: 'Đồ ăn', unit: 'Cái', price: 25000, cost: 12500, stock: 18, minStock: 5 },
       { name: 'Bánh Croissant Bơ Pháp', cat: 'Đồ ăn', unit: 'Cái', price: 28000, cost: 13000, stock: 3, minStock: 6 },
       { name: 'Bánh Tiramisu Socola', cat: 'Đồ ăn', unit: 'Phần', price: 35000, cost: 16500, stock: 14, minStock: 4 },
       { name: 'Nước Suối Aquafina 500ml', cat: 'Đóng chai', unit: 'Chai', price: 10000, cost: 4200, stock: 96, minStock: 12 },
       { name: 'Combo Sáng (Cà phê + Bánh mì)', cat: 'Combo', unit: 'Phần', price: 49000, cost: 21000, stock: 25, minStock: 5, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { kind: 'PRD', idx: 6, qty: 1 }] },
+      { name: 'Cà phê Đen Đá Sài Gòn', cat: 'Đồ uống', unit: 'Ly', price: 22000, cost: 6500, stock: 55, minStock: 10, recipe: [{ idx: 0, qty: 0.025 }, { idx: 2, qty: 1 }] },
+      { name: 'Trà Vải Hoa Hồng', cat: 'Đồ uống', unit: 'Ly', price: 36000, cost: 12500, stock: 28, minStock: 6, recipe: [{ idx: 3, qty: 0.02 }, { idx: 2, qty: 1 }] },
+      { name: 'Trà Oolong Nhài Kem Sữa', cat: 'Đồ uống', unit: 'Ly', price: 38000, cost: 13000, stock: 22, minStock: 5, recipe: [{ idx: 3, qty: 0.02 }, { kind: 'SEM', idx: 2, qty: 0.06 }, { idx: 2, qty: 1 }] },
+      { name: 'Trà Chanh Mật Ong Giã Tay', cat: 'Đồ uống', unit: 'Ly', price: 28000, cost: 8500, stock: 36, minStock: 8, recipe: [{ kind: 'SEM', idx: 0, qty: 0.2 }, { idx: 2, qty: 1 }] },
+      { name: 'Sữa Tươi Trân Châu Đường Đen', cat: 'Đồ uống', unit: 'Ly', price: 37000, cost: 14500, stock: 19, minStock: 5, recipe: [{ kind: 'SEM', idx: 1, qty: 0.07 }, { idx: 2, qty: 1 }] },
+      { name: 'Sinh Tố Bơ Sáp Đắk Lắk', cat: 'Đồ uống', unit: 'Ly', price: 45000, cost: 18000, stock: 14, minStock: 4, recipe: [{ idx: 1, qty: 0.05 }, { idx: 2, qty: 1 }] },
+      { name: 'Bánh Bông Lan Trứng Muối', cat: 'Đồ ăn', unit: 'Hộp', price: 38000, cost: 18000, stock: 10, minStock: 3 },
+      { name: 'Mì Trộn Tóp Mỡ Trứng Lòng Đào', cat: 'Đồ ăn', unit: 'Phần', price: 39000, cost: 17500, stock: 18, minStock: 4 },
+      { name: 'Sting Dâu (Chai 330ml)', cat: 'Đóng chai', unit: 'Chai', price: 12000, cost: 7200, stock: 4, minStock: 12 },
+      { name: 'Combo Chiều (Trà đào + Croissant)', cat: 'Combo', unit: 'Phần', price: 55000, cost: 24000, stock: 18, minStock: 4, recipe: [{ kind: 'PRD', idx: 1, qty: 1 }, { kind: 'PRD', idx: 7, qty: 1 }] },
     ],
     materials: [
       { name: 'Cà phê Hạt Rang Xay (kg)', unit: 'kg', cost: 220000, stock: 12, minStock: 3 },
       { name: 'Sữa Đặc Có Đường (lon)', unit: 'Lon', cost: 28000, stock: 24, minStock: 6 },
       { name: 'Ly Nhựa Nắp Cầu 500ml', unit: 'Cái', cost: 1200, stock: 320, minStock: 50 },
+      { name: 'Trà Đen Ủ Pha Chế (kg)', unit: 'kg', cost: 165000, stock: 8, minStock: 2 },
+      { name: 'Trân Châu Đen Đường Nâu (kg)', unit: 'kg', cost: 48000, stock: 15, minStock: 4 },
+      { name: 'Bột Matcha Nhật Bản (kg)', unit: 'kg', cost: 420000, stock: 2, minStock: 3 },
     ],
     semis: [
-      { name: 'Cốt Trà Đen Ủ Sẵn (Lít)', unit: 'Lít', cost: 18000, stock: 12, minStock: 3, recipe: [{ idx: 0, qty: 0.05 }] },
-      { name: 'Trân Châu Đường Đen Nấu Sẵn (kg)', unit: 'kg', cost: 52000, stock: 6, minStock: 2, recipe: [{ idx: 1, qty: 0.2 }] },
+      { name: 'Cốt Trà Đen Ủ Sẵn (Lít)', unit: 'Lít', cost: 18000, stock: 12, minStock: 3, recipe: [{ idx: 3, qty: 0.08 }] },
+      { name: 'Trân Châu Đường Đen Nấu Sẵn (kg)', unit: 'kg', cost: 52000, stock: 6, minStock: 2, recipe: [{ idx: 4, qty: 0.8 }] },
+      { name: 'Kem Cheese Đánh Sẵn (Hộp 500g)', unit: 'Hộp', cost: 45000, stock: 8, minStock: 2, recipe: [{ idx: 1, qty: 0.5 }] },
     ],
     bookings: [
       'Đặt bàn 4 người + 2 phần cà phê sữa đá',
       'Đặt trước 12 ly trà đào mang về họp nhóm',
       'Hẹn lấy combo bánh mì & trà sữa chiều nay',
       'Đặt bàn khu yên tĩnh làm việc 3 giờ',
+      'Đặt trước 20 ly cà phê muối cho sự kiện sáng mai',
     ],
   },
   restaurant: {
     catIdx: 1,
     defaultChannel: 'Tại bàn (POS)',
-    channels: ['Tại bàn (POS)', 'Mang về', 'Đặt bàn trước', 'Giao tận nơi'],
+    channels: ['Tại bàn (POS)', 'Mang về', 'Đặt bàn trước', 'Giao tận nơi', 'Online (Shopee / Zalo)'],
     area: 'Quầy thu ngân nhà hàng',
-    suppliers: ['Chợ Đầu Mối Bình Điền', 'NCC Hải Sản Biển Đông', 'NPP Bia & Nước Ngọt'],
+    suppliers: [
+      'Chợ Đầu Mối Bình Điền',
+      'NCC Hải Sản Biển Đông',
+      'NPP Bia & Nước Ngọt',
+      'Trang Trại Rau Sạch Đà Lạt',
+      'NCC Gia Vị & Nước Lẩu',
+      'NCC Bao Bì Thực Phẩm',
+    ],
     staff: [
       { id: 'EMP-200001', name: 'Nguyễn Văn Hùng', role: 'Bếp trưởng', payPerShift: 320000, otRate: 55000, allowance: 800000 },
       { id: 'EMP-200002', name: 'Trần Thị Mai', role: 'Thu ngân & Tiếp tân', payPerShift: 210000, otRate: 40000, allowance: 500000 },
       { id: 'EMP-200003', name: 'Lê Hoàng Phúc', role: 'Phục vụ bàn', payPerShift: 180000, otRate: 35000, allowance: 350000, loginEnabled: false },
+      { id: 'EMP-200004', name: 'Võ Minh Khang', role: 'Phụ bếp & Tiếp thực', payPerShift: 185000, otRate: 35000, allowance: 350000, loginEnabled: false },
     ],
     products: [
       { name: 'Lẩu Thái Hải Sản (Nồi Lớn)', cat: 'Lẩu / Nướng', unit: 'Nồi', price: 295000, cost: 138000, stock: 20, minStock: 4, recipe: [{ kind: 'SEM', idx: 0, qty: 1.5 }, { idx: 0, qty: 0.4 }] },
       { name: 'Phở Bò Tái Nạm Đặc Biệt', cat: 'Món chính', unit: 'Tô', price: 65000, cost: 27000, stock: 45, minStock: 8, recipe: [{ idx: 0, qty: 0.12 }, { kind: 'SEM', idx: 1, qty: 0.4 }] },
-      { name: 'Cơm Tấm Sườn Bì Chả', cat: 'Món chính', unit: 'Phần', price: 58000, cost: 24000, stock: 38, minStock: 6 },
-      { name: 'Bò Nướng Ngói Sốt Tiêu Xanh', cat: 'Lẩu / Nướng', unit: 'Phần', price: 185000, cost: 86000, stock: 16, minStock: 4, recipe: [{ idx: 0, qty: 0.25 }, { idx: 1, qty: 0.08 }] },
-      { name: 'Gỏi Ngó Sen Tôm Thịt', cat: 'Khai vị & Món kèm', unit: 'Đĩa', price: 95000, cost: 38000, stock: 22, minStock: 5 },
+      { name: 'Cơm Tấm Sườn Bì Chả', cat: 'Món chính', unit: 'Phần', price: 58000, cost: 24000, stock: 38, minStock: 6, recipe: [{ idx: 3, qty: 0.2 }, { idx: 5, qty: 1 }] },
+      { name: 'Bò Nướng Ngói Sốt Tiêu Xanh', cat: 'Lẩu / Nướng', unit: 'Phần', price: 185000, cost: 86000, stock: 16, minStock: 4, recipe: [{ idx: 0, qty: 0.25 }, { kind: 'SEM', idx: 2, qty: 0.08 }] },
+      { name: 'Gỏi Ngó Sen Tôm Thịt', cat: 'Khai vị & Món kèm', unit: 'Đĩa', price: 95000, cost: 38000, stock: 22, minStock: 5, recipe: [{ idx: 0, qty: 0.15 }, { idx: 2, qty: 0.2 }] },
       { name: 'Chả Giò Hải Sản Giòn Rụm', cat: 'Khai vị & Món kèm', unit: 'Đĩa', price: 75000, cost: 29000, stock: 3, minStock: 5 },
-      { name: 'Bún Chả Hà Nội Truyền Thống', cat: 'Món chính', unit: 'Phần', price: 62000, cost: 25000, stock: 28, minStock: 6 },
+      { name: 'Bún Chả Hà Nội Truyền Thống', cat: 'Món chính', unit: 'Phần', price: 62000, cost: 25000, stock: 28, minStock: 6, recipe: [{ idx: 2, qty: 0.2 }] },
       { name: 'Bia Tiger Bạc (Lon 330ml)', cat: 'Đồ uống', unit: 'Lon', price: 24000, cost: 15500, stock: 120, minStock: 24 },
       { name: 'Trà Đá Chanh Đường (Bình 1L)', cat: 'Đồ uống', unit: 'Bình', price: 30000, cost: 8000, stock: 40, minStock: 8 },
       { name: 'Nước Ngọt Coca Cola Lon', cat: 'Đồ uống', unit: 'Lon', price: 18000, cost: 9200, stock: 4, minStock: 12 },
       { name: 'Combo Lẩu + 4 Bia + Khai vị', cat: 'Combo nhóm', unit: 'Phần', price: 420000, cost: 215000, stock: 15, minStock: 3, recipe: [{ kind: 'PRD', idx: 0, qty: 1 }, { kind: 'PRD', idx: 4, qty: 1 }] },
+      { name: 'Lẩu Riêu Cua Bắp Bò (Nồi Lớn)', cat: 'Lẩu / Nướng', unit: 'Nồi', price: 315000, cost: 148000, stock: 16, minStock: 4, recipe: [{ idx: 0, qty: 0.45 }, { idx: 2, qty: 0.3 }] },
+      { name: 'Sườn Nướng Mật Ong Than Hoa', cat: 'Lẩu / Nướng', unit: 'Phần', price: 195000, cost: 92000, stock: 18, minStock: 4, recipe: [{ idx: 0, qty: 0.3 }, { idx: 4, qty: 0.2 }, { kind: 'SEM', idx: 2, qty: 0.1 }] },
+      { name: 'Cơm Chiên Hải Sản Dương Châu', cat: 'Món chính', unit: 'Đĩa', price: 85000, cost: 34000, stock: 30, minStock: 6, recipe: [{ idx: 3, qty: 0.25 }, { idx: 0, qty: 0.1 }] },
+      { name: 'Mì Xào Bò Giòn Rau Cải', cat: 'Món chính', unit: 'Đĩa', price: 79000, cost: 31000, stock: 26, minStock: 5, recipe: [{ idx: 3, qty: 0.18 }, { idx: 2, qty: 0.15 }] },
+      { name: 'Cá Kho Tộ Niêu Đất', cat: 'Món chính', unit: 'Niêu', price: 125000, cost: 52000, stock: 14, minStock: 4, recipe: [{ idx: 0, qty: 0.3 }, { idx: 1, qty: 0.08 }] },
+      { name: 'Canh Chua Cá Lóc Nam Bộ', cat: 'Món chính', unit: 'Tô', price: 115000, cost: 46000, stock: 15, minStock: 4, recipe: [{ idx: 0, qty: 0.25 }, { idx: 2, qty: 0.2 }] },
+      { name: 'Khoai Tây Chiên Bơ Tỏi', cat: 'Khai vị & Món kèm', unit: 'Đĩa', price: 55000, cost: 19000, stock: 34, minStock: 6 },
+      { name: 'Salad Dầu Giấm Trứng Lòng Đào', cat: 'Khai vị & Món kèm', unit: 'Đĩa', price: 69000, cost: 24000, stock: 20, minStock: 5, recipe: [{ idx: 2, qty: 0.2 }] },
+      { name: 'Trà Tắc Mật Ong (Ly L)', cat: 'Đồ uống', unit: 'Ly', price: 25000, cost: 7000, stock: 45, minStock: 10 },
+      { name: 'Combo Gia Đình 4 Người (Nướng + Cơm + Canh)', cat: 'Combo nhóm', unit: 'Phần', price: 489000, cost: 230000, stock: 12, minStock: 3, recipe: [{ kind: 'PRD', idx: 3, qty: 1 }, { kind: 'PRD', idx: 13, qty: 1 }] },
     ],
     materials: [
       { name: 'Thịt Bò & Hải Sản Tươi (kg)', unit: 'kg', cost: 235000, stock: 18, minStock: 5 },
       { name: 'Gia Vị & Nước Sốt Lẩu Nướng (Lít)', unit: 'Lít', cost: 68000, stock: 14, minStock: 4 },
       { name: 'Rau Tươi & Bún Kèm (kg)', unit: 'kg', cost: 24000, stock: 25, minStock: 6 },
+      { name: 'Gạo Thơm ST25 & Mì Trứng (kg)', unit: 'kg', cost: 34000, stock: 40, minStock: 10 },
+      { name: 'Than Hoa & Gas Bếp Nướng (kg)', unit: 'kg', cost: 22000, stock: 4, minStock: 8 },
+      { name: 'Hộp Mang Về & Đũa Muỗng (Bộ)', unit: 'Bộ', cost: 3500, stock: 180, minStock: 40 },
     ],
     semis: [
       { name: 'Nước Dùng Lẩu Thái Cô Đặc (Lít)', unit: 'Lít', cost: 34000, stock: 16, minStock: 4, recipe: [{ idx: 1, qty: 0.25 }] },
       { name: 'Nước Lèo Xương Hầm 12h (Lít)', unit: 'Lít', cost: 28000, stock: 20, minStock: 5, recipe: [{ idx: 0, qty: 0.1 }] },
+      { name: 'Sốt Ướp Thịt Nướng Độc Quyền (Lít)', unit: 'Lít', cost: 72000, stock: 10, minStock: 3, recipe: [{ idx: 1, qty: 0.35 }] },
     ],
     bookings: [
       'Đặt bàn 8 người khu sân vườn lúc 19h00',
       'Đặt trước phòng VIP liên hoan công ty 12 khách',
       'Đặt 2 nồi lẩu Thái giao tận nhà lúc 18h30',
       'Đặt bàn gia đình sinh nhật bé 6 người',
+      'Đặt tiệc tất niên nhóm 20 khách khu tầng 2',
     ],
   },
   central_kitchen: {
@@ -1854,11 +1921,12 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
   const channels = seed.channels && seed.channels.length ? seed.channels : [seed.defaultChannel || 'Tại quầy (POS)'];
   const supportsShipping = Boolean(preset?.enableShipping) || channels.some((c) => /Shopee|TikTok|Zalo|Online|Giao/i.test(c));
 
-  // 3. 26 Orders across Today (6), 7 days (8), 30 days (12)
+  // 3. 56 Orders across Today (10), 7 days (18), 30 days (28)
   const daysDistribution = [
-    0, 0, 0, 0, 0, 0,
-    1, 1, 2, 2, 3, 4, 5, 6,
-    8, 10, 12, 14, 16, 18, 20, 22, 24, 25, 27, 28,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6,
+    7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
+    8, 12, 16, 20, 24, 27,
   ];
   const carrierByChannel = {
     Shopee: 'Shopee Express (SPX)',
@@ -1866,7 +1934,15 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
     Lazada: 'GHN',
     'Zalo / FB': 'GHTK',
     'Khách sỉ / Đại lý': 'GHN',
+    'Online (Shopee / Zalo)': 'Shopee Express (SPX)',
   };
+
+  const promoReasonsPool = [
+    'KM Giờ vàng 10%',
+    'KM Khách thân thiết 15%',
+    'KM Đơn từ 150k',
+    'KM Combo tiết kiệm',
+  ];
 
   const ticketNotesByGroup = {
     laundry_cleaning: [
@@ -1918,14 +1994,19 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(item2 ? [{ id: item2.id, name: item2.name, price: item2.price, qty: qty2 }] : []),
     ];
     const subtotal = items.reduce((sum, it) => sum + it.price * it.qty, 0);
-    const discount = idx % 5 === 0 ? Math.round((subtotal * 0.05) / 1000) * 1000 : 0;
+    const applyPromo = idx % 4 === 0;
+    const discount = applyPromo ? Math.max(5000, Math.round((subtotal * 0.08) / 1000) * 1000) : 0;
+    const discountReason = applyPromo ? promoReasonsPool[Math.floor(idx / 4) % promoReasonsPool.length] : '';
     const total = Math.max(0, subtotal - discount);
 
-    const cust = idx % 4 !== 3 ? customers[(idx + seed.catIdx) % customers.length] : null;
+    const custIdx = idx % customers.length;
+    const cust = idx % 4 !== 3 ? customers[custIdx] : null;
+    const custId = cust ? `CUS-${910001 + custIdx}` : '';
     const channel = channels[idx % channels.length];
+    const isMarketplaceChannel = /Shopee|TikTok|Lazada|Online/i.test(channel);
 
     let paymentMethod = 'cash';
-    if (supportsShipping && idx % 5 === 1) paymentMethod = 'cod';
+    if ((supportsShipping || isMarketplaceChannel) && idx % 5 === 1) paymentMethod = 'cod';
     else if (idx % 5 === 2) paymentMethod = 'vietqr';
     else if (idx % 5 === 3) paymentMethod = 'split';
     else if (idx % 9 === 4) paymentMethod = 'debt';
@@ -1939,8 +2020,9 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
     let expectedCodDate = '';
     const carrier = carrierByChannel[channel] || (paymentMethod === 'cod' ? 'GHTK' : '');
     let trackingCode = '';
+    const platformFee = isMarketplaceChannel ? Math.max(2000, Math.round((total * 0.07) / 500) * 500) : 0;
 
-    if (paymentMethod === 'cod' || (supportsShipping && /Shopee|TikTok|Zalo/i.test(channel))) {
+    if (paymentMethod === 'cod' || isMarketplaceChannel || (supportsShipping && /Zalo|Giao/i.test(channel))) {
       trackingCode = `FDL${cc}${String(8201 + idx).padStart(5, '0')}`;
       if (daysAgo === 0) {
         shippingStatus = idx % 2 === 0 ? 'new' : 'shipping';
@@ -1985,10 +2067,11 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
     return {
       id: `POS-82${cc}${String(idx + 1).padStart(2, '0')}`,
       table: cust ? cust.name : 'Khách lẻ',
-      ...(cust ? { customerName: cust.name, customerPhone: cust.phone } : { customerName: 'Khách lẻ' }),
+      ...(cust ? { customerId: custId, customerName: cust.name, customerPhone: cust.phone } : { customerName: 'Khách lẻ' }),
       channel,
       ...(carrier ? { carrier } : {}),
       ...(trackingCode ? { trackingCode } : {}),
+      ...(platformFee > 0 ? { platformFee } : {}),
       shippingStatus,
       paymentMethod,
       codStatus,
@@ -2000,6 +2083,7 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       items,
       subtotal,
       discount,
+      ...(discountReason ? { discountReason, note: discountReason } : {}),
       total,
       cashierId: emp?.id || '',
       cashierName: emp?.name || '',
@@ -2010,12 +2094,13 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
     };
   });
 
-  // 4. 16 Cashbook & Debt entries (6 out + 3 in + 4 customer debt + 3 supplier debt)
+  // 4. 26 Cashbook & Debt entries covering all 5 expense buckets (11 out + 6 in + 5 customer debt + 4 supplier debt)
   const cashbook = [
     {
       id: `TXN-61${cc}01`,
       type: 'out',
       expenseGroup: 'Mặt bằng',
+      category: 'C04 - Mặt bằng',
       title: 'Tiền thuê mặt bằng & kho bãi tháng này',
       partner: 'Chủ mặt bằng',
       amount: 6500000 + seed.catIdx * 200000,
@@ -2025,7 +2110,19 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
     {
       id: `TXN-61${cc}02`,
       type: 'out',
+      expenseGroup: 'Mặt bằng',
+      category: 'C04 - Mặt bằng',
+      title: 'Phí quản lý, giữ xe & vệ sinh mặt bằng tuần này',
+      partner: 'BQL Mặt bằng',
+      amount: 650000,
+      paymentMethod: 'cash',
+      ...(() => { const dt = fmtDate(5, 10, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}03`,
+      type: 'out',
       expenseGroup: 'Điện nước',
+      category: 'C07 - Điện nước',
       title: 'Tiền điện, nước & Internet cửa hàng',
       partner: 'EVN & VNPT',
       amount: 1450000 + seed.catIdx * 50000,
@@ -2033,48 +2130,97 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(() => { const dt = fmtDate(15, 10, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
-      id: `TXN-61${cc}03`,
+      id: `TXN-61${cc}04`,
       type: 'out',
       expenseGroup: 'Nhân viên',
-      title: 'Tạm ứng lương & phụ cấp nhân sự giữa kỳ',
+      category: 'C06 - Nhân viên',
+      title: 'Chi lương nhân sự & phụ cấp giữa kỳ',
       partner: staff[0]?.name || 'Nhân sự',
       amount: 3200000 + seed.catIdx * 100000,
       paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(10, 17, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}04`,
-      type: 'out',
-      expenseGroup: 'Nhập hàng',
-      title: `Nhập hàng & vật tư đợt 1 từ ${suppliers[0]}`,
-      partner: suppliers[0],
-      amount: 2800000 + seed.catIdx * 120000,
-      paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(6, 8, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+      ...(() => { const dt = fmtDate(14, 17, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
       id: `TXN-61${cc}05`,
       type: 'out',
-      expenseGroup: 'Bao bì & Tiêu hao',
-      title: 'Mua vật tư tiêu hao, bao bì & đóng gói',
-      partner: suppliers[2] || suppliers[0],
-      amount: 480000,
+      expenseGroup: 'Nhân viên',
+      category: 'C06 - Nhân viên',
+      title: 'Thưởng doanh số & phụ cấp tăng ca tuần',
+      partner: staff[1]?.name || staff[0]?.name || 'Nhân sự',
+      amount: 850000,
       paymentMethod: 'cash',
-      ...(() => { const dt = fmtDate(2, 14, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+      ...(() => { const dt = fmtDate(3, 18, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
       id: `TXN-61${cc}06`,
       type: 'out',
-      expenseGroup: 'Marketing & KM',
-      title: 'Chi phí quảng cáo & khuyến mãi khách mới',
-      partner: 'Facebook / Zalo Ads',
-      amount: 650000,
+      expenseGroup: 'Nhập hàng',
+      category: 'C01 - Nhập hàng',
+      title: `Nhập hàng & vật tư đợt 1 từ ${suppliers[0]}`,
+      partner: suppliers[0],
+      amount: 2800000 + seed.catIdx * 120000,
       paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(0, 11, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+      ...(() => { const dt = fmtDate(18, 8, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
       id: `TXN-61${cc}07`,
+      type: 'out',
+      expenseGroup: 'Nhập hàng',
+      category: 'C01 - Nhập hàng',
+      title: `Nhập bổ sung hàng hóa từ ${suppliers[1] || suppliers[0]}`,
+      partner: suppliers[1] || suppliers[0],
+      amount: 1650000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(6, 9, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}08`,
+      type: 'out',
+      expenseGroup: 'Nhập hàng',
+      category: 'C01 - Nhập hàng',
+      title: `Nhập gấp nguyên vật liệu trong ngày từ ${suppliers[2] || suppliers[0]}`,
+      partner: suppliers[2] || suppliers[0],
+      amount: 720000,
+      paymentMethod: 'cash',
+      ...(() => { const dt = fmtDate(1, 10, 45); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}09`,
+      type: 'out',
+      expenseGroup: 'Phí sàn',
+      category: 'C05 - Phí sàn',
+      title: 'Phí sàn & Chiết khấu kênh bán hàng Shopee / TikTok',
+      partner: 'Shopee / TikTok VN',
+      amount: 460000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(2, 15, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}10`,
+      type: 'out',
+      expenseGroup: 'Phí sàn',
+      category: 'C05 - Phí sàn',
+      title: 'Chiết khấu kênh đối tác giao nhận & voucher tháng',
+      partner: 'Sàn TMĐT & Đối tác kênh',
+      amount: 580000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(12, 16, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}11`,
+      type: 'out',
+      expenseGroup: 'Bao bì & Tiêu hao',
+      category: 'C03 - Đóng gói',
+      title: 'Mua vật tư tiêu hao, bao bì & đóng gói',
+      partner: suppliers[2] || suppliers[0],
+      amount: 480000,
+      paymentMethod: 'cash',
+      ...(() => { const dt = fmtDate(0, 11, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}12`,
       type: 'in',
+      category: 'T02 - Thu nợ khách',
       title: `${customers[0].name} thanh toán công nợ đơn trước`,
       partner: customers[0].name,
       phone: customers[0].phone,
@@ -2083,8 +2229,9 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(() => { const dt = fmtDate(4, 15, 20); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
-      id: `TXN-61${cc}08`,
+      id: `TXN-61${cc}13`,
       type: 'in',
+      category: 'T03 - Tiền cọc',
       title: `Thu tiền cọc đặt trước từ ${customers[1].name}`,
       partner: customers[1].name,
       phone: customers[1].phone,
@@ -2093,8 +2240,9 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(() => { const dt = fmtDate(1, 16, 10); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
-      id: `TXN-61${cc}09`,
+      id: `TXN-61${cc}14`,
       type: 'in',
+      category: 'T01 - Nhận COD',
       title: supportsShipping ? 'Đối soát tiền COD đơn giao thành công' : `Hoàn tiền chiết khấu từ ${suppliers[0]}`,
       partner: supportsShipping ? 'ĐVVC / Sàn TMĐT' : suppliers[0],
       amount: 780000,
@@ -2102,7 +2250,39 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(() => { const dt = fmtDate(0, 9, 45); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
-      id: `DEB-61${cc}10`,
+      id: `TXN-61${cc}15`,
+      type: 'in',
+      category: 'T04 - Thu khác',
+      title: `Thu đặt tiệc / đơn nhóm ${customers[5]?.name || customers[0].name}`,
+      partner: customers[5]?.name || customers[0].name,
+      phone: customers[5]?.phone || customers[0].phone,
+      amount: 920000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(8, 13, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}16`,
+      type: 'in',
+      category: 'T02 - Thu nợ khách',
+      title: `${customers[3].name} tất toán dư nợ tháng trước`,
+      partner: customers[3].name,
+      phone: customers[3].phone,
+      amount: 640000,
+      paymentMethod: 'cash',
+      ...(() => { const dt = fmtDate(13, 14, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `TXN-61${cc}17`,
+      type: 'in',
+      category: 'T04 - Thu khác',
+      title: `Chiết khấu thưởng đạt mốc nhập từ ${suppliers[1] || suppliers[0]}`,
+      partner: suppliers[1] || suppliers[0],
+      amount: 350000,
+      paymentMethod: 'vietqr',
+      ...(() => { const dt = fmtDate(20, 11, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `DEB-61${cc}18`,
       type: 'debt',
       debtType: 'customer',
       title: `Ghi nợ đơn ${sellable[0]?.name || 'hàng hóa'}`,
@@ -2113,7 +2293,7 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(() => { const dt = fmtDate(0, 10, 20); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
-      id: `DEB-61${cc}11`,
+      id: `DEB-61${cc}19`,
       type: 'debt',
       debtType: 'customer',
       title: `Khách quen ${customers[2].name} hẹn cuối tuần chuyển khoản`,
@@ -2124,7 +2304,7 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(() => { const dt = fmtDate(2, 17, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
-      id: `DEB-61${cc}12`,
+      id: `DEB-61${cc}20`,
       type: 'debt',
       debtType: 'customer',
       title: `Công nợ đơn sỉ ${customers[3].name}`,
@@ -2135,7 +2315,7 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(() => { const dt = fmtDate(5, 14, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
-      id: `DEB-61${cc}13`,
+      id: `DEB-61${cc}21`,
       type: 'debt',
       debtType: 'customer',
       title: `${customers[4].name} đặt cọc giữ hàng phần còn lại`,
@@ -2146,7 +2326,18 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(() => { const dt = fmtDate(9, 11, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
-      id: `SUP-71${cc}14`,
+      id: `DEB-61${cc}22`,
+      type: 'debt',
+      debtType: 'customer',
+      title: `Công nợ định kỳ ${customers[6]?.name || customers[0].name}`,
+      partner: customers[6]?.name || customers[0].name,
+      phone: customers[6]?.phone || customers[0].phone,
+      amount: Math.max(310000, (sellable[4]?.price || 110000) * 2),
+      paymentMethod: 'debt',
+      ...(() => { const dt = fmtDate(16, 15, 10); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
+    {
+      id: `SUP-71${cc}23`,
       type: 'debt',
       debtType: 'supplier',
       title: `Nhập hàng ${sellable[4]?.name || 'lô mới'} ghi nợ NCC`,
@@ -2156,7 +2347,7 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(() => { const dt = fmtDate(1, 9, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
-      id: `SUP-71${cc}15`,
+      id: `SUP-71${cc}24`,
       type: 'debt',
       debtType: 'supplier',
       title: `Công nợ nhập nguyên liệu ${materials[0]?.name || 'vật tư'}`,
@@ -2166,7 +2357,7 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       ...(() => { const dt = fmtDate(4, 15, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
     {
-      id: `SUP-71${cc}16`,
+      id: `SUP-71${cc}25`,
       type: 'debt',
       debtType: 'supplier',
       title: `Công nợ bao bì & phụ liệu từ ${suppliers[2] || suppliers[0]}`,
@@ -2175,16 +2366,27 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       paymentMethod: 'debt',
       ...(() => { const dt = fmtDate(12, 10, 45); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
     },
+    {
+      id: `SUP-71${cc}26`,
+      type: 'debt',
+      debtType: 'supplier',
+      title: `Công nợ lô hàng bổ sung từ ${suppliers[3] || suppliers[0]}`,
+      partner: suppliers[3] || suppliers[0],
+      amount: Math.max(480000, (sellable[5]?.cost || 90000) * 4),
+      paymentMethod: 'debt',
+      ...(() => { const dt = fmtDate(19, 14, 20); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+    },
   ];
 
-  // 5. 7 Stock-In slips (STK-41{cc}01..07)
+  // 5. 8 Stock-In slips (STK-41{cc}01..08)
   const stockTargets = [
-    { item: sellable[0], qty: 20, sup: suppliers[0], payMode: 'transfer', daysAgo: 18 },
-    { item: materials[0], qty: 15, sup: suppliers[1] || suppliers[0], payMode: 'cash', daysAgo: 14 },
-    { item: sellable[1], qty: 12, sup: suppliers[0], payMode: 'cash', daysAgo: 10 },
-    { item: materials[1], qty: 25, sup: suppliers[1] || suppliers[0], payMode: 'transfer', daysAgo: 6 },
-    { item: sellable[4], qty: 10, sup: suppliers[0], payMode: 'debt', daysAgo: 4 },
-    { item: materials[2], qty: 30, sup: suppliers[2] || suppliers[0], payMode: 'cash', daysAgo: 2 },
+    { item: sellable[0], qty: 20, sup: suppliers[0], payMode: 'transfer', daysAgo: 21 },
+    { item: materials[0], qty: 15, sup: suppliers[1] || suppliers[0], payMode: 'cash', daysAgo: 18 },
+    { item: sellable[1], qty: 12, sup: suppliers[0], payMode: 'cash', daysAgo: 14 },
+    { item: materials[1], qty: 25, sup: suppliers[1] || suppliers[0], payMode: 'transfer', daysAgo: 10 },
+    { item: sellable[4], qty: 10, sup: suppliers[0], payMode: 'debt', daysAgo: 6 },
+    { item: materials[2], qty: 30, sup: suppliers[2] || suppliers[0], payMode: 'cash', daysAgo: 4 },
+    { item: sellable[6] || sellable[3], qty: 16, sup: suppliers[3] || suppliers[0], payMode: 'transfer', daysAgo: 2 },
     { item: sellable[2], qty: 8, sup: suppliers[0], payMode: 'cash', daysAgo: 0 },
   ];
   const stockIns = stockTargets.map((st, idx) => {
@@ -2472,12 +2674,12 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     'Đơn hẹn giao nhận đúng giờ',
   ];
 
-  const bookings = summaries.slice(0, 4).map((summary, idx) => {
+  const bookings = summaries.slice(0, 5).map((summary, idx) => {
     const cust = custPool[idx % custPool.length];
     const emp = staffPool[idx % staffPool.length];
     const depositAmount = idx % 2 === 0 ? 200000 + idx * 100000 : 0;
-    const status = idx === 0 ? 'confirmed' : idx === 1 ? 'pending' : idx === 2 ? 'confirmed' : 'arrived';
-    const times = ['09:30', '14:30', '16:00', '18:00'];
+    const status = idx === 0 ? 'confirmed' : idx === 1 ? 'pending' : idx === 2 ? 'confirmed' : idx === 3 ? 'arrived' : 'pending';
+    const times = ['09:30', '14:30', '16:00', '18:00', '19:30'];
     return {
       id: `BOK-${910001 + idx}`,
       customerName: cust.name,
@@ -2496,12 +2698,15 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
   });
 
   const seededAllProducts = buildSeededProducts(seed.catIdx, seed.products, seed.materials, seed.semis);
-  const firstProd = seededAllProducts[0];
-  const secondProd = seededAllProducts[1];
+  const seededSellables = seededAllProducts.filter((p) => !p.isMaterial && !p.isSemiFinished);
+  const firstProd = seededSellables[0] || seededAllProducts[0];
+  const secondProd = seededSellables[1] || seededAllProducts[1];
+  const thirdProd = seededSellables[2] || seededAllProducts[2] || secondProd;
+  const fourthProd = seededSellables[3] || seededSellables[0];
   const packageProducts = seededAllProducts.filter((p) => !p.isMaterial && !p.isSemiFinished && resolveProductSessionCount(p) >= 2);
   const todayVn = todayIso.split('-').reverse().join('/');
 
-  const partners = custPool.slice(0, 5).map((cust, idx) => {
+  const customerPartners = custPool.slice(0, 12).map((cust, idx) => {
     const cusId = `CUS-${910001 + idx}`;
     const pkgProd = packageProducts.length > 0 ? packageProducts[idx % packageProducts.length] : null;
     const shouldSeedPkg = Boolean(preset?.enableSessionPackages && pkgProd && idx < 3);
@@ -2530,9 +2735,9 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
       kind: 'customer',
       name: cust.name,
       phone: cust.phone,
-      customerGroup: idx === 0 ? 'Khách VIP' : idx < 3 ? 'Khách thân thiết' : 'Khách lẻ',
-      totalSpent: 1850000 + idx * 650000,
-      debtBalance: idx === 0 ? 180000 : 0,
+      customerGroup: idx < 2 ? 'Khách VIP' : idx < 6 ? 'Khách thân thiết' : 'Khách lẻ',
+      totalSpent: 1850000 + idx * 450000,
+      debtBalance: idx === 0 ? 180000 : idx === 2 ? 240000 : 0,
       loyaltyPoints: 25 + idx * 15,
       sessionPackages,
       createdAtStr: todayVn,
@@ -2540,9 +2745,30 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     };
   });
 
-  const combos = firstProd && secondProd
-    ? [
-        {
+  const baseSuppliers = seed.suppliers || ['Nhà cung cấp chính', 'Đại lý phân phối', 'Kho tổng vật tư'];
+  const extraSupplierFallbacks = [
+    `NCC Bao Bì & Đóng Gói ${preset.name}`,
+    'Tổng Kho Phụ Liệu & Vật Tư Miền Nam',
+    'Đại Lý Giao Hàng & Hậu Cần Nội Thành',
+  ];
+  const mergedSupplierNames = Array.from(new Set([...baseSuppliers, ...extraSupplierFallbacks])).slice(0, 6);
+  const supplierPartners = mergedSupplierNames.map((supName, idx) => ({
+    id: `SUP-${910001 + idx}`,
+    kind: 'supplier',
+    name: supName,
+    phone: `028${String(38100100 + idx * 11111).slice(0, 8)}`,
+    totalSpent: 4200000 + idx * 1150000,
+    debtBalance: idx === 0 ? 450000 : idx === 1 ? 520000 : 0,
+    note: 'Nhà cung cấp định kỳ',
+    createdAtStr: todayVn,
+    updatedAtStr: todayVn,
+  }));
+
+  const partners = [...customerPartners, ...supplierPartners];
+
+  const combos = [
+    firstProd && secondProd
+      ? {
           id: 'CMB-910001',
           name: `Combo ${firstProd.name} + ${secondProd.name}`,
           price: Math.max(0, Math.round(((firstProd.price + secondProd.price) * 0.9) / 1000) * 1000),
@@ -2551,9 +2777,80 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
             { productId: secondProd.id, name: secondProd.name, qty: 1 },
           ],
           active: true,
-        },
-      ]
-    : [];
+        }
+      : null,
+    secondProd && thirdProd
+      ? {
+          id: 'CMB-910002',
+          name: `Combo Tiết Kiệm ${secondProd.name} + ${thirdProd.name}`,
+          price: Math.max(0, Math.round(((secondProd.price + thirdProd.price) * 0.88) / 1000) * 1000),
+          items: [
+            { productId: secondProd.id, name: secondProd.name, qty: 1 },
+            { productId: thirdProd.id, name: thirdProd.name, qty: 1 },
+          ],
+          active: true,
+        }
+      : null,
+    firstProd && fourthProd
+      ? {
+          id: 'CMB-910003',
+          name: `Combo Nhóm 2 Phần (${firstProd.name})`,
+          price: Math.max(0, Math.round(((firstProd.price * 2 + fourthProd.price) * 0.85) / 1000) * 1000),
+          items: [
+            { productId: firstProd.id, name: firstProd.name, qty: 2 },
+            { productId: fourthProd.id, name: fourthProd.name, qty: 1 },
+          ],
+          active: true,
+        }
+      : null,
+  ].filter(Boolean);
+
+  const promotions = [
+    {
+      id: 'PRM-910001',
+      label: 'Giờ vàng (-10%)',
+      type: 'percent',
+      val: 10,
+      target: 'Toàn đơn hàng',
+      minOrder: 0,
+      reason: 'KM Giờ vàng 10%',
+      active: true,
+      status: 'active',
+    },
+    {
+      id: 'PRM-910002',
+      label: 'Khách thân thiết (-15%)',
+      type: 'percent',
+      val: 15,
+      target: 'Khách VIP / Sỉ',
+      minOrder: 100000,
+      reason: 'KM Khách thân thiết 15%',
+      active: true,
+      status: 'active',
+    },
+    {
+      id: 'PRM-910003',
+      label: 'Ưu đãi đơn từ 150k (-20.000đ)',
+      type: 'amount',
+      val: 20000,
+      target: 'Toàn đơn hàng',
+      minOrder: 150000,
+      reason: 'KM Đơn từ 150k',
+      active: true,
+      status: 'active',
+    },
+    {
+      id: 'PRM-910004',
+      label: 'Combo tiết kiệm (-15.000đ)',
+      type: 'amount',
+      val: 15000,
+      target: 'Theo Nhóm SP',
+      minOrder: 50000,
+      reason: 'KM Combo tiết kiệm',
+      active: true,
+      status: 'active',
+    },
+  ];
 
   const priceBooks = [
     {
@@ -2582,6 +2879,7 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     productCategories,
     optionGroups,
     combos,
+    promotions,
     priceBooks,
     customerGroups: DEFAULT_CUSTOMER_GROUPS.map((g) => ({ ...g })),
     cashbookCategories: DEFAULT_CASHBOOK_CATEGORIES.map((c) => ({ ...c })),

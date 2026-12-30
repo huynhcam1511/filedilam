@@ -5,6 +5,8 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
+import { INDUSTRY_CATEGORIES_L1 } from './industryPresets.js';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const SHARED_CATALOG_PATH = path.join(REPO_ROOT, 'shared-catalog.js');
@@ -283,11 +285,30 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
       assert.ok(Array.isArray(ind.doneFeatures), `${ind.id} missing doneFeatures array`);
       assert.ok(Array.isArray(ind.planFeatures), `${ind.id} missing planFeatures array`);
       assert.ok(Array.isArray(ind.featureToggles), `${ind.id} missing featureToggles array`);
+      assert.ok(Array.isArray(ind.featureRecords) && ind.featureRecords.length >= 8, `${ind.id} missing structured featureRecords`);
       for (const t of ind.featureToggles) {
         assert.ok(t.id && t.name, `Invalid featureToggle on ${ind.id}`);
+        assert.equal(t.moduleId, `toggle_${t.id}`, `featureToggle on ${ind.id} must have moduleId toggle_${t.id}`);
         assert.ok(t.status === 'done' || t.status === 'plan', `Invalid toggle status on ${ind.id}.${t.id}: ${t.status}`);
       }
+      for (const rec of ind.featureRecords) {
+        assert.ok(rec.moduleId && rec.name, `Invalid featureRecord on ${ind.id}`);
+        assert.ok(rec.status === 'done' || rec.status === 'plan', `Invalid featureRecord status on ${ind.id}.${rec.moduleId}`);
+        assert.ok(['core', 'toggle', 'seed'].includes(rec.kind), `Invalid featureRecord kind on ${ind.id}.${rec.moduleId}: ${rec.kind}`);
+        assert.notEqual(rec.name, 'Full 8 Core chuẩn', `${ind.id} must not use generic placeholder string`);
+        assert.notEqual(rec.name, 'Mở rộng theo ngành', `${ind.id} must not use generic placeholder string`);
+      }
+      assert.deepEqual(ind.doneFeatures, ind.featureRecords.filter((r) => r.status === 'done').map((r) => r.name));
+      assert.deepEqual(ind.planFeatures, ind.featureRecords.filter((r) => r.status === 'plan').map((r) => r.name));
     }
+
+    const fnb = catalog.industries.find((x) => x.id === 'retail_fnb');
+    const rest = catalog.industries.find((x) => x.id === 'restaurant');
+    assert.ok(fnb && fnb.indCode === 'IND-482910' && fnb.hasDemoSeed === true && fnb.version === 'v2.1.0');
+    assert.ok(rest && rest.indCode === 'IND-594820' && rest.hasDemoSeed === true && rest.version === 'v2.0.0');
+    assert.ok(fnb.featureRecords.some((r) => r.moduleId === 'pos' && r.kind === 'core' && r.status === 'done'));
+    assert.ok(fnb.featureRecords.some((r) => r.moduleId === 'toggle_in_tach_tem_tung_ly_combo_50x30' && r.status === 'done'));
+    assert.ok(rest.featureRecords.some((r) => r.moduleId === 'toggle_tach_gop_ban_phieu_bep' && r.status === 'plan'));
   });
 
   it('includes all 21 Core 1–5 modules (all active: true), including the 5 required system modules', () => {
@@ -357,37 +378,45 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
     }
   });
 
-  it('renders /admin Org Chart & CSS matching XXIX.1, XXIX.3, XXIX.4, and XXIX.5', () => {
+  it('renders /admin Org Chart & CSS matching Phase III.1 & III.3 (flat white roots, no #waOrgSubModeWrap, structured records)', () => {
     const catalog = loadSharedCatalog();
     const adminHtml = fs.readFileSync(ADMIN_HTML_PATH, 'utf8');
+    const adminJs = fs.readFileSync(ADMIN_JS_PATH, 'utf8');
 
-    // XXIX.3: CSS checks on .wa-org-card.is-root & connectors
-    assert.ok(/\.wa-org-card\.is-root\s*\{[^}]*linear-gradient/is.test(adminHtml), '.wa-org-card.is-root must use a white-to-light-emerald linear-gradient');
-    assert.ok(/\.wa-org-card\.is-root::before\s*\{/i.test(adminHtml), '.wa-org-card.is-root::before must provide blur sand / dot-grain texture');
-    assert.ok(/html\.admin-dark\s+\.wa-org-card\.is-root\s*\{[^}]*!important/is.test(adminHtml), 'Dark mode .wa-org-card.is-root override must remain intact');
+    // III.3: Clean flat white .wa-org-card.is-root & removal of ::before and #waOrgSubModeWrap
+    const rootCssMatch = adminHtml.match(/^\s*\.wa-org-card\.is-root\s*\{([^}]*)\}/im);
+    assert.ok(rootCssMatch, 'admin.html must define .wa-org-card.is-root');
+    assert.match(rootCssMatch[1], /background\s*:\s*#ffffff/i, '.wa-org-card.is-root must use clean white background #ffffff');
+    assert.match(rootCssMatch[1], /border\s*:\s*1px\s+solid\s+#e2e8f0/i, '.wa-org-card.is-root must use border 1px solid #e2e8f0');
+    assert.doesNotMatch(rootCssMatch[1], /linear-gradient|radial-gradient|#bbf7d0/i, '.wa-org-card.is-root must not have green/gradient styling');
+    assert.doesNotMatch(adminHtml, /\.wa-org-card\.is-root::before/i, '.wa-org-card.is-root::before must be removed');
+    assert.ok(/html\.admin-dark\s+\.wa-org-card\.is-root\s*\{[^}]*#202024\s*!important/is.test(adminHtml), 'Dark mode .wa-org-card.is-root override must remain intact and clean');
     assert.ok(/\.wa-org-h-line\s*\{/.test(adminHtml), 'admin.html must define .wa-org-h-line connector class');
+
+    assert.doesNotMatch(adminHtml, /waOrgSubModeWrap|btnOrgModeUnified|btnOrgModeHub|btnOrgModeCore/, 'admin.html must completely remove #waOrgSubModeWrap and sub-mode buttons');
+    assert.doesNotMatch(adminJs, /\borgChartMode\b|btnOrgModeUnified|btnOrgModeHub|btnOrgModeCore|waOrgSubModeWrap/, 'admin.js must remove orgChartMode switching and sub-mode button refs');
 
     // Execute admin.js in VM against loaded catalog
     const harness = createAdminVmHarness(catalog);
     const unifiedHtml = harness.getMatrixHtml();
     assert.ok(unifiedHtml.length > 500, 'renderMatrixPlanView() must produce non-empty HTML');
 
-    // XXIX.1: Title is TRỤC LÕI CHUNG without (N PHÂN HỆ)
+    // Title is TRỤC LÕI CHUNG without (N PHÂN HỆ)
     assert.match(unifiedHtml, /<div class="wa-org-title"[^>]*>\s*TRỤC LÕI CHUNG\s*<\/div>/, 'TRỤC LÕI CHUNG title must NOT include (N PHÂN HỆ)');
     assert.doesNotMatch(unifiedHtml, /TRỤC LÕI CHUNG\s*\(\d+\s*PHÂN HỆ\)/);
 
-    // XXIX.2 in UI: Core 6 • Module Công tắc (Hút từ IND) appears in TRỤC LÕI CHUNG with ●/○ and IND- tags
+    // Core 6 • Module Công tắc (Hút từ IND) appears in TRỤC LÕI CHUNG
     assert.match(unifiedHtml, /Module Công tắc \(Hút từ IND\)/, 'TRỤC LÕI CHUNG must render Core 6 • Module Công tắc (Hút từ IND)');
 
-    // XXIX.3 in JS: root cards must NOT override CSS gradient with inline background:#fff
+    // 3 root cards use .is-root cleanly without inline background:#fff or gradient overrides
     const rootCards = extractDivBlocksByClass(unifiedHtml, 'is-root');
     assert.equal(rootCards.length, 3, `Expected 3 root cards (Trục 3, Trục 1, Trục 2), got ${rootCards.length}`);
     for (const rc of rootCards) {
       const openTag = rc.slice(0, rc.indexOf('>') + 1);
-      assert.doesNotMatch(openTag, /background\s*:\s*#fff/i, 'Root card must not set inline background:#fff');
+      assert.doesNotMatch(openTag, /background\s*:/i, 'Root card must not set inline background override');
     }
 
-    // XXIX.4 & XXIX.5: Standardized 3 Pillar labels
+    // Standardized 3 Pillar labels
     assert.match(unifiedHtml, /Kho File Sheets\s*(?:&amp;|&)\s*Mini App/i);
     assert.match(unifiedHtml, /Phần mềm Quản lý Quán \/ Shop \/ Xưởng/i);
     assert.match(unifiedHtml, /Phần mềm Quản trị Công ty\s*(?:&amp;|&)\s*Phòng ban/i);
@@ -404,7 +433,7 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
     // Trục 3 root keeps Google Sheets list
     assert.match(rootCards[0], /Sổ Thu Chi Google Sheets/);
 
-    // 3 independent .wa-org-branches containers: APP- (under Trục 3), 29 IND- (under Trục 1), 5 DEPT- (under Trục 2)
+    // 3 independent .wa-org-branches containers: APP- (under Trục 3), 29 IND- (under Trục 1), 7 DEPT- (under Trục 2)
     assert.doesNotMatch(unifiedHtml, /TRỤC 1\s*[•·]\s*MINI WEB APP/, 'TRỤC 1 • MINI WEB APP must be removed from under Trục 1');
     const branchBlocks = extractDivBlocksByClass(unifiedHtml, 'wa-org-branches');
     assert.equal(branchBlocks.length, 3, `Expected 3 independent .wa-org-branches blocks (Trục 3, Trục 1, Trục 2), got ${branchBlocks.length}`);
@@ -416,6 +445,8 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
     assert.ok(appBranch, 'Trục 3 must have an independent branch containing Mini Web Apps (APP-638491)');
     assert.ok(appBranch.includes('APP-915274'), 'Trục 3 branch must include APP-915274');
     assert.match(appBranch, /APP-\d{6}/, 'Mini App codes must follow APP-XXXXXX 6-digit format');
+    assert.match(appBranch, /data-module-id="app_638491_/, 'Mini App cards must render structured data-module-id');
+    assert.ok(appBranch.includes('#d97706') || appBranch.includes('#059669'), 'Mini App cards must render semantic status colors');
     assert.doesNotMatch(appBranch, /IND-\d{6}/, 'Trục 3 Mini Web App branch must not mix IND- cards');
     assert.doesNotMatch(appBranch, /DEPT-/, 'Trục 3 Mini Web App branch must not mix DEPT- cards');
 
@@ -424,6 +455,17 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
     assert.equal(indMatches.size, 29, `Trục 1 branch must contain all 29 IND- cards, got ${indMatches.size}`);
     assert.doesNotMatch(indBranch, /APP-\d{6}/, 'Trục 1 branch must NOT contain Mini Web App APP- cards');
     assert.doesNotMatch(indBranch, /DEPT-/, 'Trục 1 branch must NOT contain DEPT- cards');
+    assert.doesNotMatch(indBranch, /Full 8 Core chuẩn|Mở rộng theo ngành/, 'IND- cards must not render generic placeholder strings');
+    assert.match(indBranch, /data-module-id="pos"/, 'IND- cards must render real Core moduleId data attributes');
+    assert.match(indBranch, /data-module-id="toggle_in_tach_tem_tung_ly_combo_50x30"/, 'IND- cards must render Core 6 toggle moduleId data attributes');
+
+    // Verify Mở xem ↗ links on every IND- card match INDUSTRY_CATEGORIES_L1 1-1
+    for (const l1 of INDUSTRY_CATEGORIES_L1) {
+      const expectedHref = `href="/?industry=${encodeURIComponent(l1.id)}"`;
+      assert.ok(indBranch.includes(expectedHref), `Missing canonical Mở xem ↗ link ${expectedHref} for ${l1.indCode}`);
+    }
+    const openLinks = indBranch.match(/>Mở xem ↗<\/a>/g) || [];
+    assert.equal(openLinks.length, 29, `Expected 29 Mở xem ↗ links on IND- cards, got ${openLinks.length}`);
 
     assert.ok(deptBranch, 'Trục 2 must have an independent branch containing Department cards');
     for (const deptCode of ['DEPT-482915', 'DEPT-739204', 'DEPT-314826', 'DEPT-864209', 'DEPT-264918', 'DEPT-618352', 'DEPT-947105']) {
@@ -433,9 +475,11 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
     assert.doesNotMatch(deptBranch, /IND-\d{6}/, 'Trục 2 branch must not mix IND- cards');
     assert.doesNotMatch(deptBranch, /APP-\d{6}/, 'Trục 2 branch must not mix APP- cards');
 
-    // Verify each Department card has unified Group -> Module headers and green/amber status text
+    // Verify each Department card has unified Group -> Module headers, explicit moduleId, and green/amber status text
     const deptCards = extractDivBlocksByClass(deptBranch, 'wa-org-card');
     assert.equal(deptCards.length, 7, `Expected 7 separate Department cards under Trục 2, got ${deptCards.length}`);
+    assert.match(deptBranch, /data-module-id="hr_staff"/, 'DEPT- cards must render real Core moduleId hr_staff');
+    assert.match(deptBranch, /data-module-id="erp_/, 'DEPT- cards must render planned erp_ moduleId attributes');
     for (const card of deptCards) {
       assert.match(card, /font-size:1[23]\.5px/, 'Department card group headers must be larger than 11.5px modules');
       assert.match(card, /border-top:1px dashed #e2e8f0/, 'Department card must separate core groups and industry toggle groups');
@@ -451,14 +495,86 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
       unifiedHtml.indexOf(indBranch) < unifiedHtml.indexOf(deptBranch),
       'Branch grids must be positioned in order: Trục 3 (APP-) -> Trục 1 (IND-) -> Trục 2 (DEPT-)'
     );
+  });
 
-    // Hub mode check (XXIX.5 satellite synchronization)
-    const btnHub = harness.getEl('btnOrgModeHub');
-    assert.equal(typeof btnHub.onclick, 'function');
-    btnHub.onclick();
-    const hubHtml = harness.getMatrixHtml();
-    assert.match(hubHtml, /6 Phân hệ/);
-    assert.doesNotMatch(hubHtml, /\+\s*\d+\s*Mini Web App Demo.*Nhóm/s);
-    assert.match(hubHtml, /TRỤC 3\s*[•·]\s*KHO FILE SHEETS/);
+  it('preserves authoritative featureRecords in normalizeIndustryCatalogItem even when localStorage has stale cache', () => {
+    const catalog = loadSharedCatalog();
+    const adminSource = fs.readFileSync(ADMIN_JS_PATH, 'utf8');
+    const storageMap = new Map([
+      ['fdl_admin_wa_catalog_v5', JSON.stringify({
+        modules: [{ id: 'pos', name: 'POS', active: true }],
+        industries: [
+          {
+            id: 'retail_fnb',
+            name: 'Old Cached Name',
+            version: 'v1.0.0',
+            doneFeatures: ['Full 8 Core chuẩn'],
+            planFeatures: ['Mở rộng theo ngành'],
+          },
+        ],
+      })],
+    ]);
+    const elements = new Map();
+    const makeEl = (id) => ({
+      id,
+      style: {},
+      dataset: {},
+      value: '',
+      checked: false,
+      disabled: false,
+      textContent: '',
+      innerHTML: '',
+      classList: { add: () => {}, remove: () => {}, toggle: () => false, contains: () => false },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+      appendChild: () => {},
+      remove: () => {},
+      setAttribute: () => {},
+      getAttribute: () => null,
+    });
+    const getEl = (id) => {
+      if (!elements.has(id)) elements.set(id, makeEl(id));
+      return elements.get(id);
+    };
+    const localStorageStub = {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => { storageMap.set(k, String(v)); },
+      removeItem: (k) => { storageMap.delete(k); },
+    };
+    const documentStub = {
+      getElementById: (id) => getEl(id),
+      createElement: (tag) => makeEl(tag),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      body: makeEl('body'),
+      documentElement: makeEl('html'),
+    };
+    const windowStub = {
+      FILEDILAM_SHARED_CATALOG: catalog,
+      GeneratedStorefrontProducts: [],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getSelection: () => null,
+      open: () => {},
+      document: documentStub,
+      localStorage: localStorageStub,
+    };
+    const context = {
+      window: windowStub,
+      self: windowStub,
+      document: documentStub,
+      localStorage: localStorageStub,
+      navigator: { clipboard: { writeText: async () => {} } },
+      Intl, URL, Date, Math, JSON, RegExp, Array, Object, Map, Set, Promise, Error, Number, String, Boolean, console, setTimeout, clearTimeout, encodeURIComponent, decodeURIComponent, confirm: () => true, prompt: () => '',
+    };
+    vm.runInNewContext(adminSource, context, { filename: 'admin.js' });
+    windowStub.loadWebAppMatrixTab();
+    const html = getEl('waMatrixPlanWrap').innerHTML;
+    assert.doesNotMatch(html, /Full 8 Core chuẩn|Mở rộng theo ngành/, 'Stale cache must not reintroduce placeholder strings');
+    assert.match(html, /data-module-id="toggle_in_tach_tem_tung_ly_combo_50x30"/, 'Authoritative featureRecords must survive stale cache');
   });
 });

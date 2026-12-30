@@ -12017,8 +12017,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       base.doneFeatures = Array.isArray(defItem.doneFeatures) ? [...defItem.doneFeatures] : [];
       base.planFeatures = Array.isArray(defItem.planFeatures) ? [...defItem.planFeatures] : [];
       base.featureToggles = Array.isArray(defItem.featureToggles)
-        ? [...defItem.featureToggles]
-        : (Array.isArray(base.featureToggles) ? [...base.featureToggles] : []);
+        ? defItem.featureToggles.map((t) => ({ ...t }))
+        : (Array.isArray(base.featureToggles) ? base.featureToggles.map((t) => ({ ...t })) : []);
+      base.featureRecords = Array.isArray(defItem.featureRecords)
+        ? defItem.featureRecords.map((r) => ({ ...r }))
+        : (Array.isArray(base.featureRecords) ? base.featureRecords.map((r) => ({ ...r })) : []);
       base.stage = 'Sẵn sàng';
       base.l2Names = Array.isArray(defItem.l2Names) ? [...defItem.l2Names] : (Array.isArray(base.l2Names) ? base.l2Names : []);
     } else {
@@ -12027,7 +12030,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       base.hasDemoSeed = false;
       base.doneFeatures = Array.isArray(base.doneFeatures) ? [...base.doneFeatures] : [];
       base.planFeatures = Array.isArray(base.planFeatures) ? [...base.planFeatures] : ['Chờ phát triển vào Web App'];
-      base.featureToggles = Array.isArray(base.featureToggles) ? [...base.featureToggles] : [];
+      base.featureToggles = Array.isArray(base.featureToggles) ? base.featureToggles.map((t) => ({ ...t })) : [];
+      base.featureRecords = Array.isArray(base.featureRecords) ? base.featureRecords.map((r) => ({ ...r })) : [];
       base.l2Names = Array.isArray(base.l2Names) ? base.l2Names : [];
     }
     base.l2Count = base.l2Names.length;
@@ -12107,8 +12111,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     { id: 'central_kitchen', stage: 'Kế hoạch', unit: 'Ổ / Hộp / Mẻ', pos: 'Bán quầy & Giao chi nhánh', orders: 'Đơn đặt bánh & Giao sỉ', inv: 'Kho Bánh & Cốt bánh', stockIn: 'Nhập Bột, Bơ, Sữa & Bao bì', cust: 'Chi nhánh & Khách đặt bánh', bom: 'Bật (Công thức Mẻ bánh)' },
   ];
 
-  let orgChartMode = 'unified'; // 'unified' (1 Core -> Industries) | 'core' (5 khối Core chi tiết)
-
   function getIndustryModuleMeta(ind, mod) {
     const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
     const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === ind.id);
@@ -12148,42 +12150,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       groupsMap[g].push(m);
     });
     const groupEntries = Object.entries(groupsMap);
-
-    const coreOrgHtml = `
-      <div class="wa-org-wrap">
-        <div class="wa-org-root-wrap">
-          <div class="wa-org-card is-root">
-            <div class="wa-org-code"><span>CORE-ENGINE</span><span style="color:#059669; font-weight:700;">${escapeHtml(coreMasterVersion)} • Full Core</span></div>
-            <div class="wa-org-title">FILE ĐI LÀM CORE PLATFORM</div>
-            <div class="wa-org-stats">
-              <div><div class="wa-org-stat-lbl">Nhóm Core</div><div class="wa-org-stat-val">${groupEntries.length} khối</div></div>
-              <div><div class="wa-org-stat-lbl">Phân hệ bật</div><div class="wa-org-stat-val">${activeModsCount} / ${totalMods}</div></div>
-            </div>
-            <div class="wa-org-bar" style="background:#059669;"></div>
-          </div>
-          <div class="wa-org-stem-down"></div>
-        </div>
-        <div class="wa-org-branches">
-          ${groupEntries.map(([gName, mods], idx) => `
-            <div class="wa-org-branch">
-              <div class="wa-org-card">
-                <div class="wa-org-code"><span>CORE-0${idx + 1}</span><span>${mods.filter(m => m.active !== false).length} / ${mods.length} bật</span></div>
-                <div class="wa-org-title">${escapeHtml(gName.replace(/^Core \d+ • /, ''))}</div>
-                <div class="wa-org-sublist">
-                  ${mods.map(m => `
-                    <div class="wa-org-subitem">
-                      <span style="font-weight:600; color:${m.active !== false ? '#0f172a' : '#94a3b8'};">${m.active !== false ? '●' : '○'} ${escapeHtml(m.name)}</span>
-                    </div>
-                    ${Array.isArray(m.subfeatures) && m.subfeatures.length ? `<div style="font-size:0.68rem; color:#64748b; padding-left:10px; line-height:1.35;">${escapeHtml(m.subfeatures.join(' • '))}</div>` : ''}
-                  `).join('')}
-                </div>
-                <div class="wa-org-bar" style="background:#0f172a;"></div>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
 
     const allFileProds = (typeof getCurrentProducts === 'function' ? getCurrentProducts() : (typeof currentProducts !== 'undefined' ? currentProducts : []))
       .filter((p) => p && p.type !== 'web_app' && (!Number(p.price) || Number(p.price) >= 10000));
@@ -12233,41 +12199,41 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           {
             groupName: 'Tuyển dụng & Tiếp nhận',
             modules: [
-              { name: 'Tin tuyển dụng & Hồ sơ ứng viên', done: false },
-              { name: 'Onboarding, Thử việc & Bàn giao', done: false },
+              { moduleId: 'erp_hr_recruitment', name: 'Tin tuyển dụng & Hồ sơ ứng viên', done: false },
+              { moduleId: 'erp_hr_onboarding', name: 'Onboarding, Thử việc & Bàn giao', done: false },
             ],
           },
           {
             groupName: 'Hồ sơ, Hợp đồng & Kỷ luật',
             modules: [
-              { name: 'Hồ sơ EMP- & Phân quyền', done: true },
-              { name: 'Hợp đồng LĐ, Phụ lục & Gia hạn', done: false },
-              { name: 'Khen thưởng, Vi phạm & Kỷ luật', done: false },
+              { moduleId: 'hr_staff', name: 'Hồ sơ EMP- & Phân quyền', done: true },
+              { moduleId: 'erp_hr_contracts', name: 'Hợp đồng LĐ, Phụ lục & Gia hạn', done: false },
+              { moduleId: 'erp_hr_discipline', name: 'Khen thưởng, Vi phạm & Kỷ luật', done: false },
             ],
           },
           {
             groupName: 'Lịch ca, Chấm công & Phép',
             modules: [
-              { name: 'Lịch làm việc, Ca kíp & OT', done: true },
-              { name: 'Chấm công GPS & Đơn nghỉ phép', done: true },
+              { moduleId: 'hr_staff', name: 'Lịch làm việc, Ca kíp & OT', done: true },
+              { moduleId: 'hr_payroll', name: 'Chấm công GPS & Đơn nghỉ phép', done: true },
             ],
           },
           {
             groupName: 'Lương, Phúc lợi & Đánh giá',
             modules: [
-              { name: 'Bảng lương & Phiếu lương tự động', done: true },
-              { name: 'BHXH, Thuế TNCN & Giảm trừ', done: false },
-              { name: 'KPI & Đánh giá nhân sự định kỳ', done: false },
+              { moduleId: 'hr_payroll', name: 'Bảng lương & Phiếu lương tự động', done: true },
+              { moduleId: 'erp_hr_tax_insurance', name: 'BHXH, Thuế TNCN & Giảm trừ', done: false },
+              { moduleId: 'erp_hr_kpi', name: 'KPI & Đánh giá nhân sự định kỳ', done: false },
             ],
           },
         ],
         industryToggles: [
-          { industryTag: 'Agency', name: 'Chia % hoa hồng theo chiến dịch', done: false },
-          { industryTag: 'Agency', name: 'Quản lý CTV & Freelancer theo task', done: false },
-          { industryTag: 'Xây dựng', name: 'Chấm công đội thợ theo công trình', done: true },
-          { industryTag: 'Xây dựng', name: 'Quản lý chứng chỉ an toàn lao động', done: false },
-          { industryTag: 'Sản xuất', name: 'Lương sản phẩm theo công đoạn', done: false },
-          { industryTag: 'Sản xuất', name: 'Chia ca kíp 3 ca (Ngày / Đêm)', done: false },
+          { moduleId: 'erp_toggle_agency_commission', industryTag: 'Agency', name: 'Chia % hoa hồng theo chiến dịch', done: false },
+          { moduleId: 'erp_toggle_agency_freelancer', industryTag: 'Agency', name: 'Quản lý CTV & Freelancer theo task', done: false },
+          { moduleId: 'erp_toggle_construction_attendance', industryTag: 'Xây dựng', name: 'Chấm công đội thợ theo công trình', done: true },
+          { moduleId: 'erp_toggle_construction_safety', industryTag: 'Xây dựng', name: 'Quản lý chứng chỉ an toàn lao động', done: false },
+          { moduleId: 'erp_toggle_mfg_piecework', industryTag: 'Sản xuất', name: 'Lương sản phẩm theo công đoạn', done: false },
+          { moduleId: 'erp_toggle_mfg_3shifts', industryTag: 'Sản xuất', name: 'Chia ca kíp 3 ca (Ngày / Đêm)', done: false },
         ],
       },
       {
@@ -12277,39 +12243,39 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           {
             groupName: 'Lead & Pipeline Bán hàng',
             modules: [
-              { name: 'Quản lý Lead & Cơ hội (CRM)', done: false },
-              { name: 'Lịch hẹn & Nhật ký chăm sóc', done: false },
+              { moduleId: 'erp_crm_leads', name: 'Quản lý Lead & Cơ hội (CRM)', done: false },
+              { moduleId: 'erp_crm_activities', name: 'Lịch hẹn & Nhật ký chăm sóc', done: false },
             ],
           },
           {
             groupName: 'Báo giá, Đơn hàng & Hợp đồng',
             modules: [
-              { name: 'Đơn hàng, Báo giá & VietQR', done: true },
-              { name: 'Hợp đồng B2B & Theo dõi gia hạn', done: false },
+              { moduleId: 'orders', name: 'Đơn hàng, Báo giá & VietQR', done: true },
+              { moduleId: 'erp_sales_b2b_contracts', name: 'Hợp đồng B2B & Theo dõi gia hạn', done: false },
             ],
           },
           {
             groupName: 'Khách hàng & Công nợ',
             modules: [
-              { name: 'Khách hàng, Nhóm chiết khấu & Nợ DEB-', done: true },
-              { name: 'Hạn mức công nợ & Nhắc nợ quá hạn', done: false },
+              { moduleId: 'customers', name: 'Khách hàng, Nhóm chiết khấu & Nợ DEB-', done: true },
+              { moduleId: 'erp_sales_credit_limit', name: 'Hạn mức công nợ & Nhắc nợ quá hạn', done: false },
             ],
           },
           {
             groupName: 'Chính sách & Hậu mãi',
             modules: [
-              { name: 'Khuyến mãi, Hoa hồng Sales', done: true },
-              { name: 'Phiếu bảo hành, Đổi trả & Khiếu nại', done: false },
+              { moduleId: 'promotions', name: 'Khuyến mãi, Hoa hồng Sales', done: true },
+              { moduleId: 'erp_sales_warranty_rma', name: 'Phiếu bảo hành, Đổi trả & Khiếu nại', done: false },
             ],
           },
         ],
         industryToggles: [
-          { industryTag: 'Thương mại B2B', name: 'Bảng giá sỉ bậc thang theo SL', done: false },
-          { industryTag: 'Thương mại B2B', name: 'Quản lý đại lý & Khu vực phân phối', done: false },
-          { industryTag: 'Agency', name: 'Quản lý Brief, Retainer & Nghiệm thu', done: false },
-          { industryTag: 'Agency', name: 'Báo giá gói dịch vụ & Pitching', done: false },
-          { industryTag: 'Logistics', name: 'Báo giá cước tuyến & Khách gửi', done: true },
-          { industryTag: 'Logistics', name: 'Quản lý hợp đồng vận chuyển định kỳ', done: false },
+          { moduleId: 'erp_toggle_b2b_tier_pricing', industryTag: 'Thương mại B2B', name: 'Bảng giá sỉ bậc thang theo SL', done: false },
+          { moduleId: 'erp_toggle_b2b_distributors', industryTag: 'Thương mại B2B', name: 'Quản lý đại lý & Khu vực phân phối', done: false },
+          { moduleId: 'erp_toggle_agency_retainer', industryTag: 'Agency', name: 'Quản lý Brief, Retainer & Nghiệm thu', done: false },
+          { moduleId: 'erp_toggle_agency_pitching', industryTag: 'Agency', name: 'Báo giá gói dịch vụ & Pitching', done: false },
+          { moduleId: 'erp_toggle_logistics_freight_quote', industryTag: 'Logistics', name: 'Báo giá cước tuyến & Khách gửi', done: true },
+          { moduleId: 'erp_toggle_logistics_contracts', industryTag: 'Logistics', name: 'Quản lý hợp đồng vận chuyển định kỳ', done: false },
         ],
       },
       {
@@ -12319,41 +12285,41 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           {
             groupName: 'Mua hàng & Nhà cung cấp',
             modules: [
-              { name: 'Đề xuất mua (PR) & Đơn mua (PO)', done: false },
-              { name: 'So sánh báo giá & Công nợ NCC', done: true },
+              { moduleId: 'erp_proc_pr_po', name: 'Đề xuất mua (PR) & Đơn mua (PO)', done: false },
+              { moduleId: 'stock_in', name: 'So sánh báo giá & Công nợ NCC', done: true },
             ],
           },
           {
             groupName: 'Quản lý Kho & Tồn kho',
             modules: [
-              { name: 'Nhập–Xuất–Kiểm kho STK-', done: true },
-              { name: 'Chuyển kho nội bộ & Đa kho', done: false },
-              { name: 'Quản lý Số lô, HSD & Vị trí kệ', done: false },
+              { moduleId: 'stock_in', name: 'Nhập–Xuất–Kiểm kho STK-', done: true },
+              { moduleId: 'erp_inv_multi_transfer', name: 'Chuyển kho nội bộ & Đa kho', done: false },
+              { moduleId: 'toggle_quan_ly_so_lo_hsd', name: 'Quản lý Số lô, HSD & Vị trí kệ', done: false },
             ],
           },
           {
             groupName: 'Định mức & Sản xuất',
             modules: [
-              { name: 'Công thức BOM, NVL MAT- & Lệnh SX', done: true },
-              { name: 'Bán thành phẩm SEM- & Hao hụt', done: true },
-              { name: 'Tính giá thành sản xuất thực tế', done: false },
+              { moduleId: 'production', name: 'Công thức BOM, NVL MAT- & Lệnh SX', done: true },
+              { moduleId: 'materials', name: 'Bán thành phẩm SEM- & Hao hụt', done: true },
+              { moduleId: 'erp_mfg_actual_costing', name: 'Tính giá thành sản xuất thực tế', done: false },
             ],
           },
           {
             groupName: 'Giao nhận & Đối soát',
             modules: [
-              { name: 'Điều phối ĐVVC & Bàn giao hàng', done: true },
-              { name: 'Đối soát chênh lệch kiểm kê', done: true },
+              { moduleId: 'orders', name: 'Điều phối ĐVVC & Bàn giao hàng', done: true },
+              { moduleId: 'inventory', name: 'Đối soát chênh lệch kiểm kê', done: true },
             ],
           },
         ],
         industryToggles: [
-          { industryTag: 'Logistics', name: 'Điều phối xe, Chuyến & Bảo trì xe', done: false },
-          { industryTag: 'Logistics', name: 'Bảng kê hàng hóa & Đối soát COD', done: true },
-          { industryTag: 'Sản xuất', name: 'Kế hoạch MRP & Lịch chạy máy', done: false },
-          { industryTag: 'Sản xuất', name: 'Kiểm soát chất lượng (QC) đầu ra', done: false },
-          { industryTag: 'Thương mại B2B', name: 'Nhập khẩu, Tờ khai & Phân bổ kho', done: false },
-          { industryTag: 'Thương mại B2B', name: 'Quản lý Serial / IMEI xuất nhập', done: false },
+          { moduleId: 'erp_toggle_logistics_fleet', industryTag: 'Logistics', name: 'Điều phối xe, Chuyến & Bảo trì xe', done: false },
+          { moduleId: 'erp_toggle_logistics_cod_manifest', industryTag: 'Logistics', name: 'Bảng kê hàng hóa & Đối soát COD', done: true },
+          { moduleId: 'erp_toggle_mfg_mrp', industryTag: 'Sản xuất', name: 'Kế hoạch MRP & Lịch chạy máy', done: false },
+          { moduleId: 'erp_toggle_mfg_qc', industryTag: 'Sản xuất', name: 'Kiểm soát chất lượng (QC) đầu ra', done: false },
+          { moduleId: 'erp_toggle_b2b_import_customs', industryTag: 'Thương mại B2B', name: 'Nhập khẩu, Tờ khai & Phân bổ kho', done: false },
+          { moduleId: 'toggle_imei_serial_bao_hanh', industryTag: 'Thương mại B2B', name: 'Quản lý Serial / IMEI xuất nhập', done: false },
         ],
       },
       {
@@ -12363,39 +12329,39 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           {
             groupName: 'Phê duyệt & Văn bản',
             modules: [
-              { name: 'Quy trình duyệt & Đề xuất đa cấp', done: false },
-              { name: 'Lưu trữ Công văn, Hợp đồng & Con dấu', done: false },
+              { moduleId: 'erp_admin_approvals', name: 'Quy trình duyệt & Đề xuất đa cấp', done: false },
+              { moduleId: 'erp_admin_documents', name: 'Lưu trữ Công văn, Hợp đồng & Con dấu', done: false },
             ],
           },
           {
             groupName: 'Giao việc & Vận hành',
             modules: [
-              { name: 'Giao việc phòng ban & Checklist', done: false },
-              { name: 'Ticket nội bộ & Thông báo toàn cty', done: true },
+              { moduleId: 'erp_admin_tasks', name: 'Giao việc phòng ban & Checklist', done: false },
+              { moduleId: 'support_tickets', name: 'Ticket nội bộ & Thông báo toàn cty', done: true },
             ],
           },
           {
             groupName: 'Tài sản & Văn phòng phẩm',
             modules: [
-              { name: 'Cấp phát Tài sản, Thiết bị & Bảo trì', done: false },
-              { name: 'Quản lý VPP, Đặt phòng & Xe công', done: false },
+              { moduleId: 'erp_admin_assets', name: 'Cấp phát Tài sản, Thiết bị & Bảo trì', done: false },
+              { moduleId: 'erp_admin_supplies', name: 'Quản lý VPP, Đặt phòng & Xe công', done: false },
             ],
           },
           {
             groupName: 'Quy chuẩn & Kiểm soát',
             modules: [
-              { name: 'Kho Quy trình SOP & Biểu mẫu chuẩn', done: false },
-              { name: 'Nhật ký hệ thống LOG- & Đa chi nhánh', done: true },
+              { moduleId: 'erp_admin_sop', name: 'Kho Quy trình SOP & Biểu mẫu chuẩn', done: false },
+              { moduleId: 'account_rbac', name: 'Nhật ký hệ thống LOG- & Đa chi nhánh', done: true },
             ],
           },
         ],
         industryToggles: [
-          { industryTag: 'Agency', name: 'Lịch sản xuất nội dung & KPI phòng', done: false },
-          { industryTag: 'Agency', name: 'Quản lý thiết bị quay chụp & Studio', done: false },
-          { industryTag: 'Xây dựng', name: 'Hồ sơ pháp lý, An toàn lao động', done: false },
-          { industryTag: 'Xây dựng', name: 'Cấp phát bảo hộ & Máy công trình', done: false },
-          { industryTag: 'Sản xuất', name: 'Hồ sơ PCCC, Môi trường & Bảo trì máy', done: false },
-          { industryTag: 'Sản xuất', name: 'Kiểm định thiết bị & An toàn xưởng', done: false },
+          { moduleId: 'erp_toggle_agency_content_cal', industryTag: 'Agency', name: 'Lịch sản xuất nội dung & KPI phòng', done: false },
+          { moduleId: 'erp_toggle_agency_studio_gear', industryTag: 'Agency', name: 'Quản lý thiết bị quay chụp & Studio', done: false },
+          { moduleId: 'erp_toggle_construction_compliance', industryTag: 'Xây dựng', name: 'Hồ sơ pháp lý, An toàn lao động', done: false },
+          { moduleId: 'erp_toggle_construction_ppe', industryTag: 'Xây dựng', name: 'Cấp phát bảo hộ & Máy công trình', done: false },
+          { moduleId: 'erp_toggle_mfg_fire_safety', industryTag: 'Sản xuất', name: 'Hồ sơ PCCC, Môi trường & Bảo trì máy', done: false },
+          { moduleId: 'erp_toggle_mfg_equipment_audit', industryTag: 'Sản xuất', name: 'Kiểm định thiết bị & An toàn xưởng', done: false },
         ],
       },
       {
@@ -12405,37 +12371,37 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           {
             groupName: 'Ngân sách & Quảng cáo',
             modules: [
-              { name: 'Quản lý Ngân sách Ads (FB/TikTok)', done: false },
-              { name: 'Đo ROI chiến dịch, CPA & ROAS', done: false },
+              { moduleId: 'erp_mkt_ads_budget', name: 'Quản lý Ngân sách Ads (FB/TikTok)', done: false },
+              { moduleId: 'erp_mkt_roi', name: 'Đo ROI chiến dịch, CPA & ROAS', done: false },
             ],
           },
           {
             groupName: 'Content & Thương hiệu',
             modules: [
-              { name: 'Lịch đăng bài & Kho tài nguyên Content', done: false },
-              { name: 'Duyệt ấn phẩm, Banner & Brand Kit', done: false },
+              { moduleId: 'erp_mkt_content_calendar', name: 'Lịch đăng bài & Kho tài nguyên Content', done: false },
+              { moduleId: 'erp_mkt_brand_kit', name: 'Duyệt ấn phẩm, Banner & Brand Kit', done: false },
             ],
           },
           {
             groupName: 'KOC/KOL & Sự kiện',
             modules: [
-              { name: 'Booking KOC/KOL & Nghiệm thu bài', done: false },
-              { name: 'Tổ chức Sự kiện, Workshop & Tài trợ', done: false },
+              { moduleId: 'erp_mkt_kol_booking', name: 'Booking KOC/KOL & Nghiệm thu bài', done: false },
+              { moduleId: 'erp_mkt_events', name: 'Tổ chức Sự kiện, Workshop & Tài trợ', done: false },
             ],
           },
           {
             groupName: 'Phễu & Chuyển đổi',
             modules: [
-              { name: 'Link Tracking, UTM & QR Chiến dịch', done: false },
-              { name: 'Đẩy Lead nóng tự động về Sales', done: false },
+              { moduleId: 'erp_mkt_utm_qr', name: 'Link Tracking, UTM & QR Chiến dịch', done: false },
+              { moduleId: 'erp_mkt_lead_routing', name: 'Đẩy Lead nóng tự động về Sales', done: false },
             ],
           },
         ],
         industryToggles: [
-          { industryTag: 'Agency', name: 'Báo cáo hiệu suất kênh cho Khách', done: false },
-          { industryTag: 'Agency', name: 'Quản lý tài khoản Ads đa khách hàng', done: false },
-          { industryTag: 'Thương mại B2B', name: 'Lead sự kiện, Hội chợ & Hội thảo B2B', done: false },
-          { industryTag: 'Thương mại B2B', name: 'Catalogue điện tử & Tài liệu Sales', done: false },
+          { moduleId: 'erp_toggle_agency_client_report', industryTag: 'Agency', name: 'Báo cáo hiệu suất kênh cho Khách', done: false },
+          { moduleId: 'erp_toggle_agency_ad_accounts', industryTag: 'Agency', name: 'Quản lý tài khoản Ads đa khách hàng', done: false },
+          { moduleId: 'erp_toggle_b2b_trade_events', industryTag: 'Thương mại B2B', name: 'Lead sự kiện, Hội chợ & Hội thảo B2B', done: false },
+          { moduleId: 'erp_toggle_b2b_sales_catalogue', industryTag: 'Thương mại B2B', name: 'Catalogue điện tử & Tài liệu Sales', done: false },
         ],
       },
       {
@@ -12445,37 +12411,37 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           {
             groupName: 'Lập kế hoạch & WBS',
             modules: [
-              { name: 'Phân rã hạng mục (WBS) & Mốc giao', done: false },
-              { name: 'Phân công Task, Phụ thuộc & Deadline', done: false },
+              { moduleId: 'erp_pm_wbs', name: 'Phân rã hạng mục (WBS) & Mốc giao', done: false },
+              { moduleId: 'erp_pm_dependencies', name: 'Phân công Task, Phụ thuộc & Deadline', done: false },
             ],
           },
           {
             groupName: 'Nguồn lực & Thời gian',
             modules: [
-              { name: 'Timesheet nhân sự theo từng dự án', done: false },
-              { name: 'Cảnh báo quá tải & Trễ tiến độ', done: false },
+              { moduleId: 'erp_pm_timesheet', name: 'Timesheet nhân sự theo từng dự án', done: false },
+              { moduleId: 'erp_pm_workload', name: 'Cảnh báo quá tải & Trễ tiến độ', done: false },
             ],
           },
           {
             groupName: 'Nghiệm thu & Thanh toán',
             modules: [
-              { name: 'Nghiệm thu từng đợt & Biên bản', done: false },
-              { name: 'Đề nghị thanh toán theo tiến độ', done: false },
+              { moduleId: 'erp_pm_acceptance', name: 'Nghiệm thu từng đợt & Biên bản', done: false },
+              { moduleId: 'erp_pm_milestone_billing', name: 'Đề nghị thanh toán theo tiến độ', done: false },
             ],
           },
           {
             groupName: 'Rủi ro & Tài liệu',
             modules: [
-              { name: 'Theo dõi Vấn đề, Phát sinh & Rủi ro', done: false },
-              { name: 'Lưu trữ hồ sơ & Tài liệu bàn giao', done: false },
+              { moduleId: 'erp_pm_risks', name: 'Theo dõi Vấn đề, Phát sinh & Rủi ro', done: false },
+              { moduleId: 'erp_pm_handover_docs', name: 'Lưu trữ hồ sơ & Tài liệu bàn giao', done: false },
             ],
           },
         ],
         industryToggles: [
-          { industryTag: 'Agency', name: 'Quản lý Sprint & Phê duyệt Creative', done: false },
-          { industryTag: 'Agency', name: 'Theo dõi Retainer & Số giờ còn lại', done: false },
-          { industryTag: 'Xây dựng', name: 'Nhật ký công trình & Nghiệm thu khối lượng', done: false },
-          { industryTag: 'Xây dựng', name: 'Quản lý thầu phụ & Tạm ứng vật tư', done: false },
+          { moduleId: 'erp_toggle_agency_sprints', industryTag: 'Agency', name: 'Quản lý Sprint & Phê duyệt Creative', done: false },
+          { moduleId: 'erp_toggle_agency_retainer_hours', industryTag: 'Agency', name: 'Theo dõi Retainer & Số giờ còn lại', done: false },
+          { moduleId: 'erp_toggle_construction_site_log', industryTag: 'Xây dựng', name: 'Nhật ký công trình & Nghiệm thu khối lượng', done: false },
+          { moduleId: 'erp_toggle_construction_subcontractor', industryTag: 'Xây dựng', name: 'Quản lý thầu phụ & Tạm ứng vật tư', done: false },
         ],
       },
       {
@@ -12485,38 +12451,38 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           {
             groupName: 'Tài chính & Dòng tiền',
             modules: [
-              { name: 'Dashboard Dòng tiền & P&L toàn cty', done: true },
-              { name: 'Công nợ Phải thu DEB- / Phải trả NCC', done: true },
-              { name: 'Dự báo dòng tiền & Xuất dữ liệu MISA', done: false },
+              { moduleId: 'report', name: 'Dashboard Dòng tiền & P&L toàn cty', done: true },
+              { moduleId: 'cashbook', name: 'Công nợ Phải thu DEB- / Phải trả NCC', done: true },
+              { moduleId: 'erp_exec_cash_forecast', name: 'Dự báo dòng tiền & Xuất dữ liệu MISA', done: false },
             ],
           },
           {
             groupName: 'Hiệu suất & Mục tiêu',
             modules: [
-              { name: 'OKR / KPI tất cả Phòng ban', done: false },
-              { name: 'So sánh Hiệu suất theo Chi nhánh', done: true },
+              { moduleId: 'erp_exec_okr', name: 'OKR / KPI tất cả Phòng ban', done: false },
+              { moduleId: 'settings', name: 'So sánh Hiệu suất theo Chi nhánh', done: true },
             ],
           },
           {
             groupName: 'Phê duyệt & Ký số',
             modules: [
-              { name: 'Duyệt chi, PO & Hợp đồng giá trị lớn', done: false },
-              { name: 'Phê duyệt Đề xuất nhân sự & Tăng lương', done: false },
+              { moduleId: 'erp_exec_signoff', name: 'Duyệt chi, PO & Hợp đồng giá trị lớn', done: false },
+              { moduleId: 'erp_exec_hr_approvals', name: 'Phê duyệt Đề xuất nhân sự & Tăng lương', done: false },
             ],
           },
           {
             groupName: 'Kiểm soát rủi ro',
             modules: [
-              { name: 'Nhật ký hệ thống LOG- đa chi nhánh', done: true },
-              { name: 'Cảnh báo thất thoát kho & Chênh lệch ca', done: true },
+              { moduleId: 'account_rbac', name: 'Nhật ký hệ thống LOG- đa chi nhánh', done: true },
+              { moduleId: 'shifts', name: 'Cảnh báo thất thoát kho & Chênh lệch ca', done: true },
             ],
           },
         ],
         industryToggles: [
-          { industryTag: 'Logistics', name: 'Lãi lỗ theo Đầu xe & Tuyến chạy', done: false },
-          { industryTag: 'Logistics', name: 'Kiểm soát định mức nhiên liệu & Cước', done: false },
-          { industryTag: 'Sản xuất', name: 'Hiệu suất xưởng & Giá vốn thành phẩm', done: true },
-          { industryTag: 'Sản xuất', name: 'Tỷ lệ hao hụt NVL & Năng suất chuyền', done: false },
+          { moduleId: 'erp_toggle_logistics_fleet_pnl', industryTag: 'Logistics', name: 'Lãi lỗ theo Đầu xe & Tuyến chạy', done: false },
+          { moduleId: 'erp_toggle_logistics_fuel_norm', industryTag: 'Logistics', name: 'Kiểm soát định mức nhiên liệu & Cước', done: false },
+          { moduleId: 'production', industryTag: 'Sản xuất', name: 'Hiệu suất xưởng & Giá vốn thành phẩm', done: true },
+          { moduleId: 'erp_toggle_mfg_scrap_rate', industryTag: 'Sản xuất', name: 'Tỷ lệ hao hụt NVL & Năng suất chuyền', done: false },
         ],
       },
     ];
@@ -12530,11 +12496,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         audience: 'Nữ giới',
         pricing: 'Free + Gold 19k',
         features: [
-          'Dự đoán ngày kinh, rụng trứng & cửa sổ thụ thai',
-          'Nhắc trước 3 ngày qua thông báo chủ động',
-          'Chạm nhanh ghi triệu chứng, đau bụng, tâm trạng',
-          'Thống kê độ đều/lệch chu kỳ 6–12 tháng',
-          'Gold: Khóa mã riêng tư & xuất báo cáo 6 tháng',
+          { moduleId: 'app_638491_cycle_predict', name: 'Dự đoán ngày kinh, rụng trứng & cửa sổ thụ thai', status: 'plan' },
+          { moduleId: 'app_638491_reminder', name: 'Nhắc trước 3 ngày qua thông báo chủ động', status: 'plan' },
+          { moduleId: 'app_638491_symptom_log', name: 'Chạm nhanh ghi triệu chứng, đau bụng, tâm trạng', status: 'plan' },
+          { moduleId: 'app_638491_cycle_stats', name: 'Thống kê độ đều/lệch chu kỳ 6–12 tháng', status: 'plan' },
+          { moduleId: 'app_638491_gold_privacy', name: 'Gold: Khóa mã riêng tư & xuất báo cáo 6 tháng', status: 'plan' },
         ],
       },
       {
@@ -12545,11 +12511,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         audience: 'Gia đình',
         pricing: 'Free + Gold 19k',
         features: [
-          'Nhắc uống thuốc Sáng–Trưa–Tối kèm ảnh vỉ thuốc',
-          'Ghi huyết áp, nhịp tim, đường huyết thành biểu đồ',
-          'Cảnh báo đỏ khi chỉ số vượt ngưỡng an toàn',
-          'Lưu tên bác sĩ, bệnh viện & lịch tái khám',
-          'Gold: Con cái theo dõi từ xa trên máy mình',
+          { moduleId: 'app_915274_med_schedule', name: 'Nhắc uống thuốc Sáng–Trưa–Tối kèm ảnh vỉ thuốc', status: 'plan' },
+          { moduleId: 'app_915274_vitals_chart', name: 'Ghi huyết áp, nhịp tim, đường huyết thành biểu đồ', status: 'plan' },
+          { moduleId: 'app_915274_threshold_alert', name: 'Cảnh báo đỏ khi chỉ số vượt ngưỡng an toàn', status: 'plan' },
+          { moduleId: 'app_915274_doctor_visit', name: 'Lưu tên bác sĩ, bệnh viện & lịch tái khám', status: 'plan' },
+          { moduleId: 'app_915274_gold_family_sync', name: 'Gold: Con cái theo dõi từ xa trên máy mình', status: 'plan' },
         ],
       },
       {
@@ -12560,11 +12526,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         audience: 'Tích sản cá nhân',
         pricing: 'Free + Gold 19k',
         features: [
-          'Ghi 0.1 chỉ, 1 chỉ, 10 chỉ (9999 / SJC / 610)',
-          'Lưu tên tiệm vàng để bán lại không mất giá',
-          'Ghi tiền công chế tác & ảnh tem hóa đơn',
-          'Tính tổng số chỉ, giá vốn TB & lời/lỗ hiện tại',
-          'Gold: Khóa mã riêng tư & theo dõi nhiều loại',
+          { moduleId: 'app_482195_gold_units', name: 'Ghi 0.1 chỉ, 1 chỉ, 10 chỉ (9999 / SJC / 610)', status: 'plan' },
+          { moduleId: 'app_482195_shop_note', name: 'Lưu tên tiệm vàng để bán lại không mất giá', status: 'plan' },
+          { moduleId: 'app_482195_craft_receipt', name: 'Ghi tiền công chế tác & ảnh tem hóa đơn', status: 'plan' },
+          { moduleId: 'app_482195_avg_cost_pnl', name: 'Tính tổng số chỉ, giá vốn TB & lời/lỗ hiện tại', status: 'plan' },
+          { moduleId: 'app_482195_gold_multi_type', name: 'Gold: Khóa mã riêng tư & theo dõi nhiều loại', status: 'plan' },
         ],
       },
       {
@@ -12575,11 +12541,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         audience: 'Người chơi hụi',
         pricing: 'Free + Gold 19k',
         features: [
-          'Theo dõi nhiều dây hụi ngày/tuần/tháng',
-          'Phân biệt hụi sống vs hụi chết (đã hốt)',
-          'Nhắc đúng ngày đóng & tổng tiền cần đóng',
-          'Tính lãi/lỗ thực tế từng dây hụi rõ ràng',
-          'Gold: Quản lý nhiều dây & link đối chiếu',
+          { moduleId: 'app_735820_hui_cycles', name: 'Theo dõi nhiều dây hụi ngày/tuần/tháng', status: 'plan' },
+          { moduleId: 'app_735820_alive_dead', name: 'Phân biệt hụi sống vs hụi chết (đã hốt)', status: 'plan' },
+          { moduleId: 'app_735820_due_reminder', name: 'Nhắc đúng ngày đóng & tổng tiền cần đóng', status: 'plan' },
+          { moduleId: 'app_735820_hui_pnl', name: 'Tính lãi/lỗ thực tế từng dây hụi rõ ràng', status: 'plan' },
+          { moduleId: 'app_735820_gold_share_link', name: 'Gold: Quản lý nhiều dây & link đối chiếu', status: 'plan' },
         ],
       },
       {
@@ -12590,11 +12556,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         audience: 'Gia đình / Cá nhân',
         pricing: 'Free + Gold 19k',
         features: [
-          'Ghi ai mừng mình & mình đi mừng ai',
-          'Truy xuất đối ứng 2 chiều theo tên/nhóm bạn',
-          'Nhắc sinh nhật, thôi nôi, đám cưới sắp tới',
-          'Thống kê tổng chi đi tiệc theo năm',
-          'Gold: Đồng bộ 2 vợ chồng cùng xem',
+          { moduleId: 'app_391648_gift_ledger', name: 'Ghi ai mừng mình & mình đi mừng ai', status: 'plan' },
+          { moduleId: 'app_391648_reciprocal_lookup', name: 'Truy xuất đối ứng 2 chiều theo tên/nhóm bạn', status: 'plan' },
+          { moduleId: 'app_391648_event_reminder', name: 'Nhắc sinh nhật, thôi nôi, đám cưới sắp tới', status: 'plan' },
+          { moduleId: 'app_391648_annual_stats', name: 'Thống kê tổng chi đi tiệc theo năm', status: 'plan' },
+          { moduleId: 'app_391648_gold_couple_sync', name: 'Gold: Đồng bộ 2 vợ chồng cùng xem', status: 'plan' },
         ],
       },
       {
@@ -12605,11 +12571,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         audience: 'Nhóm bạn / Gia đình',
         pricing: 'Free + Gold 19k',
         features: [
-          'Lập lịch trình (Agenda) theo ngày/giờ & checklist',
-          'Ghi nhanh ai đã chi tiền ăn/vé/khách sạn',
-          'Thuật toán Min-Cash-Flow ít lệnh CK nhất',
-          'Tạo mã VietQR cá nhân thu tiền 1 chạm',
-          'Gold: Gửi link lịch trình chung & xuất PDF',
+          { moduleId: 'app_842519_agenda', name: 'Lập lịch trình (Agenda) theo ngày/giờ & checklist', status: 'plan' },
+          { moduleId: 'app_842519_expense_log', name: 'Ghi nhanh ai đã chi tiền ăn/vé/khách sạn', status: 'plan' },
+          { moduleId: 'app_842519_min_cashflow', name: 'Thuật toán Min-Cash-Flow ít lệnh CK nhất', status: 'plan' },
+          { moduleId: 'app_842519_vietqr_split', name: 'Tạo mã VietQR cá nhân thu tiền 1 chạm', status: 'plan' },
+          { moduleId: 'app_842519_gold_pdf_export', name: 'Gold: Gửi link lịch trình chung & xuất PDF', status: 'plan' },
         ],
       },
       {
@@ -12620,11 +12586,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         audience: 'Gia đình',
         pricing: 'Free + Gold 19k',
         features: [
-          'Quy đổi Âm ↔ Dương chuẩn thiên văn UTC+7',
-          'Nhắc ngày Giỗ, Rằm, Mùng 1 trước 3–7 ngày',
-          'Checklist đồ cúng & mâm cỗ từng năm',
-          'Lưu ghi chú chi phí & người tham dự',
-          'Gold: Đồng bộ nhắc lịch cho cả gia đình',
+          { moduleId: 'app_519304_lunar_convert', name: 'Quy đổi Âm ↔ Dương chuẩn thiên văn UTC+7', status: 'plan' },
+          { moduleId: 'app_519304_ritual_remind', name: 'Nhắc ngày Giỗ, Rằm, Mùng 1 trước 3–7 ngày', status: 'plan' },
+          { moduleId: 'app_519304_offering_checklist', name: 'Checklist đồ cúng & mâm cỗ từng năm', status: 'plan' },
+          { moduleId: 'app_519304_cost_attendees', name: 'Lưu ghi chú chi phí & người tham dự', status: 'plan' },
+          { moduleId: 'app_519304_gold_family_remind', name: 'Gold: Đồng bộ nhắc lịch cho cả gia đình', status: 'plan' },
         ],
       },
       {
@@ -12635,11 +12601,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         audience: 'Cặp đôi sắp cưới',
         pricing: 'Free + Gold 19k',
         features: [
-          'Dự toán chi phí cưới vs chi thực tế',
-          'Danh sách khách mời 2 họ & tình trạng gửi thiệp',
-          'Sơ đồ chia bàn tiệc theo nhóm khách',
-          'Checklist mốc 6 tháng → ngày cưới',
-          'Gold: Cô dâu & chú rể chỉnh chung real-time',
+          { moduleId: 'app_264781_budget_vs_actual', name: 'Dự toán chi phí cưới vs chi thực tế', status: 'plan' },
+          { moduleId: 'app_264781_guest_invites', name: 'Danh sách khách mời 2 họ & tình trạng gửi thiệp', status: 'plan' },
+          { moduleId: 'app_264781_table_seating', name: 'Sơ đồ chia bàn tiệc theo nhóm khách', status: 'plan' },
+          { moduleId: 'app_264781_timeline_6m', name: 'Checklist mốc 6 tháng → ngày cưới', status: 'plan' },
+          { moduleId: 'app_264781_gold_realtime_edit', name: 'Gold: Cô dâu & chú rể chỉnh chung real-time', status: 'plan' },
         ],
       },
       {
@@ -12650,11 +12616,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         audience: 'Sinh viên ĐH',
         pricing: 'Free + Gold 19k',
         features: [
-          'Nhập môn học, số tín chỉ & điểm thành phần',
-          'Quy đổi chuẩn thang điểm 10 ↔ thang 4',
-          'Tính điểm tối thiểu cần đạt để qua môn / GPA',
-          'Đếm tín chỉ tích lũy vs tín chỉ còn thiếu',
-          'Gold: Lưu trọn 4–5 năm & xuất bảng điểm PDF',
+          { moduleId: 'app_673912_course_scores', name: 'Nhập môn học, số tín chỉ & điểm thành phần', status: 'plan' },
+          { moduleId: 'app_673912_scale_convert', name: 'Quy đổi chuẩn thang điểm 10 ↔ thang 4', status: 'plan' },
+          { moduleId: 'app_673912_target_gpa', name: 'Tính điểm tối thiểu cần đạt để qua môn / GPA', status: 'plan' },
+          { moduleId: 'app_673912_credit_progress', name: 'Đếm tín chỉ tích lũy vs tín chỉ còn thiếu', status: 'plan' },
+          { moduleId: 'app_673912_gold_transcript_pdf', name: 'Gold: Lưu trọn 4–5 năm & xuất bảng điểm PDF', status: 'plan' },
         ],
       },
       {
@@ -12665,11 +12631,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         audience: 'Nhóm đánh cầu / Pickleball',
         pricing: 'Free + Gold 19k',
         features: [
-          'Điểm danh thành viên cố định & khách vãng lai',
-          'Tự chia tiền sân + ống cầu theo người đi buổi đó',
-          'Tạo mã VietQR thu tiền 1 chạm gửi nhóm Zalo',
-          'Theo dõi quỹ nhóm & công nợ từng buổi',
-          'Gold: Quản lý nhiều sân & bốc thăm chia cặp',
+          { moduleId: 'app_904258_attendance', name: 'Điểm danh thành viên cố định & khách vãng lai', status: 'plan' },
+          { moduleId: 'app_904258_court_split', name: 'Tự chia tiền sân + ống cầu theo người đi buổi đó', status: 'plan' },
+          { moduleId: 'app_904258_vietqr_zalo', name: 'Tạo mã VietQR thu tiền 1 chạm gửi nhóm Zalo', status: 'plan' },
+          { moduleId: 'app_904258_club_fund', name: 'Theo dõi quỹ nhóm & công nợ từng buổi', status: 'plan' },
+          { moduleId: 'app_904258_gold_pair_draw', name: 'Gold: Quản lý nhiều sân & bốc thăm chia cặp', status: 'plan' },
         ],
       },
     ];
@@ -12860,8 +12826,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                           <span style="font-weight:600; color:#059669; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">${escapeHtml(app.pricing)}</span>
                         </div>
                         <div style="padding-top:6px; border-top:1px dashed #e2e8f0; display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; margin-top:2px;">
-                          <div style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:2px; line-height:1.3;">Tính năng (${app.features.length})</div>
-                          ${app.features.map((f) => `<div style="font-size:11.5px; font-weight:600; color:#d97706; line-height:1.4; margin-bottom:2px;">${escapeHtml(f)}</div>`).join('')}
+                          ${app.features.map((f) => {
+                            const feat = typeof f === 'string' ? { moduleId: `${app.code.toLowerCase()}_feat`, name: f, status: 'plan' } : f;
+                            const isDone = feat.status === 'done';
+                            const color = isDone ? '#059669' : '#d97706';
+                            const statusLabel = isDone ? 'Đã hoàn thành' : 'Kế hoạch';
+                            return `<div data-module-id="${escapeHtml(feat.moduleId || '')}" title="${escapeHtml(`${feat.moduleId || ''} • ${statusLabel}`)}" style="font-size:11.5px; font-weight:600; color:${color}; line-height:1.4; margin-bottom:2px;">${escapeHtml(feat.name)}</div>`;
+                          }).join('')}
                         </div>
                       </div>
                     </div>
@@ -12894,12 +12865,15 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   ? ind.l2Names
                   : (defaultInd && Array.isArray(defaultInd.l2Names) ? defaultInd.l2Names : []);
                 const unitText = ind.unit || bp.unit || 'Cái / Phần';
-                const doneFeatures = (Array.isArray(ind.doneFeatures) && ind.doneFeatures.length)
-                  ? ind.doneFeatures
-                  : ((defaultInd && Array.isArray(defaultInd.doneFeatures) && defaultInd.doneFeatures.length) ? defaultInd.doneFeatures : ['Full 8 Core chuẩn']);
-                const planFeatures = (Array.isArray(ind.planFeatures) && ind.planFeatures.length)
-                  ? ind.planFeatures
-                  : ((defaultInd && Array.isArray(defaultInd.planFeatures) && defaultInd.planFeatures.length) ? defaultInd.planFeatures : ['Mở rộng theo ngành']);
+                const featureRecords = (Array.isArray(ind.featureRecords) && ind.featureRecords.length)
+                  ? ind.featureRecords
+                  : ((defaultInd && Array.isArray(defaultInd.featureRecords) && defaultInd.featureRecords.length) ? defaultInd.featureRecords : []);
+                const doneRecords = featureRecords.length
+                  ? featureRecords.filter((r) => r && r.status === 'done')
+                  : (Array.isArray(ind.doneFeatures) ? ind.doneFeatures.map((name, idx) => ({ moduleId: `core_${idx + 1}`, name, status: 'done', kind: 'core' })) : []);
+                const planRecords = featureRecords.length
+                  ? featureRecords.filter((r) => r && r.status === 'plan')
+                  : (Array.isArray(ind.planFeatures) ? ind.planFeatures.map((name, idx) => ({ moduleId: `plan_${idx + 1}`, name, status: 'plan', kind: 'toggle' })) : []);
                 return `
                   <div class="wa-org-branch ${isRowFirst ? 'is-row-first' : ''} ${isRowLast ? 'is-row-last' : ''}" data-row-idx="${rowIdx}" style="display:flex; flex-direction:column; height:100%;">
                     <div class="wa-org-card" data-ind-acc-row="${rowIdx}" title="Nhấp vào thẻ để xem/ẩn danh sách Ngành Cấp 2" style="cursor:pointer; ${isReady ? '' : 'border: 1.5px dashed #f59e0b; '}flex:1; display:flex; flex-direction:column;">
@@ -12910,8 +12884,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                       <div class="wa-org-title" title="${escapeHtml(ind.name)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(ind.name)}</div>
                       <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0;">
                         <div style="display:flex; flex-direction:column; gap:2px; flex:1; min-width:0;">
-                          ${doneFeatures.map((feat) => `<div style="font-size:11.5px; font-weight:600; color:#059669; line-height:1.4;">${escapeHtml(feat)}</div>`).join('')}
-                          ${planFeatures.map((feat) => `<div style="font-size:11.5px; font-weight:600; color:#d97706; line-height:1.4;">${escapeHtml(feat)}</div>`).join('')}
+                          ${doneRecords.map((rec) => `<div data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(`${rec.moduleId || ''} • Đã có trong Core`)}" style="font-size:11.5px; font-weight:600; color:#059669; line-height:1.4;">${escapeHtml(rec.name)}</div>`).join('')}
+                          ${planRecords.map((rec) => `<div data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(`${rec.moduleId || ''} • Kế hoạch mở rộng`)}" style="font-size:11.5px; font-weight:600; color:#d97706; line-height:1.4;">${escapeHtml(rec.name)}</div>`).join('')}
                         </div>
                         <div class="wa-org-l2-body" style="padding-top: 6px; border-top: 1px solid #f1f5f9; margin-top: 4px;">
                           ${l2List.length > 0
@@ -12958,7 +12932,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                           <div>
                             <div style="font-size:13.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${escapeHtml(cg.groupName)}</div>
                             ${cg.modules.map((mod) => `
-                              <div style="font-size:11.5px; font-weight:600; color:${mod.done ? '#059669' : '#d97706'}; line-height:1.4; margin-bottom:2px;">
+                              <div data-module-id="${escapeHtml(mod.moduleId || '')}" title="${escapeHtml(`${mod.moduleId || ''} • ${mod.done ? 'Đã có trong Core' : 'Kế hoạch ERP'}`)}" style="font-size:11.5px; font-weight:600; color:${mod.done ? '#059669' : '#d97706'}; line-height:1.4; margin-bottom:2px;">
                                 ${escapeHtml(mod.name)}
                               </div>
                             `).join('')}
@@ -12982,7 +12956,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                                 <div>
                                   <div style="font-size:13.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${escapeHtml(ig.groupName)}</div>
                                   ${ig.modules.map((tg) => `
-                                    <div style="font-size:11.5px; font-weight:600; color:${tg.done ? '#059669' : '#d97706'}; line-height:1.4; margin-bottom:2px;">
+                                    <div data-module-id="${escapeHtml(tg.moduleId || '')}" title="${escapeHtml(`${tg.moduleId || ''} • ${tg.done ? 'Đã có trong Core' : 'Kế hoạch ERP'}`)}" style="font-size:11.5px; font-weight:600; color:${tg.done ? '#059669' : '#d97706'}; line-height:1.4; margin-bottom:2px;">
                                       ${escapeHtml(tg.name)}
                                     </div>
                                   `).join('')}
@@ -13002,98 +12976,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       </div>
     `;
 
-    const indTag = `TRỤC 1 • QUÁN / SHOP / XƯỞNG (${catalogIndustries.length} NHÓM • ${totalL2Count} L2)`;
-    const chunkSize = Math.max(1, Math.ceil(catalogIndustries.length / 3));
-    const hubSatellites = [
-      { angle: -152, radius: 270, color: '#059669', tag: indTag, title: `Nhóm 1–${chunkSize}`, lines: [catalogIndustries.slice(0, 4).map((i) => i.name).join(', '), catalogIndustries.slice(4, chunkSize).map((i) => i.name).join(', '), `${activeModsCount}/${totalMods} Module Core dùng chung`] },
-      { angle: -112, radius: 270, color: '#059669', tag: indTag, title: `Nhóm ${chunkSize + 1}–${chunkSize * 2}`, lines: [catalogIndustries.slice(chunkSize, chunkSize + 4).map((i) => i.name).join(', '), catalogIndustries.slice(chunkSize + 4, chunkSize * 2).map((i) => i.name).join(', '), `${activeModsCount}/${totalMods} Module Core dùng chung`] },
-      { angle: -68, radius: 270, color: '#059669', tag: indTag, title: `Nhóm ${chunkSize * 2 + 1}–${catalogIndustries.length}`, lines: [catalogIndustries.slice(chunkSize * 2, chunkSize * 2 + 4).map((i) => i.name).join(', '), catalogIndustries.slice(chunkSize * 2 + 4).map((i) => i.name).join(', '), `${activeModsCount}/${totalMods} Module Core dùng chung`] },
-      ...ADMIN_DEPARTMENTS.slice(0, 5).map((dept, i) => ({
-        angle: [-25, 12, 48, 90, 132][i],
-        radius: [290, 300, 290, 265, 285][i],
-        color: '#d97706',
-        tag: 'TRỤC 2 • CÔNG TY & PHÒNG BAN (GĐ 2)',
-        title: dept.name,
-        lines: (dept.coreGroups[0]?.modules || []).slice(0, 2).map((m) => m.name),
-      })),
-      { angle: 170, radius: 295, color: '#0284c7', tag: 'TRỤC 3 • KHO FILE SHEETS & MINI APP', title: 'Kho File & Mini App (/ecom)', lines: [`${allFileProds.length} File Sheets & Template`, `${ADMIN_MINI_WEBAPPS.length} Mini Web App Demo`] },
-      { angle: -180, radius: 295, color: '#7c3aed', tag: 'DỊCH VỤ MAY ĐO', title: 'Thiết kế hệ thống riêng', lines: ['custom.html • May đo DN', 'Chuẩn hóa quy trình & dữ liệu'] },
-    ];
-    // Spread 10 satellites evenly around 360deg (starting from top-left -144deg)
-    const hubAngles = [-144, -108, -72, -36, 0, 36, 72, 108, 144, 180];
-    const hubW = 1220;
-    const hubH = 740;
-    const cx = hubW / 2;
-    const cy = hubH / 2;
-    const ringR = 138;
-    const satRx = 420;
-    const satRy = 275;
-
-    const hubOrgHtml = `
-      <div class="wa-org-wrap">
-        <div style="position:relative; width:${hubW}px; height:${hubH}px; margin:0 auto; flex-shrink:0;">
-          <svg width="${hubW}" height="${hubH}" viewBox="0 0 ${hubW} ${hubH}" style="position:absolute; inset:0; pointer-events:none;">
-            <circle cx="${cx}" cy="${cy}" r="${ringR}" fill="none" stroke="#e2e8f0" stroke-width="3" />
-            <circle cx="${cx}" cy="${cy}" r="${ringR + 14}" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 5" />
-            ${hubSatellites.map((sat, idx) => {
-              const rad = (hubAngles[idx] * Math.PI) / 180;
-              const ox = cx + Math.cos(rad) * ringR;
-              const oy = cy + Math.sin(rad) * ringR;
-              const sx = cx + Math.cos(rad) * satRx;
-              const sy = cy + Math.sin(rad) * satRy;
-              return `
-                <line x1="${ox.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4" />
-                <circle cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="7" fill="${sat.color}" stroke="#ffffff" stroke-width="2.5" />
-              `;
-            }).join('')}
-          </svg>
-
-          <div class="wa-org-card is-root" style="position:absolute; left:${cx}px; top:${cy}px; transform:translate(-50%, -50%); width:212px; height:212px; border-radius:999px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:18px; border:2.5px solid #059669; z-index:4;">
-            <div style="font-size:10.5px; font-weight:700; color:#059669; letter-spacing:0.04em;">CORE ${escapeHtml(CORE_MASTER_VERSION)}</div>
-            <div style="font-family:'Montserrat','Inter',sans-serif; font-size:16px; font-weight:800; color:#0f172a; margin-top:4px; line-height:1.2;">FILE ĐI LÀM</div>
-            <div style="font-size:11.5px; font-weight:600; color:#475569; margin-top:6px; line-height:1.4;">${groupEntries.length} Phân hệ &bull; ${totalMods} Module<br/>Gmail &bull; VietQR &bull; Firestore</div>
-            <a href="/?industry=core" target="_blank" rel="noopener" style="margin-top:8px; font-size:11px; font-weight:700; color:#059669; text-decoration:none;">Mở Core ↗</a>
-          </div>
-
-          ${hubSatellites.map((sat, idx) => {
-            const rad = (hubAngles[idx] * Math.PI) / 180;
-            const sx = cx + Math.cos(rad) * satRx;
-            const sy = cy + Math.sin(rad) * satRy;
-            return `
-              <div class="wa-org-card" style="position:absolute; left:${sx.toFixed(1)}px; top:${sy.toFixed(1)}px; transform:translate(-50%, -50%); width:224px; padding:10px 12px; border-bottom:3px solid ${sat.color}; z-index:3;">
-                <div class="wa-org-code" style="font-size:9.5px; color:${sat.color}; font-weight:700;"><span>${escapeHtml(sat.tag)}</span></div>
-                <div class="wa-org-title" style="font-size:13px; margin-top:2px;">${escapeHtml(sat.title)}</div>
-                <div style="margin-top:5px; display:flex; flex-direction:column; gap:2px;">
-                  ${sat.lines.map(l => `<div style="font-size:11px; color:#475569; line-height:1.35;">• ${escapeHtml(l)}</div>`).join('')}
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    `;
-
-    const btnModeUnified = document.getElementById('btnOrgModeUnified');
-    const btnModeHub = document.getElementById('btnOrgModeHub');
-    const btnModeCore = document.getElementById('btnOrgModeCore');
-    if (btnModeUnified) {
-      btnModeUnified.textContent = `1 Core → ${catalogIndustries.length} Nhóm Ngành (${totalL2Count >= 200 ? '200+' : totalL2Count} Cấp 2)`;
-      btnModeUnified.style.background = orgChartMode === 'unified' ? '#059669' : '#fff';
-      btnModeUnified.style.color = orgChartMode === 'unified' ? '#fff' : '#475569';
-      btnModeUnified.onclick = () => { orgChartMode = 'unified'; renderMatrixPlanView(); };
-    }
-    if (btnModeHub) {
-      btnModeHub.style.background = orgChartMode === 'hub' ? '#059669' : '#fff';
-      btnModeHub.style.color = orgChartMode === 'hub' ? '#fff' : '#475569';
-      btnModeHub.onclick = () => { orgChartMode = 'hub'; renderMatrixPlanView(); };
-    }
-    if (btnModeCore) {
-      btnModeCore.textContent = `Chi tiết ${groupEntries.length} Phân hệ (${totalMods} module)`;
-      btnModeCore.style.background = orgChartMode === 'core' ? '#059669' : '#fff';
-      btnModeCore.style.color = orgChartMode === 'core' ? '#fff' : '#475569';
-      btnModeCore.onclick = () => { orgChartMode = 'core'; renderMatrixPlanView(); };
-    }
-    matrixPlanWrap.innerHTML = orgChartMode === 'core' ? coreOrgHtml : (orgChartMode === 'hub' ? hubOrgHtml : industryOrgHtml);
+    matrixPlanWrap.innerHTML = industryOrgHtml;
     const orgWrapEl = matrixPlanWrap.querySelector('.wa-org-wrap');
     if (orgWrapEl && !orgWrapEl.dataset.dragBound) {
       orgWrapEl.dataset.dragBound = '1';
@@ -15309,9 +15192,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   function switchMatrixView(mode) {
     const safeMode = mode === 'versions' ? 'versions' : 'plan';
     const cardWrap = document.getElementById('waMatrixCardWrap');
-    const subModeWrap = document.getElementById('waOrgSubModeWrap');
     if (cardWrap) cardWrap.style.display = safeMode === 'plan' ? 'none' : 'flex';
-    if (subModeWrap) subModeWrap.style.display = safeMode === 'plan' ? 'inline-flex' : 'none';
     if (matrixVersionsWrap) matrixVersionsWrap.style.display = safeMode === 'versions' ? 'block' : 'none';
     if (matrixPlanWrap) matrixPlanWrap.style.display = safeMode === 'plan' ? 'flex' : 'none';
     const pairs = [

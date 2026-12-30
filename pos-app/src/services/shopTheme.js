@@ -491,11 +491,9 @@ export function initBrandThemeSync() {
   if (typeof document === 'undefined' || typeof localStorage === 'undefined') return null;
   try {
     const lastWsId = String(localStorage.getItem(LAST_WS_STORAGE_KEY) || '').trim();
-    const candidateKeys = [];
-    if (lastWsId) {
-      candidateKeys.push(getBrandPrefsKey(lastWsId), getBrandStorageKey(lastWsId));
-    }
-    candidateKeys.push(getBrandPrefsKey('default'), STORAGE_KEY);
+    const candidateKeys = lastWsId
+      ? [getBrandPrefsKey(lastWsId), getBrandStorageKey(lastWsId)]
+      : [getBrandPrefsKey('default'), STORAGE_KEY];
     for (const key of candidateKeys) {
       const parsed = readBrandJson(key);
       if (parsed && parsed.themeId) {

@@ -31,9 +31,9 @@
           }
           var wsId = '';
           try { wsId = String(localStorage.getItem('fdl_last_ws_id') || '').trim(); } catch (e) {}
-          var keys = [];
-          if (wsId) keys.push('fdl_brand_prefs_' + wsId, 'fdl_shop_brand_v1_' + wsId);
-          keys.push('fdl_brand_prefs_default', 'fdl_shop_brand_v1');
+          var keys = wsId
+            ? ['fdl_brand_prefs_' + wsId, 'fdl_shop_brand_v1_' + wsId]
+            : ['fdl_brand_prefs_default', 'fdl_shop_brand_v1'];
           var matchedBrand = null;
           for (var i = 0; i < keys.length; i++) {
             var raw = null;
@@ -618,6 +618,12 @@
       .fdl-trial-modal.is-open {
         display: flex;
         flex-direction: column;
+        visibility: visible;
+        opacity: 1;
+        pointer-events: auto;
+      }
+      #fdlLoginModal {
+        z-index: 10020;
       }
       .fdl-trial-topbar {
         flex-shrink: 0;
@@ -3906,11 +3912,36 @@
     <script src="/__/firebase/init.js"></script>
     <script>
       (function () {
-        if (typeof firebase === 'undefined') return;
-        var auth = firebase.auth();
-        var db = firebase.firestore();
-        var provider = new firebase.auth.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
+        var hasFbApp = (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length > 0);
+        var auth = null;
+        var db = null;
+        var provider = null;
+        function ensureFbClients() {
+          var ready = (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length > 0);
+          if (!ready) return;
+          if (!auth && typeof firebase.auth === 'function') {
+            try {
+              auth = firebase.auth();
+              if (!provider && firebase.auth.GoogleAuthProvider) {
+                provider = new firebase.auth.GoogleAuthProvider();
+                provider.setCustomParameters({ prompt: 'select_account' });
+              }
+            } catch (e) {
+              auth = null;
+              provider = null;
+            }
+          }
+          if (!db && typeof firebase.firestore === 'function') {
+            try {
+              db = firebase.firestore();
+            } catch (e) {
+              db = null;
+            }
+          }
+        }
+        if (hasFbApp) {
+          ensureFbClients();
+        }
 
         var guestSec = document.getElementById('guestSection');
         var portalSec = document.getElementById('portalSection');
@@ -3932,11 +3963,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-<<<<<<< HEAD
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798567375788';
-=======
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798547246337';
->>>>>>> origin/main
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798594495664';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -4010,8 +4037,8 @@
           if (portalEmailSub) portalEmailSub.textContent = 'Gmail đang đăng nhập: ' + (user.email || '') + ' • Chọn phần mềm để làm việc';
 
           Promise.all([
-            db.collection('webapp_entitlements').doc(user.uid).get().catch(function () { return null; }),
-            db.collection('webapp_catalog').doc('core_modules').get().catch(function () { return null; })
+            db ? db.collection('webapp_entitlements').doc(user.uid).get().catch(function () { return null; }) : Promise.resolve(null),
+            db ? db.collection('webapp_catalog').doc('core_modules').get().catch(function () { return null; }) : Promise.resolve(null)
           ]).then(function (results) {
             var entSnap = results[0];
             var modSnap = results[1];
@@ -4040,11 +4067,12 @@
         }
 
         window.__FDL_BACK_TO_PORTAL__ = function () {
-          if (!auth.currentUser) {
+          var curUser = auth && auth.currentUser;
+          if (!curUser) {
             window.location.assign('/');
             return;
           }
-          loadPortalData(auth.currentUser);
+          loadPortalData(curUser);
           try {
             if (window.location.search) {
               window.history.replaceState({}, '', '/');
@@ -4053,23 +4081,24 @@
         };
 
         window.__FDL_BACK_TO_HOME__ = function () {
+          var curUser = auth && auth.currentUser;
           if (portalShell) portalShell.style.display = 'block';
           if (rootEl) rootEl.style.display = 'none';
           if (portalSec) portalSec.style.display = 'none';
           if (guestSec) guestSec.style.display = 'block';
-          if (auth.currentUser) {
+          if (curUser) {
             if (topLoginBtn) topLoginBtn.style.display = 'none';
             if (topRegisterBtn) topRegisterBtn.style.display = 'none';
             if (topUserBox) topUserBox.style.display = 'inline-flex';
-            if (topUserAvatar && auth.currentUser.photoURL) topUserAvatar.src = auth.currentUser.photoURL;
-            if (topUserName) topUserName.textContent = auth.currentUser.displayName || auth.currentUser.email || 'Chủ shop';
+            if (topUserAvatar && curUser.photoURL) topUserAvatar.src = curUser.photoURL;
+            if (topUserName) topUserName.textContent = curUser.displayName || curUser.email || 'Chủ shop';
           } else {
             if (topLoginBtn) topLoginBtn.style.display = 'inline-flex';
             if (topRegisterBtn) topRegisterBtn.style.display = 'inline-flex';
             if (topUserBox) topUserBox.style.display = 'none';
           }
           try {
-            window.history.replaceState({}, '', auth.currentUser ? '/?view=home' : '/');
+            window.history.replaceState({}, '', curUser ? '/?view=home' : '/');
           } catch (e) {}
         };
 
@@ -4193,6 +4222,11 @@
 
         function openLoginModal() {
           if (!loginModal) return;
+          var trialModalEl = document.getElementById('fdlTrialModal');
+          if (trialModalEl && trialModalEl.classList.contains('is-open')) {
+            trialModalEl.classList.remove('is-open');
+          }
+          window.__FDL_TRIAL_WIZARD_ACTIVE__ = false;
           switchLoginView('login');
           if (loginPassInput) loginPassInput.type = 'password';
           if (loginTogglePass) {
@@ -4242,17 +4276,26 @@
 
           var remember = !loginRememberChk || loginRememberChk.checked;
 
+          ensureFbClients();
+          if (!auth || typeof firebase === 'undefined' || !firebase.auth) {
+            setLoginError('Hệ thống đang kết nối lại dịch vụ đăng nhập, vui lòng tải lại trang hoặc thử lại sau giây lát.');
+            return;
+          }
+
           if (loginSubmitBtn) {
             loginSubmitBtn.disabled = true;
             loginSubmitBtn.querySelector('span').textContent = 'Đang đăng nhập...';
           }
 
-          var persistence = remember
-            ? firebase.auth.Auth.Persistence.LOCAL
-            : firebase.auth.Auth.Persistence.SESSION;
+          var persistence = (firebase.auth.Auth && firebase.auth.Auth.Persistence)
+            ? (remember ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION)
+            : (remember ? 'local' : 'session');
 
-          auth.setPersistence(persistence)
-            .catch(function () {})
+          var persistPromise = (typeof auth.setPersistence === 'function')
+            ? auth.setPersistence(persistence).catch(function () {})
+            : Promise.resolve();
+
+          persistPromise
             .then(function () {
               return auth.signInWithEmailAndPassword(parsed.primaryAuthEmail, password)
                 .catch(function (err) {
@@ -4396,6 +4439,11 @@
         if (loginGoogleBtn) {
           loginGoogleBtn.addEventListener('click', function () {
             setLoginError('');
+            ensureFbClients();
+            if (!auth || !provider || typeof auth.signInWithPopup !== 'function') {
+              setLoginError('Hệ thống đang kết nối lại dịch vụ đăng nhập, vui lòng tải lại trang hoặc thử lại sau giây lát.');
+              return;
+            }
             auth.signInWithPopup(provider)
               .then(function () {
                 closeLoginModal();
@@ -4411,10 +4459,15 @@
           });
         }
         if (loginToRegisterBtn) {
-          loginToRegisterBtn.addEventListener('click', function () {
+          loginToRegisterBtn.addEventListener('click', function (e) {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
             closeLoginModal();
-            var regBtn = document.getElementById('topRegisterBtn');
-            if (regBtn) regBtn.click();
+            if (typeof window.__FDL_OPEN_TRIAL__ === 'function') {
+              window.__FDL_OPEN_TRIAL__('retail_fnb');
+            } else {
+              var regBtn = document.getElementById('topRegisterBtn');
+              if (regBtn) regBtn.click();
+            }
           });
         }
         document.addEventListener('keydown', function (e) {
@@ -4512,8 +4565,18 @@
           'signup_modal'
         );
 
-        if (topLoginBtn) topLoginBtn.addEventListener('click', doLogin);
-        if (heroLoginBtn) heroLoginBtn.addEventListener('click', doLogin);
+        if (topLoginBtn) {
+          topLoginBtn.addEventListener('click', function (e) {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            doLogin();
+          });
+        }
+        if (heroLoginBtn) {
+          heroLoginBtn.addEventListener('click', function (e) {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            doLogin();
+          });
+        }
 
         /* ===== 4-STEP TRIAL ONBOARDING WIZARD CONTROLLER ===== */
         window.__FDL_TRIAL_WIZARD_ACTIVE__ = false;
@@ -4783,11 +4846,12 @@
           }
 
           function checkSlugAvailabilityOnce(slug) {
+            ensureFbClients();
             if (!slug || !db) return Promise.resolve({ state: 'idle' });
             return db.collection('shop_slugs').doc(slug).get().then(function (snap) {
               if (snap && snap.exists) {
                 var d = snap.data() || {};
-                var curUid = (auth.currentUser && auth.currentUser.uid) || '';
+                var curUid = (auth && auth.currentUser && auth.currentUser.uid) || '';
                 if (curUid && d.ownerUid === curUid) {
                   return { state: 'owned', msg: 'Tên miền hợp lệ (thuộc tài khoản của bạn)' };
                 }
@@ -4878,21 +4942,26 @@
 
           function openTrialModal(industryId) {
             if (!modal) return;
+            if (loginModal && loginModal.classList.contains('is-open')) {
+              closeLoginModal();
+            }
             window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
             showBoxError(errBox1, '');
             showBoxError(errBox3, '');
             wizardState.guest = false;
             selectIndustry(industryId || wizardState.industry || 'retail_fnb');
             syncSlugPreview();
+            var curUser = (auth && auth.currentUser) || null;
             var alreadySignedInSameSession =
-              auth.currentUser &&
+              curUser &&
               wizardState.email &&
-              auth.currentUser.email === wizardState.email;
+              curUser.email === wizardState.email;
             goToStep(alreadySignedInSameSession ? Math.max(2, Math.min(3, wizardState.step || 2)) : 1);
             modal.classList.add('is-open');
             document.documentElement.style.overflow = 'hidden';
             document.body.style.overflow = 'hidden';
           }
+          window.__FDL_OPEN_TRIAL__ = openTrialModal;
 
           function closeTrialModal() {
             if (!modal) return;
@@ -4905,7 +4974,8 @@
 
           if (closeBtn) closeBtn.addEventListener('click', closeTrialModal);
           if (trialToLoginBtn) {
-            trialToLoginBtn.addEventListener('click', function () {
+            trialToLoginBtn.addEventListener('click', function (e) {
+              if (e && typeof e.preventDefault === 'function') e.preventDefault();
               closeTrialModal();
               openLoginModal();
             });
@@ -4961,6 +5031,12 @@
 
             var phoneDigits = phoneClean.replace(/^\+84/, '0').replace(/\D/g, '');
             var authEmail = phoneDigits + '@phone.filedilam.vn';
+
+            ensureFbClients();
+            if (!auth || typeof auth.createUserWithEmailAndPassword !== 'function') {
+              showBoxError(errBox1, 'Hệ thống đang kết nối lại dịch vụ đăng nhập, vui lòng tải lại trang hoặc thử lại sau giây lát.');
+              return;
+            }
 
             window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
 
@@ -5044,6 +5120,11 @@
               showBoxError(errBox1, '');
               if (termsChk && !termsChk.checked) {
                 showBoxError(errBox1, 'Vui lòng đồng ý với Điều khoản sử dụng & Chính sách bảo mật trước khi tiếp tục.');
+                return;
+              }
+              ensureFbClients();
+              if (!auth || !provider || typeof auth.signInWithPopup !== 'function') {
+                showBoxError(errBox1, 'Hệ thống đang kết nối lại dịch vụ đăng nhập, vui lòng tải lại trang hoặc thử lại sau giây lát.');
                 return;
               }
               window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
@@ -5162,15 +5243,18 @@
                 }
 
                 var writePromise = Promise.resolve();
-                if (auth.currentUser && !wizardState.guest && res.state === 'available') {
+                if (auth && auth.currentUser && db && !wizardState.guest && res.state === 'available') {
                   var ind = wizardState.industry || 'retail_fnb';
                   var computedWsId = auth.currentUser.uid + '_pos' + (ind && ind !== 'retail_fnb' && ind !== 'core' ? ('_' + ind) : '');
+                  var createdVal = (typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue)
+                    ? firebase.firestore.FieldValue.serverTimestamp()
+                    : new Date();
                   writePromise = db.collection('shop_slugs').doc(shopSlug).set({
                     slug: shopSlug,
                     ownerUid: auth.currentUser.uid,
                     wsId: computedWsId,
                     shopName: shopName,
-                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    createdAt: createdVal
                   }).catch(function () {});
                 }
 
@@ -5299,24 +5383,26 @@
             });
           }
         })();
-        document.querySelectorAll('[data-login-trigger="1"]').forEach(function (el) {
+        Array.prototype.slice.call(document.querySelectorAll('[data-login-trigger="1"]')).forEach(function (el) {
           el.addEventListener('click', function (e) {
             e.preventDefault();
-            if (auth.currentUser) {
+            if (auth && auth.currentUser) {
               mountWebApp();
             } else {
               doLogin();
             }
           });
         });
-        document.querySelectorAll('[data-open-webapp="1"]').forEach(function (el) {
+        Array.prototype.slice.call(document.querySelectorAll('[data-open-webapp="1"]')).forEach(function (el) {
           el.addEventListener('click', function () {
             mountWebApp({ appId: 'pos', industry: 'retail_fnb', title: 'POS Bán hàng, Kho & Thu Chi' });
           });
         });
         if (topLogoutBtn) {
           topLogoutBtn.addEventListener('click', function () {
-            auth.signOut();
+            if (auth && typeof auth.signOut === 'function') {
+              auth.signOut();
+            }
           });
         }
 
@@ -5361,11 +5447,11 @@
           });
         }
 
-        auth.onAuthStateChanged(function (user) {
+        function handleAuthStateChanged(user) {
           if (window.__FDL_TRIAL_WIZARD_ACTIVE__) return;
 
           var params = new URLSearchParams(window.location.search || '');
-          var urlIndustry = params.get('industry');
+          var urlIndustry = (params.get('industry') || '').trim();
           var sParam = params.get('s');
           var shopParam = params.get('shop');
           var modeParam = params.get('mode');
@@ -5379,6 +5465,7 @@
                 shopCode: sParam || '',
                 shopSlug: shopParam || '',
                 industry: urlIndustry || '',
+                explicitIndustry: Boolean(urlIndustry),
                 initialTab: modeParam === 'pos' ? 'pos' : 'dashboard',
                 shopLogin: true
               });
@@ -5388,6 +5475,7 @@
               mountWebApp({
                 appId: 'pos',
                 industry: urlIndustry,
+                explicitIndustry: true,
                 initialTab: modeParam === 'pos' ? 'pos' : undefined,
                 guestTrial: true
               });
@@ -5419,12 +5507,15 @@
               shopLogin: false,
               guestTrial: false
             };
+            if (urlIndustry) {
+              launchCtx.explicitIndustry = true;
+            }
             if (modeParam === 'pos') {
               launchCtx.initialTab = 'pos';
             }
           } else {
             launchCtx = urlIndustry
-              ? { appId: 'pos', industry: urlIndustry }
+              ? { appId: 'pos', industry: urlIndustry, explicitIndustry: true }
               : savedCtx;
 
             if (modeParam === 'pos') {
@@ -5460,7 +5551,13 @@
           }
 
           loadPortalData(user);
-        });
+        }
+
+        if (auth && typeof auth.onAuthStateChanged === 'function') {
+          auth.onAuthStateChanged(handleAuthStateChanged);
+        } else {
+          handleAuthStateChanged(null);
+        }
 
         /* ===== SILKY EDITORIAL SMOOTH SCROLL & TOP PROGRESS HAIRLINE ===== */
         (function () {

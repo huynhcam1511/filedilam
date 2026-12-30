@@ -590,9 +590,9 @@ export default function SidebarNav({
   );
 
   const renderBottomSettingsAndFooter = () => (
-    <div className="shrink-0 bg-white">
+    <div className="mt-auto pt-2 shrink-0">
       {(showSettingsBtn || !user) && (
-        <div className="px-1.5 py-1.5 border-t border-slate-100 space-y-1">
+        <div className="pt-1.5 border-t border-slate-100 space-y-1">
           {showSettingsBtn && (
             <button
               type="button"
@@ -613,21 +613,30 @@ export default function SidebarNav({
                 />
                 <span className="truncate">Thiết lập</span>
               </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                {badgeSet.has('settings') && (
-                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
-                    Mới
-                  </span>
-                )}
-                <span className="text-[11px] font-light text-slate-400 tabular-nums shrink-0">
-                  {versionLabel}
-                </span>
-                {versionInfo?.hasUpdate && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
-                )}
-              </span>
             </button>
           )}
+          {(() => {
+            const industryName =
+              String(workspace?.customIndustryName || '').trim() ||
+              preset?.shortName ||
+              preset?.name ||
+              preset?.label ||
+              '';
+            const indCode = preset?.indCode ? `${preset.indCode} • ` : '';
+            return industryName ? (
+              <div
+                title={`${indCode}${industryName} • ${versionLabel}`}
+                className="px-2 pt-0.5 pb-1 flex items-center justify-between gap-2 text-[11px]"
+              >
+                <span className="font-normal text-slate-500 truncate min-w-0">
+                  {industryName}
+                </span>
+                <span className="font-light text-slate-400 tabular-nums shrink-0">
+                  {versionLabel}
+                </span>
+              </div>
+            ) : null;
+          })()}
           {!user && (
             <button
               type="button"
@@ -667,10 +676,10 @@ export default function SidebarNav({
         }`}
       >
         <div className="w-56 min-w-[14rem] h-full flex flex-col">
-          <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-1.5 py-2 space-y-2">
+          <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-1.5 py-2 flex flex-col gap-2">
             {renderAccordionList()}
+            {renderBottomSettingsAndFooter()}
           </div>
-          {renderBottomSettingsAndFooter()}
         </div>
       </aside>
 
@@ -706,11 +715,10 @@ export default function SidebarNav({
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-2 py-3 space-y-3">
+            <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-2 py-3 flex flex-col gap-3">
               {renderAccordionList()}
+              {renderBottomSettingsAndFooter()}
             </div>
-
-            {renderBottomSettingsAndFooter()}
           </aside>
         </div>
       )}

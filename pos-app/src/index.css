@@ -79,52 +79,49 @@ body.fdl-app-locked,
   scrollbar-width: none;
 }
 
-.fdl-thin-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
-}
-.fdl-thin-scroll::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-.fdl-thin-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.fdl-thin-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.45);
-  border-radius: 9999px;
-}
-.fdl-thin-scroll:hover::-webkit-scrollbar-thumb {
-  background-color: rgba(100, 116, 139, 0.65);
+@supports (-moz-appearance: none) {
+  .fdl-thin-scroll,
+  #root *,
+  html.fdl-app-locked,
+  body.fdl-app-locked {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
+  }
 }
 
-#root *,
-html.fdl-app-locked,
-body.fdl-app-locked {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
-}
+.fdl-thin-scroll::-webkit-scrollbar,
 #root *::-webkit-scrollbar,
 html.fdl-app-locked::-webkit-scrollbar,
 body.fdl-app-locked::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 3px;
+  height: 3px;
 }
+.fdl-thin-scroll::-webkit-scrollbar-button,
+#root *::-webkit-scrollbar-button,
+html.fdl-app-locked::-webkit-scrollbar-button,
+body.fdl-app-locked::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.fdl-thin-scroll::-webkit-scrollbar-track,
 #root *::-webkit-scrollbar-track,
 html.fdl-app-locked::-webkit-scrollbar-track,
 body.fdl-app-locked::-webkit-scrollbar-track {
   background: transparent;
 }
+.fdl-thin-scroll::-webkit-scrollbar-thumb,
 #root *::-webkit-scrollbar-thumb,
 html.fdl-app-locked::-webkit-scrollbar-thumb,
 body.fdl-app-locked::-webkit-scrollbar-thumb {
-  background: rgba(15, 23, 42, 0.16);
+  background: rgba(15, 23, 42, 0.14);
   border-radius: 9999px;
 }
+.fdl-thin-scroll:hover::-webkit-scrollbar-thumb,
 #root *::-webkit-scrollbar-thumb:hover,
 html.fdl-app-locked::-webkit-scrollbar-thumb:hover,
 body.fdl-app-locked::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 23, 42, 0.30);
+  background: rgba(15, 23, 42, 0.28);
 }
 
 html.fdl-app-locked,

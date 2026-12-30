@@ -2974,11 +2974,8 @@
       color: #f4f4f5 !important;
     }
     html.admin-dark .wa-org-card.is-root {
-      background: linear-gradient(135deg, #202024 0%, #1a2621 100%) !important;
-      border-color: rgba(52, 211, 153, 0.28) !important;
-    }
-    html.admin-dark .wa-org-card.is-root::before {
-      opacity: 0.25;
+      background: #202024 !important;
+      border-color: #2e2e34 !important;
     }
     html.admin-dark .pill-btn-group,
     html.admin-dark .saas-chart-tab-bar {
@@ -3072,9 +3069,7 @@
       border-color: #2e2e34 !important;
     }
     html.admin-dark #btnWaMatrixViewPlan[style*="background: #0f172a"],
-    html.admin-dark #btnWaMatrixViewVersions[style*="background: #0f172a"],
-    html.admin-dark #btnOrgModeUnified[style*="background:#0f172a"],
-    html.admin-dark #btnOrgModeCore[style*="background:#0f172a"] {
+    html.admin-dark #btnWaMatrixViewVersions[style*="background: #0f172a"] {
       background: #059669 !important;
       color: #ffffff !important;
     }
@@ -5408,11 +5403,6 @@
       <!-- MODULE 1: MA TRẬN 1 CORE → 27 NHÓM NGÀNH (200+ CẤP 2) -->
       <div id="webappMatrixTab" class="tab-pane" style="padding: 14px 24px 10px;">
         <div class="tab-header-bar" style="position: sticky; top: 0; z-index: 25; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0;">
-          <div id="waOrgSubModeWrap" style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
-            <button type="button" id="btnOrgModeUnified" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #059669; color: #fff; cursor: pointer;">1 Core &rarr; 27 Nhóm Ngành (200+ Cấp 2)</button>
-            <button type="button" id="btnOrgModeHub" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Tâm tròn Vệ tinh</button>
-            <button type="button" id="btnOrgModeCore" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 700; border: none; background: #fff; color: #475569; cursor: pointer;">Chi tiết 8 Core</button>
-          </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto;">
             <div style="display: inline-flex; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff;">
               <button type="button" id="btnWaMatrixViewPlan" style="padding: 6px 11px; font-size: 0.78rem; font-weight: 600; border: none; background: #0f172a; color: #fff; cursor: pointer;">Sơ đồ Org Chart</button>
@@ -5481,10 +5471,8 @@
           .wa-org-l2-body { display: none; flex-direction: column; gap: 4px; margin-top: 4px; }
           .wa-org-branch.is-row-open .wa-org-l2-body { display: flex; }
           html.admin-dark .wa-org-card:hover { box-shadow: 0 16px 32px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px #52525b !important; }
-          .wa-org-card.is-root { position: relative; width: 280px; overflow: hidden; background: radial-gradient(120% 95% at 12% 10%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0) 64%), radial-gradient(90% 90% at 88% 18%, rgba(167, 243, 208, 0.20) 0%, rgba(167, 243, 208, 0) 68%), radial-gradient(85% 85% at 75% 92%, rgba(110, 231, 183, 0.13) 0%, rgba(110, 231, 183, 0) 65%), radial-gradient(70% 80% at 18% 88%, rgba(236, 253, 245, 0.65) 0%, rgba(236, 253, 245, 0) 70%), linear-gradient(135deg, #ffffff 0%, #f7fcfa 55%, #eefaf4 100%); border-color: #bbf7d0; box-shadow: 0 6px 18px -4px rgba(5, 150, 105, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04); }
-          .wa-org-card.is-root::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)' opacity='0.55'/%3E%3C/svg%3E"); background-repeat: repeat; background-size: 180px 180px; mix-blend-mode: soft-light; opacity: 0.55; }
-          .wa-org-card.is-root > * { position: relative; z-index: 1; }
-          .wa-org-card.is-root:hover { transform: translateY(-3px); box-shadow: 0 14px 28px -8px rgba(5, 150, 105, 0.16), 0 4px 12px rgba(15, 23, 42, 0.08); }
+          .wa-org-card.is-root { position: relative; width: 280px; overflow: hidden; background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03); }
+          .wa-org-card.is-root:hover { transform: translateY(-3px); border-color: #cbd5e1; box-shadow: 0 14px 28px -8px rgba(15, 23, 42, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.06); }
           .wa-org-code { font-family: 'Inter', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: #64748b; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-variant-numeric: tabular-nums; }
           .wa-org-code > span { font-size: 11px; }
           .wa-org-code a { opacity: 0; pointer-events: none; transition: opacity 0.15s ease; font-size: 11px; }

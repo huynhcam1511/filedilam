@@ -46,7 +46,7 @@ import {
   saveSecurityConfig,
   setPosLockModeStorage,
 } from './services/auditLog';
-import { buildThemeCssVars, getShopTheme, initBrandThemeSync, LAST_WS_STORAGE_KEY, loadShopBrand, saveShopBrand } from './services/shopTheme';
+import { applyBrandCssVars, buildThemeCssVars, getShopTheme, initBrandThemeSync, LAST_WS_STORAGE_KEY, loadShopBrand, saveShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
 import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS, getDemoDataset, getExtraDemoCollections } from './services/demoData';
 import {
@@ -57,11 +57,13 @@ import {
   deleteWorkspaceSubdoc,
   ensureWorkspaceAndSeed,
   ensureWorkspaceShopCode,
+  fetchUserTelemetryFlags,
   fetchWeeklyFeedbackTelemetryDoneWeek,
   getWorkspaceId,
   incrementProActionUsage,
   isValidShopCode,
   loadDemoSubcollection,
+  markSpotlightTourSeenTelemetry,
   pickNewerSemver,
   reportClientError,
   resolveShopCodeOrSlug,
@@ -104,7 +106,7 @@ import MobileBottomBar from './components/MobileBottomBar';
 import OnboardingModal from './components/OnboardingModal';
 import PasswordConfirmDialog from './components/PasswordConfirmDialog';
 import ManagerPasscodeModal from './components/ManagerPasscodeModal';
-import SpotlightTour, { hasSeenTour } from './components/SpotlightTour';
+import SpotlightTour, { hasSeenTour, markTourSeen } from './components/SpotlightTour';
 import HelpChatDrawer from './components/HelpChatDrawer';
 import ChatCenterPage from './pages/ChatCenterPage';
 import WeeklyFeedbackModal from './components/WeeklyFeedbackModal';
@@ -156,6 +158,16 @@ class TabErrorBoundary extends React.Component {
     }
     return this.props.children;
   }
+}
+
+function isStaleDemoDocs(docsList, targetList, kind) {
+  if (!Array.isArray(docsList) || docsList.length === 0) return false;
+  if (!Array.isArray(targetList) || targetList.length === 0) return false;
+  if (!docsList.every((d) => isDemoRecordId(d?.id, kind))) return false;
+  const targetIds = new Set(targetList.map((x) => x.id));
+  if (docsList.some((d) => !targetIds.has(d.id))) return true;
+  const upgradeFloor = Math.max(1, Math.floor(targetList.length * 0.8));
+  return docsList.length < targetList.length && docsList.length <= upgradeFloor;
 }
 
 function readLocalWorkspaceFallback(scopeKey = '') {
@@ -246,6 +258,7 @@ export default function App() {
   const partnersRef = useRef(partners);
   partnersRef.current = partners;
   const [syncedFlags, setSyncedFlags] = useState({ products: false, orders: false, cashbook: false, workspace: false });
+  const [workspaceServerReady, setWorkspaceServerReady] = useState(false);
   const [syncSlow, setSyncSlow] = useState(false);
   const [staffList, setStaffList] = useState([]);
   const [rosterByWeek, setRosterByWeek] = useState({});
@@ -400,6 +413,7 @@ export default function App() {
   const [weeklyFeedbackSubmitting, setWeeklyFeedbackSubmitting] = useState(false);
   const weeklyFeedbackAutoShownRef = useRef('');
   const [telemetryWeeklyDoneWeek, setTelemetryWeeklyDoneWeek] = useState('');
+  const [telemetryTourSeen, setTelemetryTourSeen] = useState(false);
   const [telemetryWeeklyLoaded, setTelemetryWeeklyLoaded] = useState(false);
   const syncedOwnerVerifiedEmailRef = useRef('');
   const [staffAccessDeniedMsg, setStaffAccessDeniedMsg] = useState('');
@@ -459,7 +473,8 @@ export default function App() {
         const shopParam = params.get('shop');
         const inviteParam = params.get('invite');
         const modeParam = params.get('mode');
-        const indParam = params.get('industry');
+        const rawIndParam = (params.get('industry') || '').trim();
+        const indParam = rawIndParam ? resolveIndustryPreset(rawIndParam).id : '';
         const cleanSParam = String(sParam || '').trim();
         const cleanShopParam = String(shopParam || '').trim();
         const isWsIdShop = Boolean(cleanShopParam && /_pos($|_)/i.test(cleanShopParam));
@@ -484,17 +499,23 @@ export default function App() {
 
         if (window.__FDL_LAUNCH_CONTEXT__) {
           const bootCtx = window.__FDL_LAUNCH_CONTEXT__;
-          if ((cleanSParam || (cleanShopParam && !isWsIdShop)) && bootCtx.shopLogin) {
-            return { ...bootCtx, guestTrial: false };
+          const resolvedInd = indParam || (bootCtx.industry ? resolveIndustryPreset(bootCtx.industry).id : '');
+          const normalizedBoot = {
+            ...bootCtx,
+            ...(resolvedInd ? { industry: resolvedInd } : {}),
+            ...(indParam ? { explicitIndustry: true } : {}),
+          };
+          if ((cleanSParam || (cleanShopParam && !isWsIdShop)) && normalizedBoot.shopLogin) {
+            return { ...normalizedBoot, guestTrial: false };
           }
-          return bootCtx;
+          return normalizedBoot;
         }
         if (cleanSParam || (cleanShopParam && !isWsIdShop)) {
           return {
             appId: 'pos',
             ...(cleanSParam ? { shopCode: cleanSParam } : {}),
             ...(cleanShopParam && !isWsIdShop ? { shopSlug: cleanShopParam } : {}),
-            ...(indParam ? { industry: indParam } : {}),
+            ...(indParam ? { industry: indParam, explicitIndustry: true } : {}),
             shopLogin: true,
             guestTrial: false,
             ...(modeParam === 'pos' ? { initialTab: 'pos' } : {}),
@@ -504,6 +525,7 @@ export default function App() {
           const ctx = {
             appId: 'pos',
             industry: indParam,
+            explicitIndustry: true,
             guestTrial: Boolean(window.__FDL_LAUNCH_CONTEXT__?.guestTrial ?? true),
           };
           localStorage.setItem('fdl_launch_ctx', JSON.stringify(ctx));
@@ -516,7 +538,11 @@ export default function App() {
     }
     try {
       const raw = localStorage.getItem('fdl_launch_ctx');
-      return raw ? JSON.parse(raw) : null;
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && parsed.industry) {
+        return { ...parsed, industry: resolveIndustryPreset(parsed.industry).id };
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -541,7 +567,12 @@ export default function App() {
       return '';
     }
   }, []);
-  const brandScopeKey = wsId || (user === undefined ? initialLastWsId : '') || launchContext?.industry || 'retail_fnb';
+  const isUrlIndustryActive = Boolean(
+    launchContext?.explicitIndustry ||
+    (typeof window !== 'undefined' && (new URLSearchParams(window.location.search).get('industry') || '').trim())
+  );
+  const brandScopeKey = wsId || (user === undefined && !isUrlIndustryActive ? initialLastWsId : '') || launchContext?.industry || 'retail_fnb';
+  const accountTourScopeKey = user?.uid ? `uid_${user.uid}` : 'guest';
   const [shopBrand, setShopBrand] = useState(() => loadShopBrand(initialLastWsId || launchContext?.industry || 'retail_fnb'));
   const [reportPeriod, setReportPeriod] = useState('7d');
   const [roleMode, setRoleMode] = useState('owner');
@@ -610,7 +641,9 @@ export default function App() {
   };
 
   useEffect(() => {
-    setShopBrand(loadShopBrand(brandScopeKey));
+    const loaded = loadShopBrand(brandScopeKey);
+    setShopBrand(loaded);
+    applyBrandCssVars(loaded.themeId, loaded.secondaryThemeId, loaded.tertiaryThemeId);
   }, [brandScopeKey]);
 
   useEffect(() => {
@@ -639,7 +672,21 @@ export default function App() {
 
   useEffect(() => {
     window.__FDL_SET_CONTEXT__ = (ctx) => {
-      setLaunchContext(ctx || null);
+      if (!ctx) {
+        setLaunchContext(null);
+      } else {
+        const rawUrlInd =
+          typeof window !== 'undefined'
+            ? (new URLSearchParams(window.location.search).get('industry') || '').trim()
+            : '';
+        const targetInd = rawUrlInd || ctx.industry || '';
+        const normalizedInd = targetInd ? resolveIndustryPreset(targetInd).id : '';
+        setLaunchContext({
+          ...ctx,
+          ...(normalizedInd ? { industry: normalizedInd } : {}),
+          ...(rawUrlInd ? { explicitIndustry: true } : {}),
+        });
+      }
       if (ctx?.initialTab) setTab(ctx.initialTab);
       if (ctx?.shopCode !== undefined) setShopCode(ctx.shopCode || '');
       if (ctx?.shopSlug !== undefined) setShopSlug(ctx.shopSlug || '');
@@ -841,17 +888,34 @@ export default function App() {
         const curLaunchCtx = launchContextRef.current;
         const activeShopCode = String(shopCodeRef.current || curLaunchCtx?.shopCode || '').trim();
         const activeShopSlug = String(shopSlugRef.current || curLaunchCtx?.shopSlug || '').trim();
+        const rawUrlInd =
+          typeof window !== 'undefined'
+            ? (new URLSearchParams(window.location.search).get('industry') || '').trim()
+            : '';
+        const explicitUrlInd = rawUrlInd ? resolveIndustryPreset(rawUrlInd).id : '';
         let targetInd =
-          curLaunchCtx?.industry ||
-          (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('industry')) ||
+          explicitUrlInd ||
+          (curLaunchCtx?.industry ? resolveIndustryPreset(curLaunchCtx.industry).id : '') ||
           'retail_fnb';
-        if (!curLaunchCtx?.industry && (activeShopCode || activeShopSlug)) {
+        if (explicitUrlInd && curLaunchCtx?.industry !== explicitUrlInd) {
+          const nextUrlCtx = {
+            ...(curLaunchCtx || {}),
+            appId: APP_ID,
+            industry: explicitUrlInd,
+            explicitIndustry: true,
+          };
+          setLaunchContext(nextUrlCtx);
+          try {
+            localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextUrlCtx));
+          } catch {}
+        }
+        if (!explicitUrlInd && !curLaunchCtx?.industry && (activeShopCode || activeShopSlug)) {
           const resolvedShop = await withTimeout(
             resolveShopCodeOrSlug({ shopCode: activeShopCode, shopSlug: activeShopSlug }),
             2500
           ).catch(() => null);
           if (resolvedShop?.found && resolvedShop?.wsId?.startsWith(`${u.uid}_`) && resolvedShop?.industry) {
-            targetInd = resolvedShop.industry;
+            targetInd = resolveIndustryPreset(resolvedShop.industry).id;
             const syncedCtx = {
               ...(curLaunchCtx || {}),
               appId: APP_ID,
@@ -865,8 +929,9 @@ export default function App() {
             } catch {}
           }
         }
+        const isExplicitIndustry = Boolean(explicitUrlInd || curLaunchCtx?.explicitIndustry);
         const fallbackWsId = getWorkspaceId(u.uid, targetInd);
-        const seedPromise = ensureWorkspaceAndSeed(u, targetInd);
+        const seedPromise = ensureWorkspaceAndSeed(u, targetInd, { explicitIndustry: isExplicitIndustry });
         let id = fallbackWsId;
         try {
           id = await withTimeout(seedPromise, 4500);
@@ -937,9 +1002,10 @@ export default function App() {
     if (!flag) {
       try {
         const key = wsId || brandScopeKey || 'demo';
+        const allowLegacyDemoKey = Boolean(wsId || !isUrlIndustryActive);
         flag =
           localStorage.getItem(`fdl_pos_demo_cleared_${key}`) === '1' ||
-          localStorage.getItem(`fdl_pos_demo_cleared_${wsId || 'demo'}`) === '1';
+          (allowLegacyDemoKey && localStorage.getItem(`fdl_pos_demo_cleared_${wsId || 'demo'}`) === '1');
       } catch {}
     }
     demoClearedRef.current = flag;
@@ -948,14 +1014,16 @@ export default function App() {
       setProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !isDemoRecordId(x.id, 'product') && !/^sp-\d+$/i.test(x.id)));
       setOrders((prev) => prev.filter((x) => !allDemoIds.orders.has(x.id) && !isDemoRecordId(x.id, 'order')));
       setCashbook((prev) => prev.filter((x) => !allDemoIds.cashbook.has(x.id) && !isDemoRecordId(x.id, 'cashbook')));
-      setShifts((prev) => prev.filter((x) => !allDemoIds.shifts.has(x.id)));
-      setStockIns((prev) => prev.filter((x) => !allDemoIds.stockIns.has(x.id)));
+      setShifts((prev) => prev.filter((x) => !allDemoIds.shifts.has(x.id) && !isDemoRecordId(x?.id, 'shift')));
+      setStockIns((prev) => prev.filter((x) => !allDemoIds.stockIns.has(x.id) && !isDemoRecordId(x?.id, 'stockIn')));
       setAttendance((prev) => prev.filter((x) => !allDemoIds.attendance.has(x.id) && !isDemoRecordId(x.id, 'attendance')));
-      setStaffList((prev) => prev.filter((x) => !isDemoRecordId(x.id, 'staff') && !/^EMP-[12]0000[123]$/.test(String(x.id || ''))));
-      setPartners((prev) => prev.filter((x) => !isDemoRecordId(x?.id, 'partner') && !/^CUS-910/i.test(String(x?.id || ''))));
+      setStaffList((prev) => prev.filter((x) => !isDemoRecordId(x?.id, 'staff')));
+      setPartners((prev) => prev.filter((x) => !isDemoRecordId(x?.id, 'partner')));
+      setBookings((prev) => prev.filter((x) => !isDemoRecordId(x?.id, 'booking')));
+      setCombos((prev) => prev.filter((x) => !isDemoRecordId(x?.id, 'combo')));
       setRosterByWeek({});
     }
-  }, [workspace?.demoCleared, wsId, brandScopeKey, isDemoMode, allDemoIds]);
+  }, [workspace?.demoCleared, wsId, brandScopeKey, isDemoMode, isUrlIndustryActive, allDemoIds]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -1037,14 +1105,15 @@ export default function App() {
       setHasPriorPaidBaseOrder(false);
       if (!user && (launchContext?.guestTrial || (launchContext?.industry && !launchContext?.shopLogin))) {
         const scopeKey = brandScopeKey;
-        const activeInd = launchContext?.industry || 'retail_fnb';
+        const activeInd = resolveIndustryPreset(launchContext?.industry || 'retail_fnb').id;
         const ds = getDemoDataset(activeInd);
         const extraDemo = getExtraDemoCollections(activeInd);
+        const hasExplicitInd = Boolean(launchContext?.explicitIndustry || isUrlIndustryActive);
         let guestCleared = false;
         try {
           guestCleared =
             localStorage.getItem(`fdl_pos_demo_cleared_${scopeKey}`) === '1' ||
-            localStorage.getItem('fdl_pos_demo_cleared_demo') === '1';
+            (!hasExplicitInd && localStorage.getItem('fdl_pos_demo_cleared_demo') === '1');
         } catch {}
         demoClearedRef.current = guestCleared;
 
@@ -1107,10 +1176,15 @@ export default function App() {
         setSyncedFlags({ products: true, orders: true, cashbook: true, workspace: true });
       } else {
         setSyncedFlags({ products: false, orders: false, cashbook: false, workspace: false });
+        setWorkspaceServerReady(false);
       }
       return undefined;
     }
     setSyncedFlags({ products: false, orders: false, cashbook: false, workspace: false });
+    setWorkspaceServerReady(false);
+    const serverWaitTimer = setTimeout(() => {
+      setWorkspaceServerReady(true);
+    }, 1500);
     setSyncSlow(false);
     setRawProducts([]);
     setProducts([]);
@@ -1124,8 +1198,10 @@ export default function App() {
     }, 4000);
     const monthKey = getMonthKey();
     const onErr = (err) => {
+      clearTimeout(serverWaitTimer);
       setIsDemoMode(true);
       setSyncedFlags({ products: true, orders: true, cashbook: true, workspace: true });
+      setWorkspaceServerReady(true);
       if (err?.message) {
         reportClientError({
           uid: user.uid,
@@ -1137,8 +1213,7 @@ export default function App() {
       }
     };
 
-    const unsubWs = onSnapshot(doc(db, 'webapp_workspaces', wsId), (snap) => {
-      setSyncedFlags((prev) => (prev.workspace ? prev : { ...prev, workspace: true }));
+    const unsubWs = onSnapshot(doc(db, 'webapp_workspaces', wsId), { includeMetadataChanges: true }, (snap) => {
       if (snap.exists()) {
         const remote = snap.data() || {};
         demoClearedRef.current = Boolean(remote.demoCleared);
@@ -1189,7 +1264,7 @@ export default function App() {
           syncedFooter !== undefined ||
           syncedWifi !== undefined
         ) {
-          saveShopBrand({
+          const nextBrandPatch = {
             ...(remote.shopName || remote.name ? { shopName: remote.shopName || remote.name } : {}),
             ...(remote.logoUrl !== undefined ? { logoUrl: remote.logoUrl || '' } : {}),
             ...(remote.themeId ? { themeId: remote.themeId } : {}),
@@ -1200,11 +1275,18 @@ export default function App() {
             ...(syncedAddress !== undefined ? { address: syncedAddress || '' } : {}),
             ...(syncedFooter !== undefined ? { receiptFooter: syncedFooter || '' } : {}),
             ...(syncedWifi !== undefined ? { receiptWifi: syncedWifi || '' } : {}),
-          }, wsId);
+          };
+          saveShopBrand(nextBrandPatch, wsId);
+          setShopBrand(loadShopBrand(wsId));
         }
         if (staffSession && remote.industry) {
           setLaunchContext({ appId: APP_ID, industry: remote.industry });
         }
+      }
+      setSyncedFlags((prev) => (prev.workspace ? prev : { ...prev, workspace: true }));
+      if (!snap.metadata?.fromCache) {
+        clearTimeout(serverWaitTimer);
+        setWorkspaceServerReady(true);
       }
     }, onErr);
     const unsubProds = onSnapshot(
@@ -1224,21 +1306,20 @@ export default function App() {
             .sort((a, b) => toProdMs(b) - toProdMs(a));
           if (demoClearedRef.current) {
             setIsDemoMode(false);
-            setRawProducts(docsList.filter((d) => !allDemoIds.prods.has(d.id) && !/^sp-\d+$/i.test(d.id)));
+            setRawProducts(docsList.filter((d) => !allDemoIds.prods.has(d.id) && !isDemoRecordId(d.id, 'product') && !/^sp-\d+$/i.test(d.id)));
             return;
           }
+          const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+          const ds = getDemoDataset(activeIndustry);
           const onlyLegacySeed = docsList.length <= 6 && docsList.every((d) => /^sp-\d+$/i.test(d.id));
           if (onlyLegacySeed) {
-            const ds = getDemoDataset(launchContext?.industry || workspaceIndustryRef.current);
             setRawProducts(ds.products);
             upgradeLegacySeedProducts(wsId, docsList).catch(() => {});
             return;
           }
-          const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'core';
-          const defaultFnbProdIds = new Set(DEMO_PRODUCTS.map((x) => x.id));
-          if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbProdIds.has(d.id))) {
-            setIsDemoMode(true);
-            setRawProducts(getDemoDataset('ecom').products);
+          if (isStaleDemoDocs(docsList, ds.products, 'product')) {
+            setIsDemoMode(false);
+            setRawProducts(ds.products);
             return;
           }
           setIsDemoMode(false);
@@ -1248,7 +1329,8 @@ export default function App() {
           setRawProducts([]);
           setProducts([]);
         } else {
-          setRawProducts(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).products);
+          const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+          setRawProducts(getDemoDataset(activeIndustry).products);
         }
       },
       onErr
@@ -1269,25 +1351,26 @@ export default function App() {
             .map((d) => ({ ...d.data(), id: d.id }))
             .sort((a, b) => toMs(b) - toMs(a));
           if (demoClearedRef.current) {
-            setOrders(docsList.filter((d) => !allDemoIds.orders.has(d.id)));
+            setOrders(docsList.filter((d) => !allDemoIds.orders.has(d.id) && !isDemoRecordId(d.id, 'order')));
             return;
           }
-          const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'core';
-          const defaultFnbOrderIds = new Set(DEMO_ORDERS.map((x) => x.id));
-          if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbOrderIds.has(d.id))) {
-            setOrders(getDemoDataset('ecom').orders);
-            return;
-          }
+          const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+          const ds = getDemoDataset(activeIndustry);
           if (docsList.length <= 20 && docsList.every((d) => /^POS-8107/i.test(String(d.id || '')))) {
-            setOrders(DEMO_ORDERS);
-            upgradeLegacySeedCollection(wsId, 'orders', DEMO_ORDERS).catch(() => {});
+            setOrders(ds.orders);
+            upgradeLegacySeedCollection(wsId, 'orders', ds.orders).catch(() => {});
+            return;
+          }
+          if (isStaleDemoDocs(docsList, ds.orders, 'order')) {
+            setOrders(ds.orders);
             return;
           }
           setOrders(docsList);
         } else if (demoClearedRef.current) {
           setOrders([]);
         } else {
-          setOrders(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).orders);
+          const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+          setOrders(getDemoDataset(activeIndustry).orders);
         }
       },
       onErr
@@ -1308,30 +1391,31 @@ export default function App() {
             .map((d) => ({ ...d.data(), id: d.id }))
             .sort((a, b) => toProdMs(b) - toProdMs(a));
           if (demoClearedRef.current) {
-            setCashbook(docsList.filter((d) => !allDemoIds.cashbook.has(d.id)));
+            setCashbook(docsList.filter((d) => !allDemoIds.cashbook.has(d.id) && !isDemoRecordId(d.id, 'cashbook')));
             return;
           }
-          const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'core';
-          const defaultFnbCashbookIds = new Set(DEMO_CASHBOOK.map((x) => x.id));
-          if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbCashbookIds.has(d.id))) {
-            setCashbook(getDemoDataset('ecom').cashbook);
-            return;
-          }
+          const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+          const ds = getDemoDataset(activeIndustry);
           const debts = docsList.filter((d) => d.type === 'debt');
           const hasLegacyDebtSeed =
             debts.length > 0 &&
             debts.length <= 4 &&
             debts.every((d) => /^TXN-/i.test(String(d.id || '')) && String(d.partner || '').includes('Anh Tuấn'));
           if (hasLegacyDebtSeed) {
-            setCashbook(DEMO_CASHBOOK);
+            setCashbook(ds.cashbook);
             upgradeLegacySeedCashbook(wsId, docsList).catch(() => {});
+            return;
+          }
+          if (isStaleDemoDocs(docsList, ds.cashbook, 'cashbook')) {
+            setCashbook(ds.cashbook);
             return;
           }
           setCashbook(docsList);
         } else if (demoClearedRef.current) {
           setCashbook([]);
         } else {
-          setCashbook(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).cashbook);
+          const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+          setCashbook(getDemoDataset(activeIndustry).cashbook);
         }
       },
       onErr
@@ -1351,19 +1435,26 @@ export default function App() {
             .map((d) => ({ ...d.data(), id: d.id }))
             .sort((a, b) => toProdMs(b) - toProdMs(a));
           if (demoClearedRef.current) {
-            setShifts(docsList.filter((d) => !allDemoIds.shifts.has(d.id)));
+            setShifts(docsList.filter((d) => !allDemoIds.shifts.has(d.id) && !isDemoRecordId(d.id, 'shift')));
             return;
           }
+          const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+          const ds = getDemoDataset(activeIndustry);
           if (docsList.length <= 6 && docsList.every((d) => /^SHF-3001/i.test(String(d.id || '')))) {
-            setShifts(DEMO_SHIFTS);
-            upgradeLegacySeedCollection(wsId, 'shifts', DEMO_SHIFTS).catch(() => {});
+            setShifts(ds.shifts);
+            upgradeLegacySeedCollection(wsId, 'shifts', ds.shifts).catch(() => {});
+            return;
+          }
+          if (isStaleDemoDocs(docsList, ds.shifts, 'shift')) {
+            setShifts(ds.shifts);
             return;
           }
           setShifts(docsList);
         } else if (demoClearedRef.current) {
           setShifts([]);
         } else {
-          setShifts(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).shifts);
+          const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+          setShifts(getDemoDataset(activeIndustry).shifts);
         }
       },
       onErr
@@ -1399,25 +1490,26 @@ export default function App() {
             .map((d) => ({ ...d.data(), id: d.id }))
             .sort((a, b) => toProdMs(b) - toProdMs(a));
           if (demoClearedRef.current) {
-            setStockIns(overlayCancelledDemoStock(docsList.filter((d) => !allDemoIds.stockIns.has(d.id))));
+            setStockIns(overlayCancelledDemoStock(docsList.filter((d) => !allDemoIds.stockIns.has(d.id) && !isDemoRecordId(d.id, 'stockIn'))));
             return;
           }
-          const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'core';
-          const defaultFnbStockIds = new Set(DEMO_STOCK_INS.map((x) => x.id));
-          if (activeIndustry === 'ecom' && docsList.every((d) => defaultFnbStockIds.has(d.id))) {
-            setStockIns(overlayCancelledDemoStock(getDemoDataset('ecom').stockIns));
-            return;
-          }
+          const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+          const ds = getDemoDataset(activeIndustry);
           if (docsList.length <= 8 && docsList.every((d) => /^STK-4001/i.test(String(d.id || '')))) {
-            setStockIns(overlayCancelledDemoStock(DEMO_STOCK_INS));
-            upgradeLegacySeedCollection(wsId, 'stock_ins', DEMO_STOCK_INS).catch(() => {});
+            setStockIns(overlayCancelledDemoStock(ds.stockIns));
+            upgradeLegacySeedCollection(wsId, 'stock_ins', ds.stockIns).catch(() => {});
+            return;
+          }
+          if (isStaleDemoDocs(docsList, ds.stockIns, 'stockIn')) {
+            setStockIns(overlayCancelledDemoStock(ds.stockIns));
             return;
           }
           setStockIns(overlayCancelledDemoStock(docsList));
         } else if (demoClearedRef.current) {
           setStockIns([]);
         } else {
-          setStockIns(overlayCancelledDemoStock(getDemoDataset(launchContext?.industry || workspaceIndustryRef.current).stockIns));
+          const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+          setStockIns(overlayCancelledDemoStock(getDemoDataset(activeIndustry).stockIns));
         }
       },
       onErr
@@ -1459,10 +1551,14 @@ export default function App() {
       setAppEntitlement(appInfo);
       setTier(resolveEffectiveTier(appInfo));
       const grantedInds = Array.isArray(appInfo?.industries) ? appInfo.industries.filter(Boolean) : [];
-      if (grantedInds.length > 0 && !grantedInds.includes('all_industries')) {
+      const hasUrlIndOverride = Boolean(
+        launchContextRef.current?.explicitIndustry ||
+        (typeof window !== 'undefined' && (new URLSearchParams(window.location.search).get('industry') || '').trim())
+      );
+      if (grantedInds.length > 0 && !grantedInds.includes('all_industries') && !hasUrlIndOverride) {
         setLaunchContext((prev) => {
           if (prev?.industry && grantedInds.includes(prev.industry)) return prev;
-          const nextCtx = { appId: APP_ID, industry: grantedInds[0] };
+          const nextCtx = { appId: APP_ID, industry: resolveIndustryPreset(grantedInds[0]).id };
           try {
             localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextCtx));
           } catch {}
@@ -1502,7 +1598,9 @@ export default function App() {
     const unsubStaff = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'staff'),
       (snap) => {
-        const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb';
+        const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+        const ds = getDemoDataset(activeIndustry);
+        const demoStaff = ds.staff || DEMO_STAFF;
         if (!snap.empty) {
           const toProdMs = (p) => {
             if (typeof p?.createdAtMs === 'number') return p.createdAtMs;
@@ -1514,12 +1612,17 @@ export default function App() {
           const docsList = snap.docs
             .map((d) => ({ ...d.data(), id: d.id }))
             .sort((a, b) => toProdMs(b) - toProdMs(a));
-          setStaffList(docsList);
+          if (demoClearedRef.current) {
+            setStaffList(docsList.filter((d) => !isDemoRecordId(d?.id, 'staff')));
+          } else if (isStaleDemoDocs(docsList, demoStaff, 'staff')) {
+            setStaffList(demoStaff);
+          } else {
+            setStaffList(docsList);
+          }
         } else if (demoClearedRef.current) {
           setStaffList([]);
         } else {
-          const ds = getDemoDataset(activeIndustry);
-          setStaffList(ds.staff || DEMO_STAFF);
+          setStaffList(demoStaff);
         }
       },
       () => {}
@@ -1527,7 +1630,7 @@ export default function App() {
     const unsubRoster = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'roster'),
       (snap) => {
-        const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb';
+        const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
         if (!snap.empty) {
           const map = {};
           snap.docs.forEach((d) => {
@@ -1548,14 +1651,22 @@ export default function App() {
     const unsubAttendance = onSnapshot(
       query(collection(db, 'webapp_workspaces', wsId, 'attendance'), orderBy('createdAt', 'desc'), limit(200)),
       (snap) => {
-        const activeIndustry = launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb';
+        const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
+        const ds = getDemoDataset(activeIndustry);
+        const demoAtt = ds.attendance || DEMO_ATTENDANCE;
         if (!snap.empty) {
-          setAttendance(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+          const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          if (demoClearedRef.current) {
+            setAttendance(docsList.filter((d) => !allDemoIds.attendance.has(d.id) && !isDemoRecordId(d?.id, 'attendance')));
+          } else if (isStaleDemoDocs(docsList, demoAtt, 'attendance')) {
+            setAttendance(demoAtt);
+          } else {
+            setAttendance(docsList);
+          }
         } else if (demoClearedRef.current) {
           setAttendance([]);
         } else {
-          const ds = getDemoDataset(activeIndustry);
-          setAttendance(ds.attendance || DEMO_ATTENDANCE);
+          setAttendance(demoAtt);
         }
       },
       () => {}
@@ -1563,6 +1674,7 @@ export default function App() {
 
     return () => {
       clearTimeout(syncFallbackTimer);
+      clearTimeout(serverWaitTimer);
       unsubWs();
       unsubProds();
       unsubOrders();
@@ -1588,17 +1700,23 @@ export default function App() {
 
   useEffect(() => {
     if (!user || !wsId) return undefined;
-    const activeInd = launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb';
+    const activeInd = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
     const extraDemo = getExtraDemoCollections(activeInd);
     const unsubs = [];
 
-    const bindListSubcol = (subcol, setter, fallbackList, filterDemoFn) => {
+    const bindListSubcol = (subcol, setter, fallbackList, filterDemoFn, staleKind = '') => {
       const unsub = subscribeWorkspaceSubcollection(
         wsId,
         subcol,
         (docs) => {
           if (docs.length > 0) {
-            setter(demoClearedRef.current && filterDemoFn ? docs.filter(filterDemoFn) : docs);
+            if (demoClearedRef.current && filterDemoFn) {
+              setter(docs.filter(filterDemoFn));
+            } else if (!demoClearedRef.current && staleKind && isStaleDemoDocs(docs, fallbackList, staleKind)) {
+              setter(fallbackList);
+            } else {
+              setter(docs);
+            }
           } else if (demoClearedRef.current) {
             setter([]);
           } else {
@@ -1610,10 +1728,10 @@ export default function App() {
       unsubs.push(unsub);
     };
 
-    bindListSubcol('bookings', setBookings, extraDemo.bookings || [], (d) => !/^BOK-910/i.test(String(d.id || '')));
+    bindListSubcol('bookings', setBookings, extraDemo.bookings || [], (d) => !isDemoRecordId(d?.id, 'booking'), 'booking');
     bindListSubcol('productCategories', setProductCategories, extraDemo.productCategories || [], (d) => !/^CAT-910/i.test(String(d.id || '')));
     bindListSubcol('optionGroups', setOptionGroups, extraDemo.optionGroups || [], (d) => !/^OPT-910/i.test(String(d.id || '')));
-    bindListSubcol('combos', setCombos, extraDemo.combos || []);
+    bindListSubcol('combos', setCombos, extraDemo.combos || [], (d) => !isDemoRecordId(d?.id, 'combo'), 'combo');
     bindListSubcol('priceBooks', setPriceBooks, extraDemo.priceBooks || [], (d) => !/^PRB-910/i.test(String(d.id || '')));
     bindListSubcol('customerGroups', setCustomerGroups, extraDemo.customerGroups || DEFAULT_CUSTOMER_GROUPS);
     bindListSubcol('cashbookCategories', setCashbookCategories, extraDemo.cashbookCategories || DEFAULT_CASHBOOK_CATEGORIES);
@@ -1644,7 +1762,7 @@ export default function App() {
   // Guest trials and error fallback use local `partners` state + `localStorage` cache.
   useEffect(() => {
     const cacheKey = `fdl_guest_partners_${brandScopeKey}`;
-    const activeInd = launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb';
+    const activeInd = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
     if (!user) {
       const saved = readGuestJson(cacheKey, null);
       if (Array.isArray(saved)) {
@@ -1664,10 +1782,13 @@ export default function App() {
     const unsubPartners = onSnapshot(
       collection(db, 'webapp_workspaces', wsId, 'partners'),
       (snap) => {
+        const demoPartners = getExtraDemoCollections(activeInd)?.partners || [];
         if (!snap.empty) {
           const docsList = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
           const nextList = demoClearedRef.current
-            ? docsList.filter((p) => !isDemoRecordId(p?.id, 'partner') && !/^CUS-910/i.test(String(p?.id || '')))
+            ? docsList.filter((p) => !isDemoRecordId(p?.id, 'partner'))
+            : isStaleDemoDocs(docsList, demoPartners, 'partner')
+            ? demoPartners
             : docsList;
           setPartners(nextList);
           writeGuestJson(cacheKey, nextList);
@@ -1675,8 +1796,6 @@ export default function App() {
           setPartners([]);
           writeGuestJson(cacheKey, []);
         } else {
-          const ind = launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb';
-          const demoPartners = getExtraDemoCollections(ind)?.partners || [];
           setPartners(demoPartners);
           writeGuestJson(cacheKey, demoPartners);
         }
@@ -2006,7 +2125,32 @@ export default function App() {
     launchContext?.industry || workspace?.industryId || workspace?.industry || 'retail_fnb',
     customIndustryName
   );
-  const industryId = preset.id || launchContext?.industry || 'retail_fnb';
+  const industryId = preset.id || resolveIndustryPreset(launchContext?.industry || 'retail_fnb').id;
+  const effectivePromotions = useMemo(() => {
+    const demoPromos = getExtraDemoCollections(industryId)?.promotions || [];
+    const cleared = Boolean(workspace?.demoCleared || demoClearedRef.current);
+    if (Array.isArray(workspace?.promotions)) {
+      if (cleared) return workspace.promotions.filter((p) => !isDemoRecordId(p?.id, 'promotion'));
+      if (isStaleDemoDocs(workspace.promotions, demoPromos, 'promotion')) return demoPromos;
+      return workspace.promotions;
+    }
+    try {
+      const raw = localStorage.getItem(`fdl_pos_promotions_${wsId || 'demo'}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          if (cleared) return parsed.filter((p) => !isDemoRecordId(p?.id, 'promotion'));
+          if (isStaleDemoDocs(parsed, demoPromos, 'promotion')) return demoPromos;
+          return parsed;
+        }
+      }
+    } catch {}
+    return cleared ? [] : demoPromos;
+  }, [workspace?.promotions, workspace?.demoCleared, wsId, industryId]);
+  const workspaceWithPromos = useMemo(
+    () => ({ ...(workspace || {}), promotions: effectivePromotions }),
+    [workspace, effectivePromotions]
+  );
   const businessTypes = useMemo(
     () =>
       resolveWorkspaceBusinessTypes({
@@ -2659,7 +2803,7 @@ export default function App() {
 
   useEffect(() => {
     if (!user || staffSession || previewTier) return;
-    const ind = launchContext?.industry || 'retail_fnb';
+    const ind = resolveIndustryPreset(launchContext?.industry || 'retail_fnb').id;
     const expectedWsId = getWorkspaceId(user.uid, ind);
     const isResolvedLegacyAlias =
       (ind === 'retail_general' && wsId === getWorkspaceId(user.uid, 'ecom')) ||
@@ -2668,11 +2812,11 @@ export default function App() {
       (ind === 'rental' && wsId === getWorkspaceId(user.uid, 'hotel_homestay')) ||
       (ind === 'manufacturing_craft' && wsId === getWorkspaceId(user.uid, 'workshop'));
     if (wsId && wsId !== expectedWsId && !isResolvedLegacyAlias) {
-      ensureWorkspaceAndSeed(user, ind)
+      ensureWorkspaceAndSeed(user, ind, { explicitIndustry: Boolean(launchContext?.explicitIndustry) })
         .then((nextId) => setWsId(nextId))
         .catch(() => {});
     }
-  }, [user, launchContext?.industry, staffSession, previewTier, wsId]);
+  }, [user, launchContext?.industry, launchContext?.explicitIndustry, staffSession, previewTier, wsId]);
 
   const trialMeta = useMemo(() => {
     try {
@@ -2935,7 +3079,7 @@ export default function App() {
         !previewTier &&
         !inviteMismatch &&
         !(blockedInfo && !previewTier) &&
-        (!wsId || (!isDemoMode && !syncedFlags.workspace))
+        (!wsId || (!isDemoMode && (!syncedFlags.workspace || !workspaceServerReady)))
     );
   const isWorkspaceShellActive =
     !isShellBootLoading &&
@@ -3131,6 +3275,7 @@ export default function App() {
     const uid = user?.uid || '';
     if (!uid) {
       setTelemetryWeeklyDoneWeek('');
+      setTelemetryTourSeen(false);
       setTelemetryWeeklyLoaded(true);
       return () => {
         active = false;
@@ -3138,12 +3283,21 @@ export default function App() {
     }
     setTelemetryWeeklyLoaded(false);
     setTelemetryWeeklyDoneWeek('');
-    fetchWeeklyFeedbackTelemetryDoneWeek(uid)
-      .then((doneWeek) => {
-        if (active) setTelemetryWeeklyDoneWeek(String(doneWeek || '').trim());
+    setTelemetryTourSeen(false);
+    fetchUserTelemetryFlags(uid)
+      .then((flags) => {
+        if (!active) return;
+        setTelemetryWeeklyDoneWeek(String(flags?.weeklyFeedbackDoneWeek || '').trim());
+        const tourSeen = Boolean(flags?.spotlightTourSeen);
+        setTelemetryTourSeen(tourSeen);
+        if (tourSeen) {
+          markTourSeen('__auto__', `uid_${uid}`);
+        }
       })
       .catch(() => {
-        if (active) setTelemetryWeeklyDoneWeek('');
+        if (!active) return;
+        setTelemetryWeeklyDoneWeek('');
+        setTelemetryTourSeen(false);
       })
       .finally(() => {
         if (active) setTelemetryWeeklyLoaded(true);
@@ -3158,23 +3312,40 @@ export default function App() {
   const autoWelcomeShownRef = useRef('');
   useEffect(() => {
     if (!isWorkspaceShellActive || showOnboarding || !isWorkspaceHydrated) return undefined;
+    if (user?.uid && !telemetryWeeklyLoaded) return undefined;
     const initialTourCtx = tab === 'pos' ? 'pos' : 'welcome';
-    if (autoWelcomeShownRef.current === brandScopeKey) return undefined;
+    if (autoWelcomeShownRef.current === accountTourScopeKey) return undefined;
     if (
-      hasSeenTour('__auto__', brandScopeKey) ||
-      hasSeenTour('welcome', brandScopeKey) ||
-      hasSeenTour('pos', brandScopeKey)
+      telemetryTourSeen ||
+      hasSeenTour('__auto__', accountTourScopeKey) ||
+      hasSeenTour('welcome', accountTourScopeKey) ||
+      hasSeenTour('pos', accountTourScopeKey)
     ) {
       return undefined;
     }
     const t = setTimeout(() => {
-      autoWelcomeShownRef.current = brandScopeKey;
+      autoWelcomeShownRef.current = accountTourScopeKey;
+      markTourSeen('__auto__', accountTourScopeKey);
+      markTourSeen(initialTourCtx, accountTourScopeKey);
+      if (user?.uid) {
+        setTelemetryTourSeen(true);
+        markSpotlightTourSeenTelemetry(user.uid);
+      }
       setTourContext(initialTourCtx);
       setTourAllowDismiss(true);
       setTourOpen(true);
     }, 450);
     return () => clearTimeout(t);
-  }, [isWorkspaceShellActive, showOnboarding, isWorkspaceHydrated, brandScopeKey, tab]);
+  }, [
+    isWorkspaceShellActive,
+    showOnboarding,
+    isWorkspaceHydrated,
+    user?.uid,
+    telemetryWeeklyLoaded,
+    telemetryTourSeen,
+    accountTourScopeKey,
+    tab,
+  ]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -3197,9 +3368,10 @@ export default function App() {
     if (!isWorkspaceShellActive || showOnboarding || !isWorkspaceHydrated) return undefined;
     if (tourOpen || staffSession) return undefined;
     if (
-      !hasSeenTour('__auto__', brandScopeKey) &&
-      !hasSeenTour('welcome', brandScopeKey) &&
-      !hasSeenTour('pos', brandScopeKey)
+      !telemetryTourSeen &&
+      !hasSeenTour('__auto__', accountTourScopeKey) &&
+      !hasSeenTour('welcome', accountTourScopeKey) &&
+      !hasSeenTour('pos', accountTourScopeKey)
     ) {
       return undefined;
     }
@@ -3231,9 +3403,10 @@ export default function App() {
     if (!isWorkspaceShellActive || showOnboarding || !isWorkspaceHydrated) return undefined;
     if (tourOpen || whatsNewOpen || staffSession || !user?.uid || !telemetryWeeklyLoaded) return undefined;
     if (
-      !hasSeenTour('__auto__', brandScopeKey) &&
-      !hasSeenTour('welcome', brandScopeKey) &&
-      !hasSeenTour('pos', brandScopeKey)
+      !telemetryTourSeen &&
+      !hasSeenTour('__auto__', accountTourScopeKey) &&
+      !hasSeenTour('welcome', accountTourScopeKey) &&
+      !hasSeenTour('pos', accountTourScopeKey)
     ) {
       return undefined;
     }
@@ -4002,7 +4175,7 @@ export default function App() {
             <PosPage
               user={user}
               wsId={wsId}
-              workspace={workspace}
+              workspace={workspaceWithPromos}
               products={products}
               orders={orders}
               partners={partners}
@@ -4405,6 +4578,15 @@ export default function App() {
               securityConfig={securityConfig}
               preset={preset}
               tier={effectiveTier}
+              limits={limits}
+              activeEntitlement={activeEntitlement || appEntitlement}
+              productsCount={activeProductsCount}
+              monthlyOrdersCount={usage?.ordersCount || 0}
+              staffCount={activeStaffCount}
+              devicesCount={activeDevicesCount}
+              branchesCount={branchesCount}
+              warehousesCount={warehousesCount}
+              proActionsCount={proActionsCount}
               period={reportPeriod}
               isLoading={user !== null && (!wsId || !syncedFlags.workspace || !syncedFlags.products || !syncedFlags.orders || !syncedFlags.cashbook)}
               onChangePeriod={setReportPeriod}
@@ -4606,7 +4788,7 @@ export default function App() {
             <PromotionsPage
               user={user}
               wsId={wsId}
-              workspace={workspace}
+              workspace={workspaceWithPromos}
               isDemoMode={isDemoMode}
               roleMode={roleMode}
               products={products}
@@ -4638,6 +4820,7 @@ export default function App() {
               shifts={shifts}
               staffList={staffList}
               bookings={bookings}
+              promotions={effectivePromotions}
               preset={preset}
               businessTypes={businessTypes}
               activeReportTab={['report', 'report_list', 'reports'].includes(tab) ? 'report_revenue' : tab}
@@ -5262,7 +5445,9 @@ export default function App() {
                   localStorage.setItem(`fdl_pos_demo_cleared_${wsId || 'demo'}`, '1');
                   if (!user) {
                     localStorage.setItem(`fdl_pos_demo_cleared_${brandScopeKey}`, '1');
-                    localStorage.setItem('fdl_pos_demo_cleared_demo', '1');
+                    if (!isUrlIndustryActive) {
+                      localStorage.setItem('fdl_pos_demo_cleared_demo', '1');
+                    }
                   }
                   saveDemoSubcollection(brandScopeKey, 'bookings', []);
                   saveDemoSubcollection(brandScopeKey, 'productCategories', []);
@@ -5271,54 +5456,59 @@ export default function App() {
                   saveDemoSubcollection(brandScopeKey, 'priceBooks', []);
                   localStorage.setItem(`fdl_recurring_expenses_${wsId || 'demo'}_${industryId || 'core'}`, '[]');
                 } catch {}
-                setBookings((prev) => prev.filter((x) => !/^BOK-910/i.test(String(x.id || ''))));
+                setBookings((prev) => prev.filter((x) => !isDemoRecordId(x?.id, 'booking')));
+                setCombos((prev) => prev.filter((x) => !isDemoRecordId(x?.id, 'combo')));
                 setProductCategories((prev) => prev.filter((x) => !/^CAT-910/i.test(String(x.id || ''))));
                 setOptionGroups((prev) => prev.filter((x) => !/^OPT-910/i.test(String(x.id || ''))));
                 setPriceBooks((prev) => prev.filter((x) => !/^PRB-910/i.test(String(x.id || ''))));
                 setRawProducts((prev) => {
-                  const next = prev.filter((x) => !allDemoIds.prods.has(x.id) && !/^sp-\d+$/i.test(x.id));
+                  const next = prev.filter((x) => !allDemoIds.prods.has(x.id) && !isDemoRecordId(x?.id, 'product') && !/^sp-\d+$/i.test(x.id));
                   if (!user) writeGuestJson(`fdl_guest_products_${brandScopeKey}`, next);
                   return next;
                 });
-                setProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !/^sp-\d+$/i.test(x.id)));
+                setProducts((prev) => prev.filter((x) => !allDemoIds.prods.has(x.id) && !isDemoRecordId(x?.id, 'product') && !/^sp-\d+$/i.test(x.id)));
                 setOrders((prev) => {
-                  const next = prev.filter((x) => !allDemoIds.orders.has(x.id));
+                  const next = prev.filter((x) => !allDemoIds.orders.has(x.id) && !isDemoRecordId(x?.id, 'order'));
                   if (!user) writeGuestJson(`fdl_guest_orders_${brandScopeKey}`, next);
                   return next;
                 });
                 setCashbook((prev) => {
-                  const next = prev.filter((x) => !allDemoIds.cashbook.has(x.id));
+                  const next = prev.filter((x) => !allDemoIds.cashbook.has(x.id) && !isDemoRecordId(x?.id, 'cashbook'));
                   if (!user) writeGuestJson(`fdl_guest_cashbook_${brandScopeKey}`, next);
                   return next;
                 });
                 setShifts((prev) => {
-                  const next = prev.filter((x) => !allDemoIds.shifts.has(x.id));
+                  const next = prev.filter((x) => !allDemoIds.shifts.has(x.id) && !isDemoRecordId(x?.id, 'shift'));
                   if (!user) writeGuestJson(`fdl_guest_shifts_${brandScopeKey}`, next);
                   return next;
                 });
                 setStockIns((prev) => {
-                  const next = prev.filter((x) => !allDemoIds.stockIns.has(x.id));
+                  const next = prev.filter((x) => !allDemoIds.stockIns.has(x.id) && !isDemoRecordId(x?.id, 'stockIn'));
                   if (!user) writeGuestJson(`fdl_guest_stockins_${brandScopeKey}`, next);
                   return next;
                 });
                 setAttendance((prev) => {
-                  const next = prev.filter((x) => !allDemoIds.attendance.has(x.id));
+                  const next = prev.filter((x) => !allDemoIds.attendance.has(x.id) && !isDemoRecordId(x?.id, 'attendance'));
                   if (!user) writeGuestJson(`fdl_guest_att_${brandScopeKey}`, next);
                   return next;
                 });
                 setStaffList((prev) => {
-                  const next = prev.filter((x) => !/^EMP-[12]0000[123]$/.test(String(x.id || '')));
+                  const next = prev.filter((x) => !isDemoRecordId(x?.id, 'staff'));
                   if (!user) writeGuestJson(`fdl_guest_staff_${brandScopeKey}`, next);
                   return next;
                 });
                 setPartners((prev) => {
-                  const next = prev.filter((p) => !isDemoRecordId(p?.id, 'partner') && !/^CUS-910/i.test(String(p?.id || '')));
+                  const next = prev.filter((p) => !isDemoRecordId(p?.id, 'partner'));
                   writeGuestJson(`fdl_guest_partners_${brandScopeKey}`, next);
                   return next;
                 });
+                const nextPromos = (effectivePromotions || []).filter((p) => !isDemoRecordId(p?.id, 'promotion'));
+                try {
+                  localStorage.setItem(`fdl_pos_promotions_${wsId || 'demo'}`, JSON.stringify(nextPromos));
+                } catch {}
                 setRosterByWeek({});
                 if (!user) writeGuestJson(`fdl_guest_roster_${brandScopeKey}`, {});
-                setWorkspace((prev) => ({ ...(prev || {}), demoCleared: true }));
+                setWorkspace((prev) => ({ ...(prev || {}), demoCleared: true, promotions: nextPromos }));
                 if (!isDemoMode && wsId) {
                   await clearWorkspaceDemoData(wsId);
                 }
@@ -5696,14 +5886,32 @@ export default function App() {
         open={tourOpen}
         roleMode={roleMode}
         tourContext={tourContext}
-        scopeKey={brandScopeKey}
+        scopeKey={accountTourScopeKey}
         allowPermanentDismiss={tourAllowDismiss}
         onNavigateTab={(nextTab, opts) => {
           guardNavigation(nextTab, () => handleNavigateTab(nextTab, opts));
         }}
-        onFinish={() => setTourOpen(false)}
-        onSkip={() => setTourOpen(false)}
-        onDismissPermanent={() => setTourOpen(false)}
+        onFinish={() => {
+          setTourOpen(false);
+          if (tourAllowDismiss && user?.uid) {
+            setTelemetryTourSeen(true);
+            markSpotlightTourSeenTelemetry(user.uid);
+          }
+        }}
+        onSkip={() => {
+          setTourOpen(false);
+          if (tourAllowDismiss && user?.uid) {
+            setTelemetryTourSeen(true);
+            markSpotlightTourSeenTelemetry(user.uid);
+          }
+        }}
+        onDismissPermanent={() => {
+          setTourOpen(false);
+          if (user?.uid) {
+            setTelemetryTourSeen(true);
+            markSpotlightTourSeenTelemetry(user.uid);
+          }
+        }}
         onClose={() => setTourOpen(false)}
       />
 

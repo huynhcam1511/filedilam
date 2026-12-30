@@ -431,7 +431,7 @@ export default function TopNavBar({
                 ) : (
                   <User className="w-4 h-4 text-slate-600 sm:hidden shrink-0" />
                 )}
-                <div className="hidden sm:block min-w-0 max-w-[150px]">
+                <div className="hidden sm:block min-w-0 max-w-[160px] lg:max-w-[250px]">
                   <div className="text-xs font-medium text-slate-900 truncate leading-tight">
                     {displayName}
                   </div>
@@ -449,7 +449,7 @@ export default function TopNavBar({
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 top-11 z-50 w-60 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5 animate-popover-in">
+                <div className="absolute right-0 top-11 z-50 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5 animate-popover-in">
                   <div className="px-2 py-1.5 space-y-1">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900 truncate">

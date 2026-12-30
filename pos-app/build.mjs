@@ -51,7 +51,7 @@ const redirectHtml = `<!doctype html>
     <meta charset="UTF-8" />
     <meta http-equiv="refresh" content="0;url=/" />
     <title>Đang chuyển hướng về File Đi Làm...</title>
-    <script>window.location.replace('/');</script>
+    <script>window.location.replace('/' + (window.location.search || '') + (window.location.hash || ''));</script>
   </head>
   <body></body>
 </html>

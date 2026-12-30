@@ -164,6 +164,8 @@ function slugifyToggle(str) {
     .replace(/^_+|_+$/g, '');
 }
 
+const CORE_BASE_BY_ID = new Map(CORE_BASE_MODULES.map((m) => [m.id, m]));
+
 const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
   const l2Items = getL2IndustriesByL1(l1.id);
   const hasDemoSeed = seededSet.has(l1.id);
@@ -177,7 +179,7 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     const normalizedStatus = status === 'done' ? 'done' : 'plan';
     const existing = toggleMap.get(id);
     if (!existing) {
-      toggleMap.set(id, { id, name: cleanName, status: normalizedStatus });
+      toggleMap.set(id, { id, moduleId: `toggle_${id}`, name: cleanName, status: normalizedStatus });
     } else if (normalizedStatus === 'done') {
       existing.status = 'done';
     }
@@ -208,14 +210,55 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
   });
 
   const featureToggles = Array.from(toggleMap.values());
-  const doneFeatures = featureToggles.filter((t) => t.status === 'done').map((t) => t.name);
-  const planFeatures = featureToggles.filter((t) => t.status === 'plan').map((t) => t.name);
-  if (!hasDemoSeed) planFeatures.push('Dữ liệu mẫu riêng');
+  const coreRecords = [
+    { moduleId: 'pos', name: l1.posLabel || CORE_BASE_BY_ID.get('pos')?.name || 'Quầy Thu tiền (POS) & VietQR', status: 'done', kind: 'core' },
+    { moduleId: 'orders', name: l1.ordersLabel || CORE_BASE_BY_ID.get('orders')?.name || 'Hóa đơn, In K58/K80/A4 & ĐVVC', status: 'done', kind: 'core' },
+    { moduleId: 'inventory', name: l1.inventoryLabel || CORE_BASE_BY_ID.get('inventory')?.name || 'Sản phẩm & Combo', status: 'done', kind: 'core' },
+    { moduleId: 'production', name: l1.recipeLabel || CORE_BASE_BY_ID.get('production')?.name || 'Công thức (BOM) & Lệnh sản xuất', status: 'done', kind: 'core' },
+    { moduleId: 'stock_in', name: l1.stockInLabel || CORE_BASE_BY_ID.get('stock_in')?.name || 'Nhập – Xuất – Kiểm kho & NCC', status: 'done', kind: 'core' },
+    { moduleId: 'cashbook', name: l1.cashbookLabel || CORE_BASE_BY_ID.get('cashbook')?.name || 'Sổ Thu – Chi & Loại phiếu', status: 'done', kind: 'core' },
+    { moduleId: 'customers', name: l1.customersLabel || CORE_BASE_BY_ID.get('customers')?.name || 'Khách hàng, Công nợ & Tích điểm', status: 'done', kind: 'core' },
+    { moduleId: 'shifts', name: l1.shiftsLabel || CORE_BASE_BY_ID.get('shifts')?.name || 'Mở / Đóng Ca & Bàn giao két', status: 'done', kind: 'core' },
+  ];
+  if (l1.enableSessionPackages || l1.enableTicketFlow) {
+    coreRecords.push({
+      moduleId: 'bookings',
+      name: CORE_BASE_BY_ID.get('bookings')?.name || 'Đặt lịch hẹn & Tiền cọc',
+      status: 'done',
+      kind: 'core',
+    });
+  }
+  coreRecords.push({
+    moduleId: 'hr_staff',
+    name: CORE_BASE_BY_ID.get('hr_staff')?.name || 'Nhân viên & Lịch ca',
+    status: 'done',
+    kind: 'core',
+  });
+
+  const toggleRecords = featureToggles.map((t) => ({
+    moduleId: t.moduleId,
+    name: t.name,
+    status: t.status,
+    kind: 'toggle',
+  }));
+  const seedRecord = {
+    moduleId: `seed_${l1.id}`,
+    name: hasDemoSeed ? 'Bộ dữ liệu mẫu 8 Core theo ngành' : 'Dữ liệu mẫu riêng theo ngành',
+    status: hasDemoSeed ? 'done' : 'plan',
+    kind: 'seed',
+  };
+
+  const featureRecords = [...coreRecords, ...toggleRecords, seedRecord];
+  const doneFeatures = featureRecords.filter((r) => r.status === 'done').map((r) => r.name);
+  const planFeatures = featureRecords.filter((r) => r.status === 'plan').map((r) => r.name);
+
+  const doneTogglesCount = featureToggles.filter((t) => t.status === 'done').length;
+  const planTogglesCount = featureToggles.filter((t) => t.status === 'plan').length;
 
   // Computed version from actual capabilities (never hardcoded uniformly)
   const computedVersion = !hasDemoSeed
     ? 'v1.0.0'
-    : (planFeatures.length > 0 ? 'v2.0.0' : 'v2.2.0');
+    : (planTogglesCount === 0 ? 'v2.2.0' : (doneTogglesCount >= 2 ? 'v2.1.0' : 'v2.0.0'));
 
   return {
     id: l1.id,
@@ -237,6 +280,7 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     doneFeatures,
     planFeatures,
     featureToggles,
+    featureRecords,
   };
 });
 

@@ -2862,7 +2862,7 @@ describe('Phase XVII & XVIII M1 helpers (legacy address parser, loadPromotions f
 });
 
 describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/catalog resolution', () => {
-  it('generates 60–90 core demo records across all 29 L1 groups with valid isDemoRecordId prefixes', () => {
+  it('generates 150–200 demo records across 8 Cores for all 29 L1 groups with valid isDemoRecordId prefixes', () => {
     assert.equal(INDUSTRY_CATEGORIES_L1.length, 29);
 
     for (const l1 of INDUSTRY_CATEGORIES_L1) {
@@ -2871,11 +2871,16 @@ describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/ca
 
       const coreCollections = [
         ['products', 'product', ds.products, 15],
-        ['orders', 'order', ds.orders, 25],
-        ['cashbook', 'cashbook', ds.cashbook, 15],
+        ['orders', 'order', ds.orders, 40],
+        ['cashbook', 'cashbook', ds.cashbook, 20],
+        ['partners', 'partner', extra.partners, 15],
         ['stockIns', 'stockIn', ds.stockIns, 6],
+        ['staff', 'staff', ds.staff, 3],
         ['shifts', 'shift', ds.shifts, 6],
+        ['attendance', 'attendance', ds.attendance, 6],
         ['bookings', 'booking', extra.bookings, 3],
+        ['combos', 'combo', extra.combos, 3],
+        ['promotions', 'promotion', extra.promotions, 4],
       ];
 
       let totalCoreRecords = 0;
@@ -2893,25 +2898,52 @@ describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/ca
       }
 
       assert.ok(
-        totalCoreRecords >= 60 && totalCoreRecords <= 90,
-        `${l1.id} core demo record count expected 60..90, got ${totalCoreRecords}`
+        totalCoreRecords >= 150 && totalCoreRecords <= 200,
+        `${l1.id} 8-Core demo record count expected 150..200, got ${totalCoreRecords}`
       );
+    }
 
-      for (const emp of ds.staff || []) {
-        assert.equal(isDemoRecordId(emp.id, 'staff'), true, `${l1.id} staff id "${emp.id}" failed isDemoRecordId`);
-      }
-      for (const att of ds.attendance || []) {
-        assert.equal(isDemoRecordId(att.id, 'attendance'), true, `${l1.id} attendance id "${att.id}" failed isDemoRecordId`);
-      }
-      for (const partner of extra.partners || []) {
-        assert.equal(isDemoRecordId(partner.id, 'partner'), true, `${l1.id} partner id "${partner.id}" failed isDemoRecordId`);
-      }
+    for (const priorityId of ['retail_fnb', 'restaurant']) {
+      const ds = getDemoDataset(priorityId);
+      const extra = getExtraDemoCollections(priorityId);
+      assert.ok(ds.products.length >= 25 && ds.products.length <= 40, `${priorityId} products 25..40`);
+      assert.ok(ds.products.some((p) => Boolean(p.isMaterial) || String(p.id).startsWith('MAT-')), `${priorityId} has MAT- materials`);
+      assert.ok(ds.products.some((p) => Boolean(p.isSemiFinished) && Array.isArray(p.recipe) && p.recipe.length > 0), `${priorityId} has SEM- BOM`);
+      assert.ok(ds.orders.length >= 40 && ds.orders.length <= 60, `${priorityId} orders 40..60`);
+      assert.ok(ds.orders.some((o) => Number(o.platformFee || 0) > 0), `${priorityId} has platformFee > 0 order`);
+      assert.ok(ds.cashbook.length >= 20 && ds.cashbook.length <= 30, `${priorityId} cashbook 20..30`);
+      const outCategories = ds.cashbook.filter((c) => c.type === 'out').map((c) => String(c.category || '').toLowerCase());
+      assert.ok(outCategories.some((c) => c.includes('nhập hàng')), `${priorityId} has Nhập hàng expense`);
+      assert.ok(outCategories.some((c) => c.includes('lương') || c.includes('nhân viên')), `${priorityId} has Lương expense`);
+      assert.ok(outCategories.some((c) => c.includes('mặt bằng') || c.includes('thuê')), `${priorityId} has Mặt bằng expense`);
+      assert.ok(
+        outCategories.some((c) => c.includes('phí sàn') || c.includes('chiết khấu kênh') || c.includes('shopee') || c.includes('tiktok')),
+        `${priorityId} has Phí sàn expense`
+      );
+      assert.ok(outCategories.some((c) => !c.includes('nhập hàng') && !c.includes('lương') && !c.includes('nhân viên') && !c.includes('mặt bằng') && !c.includes('thuê') && !c.includes('phí sàn') && !c.includes('chiết khấu kênh')), `${priorityId} has Khác expense`);
+      assert.ok(extra.partners.length >= 15 && extra.partners.length <= 25, `${priorityId} partners 15..25`);
+      assert.ok(extra.partners.some((p) => String(p.id).startsWith('SUP-910')), `${priorityId} has SUP-910xxx supplier`);
+      assert.ok(ds.stockIns.length >= 6 && ds.stockIns.length <= 10, `${priorityId} stockIns 6..10`);
+      const hrCount = ds.staff.length + ds.shifts.length + ds.attendance.length;
+      assert.ok(hrCount >= 10 && hrCount <= 16, `${priorityId} HR+shifts 10..16, got ${hrCount}`);
+      assert.ok(ds.shifts.some((s) => s.status === 'open'), `${priorityId} has an open shift`);
+      const marketingCount = extra.bookings.length + extra.combos.length + extra.promotions.length;
+      assert.ok(marketingCount >= 6 && marketingCount <= 12, `${priorityId} bookings+combos+promotions 6..12, got ${marketingCount}`);
     }
 
     // All 29 L1 keys seeded directly in SEED_CATALOG_27 + demo partners & ticket/session seeds
     assert.equal(SEEDED_INDUSTRY_KEYS.length, 29);
     assert.equal(isDemoRecordId('CUS-910001', 'partner'), true);
+    assert.equal(isDemoRecordId('SUP-910001', 'partner'), true);
     assert.equal(isDemoRecordId('CUS-482910', 'partner'), false);
+    assert.equal(isDemoRecordId('SUP-482910', 'partner'), false);
+    assert.equal(isDemoRecordId('PRM-910001', 'promotion'), true);
+    assert.equal(isDemoRecordId('PRM-100001', 'promotion'), true);
+    assert.equal(isDemoRecordId('PRM-482910', 'promotion'), false);
+    assert.equal(isDemoRecordId('CMB-910001', 'combo'), true);
+    assert.equal(isDemoRecordId('CMB-482910', 'combo'), false);
+    assert.equal(isDemoRecordId('EMP-100004', 'staff'), true);
+    assert.equal(isDemoRecordId('EMP-200004', 'staff'), true);
 
     const laundryDs = getDemoDataset('laundry_cleaning');
     assert.ok(laundryDs.orders.some((o) => o.ticketStatus && o.returnDate && o.conditionNotes));
@@ -2919,10 +2951,15 @@ describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/ca
     assert.ok(eduExtra.partners.some((p) => Array.isArray(p.sessionPackages) && p.sessionPackages.length > 0));
   });
 
-  it('resolves presets and default catalogs cleanly for all 27 L1 groups and custom industries', () => {
+  it('resolves presets (including IND-XXXXXX codes) and default catalogs cleanly for all 29 L1 groups and custom industries', () => {
+    assert.equal(resolveIndustryPreset('IND-594820').id, 'restaurant');
+    assert.equal(resolveIndustryPreset('IND-482910').id, 'retail_fnb');
+    assert.equal(resolveIndustryPreset('ind-594820').id, 'restaurant');
+
     for (const l1 of INDUSTRY_CATEGORIES_L1) {
       const preset = resolveIndustryPreset(l1.id);
       assert.equal(preset.id, l1.id);
+      assert.equal(resolveIndustryPreset(l1.indCode).id, l1.id, `${l1.indCode} should resolve to ${l1.id}`);
       assert.equal(preset.enableRecipe, true);
       assert.equal(preset.enableShifts, true);
       assert.equal(preset.hasBom, true);
@@ -3456,6 +3493,18 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
       assert.deepEqual(wsDoc.weeklyFeedbackDoneWeeks, { '2026-W53': 'skipped' });
       assert.equal(await mod.fetchWeeklyFeedbackTelemetryDoneWeek('uid_google_1'), '2026-W53');
       assert.equal(await mod.fetchWeeklyFeedbackTelemetryDoneWeek('missing_uid'), '');
+
+      // SpotlightTour seen flag persists per-account in webapp_telemetry without exceeding 15 meta keys
+      assert.deepEqual(await mod.fetchUserTelemetryFlags('uid_google_1'), {
+        weeklyFeedbackDoneWeek: '2026-W53',
+        spotlightTourSeen: false,
+      });
+      assert.equal(await mod.markSpotlightTourSeenTelemetry('uid_google_1'), true);
+      assert.deepEqual(await mod.fetchUserTelemetryFlags('uid_google_1'), {
+        weeklyFeedbackDoneWeek: '2026-W53',
+        spotlightTourSeen: true,
+      });
+      assert.ok(Object.keys(docsState.get('webapp_telemetry/uid_google_1_pos').meta).length <= 15);
 
       // Food App helpers pass ID token and never fake success on 400
       const cfgRes = await mod.getFoodAppConfig(user, 'ws_owner_1');
