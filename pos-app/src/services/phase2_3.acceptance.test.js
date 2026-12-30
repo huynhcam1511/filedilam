@@ -302,9 +302,14 @@ function createIndexDomHarness({ firebaseValue = undefined } = {}) {
     documentElement: makeEl('html', 'html'),
   };
 
+  const replaceCalls = [];
   const windowStub = {
     location: { search: '', hash: '', pathname: '/', assign: () => {}, replace: () => {} },
-    history: { replaceState: () => {} },
+    history: {
+      replaceState: (_state, _title, nextUrl) => {
+        replaceCalls.push(nextUrl);
+      },
+    },
     innerHeight: 900,
     scrollY: 0,
     scrollTo: () => {},
@@ -353,13 +358,15 @@ function createIndexDomHarness({ firebaseValue = undefined } = {}) {
 
   const html = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
   const scripts = extractInlineScripts(html);
-  const mainScript = scripts.find((s) => s.includes('openLoginModal') && s.includes('fdlLoginModal'));
+  const mainScript = scripts.find((s) => s.includes('openLoginModal') && s.includes('mountWebApp'));
   assert.ok(mainScript, 'Main login script must exist in index.html');
   vm.runInNewContext(mainScript, context, { filename: 'index.inline.js' });
 
   return {
     window: windowStub,
     document: documentStub,
+    localStorage: localStorageStub,
+    replaceCalls,
     getEl,
     loginTriggerEls,
   };
@@ -586,8 +593,8 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
     });
   });
 
-  describe('II.4 — index.html login modal z-index, inline script syntax & Firebase-unavailable resilience', () => {
-    it('compiles all inline <script> blocks cleanly via vm.Script and maintains modal z-index hierarchy', () => {
+  describe('II.4 & XI.1 — index.html unified LoginPage entrypoint, z-index hierarchy, inline script syntax & Firebase-unavailable resilience', () => {
+    it('compiles all inline <script> blocks cleanly via vm.Script, removes legacy #fdlLoginModal, and maintains trial/scroll z-index hierarchy', () => {
       const html = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
       const scripts = extractInlineScripts(html);
       assert.ok(scripts.length >= 4, `Expected multiple inline scripts in index.html, got ${scripts.length}`);
@@ -597,14 +604,12 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
 
       const scrollMatch = html.match(/#fdlScrollProgress\s*\{([^}]*)\}/i);
       const trialModalMatch = html.match(/\.fdl-trial-modal\s*\{([^}]*)\}/i);
-      const loginModalMatch = html.match(/#fdlLoginModal\s*\{([^}]*)\}/i);
-      assert.ok(scrollMatch && trialModalMatch && loginModalMatch, 'Expected scroll progress, trial modal, and login modal CSS blocks');
+      assert.ok(scrollMatch && trialModalMatch, 'Expected scroll progress and trial modal CSS blocks');
+      assert.doesNotMatch(html, /#fdlLoginModal/, 'XI.1 supersedes legacy #fdlLoginModal');
 
       const zScroll = Number((scrollMatch[1].match(/z-index\s*:\s*(\d+)/i) || [])[1]);
       const zTrial = Number((trialModalMatch[1].match(/z-index\s*:\s*(\d+)/i) || [])[1]);
-      const zLogin = Number((loginModalMatch[1].match(/z-index\s*:\s*(\d+)/i) || [])[1]);
 
-      assert.ok(zLogin > zTrial, `#fdlLoginModal z-index (${zLogin}) must exceed #fdlTrialModal (${zTrial})`);
       assert.ok(zTrial > zScroll, `#fdlTrialModal z-index (${zTrial}) must exceed #fdlScrollProgress (${zScroll})`);
       assert.match(scrollMatch[1], /pointer-events\s*:\s*none/i, '#fdlScrollProgress must not intercept clicks');
 
@@ -613,44 +618,34 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
       assert.match(html, /function\s+ensureFbClients\s*\(\)/);
     });
 
-    it('binds #topLoginBtn and #fdlTrialToLoginBtn cleanly even when Firebase is unavailable or apps is empty', () => {
+    it('binds #topLoginBtn and #fdlTrialToLoginBtn cleanly to unified LoginPage mount even when Firebase is unavailable or apps is empty', () => {
       for (const firebaseValue of [undefined, { apps: [] }]) {
         const harness = createIndexDomHarness({ firebaseValue });
         const topLoginBtn = harness.getEl('topLoginBtn');
         const trialToLoginBtn = harness.getEl('fdlTrialToLoginBtn');
         const trialModal = harness.getEl('fdlTrialModal');
-        const loginModal = harness.getEl('fdlLoginModal');
-        const loginIdInput = harness.getEl('fdlLoginIdentifier');
-        const loginPassInput = harness.getEl('fdlLoginPassword');
-        const loginSubmitBtn = harness.getEl('fdlLoginSubmitBtn');
-        const loginError = harness.getEl('fdlLoginError');
+        const portalShell = harness.getEl('portalShell');
+        const webappRoot = harness.getEl('root');
 
-        // 1. Clicking #topLoginBtn opens #fdlLoginModal and locks body/html scroll
-        topLoginBtn.click();
-        assert.equal(loginModal.classList.contains('is-open'), true, '#topLoginBtn must open #fdlLoginModal');
-        assert.equal(harness.document.documentElement.style.overflow, 'hidden');
-        assert.equal(harness.document.body.style.overflow, 'hidden');
-
-        // 2. Submitting form without Firebase shows graceful inline error without throwing
-        loginIdInput.value = '0938134576';
-        loginPassInput.value = '123456';
-        assert.doesNotThrow(() => loginSubmitBtn.click());
-        assert.equal(loginError.classList.contains('is-visible'), true);
-        assert.match(loginError.textContent, /Hệ thống đang kết nối lại dịch vụ đăng nhập/);
-
-        // 3. Pressing Escape closes #fdlLoginModal and restores scroll overflow
-        harness.document.dispatchEvent({ type: 'keydown', key: 'Escape' });
-        assert.equal(loginModal.classList.contains('is-open'), false);
+        // 1. Clicking #topLoginBtn clears stale trial ctx, updates URL to /?view=login, and mounts Web App
+        harness.localStorage.setItem('fdl_launch_ctx', '{"industry":"retail_fnb"}');
+        harness.localStorage.setItem('fdl_needs_onboarding', '1');
+        assert.doesNotThrow(() => topLoginBtn.click());
+        assert.equal(harness.localStorage.getItem('fdl_launch_ctx'), null);
+        assert.equal(harness.localStorage.getItem('fdl_needs_onboarding'), null);
+        assert.ok(harness.replaceCalls.includes('/?view=login'));
+        assert.equal(portalShell.style.display, 'none');
+        assert.equal(webappRoot.style.display, 'block');
         assert.equal(harness.document.documentElement.style.overflow, '');
         assert.equal(harness.document.body.style.overflow, '');
 
-        // 4. Switching from #fdlTrialModal via #fdlTrialToLoginBtn closes trial modal and opens login modal
+        // 2. Switching from #fdlTrialModal via #fdlTrialToLoginBtn closes trial modal and mounts unified LoginPage
         trialModal.classList.add('is-open');
         harness.window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
-        trialToLoginBtn.click();
+        assert.doesNotThrow(() => trialToLoginBtn.click());
         assert.equal(trialModal.classList.contains('is-open'), false, '#fdlTrialToLoginBtn must close #fdlTrialModal');
-        assert.equal(loginModal.classList.contains('is-open'), true, '#fdlTrialToLoginBtn must open #fdlLoginModal');
         assert.equal(harness.window.__FDL_TRIAL_WIZARD_ACTIVE__, false);
+        assert.equal(webappRoot.style.display, 'block');
       }
     });
   });

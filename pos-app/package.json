@@ -8,7 +8,7 @@
     "sync:catalog": "node scripts/sync-catalog.mjs",
     "build": "node scripts/sync-catalog.mjs && node build.mjs",
     "preview": "vite preview",
-    "test": "node --test src/services/quota.test.js src/services/shippingExcel.test.js src/services/helpAssistant.test.js src/services/industryPresets.test.js src/services/errorMessages.test.js src/services/draftStorage.test.js src/services/sessionPackages.test.js src/services/sharedCatalog.test.js",
+    "test": "node --test src/services/quota.test.js src/services/shippingExcel.test.js src/services/helpAssistant.test.js src/services/industryPresets.test.js src/services/errorMessages.test.js src/services/draftStorage.test.js src/services/sessionPackages.test.js src/services/sharedCatalog.test.js src/services/phaseX_XI.test.js",
     "audit:ui": "node scripts/audit-ui.mjs"
   },
   "dependencies": {

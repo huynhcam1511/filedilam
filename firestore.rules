@@ -31,6 +31,7 @@ rules_version = '2';
 //               shopCode (string '' or 10-char [A-Za-z0-9], optional),
 //               industry (string <= 64, optional),
 //               foodAppSettings (map <= 10 keys, optional),
+//               paymentGateway (map <= 10 keys, optional),
 //               staffEmails (list <= 80, optional), staffUids (list <= 80, optional),
 //               staffRoles (map <= 80 keys, optional), ownerProfile (map <= 15 keys, optional),
 //               acknowledgedVersions (map <= 20 keys, optional),
@@ -39,7 +40,7 @@ rules_version = '2';
 //   - webapp_workspaces/{workspaceId}/{subcol}/{docId}: Operational workspace data
 //       (products, orders, shifts, cashbook, stock_ins, audit_logs, partners, roster, attendance,
 //        bookings, productCategories, optionGroups, combos, priceBooks, customerGroups,
-//        loyaltyConfig, cashbookCategories, roles).
+//        loyaltyConfig, cashbookCategories, roles, vietqr_signals).
 //       Media cap: imageUrl and image <= 150000 chars on create, and on update unless unchanged legacy value.
 //       Zero-snooping: ONLY parent workspace's ownerUid (full CRUD) or active workspace staff
 //       (read/create/update; no delete).
@@ -72,6 +73,10 @@ rules_version = '2';
 //   - food_app_configs/{workspaceId}: Server-only GrabFood / ShopeeFood integration secrets & settings.
 //       Read/Write: denied (Admin SDK only).
 //   - food_app_order_dedup/{dedupId}: Server-only Food App webhook idempotency markers.
+//       Read/Write: denied (Admin SDK only).
+//   - payment_gateway_configs/{workspaceId}: Server-only SePay / Casso VietQR integration secrets.
+//       Read/Write: denied (Admin SDK only).
+//   - vietqr_webhook_dedup/{dedupId}: Server-only VietQR webhook idempotency markers.
 //       Read/Write: denied (Admin SDK only).
 //   - webapp_support_requests/{reqId}: Public callback requests written via Cloud Function Admin SDK.
 //       Read/Update/Delete: admin only; Create: denied (server-written only).
@@ -271,6 +276,14 @@ service cloud.firestore {
                (!('autoPrintLabels' in data.foodAppSettings) || data.foodAppSettings.autoPrintLabels is bool) &&
                (!('autoPrintReceipt' in data.foodAppSettings) || data.foodAppSettings.autoPrintReceipt is bool)
              )) &&
+             (!('paymentGateway' in data) || (
+               data.paymentGateway is map &&
+               data.paymentGateway.keys().size() <= 10 &&
+               (!('provider' in data.paymentGateway) || (data.paymentGateway.provider is string && data.paymentGateway.provider.size() <= 32)) &&
+               (!('connected' in data.paymentGateway) || data.paymentGateway.connected is bool) &&
+               (!('autoPrintOnPaid' in data.paymentGateway) || data.paymentGateway.autoPrintOnPaid is bool) &&
+               (!('webhookUrl' in data.paymentGateway) || (data.paymentGateway.webhookUrl is string && data.paymentGateway.webhookUrl.size() <= 400))
+             )) &&
              (!('staffEmails' in data) || (data.staffEmails is list && data.staffEmails.size() <= 80)) &&
              (!('staffUids' in data) || (data.staffUids is list && data.staffUids.size() <= 80)) &&
              (!('staffRoles' in data) || (data.staffRoles is map && data.staffRoles.keys().size() <= 80)) &&
@@ -340,8 +353,21 @@ service cloud.firestore {
         'products', 'orders', 'shifts', 'cashbook', 'stock_ins',
         'audit_logs', 'partners', 'roster', 'attendance',
         'bookings', 'productCategories', 'optionGroups', 'combos',
-        'priceBooks', 'customerGroups', 'loyaltyConfig', 'cashbookCategories', 'roles'
+        'priceBooks', 'customerGroups', 'loyaltyConfig', 'cashbookCategories', 'roles',
+        'vietqr_signals'
       ];
+    }
+
+    function isValidVietqrSignalFields(data) {
+      return (!('orderCode' in data) || (data.orderCode is string && data.orderCode.size() <= 64)) &&
+             (!('expectedAmount' in data) || ((data.expectedAmount is int || data.expectedAmount is float) && data.expectedAmount >= 0)) &&
+             (!('paidAmount' in data) || ((data.paidAmount is int || data.paidAmount is float) && data.paidAmount >= 0)) &&
+             (!('status' in data) || (data.status is string && data.status in ['pending', 'received', 'underpaid'])) &&
+             (!('gateway' in data) || (data.gateway is string && data.gateway.size() <= 64)) &&
+             (!('referenceCode' in data) || (data.referenceCode is string && data.referenceCode.size() <= 128)) &&
+             (!('transactionId' in data) || (data.transactionId is string && data.transactionId.size() <= 128)) &&
+             (!('rawContent' in data) || (data.rawContent is string && data.rawContent.size() <= 1000)) &&
+             (!('receivedAtMs' in data) || data.receivedAtMs is int || data.receivedAtMs is float);
     }
 
     function isValidWorkspaceSubdoc(data) {
@@ -772,12 +798,14 @@ service cloud.firestore {
                          isAllowedWorkspaceSubcol(subcol) &&
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data) &&
-                         isValidWorkspaceSubdocImagesCreate(request.resource.data);
+                         isValidWorkspaceSubdocImagesCreate(request.resource.data) &&
+                         (subcol != 'vietqr_signals' || isValidVietqrSignalFields(request.resource.data));
         allow update: if isActiveWorkspaceMember(workspaceId) &&
                          isAllowedWorkspaceSubcol(subcol) &&
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data) &&
                          isValidWorkspaceSubdocImagesUpdate(request.resource.data, resource.data) &&
+                         (subcol != 'vietqr_signals' || isValidVietqrSignalFields(request.resource.data)) &&
                          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
         allow delete: if isWorkspaceOwner(workspaceId) &&
                          isAllowedWorkspaceSubcol(subcol);
@@ -814,6 +842,15 @@ service cloud.firestore {
     }
 
     match /food_app_order_dedup/{dedupId} {
+      allow read, write: if false;
+    }
+
+    // 4g. Server-only Payment Gateway (SePay / Casso) secrets & VietQR webhook idempotency (Admin SDK only)
+    match /payment_gateway_configs/{workspaceId} {
+      allow read, write: if false;
+    }
+
+    match /vietqr_webhook_dedup/{dedupId} {
       allow read, write: if false;
     }
 

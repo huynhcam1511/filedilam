@@ -8,10 +8,9 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
-  LayoutDashboard,
   Lock,
+  RefreshCw,
   ShieldCheck,
-  ShoppingCart,
   Store,
   Zap,
 } from 'lucide-react';
@@ -112,14 +111,6 @@ export default function LoginPage({
       return true;
     }
   });
-  const [portalTarget, setPortalTarget] = useState(() => {
-    try {
-      const saved = sessionStorage.getItem('fdl_post_login_portal');
-      return saved === 'pos' ? 'pos' : 'dashboard';
-    } catch {
-      return 'dashboard';
-    }
-  });
   const [identifier, setIdentifier] = useState(() => {
     try {
       if (localStorage.getItem('fdl_remember_login') === '0') return '';
@@ -194,14 +185,6 @@ export default function LoginPage({
     setViewMode('login');
   };
 
-  const handleSelectPortal = (nextPortal) => {
-    const normalized = nextPortal === 'pos' ? 'pos' : 'dashboard';
-    setPortalTarget(normalized);
-    try {
-      sessionStorage.setItem('fdl_post_login_portal', normalized);
-    } catch {}
-  };
-
   const handleToggleRememberMe = (checked) => {
     const next = Boolean(checked);
     setRememberMe(next);
@@ -213,13 +196,12 @@ export default function LoginPage({
     } catch {}
   };
 
-  const commitPostLoginPortal = (targetTab) => {
-    const chosenPortal = targetTab === 'pos' || targetTab === 'dashboard' ? targetTab : portalTarget;
+  const commitPostLoginPos = () => {
     try {
-      sessionStorage.setItem('fdl_post_login_portal', chosenPortal);
+      sessionStorage.setItem('fdl_post_login_portal', 'pos');
     } catch {}
-    onSelectPostLoginTab?.(chosenPortal);
-    return chosenPortal;
+    onSelectPostLoginTab?.('pos');
+    return 'pos';
   };
 
   const handleGoogleLogin = async () => {
@@ -228,7 +210,7 @@ export default function LoginPage({
     try {
       localStorage.setItem('fdl_remember_login', rememberMe ? '1' : '0');
     } catch {}
-    commitPostLoginPortal(portalTarget);
+    commitPostLoginPos();
     try {
       await applyAuthPersistence(rememberMe);
       await signInWithPopup(auth, googleProvider);
@@ -238,7 +220,7 @@ export default function LoginPage({
     }
   };
 
-  const handleHybridLogin = async (targetTab, e) => {
+  const handleHybridLogin = async (e) => {
     if (e) e.preventDefault();
     const parsed = normalizeLoginIdentifier(identifier);
     const cleanPass = String(password || '');
@@ -258,7 +240,7 @@ export default function LoginPage({
 
     setLoading(true);
     setError('');
-    commitPostLoginPortal(targetTab);
+    commitPostLoginPos();
 
     try {
       localStorage.setItem('fdl_remember_login', rememberMe ? '1' : '0');
@@ -557,57 +539,8 @@ export default function LoginPage({
     </div>
   );
 
-  const renderPortalSelector = (idPrefix) => (
-    <div className="space-y-1.5" role="radiogroup" aria-labelledby={`${idPrefix}-portal-label`}>
-      <span
-        id={`${idPrefix}-portal-label`}
-        className="block text-xs font-medium text-slate-900"
-      >
-        Chọn màn hình khi vào app
-      </span>
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          role="radio"
-          aria-checked={portalTarget === 'dashboard'}
-          disabled={loading}
-          onClick={() => handleSelectPortal('dashboard')}
-          className={`min-h-[44px] px-3 py-2 rounded-lg border text-left transition flex items-center gap-2 disabled:opacity-60 ${
-            portalTarget === 'dashboard'
-              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
-              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-          }`}
-        >
-          <LayoutDashboard className="w-4 h-4 shrink-0" />
-          <span className="text-xs font-semibold leading-tight">
-            Vào Quản lý cửa hàng
-          </span>
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={portalTarget === 'pos'}
-          disabled={loading}
-          onClick={() => handleSelectPortal('pos')}
-          className={`min-h-[44px] px-3 py-2 rounded-lg border text-left transition flex items-center gap-2 disabled:opacity-60 ${
-            portalTarget === 'pos'
-              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
-              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-          }`}
-        >
-          <ShoppingCart className="w-4 h-4 shrink-0" />
-          <span className="text-xs font-semibold leading-tight">
-            Vào Quầy Thu tiền (POS)
-          </span>
-        </button>
-      </div>
-    </div>
-  );
-
   const renderHybridCredentialsFields = (idPrefix) => (
     <>
-      {renderPortalSelector(idPrefix)}
-
       <div className="space-y-1.5">
         <label
           htmlFor={`${idPrefix}-identifier`}
@@ -705,7 +638,7 @@ export default function LoginPage({
 
     return (
       <div className="min-h-screen bg-white flex items-center justify-center py-10 px-4">
-        <div className="max-w-md w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+        <div className="max-w-lg w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
           {/* Store Login Header */}
           <div className="space-y-3">
             <div className="flex items-center gap-3">
@@ -761,7 +694,7 @@ export default function LoginPage({
               )}
 
               <form
-                onSubmit={(e) => handleHybridLogin(portalTarget, e)}
+                onSubmit={handleHybridLogin}
                 className="space-y-3.5"
                 noValidate
               >
@@ -772,11 +705,7 @@ export default function LoginPage({
                   disabled={loading}
                   className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center transition"
                 >
-                  {loading
-                    ? 'Đang đăng nhập...'
-                    : portalTarget === 'pos'
-                      ? 'Đăng nhập vào Quầy Thu tiền'
-                      : 'Đăng nhập vào Quản lý cửa hàng'}
+                  {loading ? 'Đang đăng nhập...' : 'Đăng nhập vào Quầy Thu tiền (POS)'}
                 </button>
               </form>
 
@@ -788,25 +717,27 @@ export default function LoginPage({
                 <div className="flex-grow border-t border-slate-200" />
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className={typeof onEnterGuestTrial === 'function' ? 'grid grid-cols-2 gap-2.5' : 'space-y-2.5'}>
                 <button
                   type="button"
                   disabled={loading}
                   onClick={handleGoogleLogin}
-                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
                 >
                   <Zap className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
-                  <span>Đăng nhập Google</span>
+                  <span>{loading ? 'Đang kết nối...' : 'Đăng nhập Google'}</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => onEnterGuestTrial?.()}
-                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
-                >
-                  <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span>Xem thử</span>
-                </button>
+                {typeof onEnterGuestTrial === 'function' && (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => onEnterGuestTrial()}
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span>Xem thử</span>
+                  </button>
+                )}
               </div>
 
               {renderSupportCallbackBlock('shop-login')}
@@ -815,7 +746,7 @@ export default function LoginPage({
 
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-light text-slate-900">
             <a
-              href="/?view=home"
+              href="/"
               onClick={(e) => {
                 if (typeof onBackToHome === 'function') {
                   e.preventDefault();
@@ -835,7 +766,7 @@ export default function LoginPage({
 
   return (
     <div className="min-h-screen bg-white flex items-center justify-center py-8 px-4">
-      <div className="max-w-md w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+      <div className="max-w-lg w-full mx-auto bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
           <div className="flex items-center gap-3">
             <img
               src="/assets/logo.jpg"
@@ -870,7 +801,7 @@ export default function LoginPage({
               )}
 
               <form
-                onSubmit={(e) => handleHybridLogin(portalTarget, e)}
+                onSubmit={handleHybridLogin}
                 className="space-y-3.5"
                 noValidate
               >
@@ -881,11 +812,7 @@ export default function LoginPage({
                   disabled={loading}
                   className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center transition"
                 >
-                  {loading
-                    ? 'Đang đăng nhập...'
-                    : portalTarget === 'pos'
-                      ? 'Đăng nhập vào Quầy Thu tiền'
-                      : 'Đăng nhập vào Quản lý cửa hàng'}
+                  {loading ? 'Đang đăng nhập...' : 'Đăng nhập vào Quầy Thu tiền (POS)'}
                 </button>
               </form>
 
@@ -925,19 +852,25 @@ export default function LoginPage({
               <div className="pt-4 border-t border-slate-100 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
                   <ShieldCheck className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
-                  <span>Cam kết Bảo mật 3 KHÔNG</span>
+                  <span>Cam kết 3 KHÔNG từ File Đi Làm</span>
                 </div>
                 <ul className="text-xs font-light text-slate-900 space-y-1.5">
                   <li className="flex items-start gap-2">
                     <Lock className="w-3.5 h-3.5 text-[var(--fdl-primary)] mt-0.5 shrink-0" />
                     <span>
-                      <strong>Không xem trộm dữ liệu shop:</strong> Dữ liệu hàng hóa &amp; doanh thu tách biệt tuyệt đối.
+                      <strong>Không xem trộm dữ liệu:</strong> Doanh thu, giá vốn &amp; khách hàng của từng shop tách biệt hoàn toàn.
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
                     <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary)] mt-0.5 shrink-0" />
                     <span>
-                      <strong>Không giữ chân bằng dữ liệu:</strong> Xuất toàn bộ ra Excel chỉ với 1 nút bấm.
+                      <strong>Không khóa chân bằng dữ liệu:</strong> Xuất toàn bộ hàng hóa, hóa đơn &amp; công nợ ra Excel chỉ với 1 bấm.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <RefreshCw className="w-3.5 h-3.5 text-[var(--fdl-primary)] mt-0.5 shrink-0" />
+                    <span>
+                      <strong>Không mất số liệu khi đổi máy:</strong> Đồng bộ thời gian thực giữa điện thoại và máy tính quầy thu ngân.
                     </span>
                   </li>
                 </ul>
@@ -946,7 +879,7 @@ export default function LoginPage({
           )}
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-light text-slate-900">
             <a
-              href="/?view=home"
+              href="/"
               onClick={(e) => {
                 if (typeof onBackToHome === 'function') {
                   e.preventDefault();

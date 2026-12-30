@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Calendar, CheckCircle2, ChevronDown, Eye, FileSpreadsheet, HelpCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Tag, Truck, Wallet, X } from 'lucide-react';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Calendar, CheckCircle2, ChevronDown, ExternalLink, Eye, FileSpreadsheet, HelpCircle, MessageCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Tag, Truck, Upload, Wallet, X } from 'lucide-react';
+import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import ConfirmDialog from '../components/ConfirmDialog';
 import FilterDropdown from '../components/FilterDropdown';
@@ -166,6 +166,7 @@ import {
   cancelVtpOrder,
   confirmOrderCodReceived,
   deleteOrderTransaction,
+  generateRecordId,
   pushOrderToGhn,
   pushOrderToGhtk,
   pushOrderToVtp,
@@ -177,13 +178,17 @@ import {
 } from '../services/posStore';
 import {
   VTP_SERVICE_OPTIONS,
+  buildCarrierTrackingUrl,
   buildGeneralCarrierWorkbook,
   buildGhnHeavyWorkbook,
   buildGhnLightWorkbook,
   buildGhtkWorkbook,
   buildJtExpressWorkbook,
   buildVietPostWorkbook,
+  buildZaloOrderMessage,
   filterUnpushedCarrierOrders,
+  formatZaloPhone,
+  parseEcommerceOrdersExcel,
   resolveCarrierExportFormat,
   resolveOrderWeightGram,
   resolveOrdersDefaultCarrierLabel,
@@ -334,6 +339,16 @@ export default function OrdersPage({
   const [ghtkTransportLabel, setGhtkTransportLabel] = useState('');
   const [jtService, setJtService] = useState('EXPRESS');
   const [exportDropoffAtPostOffice, setExportDropoffAtPostOffice] = useState(false);
+
+  // X.2 Shopee / TikTok Shop Excel Import & Reconciliation Drawer
+  const excelImportInputRef = useRef(null);
+  const [importDrawerOpen, setImportDrawerOpen] = useState(false);
+  const [importRawRows, setImportRawRows] = useState([]);
+  const [importFileName, setImportFileName] = useState('');
+  const [importChannelOverride, setImportChannelOverride] = useState('');
+  const [importDeductStock, setImportDeductStock] = useState(true);
+  const [importReconcileCashbook, setImportReconcileCashbook] = useState(true);
+  const [importingExcel, setImportingExcel] = useState(false);
 
   const productsById = useMemo(
     () => Object.fromEntries((products || []).map((p) => [p.id, p])),
@@ -761,6 +776,239 @@ export default function OrdersPage({
       return;
     }
     openPrintReceipt(order, 'label');
+  };
+
+  const handleSendZaloOrder = async (order) => {
+    if (!order) return;
+    const phone = formatZaloPhone(order.customerPhone);
+    if (!phone) {
+      showToast('Đơn hàng chưa có số điện thoại khách hợp lệ.', 'err');
+      return;
+    }
+    const shopName = shopBrand?.shopName || workspace?.shopName || '';
+    const msg = buildZaloOrderMessage(order, shopName);
+    let copied = false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(msg);
+        copied = true;
+      }
+    } catch {}
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = msg;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = Boolean(document.execCommand('copy'));
+        document.body.removeChild(ta);
+      } catch {}
+    }
+    if (typeof window !== 'undefined') {
+      window.open(`https://zalo.me/${phone}`, '_blank', 'noopener,noreferrer');
+    }
+    showToast(
+      copied
+        ? `Đã copy tin nhắn đơn ${order.id} & mở Zalo (${phone}).`
+        : `Đã mở Zalo (${phone}) cho đơn ${order.id}.`
+    );
+  };
+
+  const importPreview = useMemo(
+    () =>
+      parseEcommerceOrdersExcel(importRawRows, {
+        products,
+        existingOrders: orders,
+        defaultChannel: importChannelOverride,
+      }),
+    [importRawRows, products, orders, importChannelOverride]
+  );
+
+  const handleExcelImportFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const firstSheetName = wb.SheetNames?.[0];
+      const ws = firstSheetName ? wb.Sheets[firstSheetName] : null;
+      const sheetRows = ws ? XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }) : [];
+      const preview = parseEcommerceOrdersExcel(sheetRows, {
+        products,
+        existingOrders: orders,
+        defaultChannel: '',
+      });
+      if (!preview.orders || preview.orders.length === 0) {
+        showToast('Không nhận diện được dữ liệu đơn hàng hợp lệ trong file Excel.', 'err');
+        return;
+      }
+      setImportFileName(file.name || 'don-san-tmdt.xlsx');
+      setImportRawRows(sheetRows);
+      setImportChannelOverride('');
+      setImportDeductStock(true);
+      setImportReconcileCashbook(true);
+      setImportDrawerOpen(true);
+    } catch (err) {
+      showToast(`Không thể đọc file Excel: ${translateAppError(err)}`, 'err');
+    }
+  };
+
+  const handleConfirmExcelImport = async (e) => {
+    e.preventDefault();
+    if (importingExcel) return;
+    const newOrders = Array.isArray(importPreview?.newOrders) ? importPreview.newOrders : [];
+    if (newOrders.length === 0) {
+      showToast('Không có đơn hàng mới nào để nhập.', 'err');
+      return;
+    }
+    const lockedOrder = newOrders.find((o) =>
+      isDateLocked(o.date || o.dateStr, resolvedSecurityConfig)
+    );
+    if (lockedOrder) {
+      showToast(
+        `Kỳ dữ liệu trước ngày ${formatLockYmdToDmy(resolvedSecurityConfig.lockBeforeDate)} đã được khóa sổ kế toán.`,
+        'err'
+      );
+      return;
+    }
+
+    setImportingExcel(true);
+    try {
+      const now = new Date();
+      const nowTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const ordersToCreate = [];
+      const cashbookToCreate = [];
+      const matchedItemsForStock = [];
+
+      newOrders.forEach((rawOrder) => {
+        const { isDuplicate: _omitDup, ...cleanOrder } = rawOrder;
+        const orderId = generateRecordId('DH');
+        const status =
+          cleanOrder.shippingStatus === 'cancelled'
+            ? 'cancelled'
+            : cleanOrder.shippingStatus === 'returned'
+            ? 'refunded'
+            : 'paid';
+        const stockRestored =
+          cleanOrder.shippingStatus === 'cancelled' || cleanOrder.shippingStatus === 'returned';
+
+        const finalOrder = {
+          ...cleanOrder,
+          id: orderId,
+          timeStr: cleanOrder.timeStr || nowTimeStr,
+          branchId: branchId || '',
+          cashierId: user?.uid || '',
+          cashierName: user?.displayName || '',
+          status,
+          stockRestored,
+          source: 'excel_import',
+        };
+        ordersToCreate.push(finalOrder);
+
+        if (
+          importReconcileCashbook &&
+          finalOrder.shippingStatus === 'completed' &&
+          Number(finalOrder.netRevenue) > 0
+        ) {
+          cashbookToCreate.push({
+            id: generateRecordId('TXN'),
+            type: 'in',
+            category: 'T01 - Doanh thu sàn TMĐT',
+            title: `Doanh thu sàn ${finalOrder.channel || 'TMĐT'} (${finalOrder.platformOrderId || orderId})`,
+            partner: finalOrder.customerName || finalOrder.channel || 'Sàn TMĐT',
+            refOrderId: orderId,
+            orderId,
+            branchId: branchId || '',
+            amount: Number(finalOrder.netRevenue) || 0,
+            includeInPnl: false,
+            source: 'pos_order',
+            date: finalOrder.date,
+            dateStr: finalOrder.dateStr,
+          });
+        }
+
+        if (importDeductStock && !stockRestored) {
+          (finalOrder.items || []).forEach((it) => {
+            if (it?.matched && it?.id) {
+              matchedItemsForStock.push(it);
+            }
+          });
+        }
+      });
+
+      const deductions = importDeductStock
+        ? computeStockDeductions(matchedItemsForStock, productsById)
+        : {};
+      const productPatches = [];
+      Object.entries(deductions).forEach(([targetId, subQty]) => {
+        const target = productsById[targetId];
+        if (!target) return;
+        const nextStock = Math.max(
+          0,
+          Math.round((Number(target.stock || 0) - subQty) * 10000) / 10000
+        );
+        productPatches.push({ id: targetId, stock: nextStock });
+      });
+
+      if (!isDemoMode && wsId) {
+        const ops = [];
+        ordersToCreate.forEach((ord) => {
+          ops.push({
+            kind: 'set',
+            ref: doc(db, 'webapp_workspaces', wsId, 'orders', ord.id),
+            data: { ...ord, createdAt: serverTimestamp() },
+          });
+        });
+        cashbookToCreate.forEach((txn) => {
+          ops.push({
+            kind: 'set',
+            ref: doc(db, 'webapp_workspaces', wsId, 'cashbook', txn.id),
+            data: { ...txn, createdAt: serverTimestamp() },
+          });
+        });
+        productPatches.forEach((pp) => {
+          ops.push({
+            kind: 'update',
+            ref: doc(db, 'webapp_workspaces', wsId, 'products', pp.id),
+            data: { stock: pp.stock, updatedAt: serverTimestamp() },
+          });
+        });
+
+        const CHUNK_SIZE = 400;
+        for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+          const chunk = ops.slice(i, i + CHUNK_SIZE);
+          const batch = writeBatch(db);
+          chunk.forEach((op) => {
+            if (op.kind === 'set') {
+              batch.set(op.ref, op.data);
+            } else {
+              batch.update(op.ref, op.data);
+            }
+          });
+          await batch.commit();
+        }
+      }
+
+      ordersToCreate.forEach((ord) => onLocalOrderAdd?.(ord));
+      productPatches.forEach((pp) => onLocalProductPatch?.(pp.id, { stock: pp.stock }));
+      cashbookToCreate.forEach((txn) => onLocalCashbookAdd?.(txn));
+
+      const dupCount = importPreview?.duplicateOrders?.length || 0;
+      setImportDrawerOpen(false);
+      setImportRawRows([]);
+      setImportFileName('');
+      showToast(
+        `Đã nhập ${ordersToCreate.length} đơn sàn TMĐT${dupCount > 0 ? ` (bỏ qua ${dupCount} đơn trùng)` : ''}.`
+      );
+    } catch (err) {
+      showToast(`Lỗi nhập đơn từ Excel: ${translateAppError(err)}`, 'err');
+    } finally {
+      setImportingExcel(false);
+    }
   };
 
   const handleStatusChange = async (order, nextStatus) => {
@@ -1581,6 +1829,23 @@ export default function OrdersPage({
             </button>
           )}
 
+          <input
+            ref={excelImportInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onChange={handleExcelImportFileChange}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => excelImportInputRef.current?.click()}
+            className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <Upload className="w-3.5 h-3.5 text-slate-500" />
+            <span>Nhập Excel sàn</span>
+          </button>
+
           <button
             type="button"
             onClick={openExportCarrierDrawer}
@@ -1648,6 +1913,17 @@ export default function OrdersPage({
                     </span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    excelImportInputRef.current?.click();
+                  }}
+                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                >
+                  <Upload className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>Nhập Excel sàn</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -2073,6 +2349,19 @@ export default function OrdersPage({
                             <Tag className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span>In tem</span>
                           </button>
+                          {Boolean(formatZaloPhone(o.customerPhone)) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                handleSendZaloOrder(o);
+                              }}
+                              className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-sky-700 hover:bg-sky-50 whitespace-nowrap text-left"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                              <span>Gửi Zalo khách hàng</span>
+                            </button>
+                          )}
                           {(showShipping || o.orderMode === 'delivery' || Boolean(o.carrier) || Boolean(o.shippingAddress) || Boolean(workspace?.ghnConnected) || Boolean(workspace?.ghtkConnected)) && (() => {
                             const hasTracking = Boolean(String(o.trackingCode || '').trim());
                             const isApiPushed = o.carrierPushStatus === 'pushed';
@@ -2241,6 +2530,15 @@ export default function OrdersPage({
                 >
                   <Printer className="w-3.5 h-3.5" /> In phiếu
                 </button>
+                {Boolean(formatZaloPhone(detailOrder.customerPhone)) && (
+                  <button
+                    type="button"
+                    onClick={() => handleSendZaloOrder(detailOrder)}
+                    className="h-9 px-3 rounded-lg border border-sky-200 bg-white hover:bg-sky-50 text-xs font-semibold text-sky-700 inline-flex items-center gap-1.5"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> Gửi Zalo
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => handlePrintLabels(detailOrder)}
@@ -2401,16 +2699,43 @@ export default function OrdersPage({
                   syncedAtText = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
                 }
               } catch {}
+              const trackingUrl = buildCarrierTrackingUrl(detailOrder.carrier, detailOrder.trackingCode);
+              const hasValidZalo = Boolean(formatZaloPhone(detailOrder.customerPhone));
               if (!isApiSynced) {
                 return (
-                  <div className="border-l-2 border-slate-300 pl-3 py-1.5 space-y-0.5">
-                    <div className="text-xs font-semibold text-slate-700">
-                      {syncedMeta.key === 'vtp'
-                        ? 'Mã vận đơn nhập tay (Viettel Post)'
-                        : `Mã vận đơn nhập tay (chưa kết nối API ${syncedMeta.fullName})`}
+                  <div className="border-l-2 border-slate-300 pl-3 py-1.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-xs font-semibold text-slate-700">
+                        {syncedMeta.key === 'vtp'
+                          ? 'Mã vận đơn nhập tay (Viettel Post)'
+                          : `Mã vận đơn nhập tay (chưa kết nối API ${syncedMeta.fullName})`}
+                      </div>
+                      <div className="text-[11px] font-mono font-light text-slate-600 truncate">
+                        {detailOrder.trackingCode}
+                      </div>
                     </div>
-                    <div className="text-[11px] font-mono font-light text-slate-600 truncate">
-                      {detailOrder.trackingCode}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {trackingUrl && (
+                        <a
+                          href={trackingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 transition"
+                        >
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          <span>Tra cứu</span>
+                        </a>
+                      )}
+                      {hasValidZalo && (
+                        <button
+                          type="button"
+                          onClick={() => handleSendZaloOrder(detailOrder)}
+                          className="h-8 px-2.5 rounded-lg border border-sky-200 bg-white hover:bg-sky-50 text-xs font-semibold text-sky-700 inline-flex items-center gap-1 shrink-0 transition"
+                        >
+                          <MessageCircle className="w-3 h-3 shrink-0" />
+                          <span>Gửi Zalo</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -2428,6 +2753,27 @@ export default function OrdersPage({
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    {trackingUrl && (
+                      <a
+                        href={trackingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 transition"
+                      >
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                        <span>Tra cứu</span>
+                      </a>
+                    )}
+                    {hasValidZalo && (
+                      <button
+                        type="button"
+                        onClick={() => handleSendZaloOrder(detailOrder)}
+                        className="h-8 px-2.5 rounded-lg border border-sky-200 bg-white hover:bg-sky-50 text-xs font-semibold text-sky-700 inline-flex items-center gap-1 shrink-0 transition"
+                      >
+                        <MessageCircle className="w-3 h-3 shrink-0" />
+                        <span>Gửi Zalo</span>
+                      </button>
+                    )}
                     {detailOrder.shippingStatus === 'cancelled' &&
                       detailOrder.carrierStatus !== 'Đã hủy' &&
                       canSync && (
@@ -3476,6 +3822,226 @@ export default function OrdersPage({
           </SideDrawer>
         );
       })()}
+
+      {/* 5. Side Drawer Nhập & Đối soát đơn sàn TMĐT */}
+      <SideDrawer
+        open={importDrawerOpen}
+        onClose={() => {
+          if (!importingExcel) setImportDrawerOpen(false);
+        }}
+        title="Nhập & Đối soát đơn sàn TMĐT"
+        subtitle={importFileName ? `File: ${importFileName}` : 'Shopee / TikTok Shop / Lazada'}
+        widthClass="max-w-3xl"
+        onSubmit={handleConfirmExcelImport}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={importingExcel}
+              onClick={() => setImportDrawerOpen(false)}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={importingExcel || (importPreview?.newOrders?.length || 0) === 0}
+              className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>
+                {importingExcel
+                  ? 'Đang nhập đơn...'
+                  : `Xác nhận nhập ${importPreview?.newOrders?.length || 0} đơn`}
+              </span>
+            </button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Kênh bán áp dụng</label>
+            <SaasSelect
+              size="md"
+              value={importChannelOverride}
+              onChange={setImportChannelOverride}
+              options={[
+                { value: '', label: 'Tự nhận diện' },
+                { value: 'Shopee', label: 'Shopee' },
+                { value: 'TikTok Shop', label: 'TikTok Shop' },
+                { value: 'Lazada', label: 'Lazada' },
+              ]}
+            />
+          </div>
+          <div className="text-xs font-light text-slate-900 sm:text-right pb-2">
+            Mẫu nhận diện:{' '}
+            <span className="font-semibold text-slate-900">
+              {importPreview.detectedTemplate === 'tiktok_shop'
+                ? 'TikTok Shop'
+                : importPreview.detectedTemplate === 'shopee_sales'
+                ? 'Shopee Bán hàng & Đối soát'
+                : importPreview.detectedTemplate === 'shopee_seller'
+                ? 'Shopee Seller Center'
+                : 'Excel Sàn TMĐT'}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-b border-slate-100 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+          <div className="py-2.5 sm:pr-3">
+            <div className="text-[11px] font-light text-slate-900">Số đơn mới</div>
+            <div className="text-sm font-bold text-[var(--fdl-primary-text)] tabular-nums mt-0.5">
+              {importPreview.newOrders.length} đơn
+            </div>
+          </div>
+          <div className="py-2.5 sm:px-3">
+            <div className="text-[11px] font-light text-slate-900">Đơn trùng bỏ qua</div>
+            <div className="text-sm font-bold text-slate-700 tabular-nums mt-0.5">
+              {importPreview.duplicateOrders.length} đơn
+            </div>
+          </div>
+          <div className="py-2.5 sm:px-3">
+            <div className="text-[11px] font-light text-slate-900">Tổng doanh thu</div>
+            <div className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
+              {formatVnd(importPreview.totalGross)}
+            </div>
+          </div>
+          <div className="py-2.5 sm:px-3">
+            <div className="text-[11px] font-light text-slate-900">Tổng phí sàn</div>
+            <div className="text-sm font-bold text-rose-600 tabular-nums mt-0.5">
+              -{formatVnd(importPreview.totalPlatformFee)}
+            </div>
+          </div>
+          <div className="py-2.5 sm:pl-3">
+            <div className="text-[11px] font-light text-slate-900">Thực nhận</div>
+            <div className="text-sm font-bold text-[var(--fdl-primary-text)] tabular-nums mt-0.5">
+              {formatVnd(importPreview.totalNetRevenue)}
+            </div>
+          </div>
+        </div>
+
+        {importPreview.unmatchedItemsCount > 0 && (
+          <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs font-light text-slate-900">
+            Có <strong className="font-semibold text-amber-800">{importPreview.unmatchedItemsCount}</strong> dòng sản phẩm chưa khớp SKU hoặc Tên trong kho. Đơn vẫn được nhập bình thường, hệ thống chỉ trừ tồn kho cho các sản phẩm đã khớp.
+          </div>
+        )}
+
+        <div className="border-t border-b border-slate-100 overflow-x-auto max-h-[300px]">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="text-xs font-semibold text-slate-700 whitespace-nowrap border-b border-slate-200">
+                <th className="sticky top-0 z-10 bg-white px-2.5 py-2">Mã sàn</th>
+                <th className="sticky top-0 z-10 bg-white px-2.5 py-2">Ngày</th>
+                <th className="sticky top-0 z-10 bg-white px-2.5 py-2">Khách / Vận đơn</th>
+                <th className="sticky top-0 z-10 bg-white px-2.5 py-2">SP khớp kho</th>
+                <th className="sticky top-0 z-10 bg-white px-2.5 py-2 text-right">Tổng đơn</th>
+                <th className="sticky top-0 z-10 bg-white px-2.5 py-2 text-right">Phí sàn</th>
+                <th className="sticky top-0 z-10 bg-white px-2.5 py-2 text-right">Thực nhận</th>
+                <th className="sticky top-0 z-10 bg-white px-2.5 py-2">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {importPreview.orders.map((ord, idx) => {
+                const items = Array.isArray(ord.items) ? ord.items : [];
+                const matchedCount = items.filter((it) => it.matched).length;
+                const statusMeta =
+                  SHIPPING_STATUSES.find((s) => s.id === ord.shippingStatus) || SHIPPING_STATUSES[2];
+                return (
+                  <tr
+                    key={`${ord.platformOrderId || ord.trackingCode || 'row'}-${idx}`}
+                    className={ord.isDuplicate ? 'opacity-50' : ''}
+                  >
+                    <td className="px-2.5 py-2 whitespace-nowrap">
+                      <div className="font-mono font-medium text-slate-900">
+                        {ord.platformOrderId || '—'}
+                      </div>
+                      <div className="text-[11px] font-light text-slate-900">{ord.channel}</div>
+                    </td>
+                    <td className="px-2.5 py-2 whitespace-nowrap tabular-nums text-slate-900">
+                      {ord.dateStr}
+                    </td>
+                    <td className="px-2.5 py-2 min-w-[140px] max-w-[200px]">
+                      <div className="font-medium text-slate-900 truncate">{ord.customerName}</div>
+                      <div className="text-[11px] font-mono font-light text-slate-900 truncate">
+                        {ord.trackingCode || ord.customerPhone || '—'}
+                      </div>
+                    </td>
+                    <td className="px-2.5 py-2 min-w-[130px] max-w-[190px]">
+                      <div
+                        className={`font-semibold ${
+                          matchedCount < items.length ? 'text-amber-700' : 'text-slate-900'
+                        }`}
+                      >
+                        {matchedCount}/{items.length} SP
+                      </div>
+                      <div className="text-[11px] font-light text-slate-900 truncate">
+                        {items[0]?.name || '—'}
+                      </div>
+                    </td>
+                    <td className="px-2.5 py-2 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                      {formatVnd(ord.total)}
+                    </td>
+                    <td className="px-2.5 py-2 text-right font-light text-rose-600 tabular-nums whitespace-nowrap">
+                      {Number(ord.platformFee) > 0 ? `-${formatVnd(ord.platformFee)}` : '—'}
+                    </td>
+                    <td className="px-2.5 py-2 text-right font-bold text-[var(--fdl-primary-text)] tabular-nums whitespace-nowrap">
+                      {formatVnd(ord.netRevenue)}
+                    </td>
+                    <td className="px-2.5 py-2 whitespace-nowrap">
+                      {ord.isDuplicate ? (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600">
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
+                          <span>Trùng bỏ qua</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              ord.shippingStatus === 'cancelled'
+                                ? 'bg-rose-500'
+                                : ord.shippingStatus === 'returned'
+                                ? 'bg-amber-500'
+                                : ord.shippingStatus === 'shipping'
+                                ? 'bg-sky-500'
+                                : 'bg-[var(--fdl-primary)]'
+                            }`}
+                          />
+                          <span>{statusMeta?.label || 'Hoàn thành'}</span>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="space-y-2.5 pt-1">
+          <label className="flex items-start gap-2.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={importDeductStock}
+              onChange={(e) => setImportDeductStock(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[var(--fdl-primary)] rounded shrink-0"
+            />
+            <span className="text-xs font-medium text-slate-900">
+              Tự động trừ tồn kho cho các sản phẩm khớp SKU/Tên
+            </span>
+          </label>
+          <label className="flex items-start gap-2.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={importReconcileCashbook}
+              onChange={(e) => setImportReconcileCashbook(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[var(--fdl-primary)] rounded shrink-0"
+            />
+            <span className="text-xs font-medium text-slate-900">
+              Ghi nhận Doanh thu thực nhận vào Sổ Thu–Chi cho các đơn Đã hoàn tất
+            </span>
+          </label>
+        </div>
+      </SideDrawer>
 
       <ConfirmDialog
         open={Boolean(confirmCancelOrder)}

@@ -1484,6 +1484,9 @@ export async function checkoutOrderTransaction({
   returnDate = '',
   returnTime = '',
   conditionNotes = '',
+  preferredOrderId = '',
+  autoQrRef = '',
+  vietqrStatus = '',
   onResult = null,
 }) {
   const monthKey = getMonthKey();
@@ -1491,8 +1494,12 @@ export async function checkoutOrderTransaction({
   const usageRef = doc(db, 'webapp_usage', usageId);
   const isDeliveryMode = orderMode === 'delivery';
   const prefix = isDeliveryMode || channel || carrier || trackingCode ? (isDeliveryMode ? 'POS' : 'DH') : 'POS';
-  const orderId = `${prefix}-${Date.now().toString().slice(-6)}`;
-  const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', orderId);
+  const cleanPreferredId = String(preferredOrderId || '').trim().toUpperCase();
+  const fallbackOrderId = `${prefix}-${Date.now().toString().slice(-6)}`;
+  const candidateOrderId = /^(POS|DH)-\d{6}$/.test(cleanPreferredId) ? cleanPreferredId : fallbackOrderId;
+  let orderId = candidateOrderId;
+  const cleanAutoQrRef = String(autoQrRef || '').trim().slice(0, 128);
+  const cleanVietqrStatus = String(vietqrStatus || '').trim().slice(0, 32);
   const now = new Date();
   const todayIso = getTodayKey(now);
   const todayVn = todayIso.split('-').reverse().join('/');
@@ -1599,6 +1606,20 @@ export async function checkoutOrderTransaction({
       bookingRef = doc(db, 'webapp_workspaces', wsId, 'bookings', bookingId);
       bookingSnap = await tx.get(bookingRef);
     }
+
+    const candidateOrderRef = doc(db, 'webapp_workspaces', wsId, 'orders', candidateOrderId);
+    const candidateOrderSnap = await tx.get(candidateOrderRef);
+    if (candidateOrderSnap.exists()) {
+      let freshSeq = (Date.now() + 1) % 1000000;
+      let freshId = `${prefix}-${String(freshSeq).padStart(6, '0')}`;
+      if (freshId === candidateOrderId) {
+        freshId = `${prefix}-${String((freshSeq + 7) % 1000000).padStart(6, '0')}`;
+      }
+      orderId = freshId;
+    } else {
+      orderId = candidateOrderId;
+    }
+    const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', orderId);
 
     const existingPartnerData = partnerSnap?.exists() ? partnerSnap.data() || {} : null;
     const existingPackages = Array.isArray(existingPartnerData?.sessionPackages)
@@ -1740,6 +1761,8 @@ export async function checkoutOrderTransaction({
       ...(cleanReturnDate ? { returnDate: cleanReturnDate } : {}),
       ...(cleanReturnTime ? { returnTime: cleanReturnTime } : {}),
       ...(cleanConditionNotes ? { conditionNotes: cleanConditionNotes } : {}),
+      ...(cleanAutoQrRef ? { qrBankRef: cleanAutoQrRef } : {}),
+      ...(cleanVietqrStatus ? { vietqrStatus: cleanVietqrStatus } : {}),
       shiftId: shiftId || '',
       branchId: branchId || '',
       cashierId: cashierId || user.uid || '',
@@ -3064,5 +3087,33 @@ export async function syncFoodAppOrders(user, wsId, payload = {}) {
     method: 'POST',
     body,
     carrierLabel: 'Food App (GrabFood / ShopeeFood)',
+  });
+}
+
+export async function getPaymentGatewayConfig(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, `/payment-gateway/config?wsId=${encodeURIComponent(cleanWsId)}`, {
+    method: 'GET',
+    carrierLabel: 'Cổng thanh toán VietQR',
+  });
+}
+
+export async function savePaymentGatewayConfig(user, wsId, payload = {}) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, '/payment-gateway/config', {
+    method: 'POST',
+    body: { ...(payload || {}), wsId: cleanWsId },
+    carrierLabel: 'Cổng thanh toán VietQR',
+  });
+}
+
+export async function deletePaymentGatewayConfig(user, wsId) {
+  const cleanWsId = String(wsId || '').trim();
+  if (!cleanWsId) throw new Error('Thiếu mã cửa hàng (wsId).');
+  return callCarrierApi(user, `/payment-gateway/config?wsId=${encodeURIComponent(cleanWsId)}`, {
+    method: 'DELETE',
+    carrierLabel: 'Cổng thanh toán VietQR',
   });
 }

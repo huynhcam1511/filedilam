@@ -3998,6 +3998,272 @@ def _ingest_foodapp_order_tx(db_conn, ws_id: str, provider: str, norm_order: dic
     return _tx_ingest(transaction)
 
 
+def _pg_mask_secret(raw_val: str) -> str:
+    s = str(raw_val or "").strip()
+    if not s:
+        return ""
+    if len(s) <= 4:
+        return "••••"
+    return "••••" + s[-4:]
+
+
+def _pg_is_masked_placeholder(raw_val: str) -> bool:
+    s = str(raw_val or "").strip()
+    return s.startswith("****") or s.startswith("••••")
+
+
+def _pg_resolve_base_url(req) -> str:
+    req_host = str(req.headers.get("X-Forwarded-Host") or getattr(req, "host", "") or "").strip()
+    if req_host.startswith("localhost") or req_host.startswith("127.0.0.1"):
+        return f"http://{req_host}"
+    if "filedilam" in req_host and "cloudfunctions.net" not in req_host:
+        return f"https://{req_host}"
+    return "https://filedilam.web.app"
+
+
+def _build_payment_gateway_webhook_url(req, ws_id: str, webhook_secret: str) -> str:
+    base_url = _pg_resolve_base_url(req)
+    return (
+        f"{base_url}/api/payment-gateway/webhook?wsId={urllib.parse.quote(str(ws_id or ''))}"
+        f"&secret={urllib.parse.quote(str(webhook_secret or ''))}"
+    )
+
+
+def _build_payment_gateway_public_webhook_url(req, ws_id: str) -> str:
+    base_url = _pg_resolve_base_url(req)
+    return f"{base_url}/api/payment-gateway/webhook?wsId={urllib.parse.quote(str(ws_id or ''))}"
+
+
+def _pg_get_header_ci(req, *names: str) -> str:
+    headers = getattr(req, "headers", None) or {}
+    targets = {str(n).strip().lower() for n in names if n}
+    if hasattr(headers, "items"):
+        for k, v in headers.items():
+            if str(k).strip().lower() in targets and v is not None:
+                val = str(v).strip()
+                if val:
+                    return val
+    for n in names:
+        val = headers.get(n) if hasattr(headers, "get") else None
+        if val:
+            return str(val).strip()
+    return ""
+
+
+def _pg_extract_order_code(raw_text: str) -> str:
+    upper = str(raw_text or "").upper()
+    if not upper:
+        return ""
+    m = re.search(r"(?<![A-Z0-9])((?:POS|DH)-?\d{6})(?![0-9])", upper)
+    if not m:
+        return ""
+    token = m.group(1)
+    if token.startswith("POS") and "-" not in token:
+        return "POS-" + token[3:]
+    if token.startswith("DH") and "-" not in token:
+        return "DH-" + token[2:]
+    return token
+
+
+def _process_pos_vietqr_payment_tx(
+    db_conn,
+    ws_id: str,
+    provider: str,
+    order_code: str,
+    amount_paid: int,
+    tx_id: str,
+    ref_code: str = "",
+    raw_content: str = "",
+    gateway_name: str = "",
+) -> dict:
+    ws_ref = db_conn.collection("webapp_workspaces").document(ws_id)
+    dedup_key = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"{ws_id}_{provider}_{tx_id}")[:240]
+    dedup_ref = db_conn.collection("vietqr_webhook_dedup").document(dedup_key)
+    order_ref = ws_ref.collection("orders").document(order_code)
+    signal_ref = ws_ref.collection("vietqr_signals").document(order_code)
+    cashbook_id = f"TXN-VQR-{order_code}"
+    det_txn_ref = ws_ref.collection("cashbook").document(cashbook_id)
+
+    pre_cb_refs = []
+    try:
+        for cb_doc in ws_ref.collection("cashbook").where("refOrderId", "==", order_code).limit(5).stream():
+            pre_cb_refs.append(ws_ref.collection("cashbook").document(cb_doc.id))
+    except Exception:
+        pass
+
+    now_utc = datetime.now(timezone.utc)
+    now_vn = now_utc + timedelta(hours=7)
+    received_at_ms = int(now_utc.timestamp() * 1000)
+    resolved_gateway = str(gateway_name or provider or "vietqr").strip()[:64]
+    resolved_ref = str(ref_code or tx_id or "").strip()[:128]
+    clean_content = str(raw_content or "")[:1000]
+
+    transaction = db_conn.transaction()
+
+    @firestore.transactional
+    def _tx_process(tx):
+        dedup_snap = dedup_ref.get(transaction=tx)
+        order_snap = order_ref.get(transaction=tx)
+        signal_snap = signal_ref.get(transaction=tx)
+        det_txn_snap = det_txn_ref.get(transaction=tx)
+        has_active_pre_cb = False
+        for cb_ref in pre_cb_refs:
+            cb_snap = cb_ref.get(transaction=tx)
+            if cb_snap.exists:
+                cb_data = cb_snap.to_dict() or {}
+                if str(cb_data.get("status") or "").strip().lower() != "cancelled":
+                    has_active_pre_cb = True
+                    break
+
+        if dedup_snap.exists:
+            return {
+                "ok": True,
+                "duplicate": True,
+                "orderCode": order_code,
+                "provider": provider,
+                "transactionId": tx_id,
+            }
+
+        ord_data = order_snap.to_dict() if order_snap.exists else {}
+        if order_snap.exists:
+            if str(ord_data.get("vietqrTxId") or "").strip() or str(ord_data.get("vietqrStatus") or "").strip().lower() == "paid":
+                return {
+                    "ok": True,
+                    "duplicate": True,
+                    "orderCode": order_code,
+                    "provider": provider,
+                    "transactionId": tx_id,
+                }
+
+        expected_due = 0
+        if order_snap.exists:
+            pay_method = str(ord_data.get("paymentMethod") or "").strip().lower()
+            if pay_method == "split" and _foodapp_safe_num(ord_data.get("splitQrAmount"), 0) > 0:
+                expected_due = int(round(_foodapp_safe_num(ord_data.get("splitQrAmount"), 0)))
+            else:
+                expected_due = int(round(_foodapp_safe_num(ord_data.get("total"), 0)))
+                if expected_due <= 0:
+                    expected_due = int(round(_foodapp_safe_num(ord_data.get("paidAmount"), 0)))
+        elif signal_snap.exists:
+            sig_data = signal_snap.to_dict() or {}
+            expected_due = int(round(_foodapp_safe_num(sig_data.get("expectedAmount"), 0)))
+
+        if expected_due > 0 and amount_paid < expected_due:
+            signal_ref_payload = {
+                "id": order_code,
+                "orderCode": order_code,
+                "status": "underpaid",
+                "paidAmount": amount_paid,
+                "expectedAmount": expected_due,
+                "gateway": resolved_gateway,
+                "referenceCode": resolved_ref,
+                "transactionId": tx_id,
+                "rawContent": clean_content,
+                "receivedAtMs": received_at_ms,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }
+            tx.set(signal_ref, signal_ref_payload, merge=True)
+            return {
+                "ok": True,
+                "matched": False,
+                "reason": "UNDERPAID",
+                "orderCode": order_code,
+                "paidAmount": amount_paid,
+                "expectedAmount": expected_due,
+            }
+
+        if order_snap.exists:
+            prev_status = str(ord_data.get("status") or "").strip().lower()
+            prev_paid = int(round(_foodapp_safe_num(ord_data.get("paidAmount"), 0)))
+            tx.set(
+                order_ref,
+                {
+                    "status": "paid",
+                    "vietqrStatus": "paid",
+                    "debtAmount": 0,
+                    "paidAmount": max(prev_paid, amount_paid),
+                    "qrBankRef": resolved_ref,
+                    "vietqrGateway": provider,
+                    "vietqrTxId": tx_id,
+                    "vietqrPaidAt": firestore.SERVER_TIMESTAMP,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                },
+                merge=True,
+            )
+
+            if prev_status != "paid" and not det_txn_snap.exists and not has_active_pre_cb:
+                tx.set(
+                    det_txn_ref,
+                    {
+                        "id": cashbook_id,
+                        "type": "in",
+                        "source": "pos_order",
+                        "includeInPnl": False,
+                        "category": "Bán hàng",
+                        "categoryId": "CAT-BAN-HANG",
+                        "accountId": "bank",
+                        "accountLabel": "Tài khoản VietQR chính",
+                        "title": f"Thu tiền VietQR đơn {order_code}",
+                        "partnerType": "customer",
+                        "partnerId": str(ord_data.get("customerId") or ""),
+                        "partner": str(ord_data.get("customerName") or ord_data.get("customerPhone") or "Khách lẻ"),
+                        "phone": str(ord_data.get("customerPhone") or ""),
+                        "refOrderId": order_code,
+                        "orderId": order_code,
+                        "paymentMethod": str(ord_data.get("paymentMethod") or "vietqr"),
+                        "amount": amount_paid,
+                        "note": f"Auto VietQR ({provider}): {resolved_ref}"[:500],
+                        "date": now_vn.strftime("%Y-%m-%d"),
+                        "dateStr": now_vn.strftime("%d/%m/%Y"),
+                        "time": now_vn.strftime("%H:%M"),
+                        "createdAt": firestore.SERVER_TIMESTAMP,
+                    },
+                )
+
+        tx.set(
+            signal_ref,
+            {
+                "id": order_code,
+                "orderCode": order_code,
+                "status": "received",
+                "paidAmount": amount_paid,
+                "gateway": resolved_gateway,
+                "referenceCode": resolved_ref,
+                "transactionId": tx_id,
+                "rawContent": clean_content,
+                "receivedAtMs": received_at_ms,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            },
+            merge=True,
+        )
+
+        tx.set(
+            dedup_ref,
+            {
+                "wsId": ws_id,
+                "provider": provider,
+                "txId": tx_id,
+                "orderCode": order_code,
+                "paidAmount": amount_paid,
+                "createdAt": firestore.SERVER_TIMESTAMP,
+            },
+        )
+
+        return {
+            "ok": True,
+            "matched": True,
+            "duplicate": False,
+            "orderCode": order_code,
+            "paidAmount": amount_paid,
+            "gateway": resolved_gateway,
+            "referenceCode": resolved_ref,
+            "transactionId": tx_id,
+            "orderUpdated": bool(order_snap.exists),
+        }
+
+    return _tx_process(transaction)
+
+
 def _validate_support_phone(raw_phone: str) -> str:
     clean = normalize_vietnam_phone(raw_phone)
     if clean:
@@ -9407,6 +9673,274 @@ def api(req: https_fn.Request) -> https_fn.Response:
             provider,
             norm_order,
             auto_print_labels=bool(cfg.get("autoPrintLabels", False)),
+        )
+        return json_response(res)
+
+    elif path == "/payment-gateway/config" and method in ("GET", "POST", "DELETE"):
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        req_args = getattr(req, "args", None) or {}
+        data = req.get_json(silent=True) or {} if method in ("POST", "DELETE") else {}
+        ws_id = str(req_args.get("wsId") or data.get("wsId") or "").strip()
+
+        ws_ref, _ws_data, _owner_uid, _is_owner, err_resp = _verify_vtp_caller(
+            db,
+            caller_uid,
+            ws_id,
+            owner_only=True,
+            caller_email=caller_email,
+        )
+        if err_resp is not None:
+            return err_resp
+
+        cfg_ref = db.collection("payment_gateway_configs").document(ws_id)
+
+        if method == "GET":
+            cfg_doc = cfg_ref.get()
+            cfg = cfg_doc.to_dict() if cfg_doc.exists else {}
+            provider = str(cfg.get("provider") or "sepay").strip().lower()
+            if provider not in ("sepay", "casso"):
+                provider = "sepay"
+            enabled = bool(cfg.get("enabled", False))
+            api_key = str(cfg.get("apiKey") or "").strip()
+            auto_print = bool(cfg.get("autoPrintOnPaid", True))
+            webhook_secret = str(cfg.get("webhookSecret") or "").strip()
+            if cfg_doc.exists and not webhook_secret:
+                webhook_secret = secrets.token_urlsafe(24)
+                cfg_ref.set({"webhookSecret": webhook_secret, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+            connected = bool(enabled and (api_key or webhook_secret))
+            return json_response({
+                "ok": True,
+                "connected": connected,
+                "provider": provider,
+                "enabled": enabled,
+                "apiKeyMasked": _pg_mask_secret(api_key),
+                "hasApiKey": bool(api_key),
+                "autoPrintOnPaid": auto_print,
+                "webhookSecretMasked": _pg_mask_secret(webhook_secret),
+                "webhookUrl": _build_payment_gateway_webhook_url(req, ws_id, webhook_secret) if webhook_secret else "",
+            })
+
+        if method == "DELETE":
+            cfg_ref.delete()
+            empty_flags = {
+                "provider": "",
+                "connected": False,
+                "autoPrintOnPaid": False,
+                "webhookUrl": "",
+            }
+            ws_ref.set({
+                "paymentGateway": empty_flags,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+            return json_response({
+                "ok": True,
+                **empty_flags,
+                "paymentGateway": empty_flags,
+            })
+
+        # POST /payment-gateway/config (Owner only)
+        existing_doc = cfg_ref.get()
+        existing_cfg = existing_doc.to_dict() if existing_doc.exists else {}
+
+        raw_provider = str(data.get("provider") or existing_cfg.get("provider") or "sepay").strip().lower()
+        provider = raw_provider if raw_provider in ("sepay", "casso") else "sepay"
+        enabled = bool(data["enabled"]) if "enabled" in data else bool(existing_cfg.get("enabled", True))
+        auto_print = bool(data["autoPrintOnPaid"]) if "autoPrintOnPaid" in data else bool(existing_cfg.get("autoPrintOnPaid", True))
+
+        raw_api_key = str(data.get("apiKey") or "").strip()
+        if data.get("clearApiKey") is True:
+            api_key = ""
+        elif raw_api_key and not _pg_is_masked_placeholder(raw_api_key):
+            api_key = raw_api_key[:256]
+        else:
+            api_key = str(existing_cfg.get("apiKey") or "").strip()
+
+        if data.get("regenerateWebhookSecret") is True:
+            webhook_secret = secrets.token_urlsafe(24)
+        else:
+            webhook_secret = str(existing_cfg.get("webhookSecret") or "").strip() or secrets.token_urlsafe(24)
+
+        cfg_payload = {
+            "workspaceId": ws_id,
+            "ownerUid": _owner_uid,
+            "provider": provider,
+            "enabled": enabled,
+            "apiKey": api_key,
+            "webhookSecret": webhook_secret,
+            "autoPrintOnPaid": auto_print,
+            "updatedBy": caller_uid,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }
+        cfg_ref.set(cfg_payload, merge=True)
+
+        connected = bool(enabled and (api_key or webhook_secret))
+        ws_flags = {
+            "provider": provider if connected else "",
+            "connected": connected,
+            "autoPrintOnPaid": auto_print,
+            "webhookUrl": _build_payment_gateway_public_webhook_url(req, ws_id) if connected else "",
+        }
+        ws_ref.set({
+            "paymentGateway": ws_flags,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+
+        return json_response({
+            "ok": True,
+            "connected": connected,
+            "provider": provider,
+            "enabled": enabled,
+            "apiKeyMasked": _pg_mask_secret(api_key),
+            "hasApiKey": bool(api_key),
+            "autoPrintOnPaid": auto_print,
+            "webhookSecretMasked": _pg_mask_secret(webhook_secret),
+            "webhookUrl": _build_payment_gateway_webhook_url(req, ws_id, webhook_secret),
+            "paymentGateway": ws_flags,
+        })
+
+    elif path == "/payment-gateway/webhook" and method == "POST":
+        req_args = getattr(req, "args", None) or {}
+        payload = req.get_json(silent=True) or (req.form.to_dict() if getattr(req, "form", None) else {})
+        if not isinstance(payload, dict):
+            payload = {}
+        ws_id = str(req_args.get("wsId") or payload.get("wsId") or "").strip()
+        if not ws_id:
+            return json_response({"ok": False, "error": "MISSING_WORKSPACE_ID"}, 400)
+
+        cfg_doc = db.collection("payment_gateway_configs").document(ws_id).get()
+        if not cfg_doc.exists:
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+        cfg = cfg_doc.to_dict() or {}
+        if not cfg.get("enabled"):
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+
+        cfg_provider = str(cfg.get("provider") or "").strip().lower()
+        expected_secret = str(cfg.get("webhookSecret") or "").strip()
+        expected_api_key = str(cfg.get("apiKey") or "").strip()
+
+        provided_secret = str(req_args.get("secret") or req_args.get("token") or "").strip()
+        if provided_secret:
+            if not expected_secret or not hmac.compare_digest(provided_secret, expected_secret):
+                return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+            secret_matched = True
+        else:
+            secret_matched = False
+
+        auth_hdr = _pg_get_header_ci(req, "Authorization")
+        bearer_key = ""
+        if auth_hdr:
+            m_auth = re.match(r"^(?:Apikey|Bearer)\s+(.+)$", auth_hdr, re.IGNORECASE)
+            if m_auth:
+                bearer_key = m_auth.group(1).strip()
+        casso_key = _pg_get_header_ci(req, "secure-token", "x-casso-webhook-token")
+
+        if expected_api_key:
+            if cfg_provider == "casso":
+                candidate_key = casso_key
+            elif cfg_provider == "sepay":
+                candidate_key = bearer_key
+            else:
+                candidate_key = bearer_key or casso_key
+            if not candidate_key or not hmac.compare_digest(candidate_key, expected_api_key):
+                return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+            apikey_matched = True
+        else:
+            apikey_matched = False
+
+        if not (secret_matched or apikey_matched):
+            return json_response({"ok": False, "error": "UNAUTHORIZED_WEBHOOK"}, 401)
+
+        # Payload normalization: Casso batch vs SePay single transaction
+        if "data" in payload and isinstance(payload.get("data"), (list, dict)):
+            if payload.get("error") not in (None, 0, "0"):
+                return json_response({"ok": False, "error": "INVALID_CASSO_PAYLOAD"}, 400)
+            raw_data = payload.get("data")
+            items = raw_data if isinstance(raw_data, list) else [raw_data]
+            if len(items) == 0:
+                return json_response({"ok": True, "matched": False, "reason": "EMPTY_DATA"})
+
+            results = []
+            for item in items[:50]:
+                if not isinstance(item, dict):
+                    continue
+                amount_paid = int(round(_foodapp_safe_num(item.get("amount"), 0)))
+                if amount_paid <= 0:
+                    continue
+                raw_content = str(item.get("description") or item.get("content") or "")
+                order_code = _pg_extract_order_code(raw_content)
+                if not order_code:
+                    results.append({"ok": True, "matched": False, "reason": "NO_ORDER_CODE"})
+                    continue
+                ref_code = str(item.get("tid") or item.get("id") or item.get("referenceCode") or "").strip()
+                raw_tx_id = str(item.get("id") or item.get("tid") or item.get("referenceCode") or "").strip()
+                tx_when = str(item.get("when") or item.get("transactionDate") or "").strip()
+                tx_id = raw_tx_id or hashlib.sha256(
+                    f"{order_code}|{amount_paid}|{raw_content}|{tx_when}".encode("utf-8")
+                ).hexdigest()[:24]
+                gateway_name = str(item.get("bankName") or item.get("bankSubAccId") or "Casso").strip()
+                res = _process_pos_vietqr_payment_tx(
+                    db,
+                    ws_id,
+                    "casso",
+                    order_code,
+                    amount_paid,
+                    tx_id,
+                    ref_code=ref_code,
+                    raw_content=raw_content,
+                    gateway_name=gateway_name,
+                )
+                results.append(res)
+
+            if len(results) == 0:
+                return json_response({"ok": True, "matched": False, "reason": "NO_POSITIVE_AMOUNT"})
+            if len(results) == 1:
+                return json_response(results[0])
+            return json_response({
+                "ok": True,
+                "matched": any(bool(r.get("matched")) for r in results),
+                "results": results,
+            })
+
+        # SePay single transaction JSON
+        transfer_type = str(payload.get("transferType") or "").strip().lower()
+        if transfer_type and transfer_type != "in":
+            return json_response({"ok": True, "matched": False, "reason": "IGNORED_OUTGOING"})
+
+        raw_amt = payload.get("transferAmount")
+        if raw_amt in (None, ""):
+            raw_amt = payload.get("amount")
+        amount_paid = int(round(_foodapp_safe_num(raw_amt, 0)))
+        if amount_paid <= 0:
+            return json_response({"ok": True, "matched": False, "reason": "INVALID_AMOUNT"})
+
+        raw_content = str(payload.get("content") or payload.get("description") or "")
+        code_hint = str(payload.get("code") or "").strip()
+        order_code = _pg_extract_order_code(code_hint) or _pg_extract_order_code(raw_content)
+        if not order_code:
+            return json_response({"ok": True, "matched": False, "reason": "NO_ORDER_CODE"})
+
+        ref_code = str(payload.get("referenceCode") or payload.get("id") or "").strip()
+        raw_tx_id = str(payload.get("id") or payload.get("tid") or payload.get("referenceCode") or "").strip()
+        tx_when = str(payload.get("transactionDate") or payload.get("when") or "").strip()
+        tx_id = raw_tx_id or hashlib.sha256(
+            f"{order_code}|{amount_paid}|{raw_content}|{tx_when}".encode("utf-8")
+        ).hexdigest()[:24]
+        gateway_name = str(payload.get("gateway") or "SePay").strip()
+
+        res = _process_pos_vietqr_payment_tx(
+            db,
+            ws_id,
+            "sepay",
+            order_code,
+            amount_paid,
+            tx_id,
+            ref_code=ref_code,
+            raw_content=raw_content,
+            gateway_name=gateway_name,
         )
         return json_response(res)
 

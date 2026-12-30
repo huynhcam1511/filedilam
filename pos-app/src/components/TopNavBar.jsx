@@ -407,6 +407,10 @@ export default function TopNavBar({
                   if (typeof onBackToPortal === 'function') {
                     onBackToPortal();
                   } else if (typeof window !== 'undefined') {
+                    try {
+                      localStorage.removeItem('fdl_launch_ctx');
+                      localStorage.removeItem('fdl_needs_onboarding');
+                    } catch {}
                     window.location.assign('/');
                   }
                 }}

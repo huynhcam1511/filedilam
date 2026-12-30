@@ -1763,11 +1763,60 @@ export function DocumentPrintPreview({
   );
 }
 
+export const ESC_POS_CASH_DRAWER_KICK_BYTES = [0x1b, 0x70, 0x00, 0x19, 0xfa];
+export const ESC_POS_CASH_DRAWER_KICK = '\x1b\x70\x00\x19\xfa';
+
+export function shouldKickCashDrawer(order, workspace, docType = 'sales_receipt') {
+  if (docType !== 'sales_receipt') return false;
+  if (!order) return false;
+  let enabled = false;
+  if (workspace?.printConfig?.openCashDrawerOnCash !== undefined) {
+    enabled = Boolean(workspace.printConfig.openCashDrawerOnCash);
+  } else if (workspace?.openCashDrawerOnCash !== undefined) {
+    enabled = Boolean(workspace.openCashDrawerOnCash);
+  } else {
+    try {
+      enabled =
+        typeof localStorage !== 'undefined' &&
+        localStorage.getItem('fdl_pos_open_cash_drawer') === '1';
+    } catch {
+      enabled = false;
+    }
+  }
+  if (!enabled) return false;
+  const pm = String(order.paymentMethod || '').trim().toLowerCase();
+  return pm === 'cash' || (pm === 'split' && Number(order.splitCashAmount) > 0);
+}
+
+export function buildRawBtBase64(escPosText, kickDrawerOrOpts = false) {
+  const kickDrawer =
+    typeof kickDrawerOrOpts === 'object' && kickDrawerOrOpts !== null
+      ? Boolean(kickDrawerOrOpts.kickDrawer)
+      : Boolean(kickDrawerOrOpts);
+  const textBytes = new TextEncoder().encode(String(escPosText || ''));
+  const totalLen = textBytes.length + (kickDrawer ? ESC_POS_CASH_DRAWER_KICK_BYTES.length : 0);
+  const allBytes = new Uint8Array(totalLen);
+  allBytes.set(textBytes, 0);
+  if (kickDrawer) {
+    allBytes.set(ESC_POS_CASH_DRAWER_KICK_BYTES, textBytes.length);
+  }
+  let bin = '';
+  for (let i = 0; i < allBytes.length; i += 1) {
+    bin += String.fromCharCode(allBytes[i]);
+  }
+  return btoa(bin);
+}
+
+export function buildRawBtPayload(txt, kickDrawerOrOpts = false) {
+  return `rawbt:base64,${buildRawBtBase64(txt, kickDrawerOrOpts)}`;
+}
+
 export default function ReceiptModal({
   order,
   docType,
   docData,
   paperSize: initialPaperSize,
+  autoPrintOnOpen = false,
   workspace,
   shopBrand,
   preset,
@@ -1839,6 +1888,24 @@ export default function ReceiptModal({
   }, [shopBrand?.thermalBold, workspace?.printConfig?.thermalBold]);
 
   const [copied, setCopied] = useState(false);
+  const autoPrintedRef = useRef('');
+  const autoPrintDocKey = String(order?.id || docData?.id || '');
+
+  useEffect(() => {
+    if (!order && !docData) {
+      autoPrintedRef.current = '';
+      return undefined;
+    }
+    if (!autoPrintOnOpen || !autoPrintDocKey) return undefined;
+    if (autoPrintedRef.current === autoPrintDocKey) return undefined;
+    autoPrintedRef.current = autoPrintDocKey;
+    const timer = setTimeout(() => {
+      try {
+        window.print();
+      } catch {}
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [autoPrintOnOpen, autoPrintDocKey, order, docData]);
 
   const handleSaveDefaultPaperSize = () => {
     try {
@@ -1904,8 +1971,8 @@ export default function ReceiptModal({
         docData,
         shopBrand,
       }) + '\n\n\n';
-    const b64 = btoa(unescape(encodeURIComponent(txt)));
-    window.location.href = `rawbt:base64,${b64}`;
+    const kickDrawer = shouldKickCashDrawer(order, workspace, activeDocType);
+    window.location.href = buildRawBtPayload(txt, kickDrawer);
   };
 
   const is40x30Label = String(paperSize || '').trim().toLowerCase() === '40x30';

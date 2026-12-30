@@ -86,3 +86,13 @@ Tài liệu này ghi nhận các hạng mục nâng cao **ngoài phạm vi phát
     18. `APP-105001` **Giá sách Cá nhân & Nhật ký Đọc sách** *(Người thích đọc)*: Quản lý sách Đang đọc, Muốn mua, Đã xong & Cho mượn; ghi số trang & trích dẫn hay; đếm mục tiêu đọc năm; nhắc ai mượn quá 30 ngày; **Gold:** xuất ảnh trích dẫn đẹp chia sẻ MXH.
     19. `APP-105002` **Lịch Chơi Thể thao & Chia tiền Sân Cầu lông / Pickleball** *(Nhóm đánh cầu/bóng)*: Điểm danh thành viên cố định & vãng lai; tự chia tiền sân + ống cầu/bóng theo người đi buổi đó; tạo VietQR thu tiền gửi Zalo; theo dõi quỹ nhóm; **Gold:** quản lý nhiều sân & bốc thăm chia cặp ngẫu nhiên.
     20. `APP-105003` **Két sắt Ghi chú, Mật khẩu & Giấy tờ Quan trọng (Mã hóa)** *(Cá nhân)*: Lưu nhanh CCCD, GPLX, MST, BHYT, Biển số xe; lưu STK ngân hàng & hợp đồng; khóa 2 lớp mã hóa; nhắc hạn hết CCCD/Hộ chiếu/Bằng lái trước 30 ngày; **Gold:** đồng bộ mã hóa qua Gmail chống mất dữ liệu khi đổi máy.
+
+## 10. Bộ nâng cấp FnB chuyên sâu & Onboarding Marketing (Khảo sát thực tế 30/12)
+- **Mục tiêu:** Bổ sung các tính năng vận hành quầy FnB chuyên sâu và công cụ tạo tài sản marketing tự động khi onboard khách hàng mới (tham khảo từ vận hành thực tế Sapo FnB).
+- **Hạng mục kỹ thuật & UI/UX:**
+  - **In đồng thời 2 phiếu (Bill khách + Phiếu Bếp/Bar tách riêng):** Khi tạo đơn/thanh toán ở nhóm FnB, tự động đẩy song song 1 hóa đơn thanh toán K58/K80 và 1 phiếu chế biến gọn cho bếp/bar (`Bàn/Khu vực`, `Tên món`, `Đ.vị`, `SL`, `Ghi chú topping/đá/đường` — ẩn đơn giá/thành tiền), hỗ trợ chọn máy in LAN/IP hoặc RawBT riêng cho bếp.
+  - **Ô nhập nhanh Số thẻ rung (Pager) / Số bàn trên POS:** Cho phép gõ nhanh số thẻ rung (`1, 2, 9...`) hoặc chọn bàn ngay trên đầu giỏ POS FnB; hiển thị cỡ lớn trên Phiếu bếp và Bill tạm tính để gọi món nhanh.
+  - **UI POS Mobile kiểu 2 cột FnB (Danh mục dọc + Lưới món có ảnh):** Trên màn hình điện thoại (`< 640px`), thêm chế độ hiển thị dải tab danh mục dọc bên trái + lưới 2 cột thẻ sản phẩm vuông có ảnh bên phải + thanh tóm tắt giỏ cố định dưới đáy (`Tổng tiền | Tiếp tục`) để thu ngân bấm 1 tay bằng ngón cái.
+  - **Đăng nhập POS theo Mã thiết bị / Quầy:** Màn hình chọn nhanh *Chủ cửa hàng / Quản lý* vs *Thiết bị Quầy POS* (khóa chặt phiên thu ngân tại quầy bằng Passcode 6 số).
+- **Hạng mục Marketing & Onboarding khách hàng:**
+  - **Template Poster "FILE ĐI LÀM × [Tên Quán/Shop]" tự động:** Sau khi khách hoàn tất onboard/lên đơn đầu tiên, tạo nhanh 1 mẫu ảnh/poster đồng hành (logo thương hiệu + ảnh sản phẩm/quán + 3–4 điểm nổi bật + lời cảm ơn) để gửi tặng khách đăng Zalo/Facebook, thúc đẩy referral tự nhiên.

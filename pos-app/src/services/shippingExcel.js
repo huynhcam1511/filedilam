@@ -1002,3 +1002,789 @@ export function buildJtExpressWorkbook(orders = [], options = {}) {
   xlsxLib.utils.book_append_sheet(wb, wsGuide, 'Hướng dẫn nhập liệu');
   return wb;
 }
+
+// ===============================================================
+// X.2 — E-Commerce Excel Import & Reconciliation (Shopee / TikTok)
+// ===============================================================
+
+export function normalizeExcelHeaderKey(raw) {
+  return String(raw ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\(\s*\*\s*\)/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+const ECOM_COLUMN_ALIASES = {
+  platformOrderId: [
+    'ma don hang', 'ma don', 'ma shopee', 'order id', 'ma dh', 'ma don san', 'id don hang',
+  ],
+  trackingCode: [
+    'ma van don', 'tracking number', 'tracking id', 'tracking code', 'ma van chuyen',
+  ],
+  carrier: [
+    'don vi van chuyen', 'shipping option', 'shipping provider', 'carrier', 'dvvc',
+  ],
+  date: [
+    'ngay dat hang', 'ngay tao don', 'ngay dat', 'ngay tao', 'created time', 'order date', 'ngay',
+  ],
+  channel: [
+    'kenh ban', 'san tmdt', 'channel', 'platform', 'nguon don',
+  ],
+  sku: [
+    'ma san pham', 'sku', 'seller sku', 'sku phan loai hang', 'ma hang', 'sku san pham', 'ma sku',
+  ],
+  barcode: [
+    'ma vach', 'barcode',
+  ],
+  productName: [
+    'ten san pham', 'san pham', 'product name', 'item name', 'ten hang',
+  ],
+  variation: [
+    'ten phan loai hang', 'phan loai', 'variation', 'variation name',
+  ],
+  qty: [
+    'so luong', 'quantity', 'qty', 'sl',
+  ],
+  orderItemCount: [
+    'so san pham',
+  ],
+  unitPrice: [
+    'don gia', 'gia ban', 'sku subtotal after discount', 'unit price', 'gia san pham', 'gia goc',
+  ],
+  lineSubtotal: [
+    'tong gia ban', 'thanh tien', 'sku subtotal', 'line total',
+  ],
+  orderTotal: [
+    'tong gia tri don hang',
+    'tong so tien nguoi mua thanh toan',
+    'tong tien',
+    'gia tri don',
+    'order total',
+    'order amount',
+    'total amount',
+    'tong cong',
+  ],
+  platformFeeTotal: [
+    'phi san shopee', 'phi san', 'platform fee', 'tong phi san',
+  ],
+  feeFixed: ['phi co dinh', 'commission fee'],
+  feeService: ['phi dich vu', 'service fee'],
+  feePayment: ['phi thanh toan', 'phi giao dich', 'payment fee', 'transaction fee'],
+  netRevenue: [
+    'doanh thu thuc nhan', 'so tien ve vi', 'settlement amount', 'thuc nhan', 'tien ve vi', 'net revenue',
+  ],
+  status: [
+    'trang thai don hang', 'trang thai don', 'order status', 'trang thai',
+  ],
+  customerName: [
+    'nguoi nhan', 'ten nguoi nhan', 'ten khach hang', 'khach hang', 'recipient', 'recipient name', 'buyer username',
+  ],
+  customerPhone: [
+    'so dien thoai', 'sdt', 'dien thoai', 'phone', 'phone number', 'sdt nguoi nhan',
+  ],
+  shippingAddress: [
+    'dia chi nhan hang', 'dia chi giao hang', 'dia chi', 'delivery address', 'shipping address', 'detail address',
+  ],
+  paymentMethod: [
+    'phuong thuc thanh toan', 'payment method', 'hinh thuc thanh toan',
+  ],
+  note: [
+    'ghi chu', 'luu y', 'note', 'buyer message', 'ghi chu cua khach',
+  ],
+};
+
+function buildHeaderColumnMap(headers = []) {
+  const colMap = {};
+  const usedIndices = new Set();
+  const normalizedHeaders = headers.map((h) => normalizeExcelHeaderKey(h));
+
+  // Pass 1: Exact header matches first so specific columns (e.g. "Platform Fee") are never stolen by substring fallbacks (e.g. "platform")
+  for (const [field, aliases] of Object.entries(ECOM_COLUMN_ALIASES)) {
+    for (const alias of aliases) {
+      const idx = normalizedHeaders.findIndex((h, i) => !usedIndices.has(i) && h === alias);
+      if (idx !== -1) {
+        colMap[field] = idx;
+        usedIndices.add(idx);
+        break;
+      }
+    }
+  }
+
+  // Pass 2: Substring fallback only against unclaimed columns
+  for (const [field, aliases] of Object.entries(ECOM_COLUMN_ALIASES)) {
+    if (colMap[field] !== undefined) continue;
+    for (const alias of aliases) {
+      if (alias.length < 4) continue;
+      const idx = normalizedHeaders.findIndex((h, i) => !usedIndices.has(i) && h.includes(alias));
+      if (idx !== -1) {
+        colMap[field] = idx;
+        usedIndices.add(idx);
+        break;
+      }
+    }
+  }
+
+  return { colMap, normalizedHeaders };
+}
+
+function parseExcelDateValue(rawVal) {
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const formatParts = (y, m, d) => {
+    const yy = Number(y);
+    const mm = Number(m);
+    const dd = Number(d);
+    if (!yy || mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+    return {
+      date: `${yy}-${pad2(mm)}-${pad2(dd)}`,
+      dateStr: `${pad2(dd)}/${pad2(mm)}/${yy}`,
+    };
+  };
+
+  if (rawVal instanceof Date && !Number.isNaN(rawVal.getTime())) {
+    return formatParts(rawVal.getFullYear(), rawVal.getMonth() + 1, rawVal.getDate());
+  }
+
+  const num = typeof rawVal === 'number'
+    ? rawVal
+    : (/^\d{4,6}(\.\d+)?$/.test(String(rawVal ?? '').trim()) ? Number(String(rawVal).trim()) : NaN);
+  if (Number.isFinite(num) && num > 20000 && num < 100000) {
+    if (xlsxLib?.SSF?.parse_date_code) {
+      const parsed = xlsxLib.SSF.parse_date_code(num);
+      if (parsed && parsed.y && parsed.m && parsed.d) {
+        return formatParts(parsed.y, parsed.m, parsed.d);
+      }
+    }
+    const utcMs = Math.round((num - 25569) * 86400 * 1000);
+    const dt = new Date(utcMs);
+    if (!Number.isNaN(dt.getTime())) {
+      return formatParts(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+    }
+  }
+
+  const str = String(rawVal ?? '').trim();
+  if (!str) return null;
+
+  const vnMatch = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(str);
+  if (vnMatch) {
+    return formatParts(vnMatch[3], vnMatch[2], vnMatch[1]);
+  }
+  const isoMatch = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/.exec(str);
+  if (isoMatch) {
+    return formatParts(isoMatch[1], isoMatch[2], isoMatch[3]);
+  }
+  const parsedDt = new Date(str);
+  if (!Number.isNaN(parsedDt.getTime())) {
+    return formatParts(parsedDt.getFullYear(), parsedDt.getMonth() + 1, parsedDt.getDate());
+  }
+  return null;
+}
+
+function parseExcelMoney(rawVal) {
+  if (typeof rawVal === 'number') {
+    return Number.isFinite(rawVal) ? Math.round(rawVal) : 0;
+  }
+  const str = String(rawVal ?? '').trim();
+  if (!str) return 0;
+  let cleaned = str.replace(/[₫đVNDS\s]/gi, '');
+  if (!cleaned) return 0;
+  // Handle Vietnamese thousand dots (e.g. 1.250.000) vs decimal dot (e.g. 125000.00)
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(cleaned)) {
+    cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+  } else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned)) {
+    cleaned = cleaned.replace(/,/g, '');
+  } else {
+    cleaned = cleaned.replace(/,/g, '');
+  }
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? Math.round(num) : 0;
+}
+
+function mapEcommerceShippingStatus(rawStatus) {
+  const norm = normalizeExcelHeaderKey(rawStatus);
+  if (!norm) return 'completed';
+  if (
+    norm.includes('huy') ||
+    norm.includes('cancel')
+  ) {
+    return 'cancelled';
+  }
+  if (
+    norm.includes('tra hang') ||
+    norm.includes('hoan tien') ||
+    norm.includes('hoan hang') ||
+    norm.includes('return') ||
+    norm.includes('refund') ||
+    norm.includes('bom hang')
+  ) {
+    return 'returned';
+  }
+  if (
+    norm.includes('hoan thanh') ||
+    norm.includes('da giao') ||
+    norm.includes('thanh cong') ||
+    norm.includes('da nhan') ||
+    norm.includes('completed') ||
+    norm.includes('delivered')
+  ) {
+    return 'completed';
+  }
+  if (
+    norm.includes('dang giao') ||
+    norm.includes('dang van chuyen') ||
+    norm.includes('da van chuyen') ||
+    norm.includes('cho giao') ||
+    norm.includes('shipped') ||
+    norm.includes('shipping') ||
+    norm.includes('in transit') ||
+    norm.includes('awaiting collection')
+  ) {
+    return 'shipping';
+  }
+  if (
+    norm.includes('cho xac nhan') ||
+    norm.includes('cho lay hang') ||
+    norm.includes('moi') ||
+    norm.includes('new') ||
+    norm.includes('unpaid') ||
+    norm.includes('awaiting shipment') ||
+    norm.includes('to ship') ||
+    norm.includes('pending')
+  ) {
+    return 'new';
+  }
+  return 'completed';
+}
+
+function parseCombinedProductCell(rawText, defaultQty = 1, defaultPrice = 0, explicitSku = '') {
+  const text = String(rawText ?? '').trim();
+  if (!text) return [];
+  const lines = text
+    .split(/\r?\n|;\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const parts = lines.length > 1 ? lines : [text];
+
+  return parts.map((part, idx) => {
+    let working = part;
+    let sku = idx === 0 ? String(explicitSku || '').trim() : '';
+    let qty = parts.length === 1 ? Math.max(1, Number(defaultQty) || 1) : 1;
+
+    const bracketSkuMatch = /^\[([^\]]+)\]\s*(.+)$/.exec(working);
+    if (bracketSkuMatch) {
+      sku = sku || bracketSkuMatch[1].trim();
+      working = bracketSkuMatch[2].trim();
+    }
+
+    const slParenMatch = /^(.*?)\s*\(\s*(?:sl|qty|so luong)\s*[:=]?\s*(\d+)\s*\)$/i.exec(working);
+    if (slParenMatch) {
+      working = slParenMatch[1].trim();
+      qty = Math.max(1, Number(slParenMatch[2]) || 1);
+    } else {
+      const xQtyMatch = /^(.*?)\s*[x×*]\s*(\d+)$/i.exec(working);
+      if (xQtyMatch && xQtyMatch[1].trim()) {
+        working = xQtyMatch[1].trim();
+        qty = Math.max(1, Number(xQtyMatch[2]) || 1);
+      }
+    }
+
+    return {
+      sku,
+      name: working || 'Sản phẩm sàn TMĐT',
+      qty,
+      price: parts.length === 1 ? Math.max(0, Number(defaultPrice) || 0) : 0,
+    };
+  });
+}
+
+function buildProductLookupIndexes(products = []) {
+  const list = Array.isArray(products) ? products.filter((p) => p && p.id) : [];
+  const sellable = list.filter((p) => !p.isMaterial && !p.isSemiFinished);
+  const orderedPools = sellable.length > 0 ? [sellable, list] : [list];
+
+  const bySku = new Map();
+  const byBarcode = new Map();
+  const byId = new Map();
+  const byName = new Map();
+
+  for (const pool of orderedPools) {
+    for (const p of pool) {
+      const skuKey = String(p.sku || '').trim().toLowerCase();
+      if (skuKey && !bySku.has(skuKey)) bySku.set(skuKey, p);
+      const barKey = String(p.barcode || '').trim().toLowerCase();
+      if (barKey && !byBarcode.has(barKey)) byBarcode.set(barKey, p);
+      const idKey = String(p.id || '').trim().toUpperCase();
+      if (idKey && !byId.has(idKey)) byId.set(idKey, p);
+      const n1 = normalizeExcelHeaderKey(p.name || '');
+      if (n1 && !byName.has(n1)) byName.set(n1, p);
+      const n2 = normalizeExcelHeaderKey(p.displayName || '');
+      if (n2 && !byName.has(n2)) byName.set(n2, p);
+    }
+  }
+  return { bySku, byBarcode, byId, byName };
+}
+
+function matchProductForItem(item, indexes) {
+  const skuKey = String(item?.sku || '').trim().toLowerCase();
+  const barKey = String(item?.barcode || '').trim().toLowerCase();
+  const idKey = String(item?.id || item?.productId || '').trim().toUpperCase();
+  const nameKey = normalizeExcelHeaderKey(item?.name || '');
+
+  const prod =
+    (skuKey && indexes.bySku.get(skuKey)) ||
+    (barKey && indexes.byBarcode.get(barKey)) ||
+    (idKey && indexes.byId.get(idKey)) ||
+    (nameKey && indexes.byName.get(nameKey)) ||
+    null;
+
+  if (!prod) {
+    return {
+      id: '',
+      productId: '',
+      sku: String(item?.sku || '').trim(),
+      name: String(item?.name || 'Sản phẩm sàn TMĐT').trim(),
+      price: Math.max(0, Number(item?.price) || 0),
+      qty: Math.max(1, Number(item?.qty) || 1),
+      weightGram: 250,
+      matched: false,
+    };
+  }
+  const prodPrice = Math.max(0, Number(prod.price) || 0);
+  const prodWeight = Number(prod.weightGram);
+  return {
+    id: prod.id,
+    productId: prod.id,
+    sku: String(prod.sku || item?.sku || '').trim(),
+    name: String(prod.name || item?.name || 'Sản phẩm').trim(),
+    price: Math.max(0, Number(item?.price) || 0) || prodPrice,
+    qty: Math.max(1, Number(item?.qty) || 1),
+    weightGram: Number.isFinite(prodWeight) && prodWeight > 0 ? Math.round(prodWeight) : 250,
+    matched: true,
+  };
+}
+
+function aggregateGroupMoney(values = [], { isOrderLevelColumn = false, itemsSum = 0 } = {}) {
+  const present = values.filter((v) => v.hasValue);
+  if (present.length === 0) return { hasValue: false, amount: 0 };
+  const nums = present.map((v) => Math.max(0, Number(v.num) || 0));
+  const nonZero = nums.filter((n) => n > 0);
+  if (nonZero.length === 0) return { hasValue: true, amount: 0 };
+  const uniqueNonZero = Array.from(new Set(nonZero));
+  if (uniqueNonZero.length === 1) {
+    const val = uniqueNonZero[0];
+    if (!isOrderLevelColumn && nums.length > 1 && itemsSum > 0 && Math.abs(val * nums.length - itemsSum) <= 1) {
+      return { hasValue: true, amount: val * nums.length };
+    }
+    return { hasValue: true, amount: val };
+  }
+  return { hasValue: true, amount: nums.reduce((s, n) => s + n, 0) };
+}
+
+export function parseEcommerceOrdersExcel(
+  rowsOrSheetRows,
+  { products = [], existingOrders = [], defaultChannel = '' } = {}
+) {
+  const emptyResult = {
+    orders: [],
+    newOrders: [],
+    duplicateOrders: [],
+    unmatchedItemsCount: 0,
+    totalGross: 0,
+    totalPlatformFee: 0,
+    totalNetRevenue: 0,
+    detectedTemplate: 'ecommerce_generic',
+  };
+  if (!Array.isArray(rowsOrSheetRows) || rowsOrSheetRows.length === 0) {
+    return emptyResult;
+  }
+
+  const isAoa = Array.isArray(rowsOrSheetRows[0]);
+  let headers = [];
+  let dataRows = [];
+
+  if (isAoa) {
+    let bestRowIdx = 0;
+    let bestScore = -1;
+    const scanLimit = Math.min(10, rowsOrSheetRows.length);
+    for (let i = 0; i < scanLimit; i += 1) {
+      const row = rowsOrSheetRows[i];
+      if (!Array.isArray(row)) continue;
+      const { colMap } = buildHeaderColumnMap(row);
+      const score = Object.keys(colMap).length;
+      if (score > bestScore) {
+        bestScore = score;
+        bestRowIdx = i;
+      }
+    }
+    if (bestScore < 2) return emptyResult;
+    headers = (rowsOrSheetRows[bestRowIdx] || []).map((h) => String(h ?? ''));
+    dataRows = rowsOrSheetRows.slice(bestRowIdx + 1);
+  } else {
+    const keySet = new Set();
+    rowsOrSheetRows.forEach((row) => {
+      if (row && typeof row === 'object') {
+        Object.keys(row).forEach((k) => keySet.add(k));
+      }
+    });
+    headers = Array.from(keySet);
+    if (headers.length === 0) return emptyResult;
+    dataRows = rowsOrSheetRows.map((row) => headers.map((h) => (row && typeof row === 'object' ? row[h] : '')));
+  }
+
+  const { colMap, normalizedHeaders } = buildHeaderColumnMap(headers);
+  const headerSet = new Set(normalizedHeaders);
+
+  const hasTiktokMarkers =
+    headerSet.has('seller sku') ||
+    headerSet.has('created time') ||
+    headerSet.has('sku subtotal after discount') ||
+    headerSet.has('settlement amount') ||
+    normalizedHeaders.some((h) => h.includes('tiktok'));
+  const hasShopeeSalesMarkers =
+    colMap.feeFixed !== undefined ||
+    colMap.feeService !== undefined ||
+    colMap.feePayment !== undefined ||
+    headerSet.has('phi san shopee') ||
+    headerSet.has('doanh thu thuc nhan') ||
+    headerSet.has('so tien ve vi');
+  const hasShopeeSellerMarkers =
+    colMap.trackingCode !== undefined ||
+    colMap.carrier !== undefined ||
+    headerSet.has('tong so tien nguoi mua thanh toan') ||
+    headerSet.has('ten nguoi nhan');
+
+  const detectedTemplate = hasTiktokMarkers
+    ? 'tiktok_shop'
+    : hasShopeeSalesMarkers
+    ? 'shopee_sales'
+    : hasShopeeSellerMarkers
+    ? 'shopee_seller'
+    : 'ecommerce_generic';
+
+  const getCell = (row, field) => {
+    const idx = colMap[field];
+    return idx !== undefined ? row[idx] : '';
+  };
+  const hasCellValue = (row, field) => {
+    const idx = colMap[field];
+    if (idx === undefined) return false;
+    const v = row[idx];
+    return v !== undefined && v !== null && String(v).trim() !== '';
+  };
+
+  const todayParsed = parseExcelDateValue(new Date()) || { date: '2026-12-30', dateStr: '30/12/2026' };
+  const groups = new Map();
+
+  dataRows.forEach((row, rIdx) => {
+    if (!Array.isArray(row)) return;
+    const hasAnyContent = row.some((cell) => String(cell ?? '').trim() !== '');
+    if (!hasAnyContent) return;
+
+    const rawPlatformOrderId = String(getCell(row, 'platformOrderId') ?? '').trim();
+    const rawTrackingCode = String(getCell(row, 'trackingCode') ?? '').trim();
+    const rawProductName = String(getCell(row, 'productName') ?? '').trim();
+    const rawSku = String(getCell(row, 'sku') ?? '').trim();
+    const rawBarcode = String(getCell(row, 'barcode') ?? '').trim();
+    if (!rawPlatformOrderId && !rawTrackingCode && !rawProductName && !rawSku) {
+      return;
+    }
+
+    const groupKey = rawPlatformOrderId ? rawPlatformOrderId.toUpperCase() : `__ROW_${rIdx}`;
+    const rawVariation = String(getCell(row, 'variation') ?? '').trim();
+    const explicitQty = hasCellValue(row, 'qty')
+      ? Math.max(1, parseExcelMoney(getCell(row, 'qty')) || 1)
+      : hasCellValue(row, 'orderItemCount')
+      ? Math.max(1, parseExcelMoney(getCell(row, 'orderItemCount')) || 1)
+      : 1;
+    const rawUnitPrice = hasCellValue(row, 'unitPrice') ? Math.max(0, parseExcelMoney(getCell(row, 'unitPrice'))) : 0;
+    const rawLineSub = hasCellValue(row, 'lineSubtotal') ? Math.max(0, parseExcelMoney(getCell(row, 'lineSubtotal'))) : 0;
+    const resolvedUnitPrice =
+      rawUnitPrice > 0 ? rawUnitPrice : (rawLineSub > 0 && explicitQty > 0 ? Math.round(rawLineSub / explicitQty) : 0);
+
+    let rowItems = [];
+    if (
+      rawProductName &&
+      colMap.sku === undefined &&
+      colMap.unitPrice === undefined &&
+      (/[\n;]/.test(rawProductName) || /\[[^\]]+\]/.test(rawProductName) || /\(\s*(?:sl|qty|so luong)\s*[:=]/i.test(rawProductName) || /\s[x×*]\s*\d+$/i.test(rawProductName))
+    ) {
+      rowItems = parseCombinedProductCell(rawProductName, explicitQty, resolvedUnitPrice, rawSku);
+    } else if (rawProductName || rawSku) {
+      const displayItemName = rawVariation && rawProductName && !rawProductName.includes(rawVariation)
+        ? `${rawProductName} (${rawVariation})`
+        : (rawProductName || rawSku);
+      rowItems = [
+        {
+          sku: rawSku,
+          barcode: rawBarcode,
+          name: displayItemName,
+          qty: explicitQty,
+          price: resolvedUnitPrice,
+        },
+      ];
+    }
+
+    const rowTotalVal = hasCellValue(row, 'orderTotal')
+      ? { hasValue: true, num: parseExcelMoney(getCell(row, 'orderTotal')) }
+      : hasCellValue(row, 'lineSubtotal')
+      ? { hasValue: true, num: parseExcelMoney(getCell(row, 'lineSubtotal')) }
+      : { hasValue: false, num: 0 };
+
+    const hasTotalFeeCol = hasCellValue(row, 'platformFeeTotal');
+    const splitFeeSum =
+      (hasCellValue(row, 'feeFixed') ? Math.max(0, parseExcelMoney(getCell(row, 'feeFixed'))) : 0) +
+      (hasCellValue(row, 'feeService') ? Math.max(0, parseExcelMoney(getCell(row, 'feeService'))) : 0) +
+      (hasCellValue(row, 'feePayment') ? Math.max(0, parseExcelMoney(getCell(row, 'feePayment'))) : 0);
+    const hasSplitFeeCol =
+      hasCellValue(row, 'feeFixed') || hasCellValue(row, 'feeService') || hasCellValue(row, 'feePayment');
+    const rowFeeVal = hasTotalFeeCol
+      ? { hasValue: true, num: Math.max(0, parseExcelMoney(getCell(row, 'platformFeeTotal'))) }
+      : hasSplitFeeCol
+      ? { hasValue: true, num: splitFeeSum }
+      : { hasValue: false, num: 0 };
+
+    const rowNetVal = hasCellValue(row, 'netRevenue')
+      ? { hasValue: true, num: Math.max(0, parseExcelMoney(getCell(row, 'netRevenue'))) }
+      : { hasValue: false, num: 0 };
+
+    const parsedDate = parseExcelDateValue(getCell(row, 'date'));
+    const rawChannelCell = String(getCell(row, 'channel') ?? '').trim();
+    const resolvedChannel =
+      String(defaultChannel || '').trim() ||
+      rawChannelCell ||
+      (detectedTemplate === 'tiktok_shop' ? 'TikTok Shop' : 'Shopee');
+    const rawPhone = String(getCell(row, 'customerPhone') ?? '').trim();
+    const cleanZaloPhone = formatZaloPhone(rawPhone);
+    const rawPayMethod = normalizeExcelHeaderKey(getCell(row, 'paymentMethod'));
+    const paymentMethod =
+      rawPayMethod.includes('cod') || rawPayMethod.includes('nhan hang') || rawPayMethod.includes('tien mat')
+        ? 'cod'
+        : rawPayMethod
+        ? 'vietqr'
+        : 'cod';
+
+    if (!groups.has(groupKey)) {
+      groups.set(groupKey, {
+        platformOrderId: rawPlatformOrderId,
+        trackingCode: rawTrackingCode,
+        carrier: String(getCell(row, 'carrier') ?? '').trim(),
+        date: parsedDate?.date || todayParsed.date,
+        dateStr: parsedDate?.dateStr || todayParsed.dateStr,
+        channel: resolvedChannel,
+        customerName: String(getCell(row, 'customerName') ?? '').trim(),
+        customerPhone: cleanZaloPhone || rawPhone,
+        shippingAddress: String(getCell(row, 'shippingAddress') ?? '').replace(/[\r\n]+/g, ', ').trim(),
+        shippingStatus: mapEcommerceShippingStatus(getCell(row, 'status')),
+        paymentMethod,
+        note: String(getCell(row, 'note') ?? '').trim(),
+        items: [],
+        rowTotals: [],
+        rowFees: [],
+        rowNets: [],
+      });
+    }
+
+    const grp = groups.get(groupKey);
+    if (!grp.trackingCode && rawTrackingCode) grp.trackingCode = rawTrackingCode;
+    if (!grp.carrier && getCell(row, 'carrier')) grp.carrier = String(getCell(row, 'carrier')).trim();
+    if (!grp.customerName && getCell(row, 'customerName')) grp.customerName = String(getCell(row, 'customerName')).trim();
+    if (!grp.customerPhone && (cleanZaloPhone || rawPhone)) grp.customerPhone = cleanZaloPhone || rawPhone;
+    if (!grp.shippingAddress && getCell(row, 'shippingAddress')) {
+      grp.shippingAddress = String(getCell(row, 'shippingAddress')).replace(/[\r\n]+/g, ', ').trim();
+    }
+    grp.items.push(...rowItems);
+    grp.rowTotals.push(rowTotalVal);
+    grp.rowFees.push(rowFeeVal);
+    grp.rowNets.push(rowNetVal);
+  });
+
+  const productIndexes = buildProductLookupIndexes(products);
+  const existingPlatformIds = new Set();
+  const existingTrackingCodes = new Set();
+  if (Array.isArray(existingOrders)) {
+    for (const ord of existingOrders) {
+      if (!ord || typeof ord !== 'object') continue;
+      const pid = String(ord.platformOrderId || '').trim().toUpperCase();
+      const oid = String(ord.id || '').trim().toUpperCase();
+      const trk = String(ord.trackingCode || '').trim().toUpperCase();
+      if (pid) existingPlatformIds.add(pid);
+      if (oid) existingPlatformIds.add(oid);
+      if (trk) existingTrackingCodes.add(trk);
+    }
+  }
+  const seenPlatformIdsInFile = new Set();
+  const seenTrackingInFile = new Set();
+
+  const parsedOrders = [];
+  let unmatchedItemsCount = 0;
+
+  for (const grp of groups.values()) {
+    const matchedItems = grp.items.map((it) => {
+      const m = matchProductForItem(it, productIndexes);
+      if (!m.matched) unmatchedItemsCount += 1;
+      return m;
+    });
+
+    const itemsSum = matchedItems.reduce((s, it) => s + Math.max(0, (Number(it.price) || 0) * (Number(it.qty) || 1)), 0);
+    const totalAgg = aggregateGroupMoney(grp.rowTotals, {
+      isOrderLevelColumn: colMap.orderTotal !== undefined,
+      itemsSum,
+    });
+    const feeAgg = aggregateGroupMoney(grp.rowFees, { isOrderLevelColumn: true, itemsSum });
+    const netAgg = aggregateGroupMoney(grp.rowNets, { isOrderLevelColumn: true, itemsSum });
+
+    const total = totalAgg.hasValue && totalAgg.amount > 0 ? totalAgg.amount : itemsSum;
+    const platformFee = feeAgg.hasValue ? Math.max(0, feeAgg.amount) : 0;
+    const netRevenue = netAgg.hasValue ? Math.max(0, netAgg.amount) : Math.max(0, total - platformFee);
+
+    if (matchedItems.length === 1 && matchedItems[0].price === 0 && total > 0) {
+      matchedItems[0].price = Math.round(total / Math.max(1, matchedItems[0].qty));
+    }
+
+    const pidUpper = String(grp.platformOrderId || '').trim().toUpperCase();
+    const trkUpper = String(grp.trackingCode || '').trim().toUpperCase();
+    const isDuplicate =
+      (pidUpper && (existingPlatformIds.has(pidUpper) || seenPlatformIdsInFile.has(pidUpper))) ||
+      (trkUpper && (existingTrackingCodes.has(trkUpper) || seenTrackingInFile.has(trkUpper)));
+
+    if (pidUpper) seenPlatformIdsInFile.add(pidUpper);
+    if (trkUpper) seenTrackingInFile.add(trkUpper);
+
+    const status =
+      grp.shippingStatus === 'cancelled'
+        ? 'cancelled'
+        : grp.shippingStatus === 'returned'
+        ? 'refunded'
+        : 'paid';
+    const stockRestored = grp.shippingStatus === 'cancelled' || grp.shippingStatus === 'returned';
+
+    parsedOrders.push({
+      orderMode: 'delivery',
+      channel: grp.channel,
+      platformOrderId: grp.platformOrderId,
+      trackingCode: grp.trackingCode,
+      carrier: grp.carrier || grp.channel,
+      date: grp.date,
+      dateStr: grp.dateStr,
+      customerName: grp.customerName || 'Khách sàn TMĐT',
+      customerPhone: grp.customerPhone,
+      shippingAddress: grp.shippingAddress,
+      items: matchedItems,
+      subtotal: itemsSum > 0 ? itemsSum : total,
+      discount: 0,
+      surcharge: 0,
+      platformFee,
+      netRevenue,
+      total,
+      paymentMethod: grp.paymentMethod,
+      codAmount: grp.paymentMethod === 'cod' ? total : 0,
+      codStatus:
+        grp.paymentMethod !== 'cod'
+          ? 'none'
+          : grp.shippingStatus === 'completed'
+          ? 'received'
+          : stockRestored
+          ? 'failed'
+          : 'pending',
+      shippingStatus: grp.shippingStatus,
+      status,
+      stockRestored,
+      note: grp.note,
+      source: 'excel_import',
+      isDuplicate: Boolean(isDuplicate),
+    });
+  }
+
+  const newOrders = parsedOrders.filter((o) => !o.isDuplicate);
+  const duplicateOrders = parsedOrders.filter((o) => o.isDuplicate);
+
+  return {
+    orders: parsedOrders,
+    newOrders,
+    duplicateOrders,
+    unmatchedItemsCount,
+    totalGross: newOrders.reduce((s, o) => s + (Number(o.total) || 0), 0),
+    totalPlatformFee: newOrders.reduce((s, o) => s + (Number(o.platformFee) || 0), 0),
+    totalNetRevenue: newOrders.reduce((s, o) => s + (Number(o.netRevenue) || 0), 0),
+    detectedTemplate,
+  };
+}
+
+// ===============================================================
+// X.4 — One-Tap Zalo Customer Messaging Helpers
+// ===============================================================
+
+export function formatZaloPhone(rawPhone) {
+  let digits = String(rawPhone ?? '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0084')) {
+    digits = `0${digits.slice(4)}`;
+  } else if (digits.startsWith('84') && digits.length >= 10 && digits.length <= 12) {
+    digits = `0${digits.slice(2)}`;
+  } else if (!digits.startsWith('0') && digits.length === 9) {
+    digits = `0${digits}`;
+  }
+  if (!/^0\d{8,10}$/.test(digits)) return '';
+  return digits;
+}
+
+export function buildCarrierTrackingUrl(carrier, trackingCode) {
+  const code = String(trackingCode ?? '').trim();
+  if (!code) return '';
+  const norm = String(carrier ?? '').trim().toLowerCase();
+  if (!norm) return '';
+  if (norm.includes('ghn') || norm.includes('giao hàng nhanh')) {
+    return `https://donhang.ghn.vn/?order_code=${encodeURIComponent(code)}`;
+  }
+  if (norm.includes('ghtk') || norm.includes('tiết kiệm')) {
+    return `https://i.ghtk.vn/${encodeURIComponent(code)}`;
+  }
+  if (norm.includes('viettel') || norm === 'vtp') {
+    return `https://viettelpost.com.vn/tra-cuu-hanh-trinh-don/?id=${encodeURIComponent(code)}`;
+  }
+  if (norm.includes('j&t') || norm.includes('jnt')) {
+    return `https://jtexpress.vn/vi/tracking?type=track&billcode=${encodeURIComponent(code)}`;
+  }
+  return '';
+}
+
+function formatZaloVnd(amount) {
+  const num = Math.max(0, Math.round(Number(amount) || 0));
+  return `${num.toLocaleString('vi-VN')}đ`;
+}
+
+export function buildZaloOrderMessage(order = {}, shopName = '') {
+  const cleanShop = String(shopName || '').trim();
+  const orderId = String(order?.id || order?.platformOrderId || '').trim();
+  const customerName = String(order?.customerName || '').trim() || 'Quý khách';
+  const trackingCode = String(order?.trackingCode || '').trim();
+  const carrier = String(order?.carrier || '').trim() || 'Giao hàng';
+  const codAmount = resolveOrderCodAmount(order);
+  const totalAmount = Math.max(0, Math.round(Number(order?.total) || 0));
+  const trackingUrl = buildCarrierTrackingUrl(carrier, trackingCode);
+
+  const lines = [
+    cleanShop
+      ? `Shop ${cleanShop} thông báo đơn hàng ${orderId}:`
+      : `Thông báo đơn hàng ${orderId}:`,
+    `Người nhận: ${customerName}`,
+  ];
+  if (trackingCode) {
+    lines.push(`ĐVVC: ${carrier} • Mã vận đơn: ${trackingCode}`);
+  }
+  if (codAmount > 0) {
+    lines.push(`Thu hộ COD: ${formatZaloVnd(codAmount)}`);
+  } else {
+    const paidLabel =
+      order?.status === 'paid' && order?.paymentMethod !== 'cod' ? ' (Đã thanh toán)' : '';
+    lines.push(`Tổng đơn: ${formatZaloVnd(totalAmount)}${paidLabel}`);
+  }
+  if (trackingUrl) {
+    lines.push(`Tra cứu hành trình: ${trackingUrl}`);
+  }
+  lines.push('Cảm ơn anh/chị đã ủng hộ!');
+  return lines.join('\n');
+}

@@ -21,6 +21,11 @@ import {
   buildGhnHeavyWorkbook,
   buildGhtkWorkbook,
   buildJtExpressWorkbook,
+  normalizeExcelHeaderKey,
+  parseEcommerceOrdersExcel,
+  formatZaloPhone,
+  buildCarrierTrackingUrl,
+  buildZaloOrderMessage,
 } from './shippingExcel.js';
 
 const xlsxLib = XLSX?.utils ? XLSX : XLSX?.default;
@@ -537,5 +542,246 @@ describe('shippingExcel service', () => {
     const buf = xlsxLib.write(wb, { type: 'buffer', bookType: 'xlsx' });
     const reread = xlsxLib.read(buf, { type: 'buffer' });
     assert.deepEqual(reread.SheetNames, ['Danh sách Lên đơn', 'Hướng dẫn nhập liệu']);
+  });
+
+  it('normalizes Vietnamese Excel headers accurately', () => {
+    assert.equal(normalizeExcelHeaderKey('Mã đơn hàng (*)'), 'ma don hang');
+    assert.equal(normalizeExcelHeaderKey('  Đơn vị vận chuyển:\n'), 'don vi van chuyen');
+    assert.equal(normalizeExcelHeaderKey('SKU phân loại hàng'), 'sku phan loai hang');
+    assert.equal(normalizeExcelHeaderKey('Doanh thu thực nhận (VND)'), 'doanh thu thuc nhan vnd');
+  });
+
+  it('parses Shopee Seller Center / AutoShopee AOA with title rows & combined items', () => {
+    const products = [
+      { id: 'PRD-000001', sku: 'AT-01', barcode: '8930001', name: 'Áo thun Cotton', price: 150000, weightGram: 220 },
+      { id: 'PRD-000002', sku: 'QJ-02', barcode: '8930002', name: 'Quần Jean Xanh', price: 350000, weightGram: 450 },
+    ];
+    const aoa = [
+      ['BÁO CÁO ĐƠN HÀNG SHOPEE'],
+      [],
+      [
+        'Mã đơn hàng',
+        'Mã vận đơn',
+        'Đơn vị vận chuyển',
+        'Sản phẩm',
+        'Người nhận',
+        'Số điện thoại',
+        'Địa chỉ nhận hàng',
+        'Tổng giá trị đơn hàng',
+        'Trạng thái đơn hàng',
+      ],
+      [
+        '261230ABC123',
+        'SPXVN001122',
+        'SPX Express',
+        '[AT-01] Áo thun Cotton x2\n[QJ-02] Quần Jean Xanh (SL: 1)',
+        'Nguyễn Thị Lan',
+        '+84938134576',
+        '15 Lê Lợi, Q1, TP.HCM',
+        650000,
+        'Hoàn thành',
+      ],
+    ];
+
+    const res = parseEcommerceOrdersExcel(aoa, { products });
+    assert.equal(res.detectedTemplate, 'shopee_seller');
+    assert.equal(res.newOrders.length, 1);
+    assert.equal(res.duplicateOrders.length, 0);
+    assert.equal(res.unmatchedItemsCount, 0);
+    const ord = res.newOrders[0];
+    assert.equal(ord.channel, 'Shopee');
+    assert.equal(ord.platformOrderId, '261230ABC123');
+    assert.equal(ord.trackingCode, 'SPXVN001122');
+    assert.equal(ord.carrier, 'SPX Express');
+    assert.equal(ord.customerPhone, '0938134576');
+    assert.equal(ord.total, 650000);
+    assert.equal(ord.shippingStatus, 'completed');
+    assert.equal(ord.status, 'paid');
+    assert.equal(ord.items.length, 2);
+    assert.equal(ord.items[0].id, 'PRD-000001');
+    assert.equal(ord.items[0].qty, 2);
+    assert.equal(ord.items[1].id, 'PRD-000002');
+    assert.equal(ord.items[1].qty, 1);
+  });
+
+  it('parses Shopee sales management Excel with numeric serial dates, split fees & returned status', () => {
+    const products = [
+      { id: 'PRD-000010', sku: 'MAT-01', name: 'Hộp giấy', isMaterial: true, price: 2000 },
+      { id: 'PRD-000011', sku: 'CF-01', barcode: '8939991', name: 'Cà phê Arabica 500g', price: 200000 },
+    ];
+    const rows = [
+      {
+        'Mã đơn hàng': 'SHP-9901',
+        'Ngày đặt hàng': 46386.65, // 2026-12-30
+        'Mã sản phẩm': 'CF-01',
+        'Tên sản phẩm': 'Cà phê Arabica 500g',
+        'Số lượng': 2,
+        'Đơn giá': 200000,
+        'Phí cố định': 12000,
+        'Phí dịch vụ': 16000,
+        'Phí thanh toán': 12000,
+        'Doanh thu thực nhận': 360000,
+        'Trạng thái đơn': 'Đã giao',
+      },
+      {
+        'Mã đơn hàng': 'SHP-9902',
+        'Ngày đặt hàng': 46386.65,
+        'Mã sản phẩm': 'UNKNOWN-SKU',
+        'Tên sản phẩm': 'Sản phẩm lạ',
+        'Số lượng': 1,
+        'Đơn giá': 100000,
+        'Phí cố định': 5000,
+        'Trạng thái đơn': 'Trả hàng / Hoàn tiền',
+      },
+    ];
+
+    const res = parseEcommerceOrdersExcel(rows, { products });
+    assert.equal(res.detectedTemplate, 'shopee_sales');
+    assert.equal(res.newOrders.length, 2);
+    assert.equal(res.unmatchedItemsCount, 1);
+
+    const o1 = res.newOrders[0];
+    assert.equal(o1.date, '2026-12-30');
+    assert.equal(o1.dateStr, '30/12/2026');
+    assert.equal(o1.total, 400000);
+    assert.equal(o1.platformFee, 40000);
+    assert.equal(o1.netRevenue, 360000);
+    assert.equal(o1.status, 'paid');
+    assert.equal(o1.stockRestored, false);
+
+    const o2 = res.newOrders[1];
+    assert.equal(o2.shippingStatus, 'returned');
+    assert.equal(o2.status, 'refunded');
+    assert.equal(o2.stockRestored, true);
+    assert.equal(o2.items[0].matched, false);
+    assert.equal(o2.netRevenue, 95000);
+
+    assert.equal(res.totalGross, 500000);
+    assert.equal(res.totalPlatformFee, 45000);
+    assert.equal(res.totalNetRevenue, 455000);
+  });
+
+  it('parses TikTok Shop multi-row orders without double-counting repeated order totals & deduplicates existing orders', () => {
+    const products = [
+      { id: 'PRD-000101', sku: 'TT-A', name: 'Son lì Đỏ Cam', price: 180000 },
+      { id: 'PRD-000102', sku: 'TT-B', barcode: '8850002', name: 'Phấn phủ Kiềm Dầu', price: 220000 },
+    ];
+    const rows = [
+      {
+        'Order ID': 'TT5778899001',
+        'Created Time': '30/12/2026 14:20:00',
+        'Seller SKU': 'TT-A',
+        'Product Name': 'Son lì Đỏ Cam',
+        'Quantity': 1,
+        'SKU Subtotal After Discount': 180000,
+        'Order Amount': 400000,
+        'Platform Fee': 32000,
+        'Settlement Amount': 368000,
+        'Order Status': 'Completed',
+        'Tracking ID': 'JNT990011',
+        'Shipping Provider': 'J&T Express',
+        'Recipient': 'Lê Thu Hà',
+        'Phone': '0912345678',
+      },
+      {
+        'Order ID': 'TT5778899001',
+        'Created Time': '30/12/2026 14:20:00',
+        'Seller SKU': '8850002', // matches barcode
+        'Product Name': 'Phấn phủ Kiềm Dầu',
+        'Quantity': 1,
+        'SKU Subtotal After Discount': 220000,
+        'Order Amount': 400000,
+        'Platform Fee': 32000,
+        'Settlement Amount': 368000,
+        'Order Status': 'Completed',
+        'Tracking ID': 'JNT990011',
+        'Shipping Provider': 'J&T Express',
+        'Recipient': 'Lê Thu Hà',
+        'Phone': '0912345678',
+      },
+      {
+        'Order ID': 'TT5778899999',
+        'Created Time': '29/12/2026',
+        'Seller SKU': 'TT-A',
+        'Product Name': 'Son lì Đỏ Cam',
+        'Quantity': 1,
+        'Order Amount': 180000,
+        'Order Status': 'In Transit',
+      },
+    ];
+
+    const res = parseEcommerceOrdersExcel(rows, {
+      products,
+      existingOrders: [{ id: 'DH-111111', platformOrderId: 'TT5778899999' }],
+    });
+
+    assert.equal(res.detectedTemplate, 'tiktok_shop');
+    assert.equal(res.orders.length, 2);
+    assert.equal(res.newOrders.length, 1);
+    assert.equal(res.duplicateOrders.length, 1);
+    assert.equal(res.duplicateOrders[0].platformOrderId, 'TT5778899999');
+
+    const ord = res.newOrders[0];
+    assert.equal(ord.channel, 'TikTok Shop');
+    assert.equal(ord.items.length, 2);
+    assert.equal(ord.items[0].id, 'PRD-000101');
+    assert.equal(ord.items[1].id, 'PRD-000102');
+    // Must NOT double-count 400000 + 400000 or 32000 + 32000
+    assert.equal(ord.total, 400000);
+    assert.equal(ord.platformFee, 32000);
+    assert.equal(ord.netRevenue, 368000);
+  });
+
+  it('formats Zalo phone numbers, carrier tracking URLs, and Zalo messages cleanly', () => {
+    assert.equal(formatZaloPhone('0938.134.576'), '0938134576');
+    assert.equal(formatZaloPhone('+84 938 134 576'), '0938134576');
+    assert.equal(formatZaloPhone('84938134576'), '0938134576');
+    assert.equal(formatZaloPhone('938134576'), '0938134576');
+    assert.equal(formatZaloPhone('12345'), '');
+
+    assert.equal(
+      buildCarrierTrackingUrl('GHN', 'GHN123456'),
+      'https://donhang.ghn.vn/?order_code=GHN123456'
+    );
+    assert.equal(
+      buildCarrierTrackingUrl('GHTK', 'S12345'),
+      'https://i.ghtk.vn/S12345'
+    );
+    assert.equal(
+      buildCarrierTrackingUrl('Viettel Post', 'VTP999'),
+      'https://viettelpost.com.vn/tra-cuu-hanh-trinh-don/?id=VTP999'
+    );
+    assert.equal(
+      buildCarrierTrackingUrl('J&T Express', 'JT888'),
+      'https://jtexpress.vn/vi/tracking?type=track&billcode=JT888'
+    );
+    assert.equal(buildCarrierTrackingUrl('Nội bộ', 'NB1'), '');
+
+    const codMsg = buildZaloOrderMessage(
+      {
+        id: 'POS-100001',
+        customerName: 'Chị Hoa',
+        carrier: 'GHN',
+        trackingCode: 'GHN123456',
+        paymentMethod: 'cod',
+        total: 320000,
+      },
+      'Tiệm Hoa Xinh'
+    );
+    assert.match(codMsg, /Shop Tiệm Hoa Xinh thông báo đơn hàng POS-100001:/);
+    assert.match(codMsg, /Người nhận: Chị Hoa/);
+    assert.match(codMsg, /ĐVVC: GHN • Mã vận đơn: GHN123456/);
+    assert.match(codMsg, /Thu hộ COD: 320\.000đ/);
+    assert.match(codMsg, /https:\/\/donhang\.ghn\.vn\/\?order_code=GHN123456/);
+
+    const paidMsg = buildZaloOrderMessage({
+      id: 'POS-100002',
+      customerName: 'Anh Nam',
+      paymentMethod: 'vietqr',
+      status: 'paid',
+      total: 150000,
+    });
+    assert.match(paidMsg, /Thông báo đơn hàng POS-100002:/);
+    assert.match(paidMsg, /Tổng đơn: 150\.000đ \(Đã thanh toán\)/);
   });
 });

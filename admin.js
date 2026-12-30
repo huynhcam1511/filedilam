@@ -12726,8 +12726,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                       const indTooltip = indNames.length
                         ? indNames.map((x) => `${x.indCode}: ${x.name}`).join(' | ')
                         : indCodes.join(', ');
+                      const itemCls = isCore6
+                        ? (isDone ? 'wa-org-item-toggle-done' : 'wa-org-item-toggle-plan')
+                        : 'wa-org-item-core';
                       return `
-                        <div title="${escapeHtml(indTooltip)}" style="font-size:11.5px; font-weight:600; color:${isDone ? '#059669' : '#d97706'}; line-height:1.45; margin-bottom:4px; min-width:0;">
+                        <div class="${itemCls}" title="${escapeHtml(indTooltip)}" style="margin-bottom:4px;">
                           ${escapeHtml(m.name)}
                         </div>
                       `;
@@ -12918,35 +12921,20 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                       <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0;">
                         <div style="display:flex; flex-direction:column; gap:8px; flex:1; min-width:0;">
                           ${sidebarGroups.length ? sidebarGroups.map((grp, gIdx) => `
-                            <div style="${gIdx > 0 ? 'padding-top:6px; border-top:1px dashed #e2e8f0;' : ''}">
-                              <div class="wa-org-group-hdr" style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${escapeHtml(grp.groupName)}</div>
-                              <div class="wa-org-group-items">
-                                ${(Array.isArray(grp.items) ? grp.items : []).map((rec) => {
-                                  const isDoneRec = rec && rec.status === 'done';
-                                  const recColor = isDoneRec ? '#059669' : '#d97706';
-                                  const recTip = `${rec.moduleId || ''} • ${isDoneRec ? 'Đã có trong Core' : 'Kế hoạch mở rộng'}`;
-                                  return `<div data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(recTip)}" style="font-size:11.5px; font-weight:600; color:${recColor}; line-height:1.4; margin-bottom:2px;">${escapeHtml(rec.name)}</div>`;
-                                }).join('')}
-                              </div>
+                            <div style="${gIdx > 0 ? 'padding-top:6px; border-top:1px dashed #e2e8f0;' : ''} display:grid; grid-template-columns:max-content 1fr; column-gap:8px; row-gap:4px; align-items:baseline; text-align:left;">
+                              ${(Array.isArray(grp.items) ? grp.items : []).map((rec) => {
+                                const isDoneRec = rec && rec.status === 'done';
+                                const isSpecific = rec && rec.kind === 'toggle';
+                                const recCls = isSpecific
+                                  ? (isDoneRec ? 'wa-org-item-toggle-done' : 'wa-org-item-toggle-plan')
+                                  : (isDoneRec ? 'wa-org-item-core' : 'wa-org-item-toggle-plan');
+                                const portalLabel = grp.portal === 'pos' || rec.portal === 'pos' ? 'POS' : 'Quản lý';
+                                const locText = rec.location ? `${rec.location}:` : `${portalLabel}:`;
+                                const recTip = `${rec.moduleId || ''} • ${portalLabel} › ${rec.location || ''} • ${isDoneRec ? 'Đã có trong App' : 'Kế hoạch mở rộng'}`;
+                                return `<span class="wa-org-item-core" style="color:#475569; margin-bottom:0; white-space:nowrap;">${escapeHtml(locText)}</span><div class="${recCls}" data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(recTip)}" style="margin-bottom:0;">${escapeHtml(rec.name)}</div>`;
+                              }).join('')}
                             </div>
-                          `).join('') : `
-                            ${doneRecords.length ? `
-                              <div>
-                                <div class="wa-org-group-hdr" style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;"><span>Đã có trong Core</span></div>
-                                <div class="wa-org-group-items">
-                                  ${doneRecords.map((rec) => `<div data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(`${rec.moduleId || ''} • Đã có trong Core`)}" style="font-size:11.5px; font-weight:600; color:#059669; line-height:1.4; margin-bottom:2px;">${escapeHtml(rec.name)}</div>`).join('')}
-                                </div>
-                              </div>
-                            ` : ''}
-                            ${planRecords.length ? `
-                              <div style="${doneRecords.length ? 'padding-top:6px; border-top:1px dashed #e2e8f0;' : ''}">
-                                <div class="wa-org-group-hdr" style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;"><span>Kế hoạch mở rộng</span></div>
-                                <div class="wa-org-group-items">
-                                  ${planRecords.map((rec) => `<div data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(`${rec.moduleId || ''} • Kế hoạch mở rộng`)}" style="font-size:11.5px; font-weight:600; color:#d97706; line-height:1.4; margin-bottom:2px;">${escapeHtml(rec.name)}</div>`).join('')}
-                                </div>
-                              </div>
-                            ` : ''}
-                          `}
+                          `).join('') : `<div class="wa-org-item-core" style="color:#64748b;">Chạy trọn bộ Core dùng chung (chưa phát sinh công tắc riêng).</div>`}
                         </div>
                         <div class="wa-org-l2-body" style="padding-top: 6px; border-top: 1px solid #f1f5f9; margin-top: 4px;">
                           ${l2List.length > 0

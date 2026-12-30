@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Plus,
   Minus,
@@ -19,6 +19,7 @@ import {
   Receipt,
   LayoutDashboard,
   ShoppingCart,
+  ArrowLeft,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -369,6 +370,8 @@ export default function PosPage({
   onOpenGuide,
   onOpenAssistant,
   onOpenFeedback,
+  onBackToPortal,
+  onSignInGoogle,
   onSignOut,
   onReprintOrder,
   onReprint,
@@ -500,6 +503,15 @@ export default function PosPage({
   const [selectedOptionMap, setSelectedOptionMap] = useState({});
   const [mobileStep, setMobileStep] = useState('main'); // 'main' | 'cart' | 'pay'
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const autoPaidSignalHandledRef = useRef(new Set());
+  const initializedSignalKeyRef = useRef('');
+  const latestExecuteCheckoutRef = useRef(null);
+  const deferredAutoPrintOrderCodeRef = useRef('');
+  const lastOrderAutoPrintedIdsRef = useRef(new Set());
+  const scannerBufRef = useRef({ chars: '', lastTs: 0 });
+  const latestScannerContextRef = useRef({});
+  const [vietqrPaidNotice, setVietqrPaidNotice] = useState(null);
   const [toast, setToast] = useState('');
   const toastTimerRef = useRef(null);
   const showPosToast = (message, durationMs = 4000) => {
@@ -516,6 +528,7 @@ export default function PosPage({
   }, []);
   const [lastOrder, setLastOrder] = useState(null);
   const [lastOrderDocType, setLastOrderDocType] = useState('');
+  const [lastOrderAutoPrint, setLastOrderAutoPrint] = useState(false);
   const handleReprint = (order, docType) => {
     if (!order) return;
     setOldOrdersOpen(false);
@@ -530,6 +543,7 @@ export default function PosPage({
       else reprintHandler(order);
       return;
     }
+    setLastOrderAutoPrint(false);
     setLastOrderDocType(docType || '');
     setLastOrder(order);
   };
@@ -795,7 +809,10 @@ export default function PosPage({
   }, [carrier, workspace?.ghnConnected, workspace?.ghtkConnected, isDemoMode]);
   const paymentMethod = activeInvoice.paymentMethod || 'cash';
   const qrBankRef = activeInvoice.qrBankRef || '';
-  const draftOrderCode = activeInvoice.draftOrderCode || `POS-${Date.now().toString().slice(-6)}`;
+  const draftOrderCode = useMemo(
+    () => activeInvoice.draftOrderCode || `POS-${Date.now().toString().slice(-6)}`,
+    [activeInvoice.id, activeInvoice.draftOrderCode]
+  );
   const bookingId = activeInvoice.bookingId || '';
   const depositApplied = Math.max(0, Number(activeInvoice.depositApplied) || 0);
   const activePriceBookId = activeInvoice.priceBookId || '';
@@ -1130,7 +1147,7 @@ export default function PosPage({
           setCheckoutStep('payment');
           setMobileStep('pay');
         } else {
-          handleCheckout();
+          executeCheckout();
         }
       }
     };
@@ -1379,6 +1396,199 @@ export default function PosPage({
           addInfo: draftOrderCode,
         })
       : '';
+
+  const shouldListenVietqrSignal = Boolean(
+    !isDemoMode &&
+      user?.uid &&
+      wsId &&
+      (paymentMethod === 'vietqr' || paymentMethod === 'split') &&
+      activeQrAmount > 0 &&
+      qrUrl &&
+      draftOrderCode
+  );
+
+  useEffect(() => {
+    if (!shouldListenVietqrSignal) {
+      setVietqrPaidNotice((prev) => (prev && prev.orderCode === draftOrderCode ? null : prev));
+      return undefined;
+    }
+    let cancelled = false;
+    const sigRef = doc(db, 'webapp_workspaces', wsId, 'vietqr_signals', draftOrderCode);
+    const initKey = `${wsId}:${draftOrderCode}:${activeQrAmount}`;
+    if (initializedSignalKeyRef.current !== initKey) {
+      initializedSignalKeyRef.current = initKey;
+      getDoc(sigRef)
+        .then((snap) => {
+          if (cancelled) return;
+          const existing = snap.exists() ? snap.data() : null;
+          if (existing?.status === 'received') return;
+          return setDoc(
+            sigRef,
+            {
+              id: draftOrderCode,
+              orderCode: draftOrderCode,
+              expectedAmount: activeQrAmount,
+              status: 'pending',
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        })
+        .catch(() => {});
+    }
+
+    const unsub = onSnapshot(
+      sigRef,
+      (snap) => {
+        if (cancelled || !snap.exists()) return;
+        const data = snap.data() || {};
+        if (
+          data.status === 'received' &&
+          Number(data.paidAmount || 0) >= activeQrAmount &&
+          !autoPaidSignalHandledRef.current.has(draftOrderCode)
+        ) {
+          const autoRef = String(
+            data.referenceCode || data.transactionId || 'VietQR Auto'
+          ).trim();
+          setVietqrPaidNotice({
+            orderCode: draftOrderCode,
+            amount: Number(data.paidAmount) || activeQrAmount,
+            ref: autoRef,
+          });
+          if (workspace?.notificationSettings?.posPaymentSound !== false) {
+            playPosSuccessChime();
+          }
+          const shouldAutoPrint = workspace?.paymentGateway?.autoPrintOnPaid !== false;
+          if (savingRef.current) {
+            if (shouldAutoPrint) {
+              deferredAutoPrintOrderCodeRef.current = draftOrderCode;
+            }
+            return;
+          }
+          autoPaidSignalHandledRef.current.add(draftOrderCode);
+          latestExecuteCheckoutRef.current?.({
+            preferredOrderId: draftOrderCode,
+            autoQrRef: autoRef,
+            triggerAutoPrint: shouldAutoPrint,
+          });
+        }
+      },
+      () => {}
+    );
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [
+    shouldListenVietqrSignal,
+    wsId,
+    draftOrderCode,
+    activeQrAmount,
+    workspace?.notificationSettings?.posPaymentSound,
+    workspace?.paymentGateway?.autoPrintOnPaid,
+  ]);
+
+  const lastOrderId = lastOrder?.id || '';
+  const lastOrderIsAwaitVietqr = Boolean(
+    lastOrderId &&
+      !lastOrder?.isProvisional &&
+      (lastOrder?.paymentMethod === 'vietqr' || lastOrder?.paymentMethod === 'split') &&
+      lastOrder?.vietqrStatus !== 'paid'
+  );
+
+  useEffect(() => {
+    if (!lastOrderIsAwaitVietqr || !lastOrderId) return;
+    const matched = (orders || []).find(
+      (o) => o && o.id === lastOrderId && o.vietqrStatus === 'paid'
+    );
+    if (!matched) return;
+    setLastOrder((prev) =>
+      prev && prev.id === lastOrderId
+        ? {
+            ...prev,
+            vietqrStatus: 'paid',
+            status: matched.status || 'paid',
+            qrBankRef: matched.qrBankRef || prev.qrBankRef || '',
+          }
+        : prev
+    );
+    if (
+      workspace?.paymentGateway?.autoPrintOnPaid !== false &&
+      !lastOrderAutoPrintedIdsRef.current.has(lastOrderId)
+    ) {
+      lastOrderAutoPrintedIdsRef.current.add(lastOrderId);
+      setLastOrderAutoPrint(true);
+    }
+  }, [orders, lastOrderIsAwaitVietqr, lastOrderId, workspace?.paymentGateway?.autoPrintOnPaid]);
+
+  useEffect(() => {
+    if (isDemoMode || !user?.uid || !wsId || !lastOrderIsAwaitVietqr || !lastOrderId) {
+      return undefined;
+    }
+    let cancelled = false;
+    const sigRef = doc(db, 'webapp_workspaces', wsId, 'vietqr_signals', lastOrderId);
+    const expectedDue =
+      lastOrder?.paymentMethod === 'split'
+        ? Number(lastOrder?.splitQrAmount || 0)
+        : Number(lastOrder?.amountDue ?? lastOrder?.total ?? 0);
+
+    const unsub = onSnapshot(
+      sigRef,
+      (snap) => {
+        if (cancelled || !snap.exists()) return;
+        const data = snap.data() || {};
+        if (data.status === 'received' && Number(data.paidAmount || 0) >= expectedDue) {
+          autoPaidSignalHandledRef.current.add(lastOrderId);
+          const autoRef = String(
+            data.referenceCode || data.transactionId || 'VietQR Auto'
+          ).trim();
+          if (
+            workspace?.notificationSettings?.posPaymentSound !== false &&
+            !lastOrderAutoPrintedIdsRef.current.has(`chime_${lastOrderId}`)
+          ) {
+            lastOrderAutoPrintedIdsRef.current.add(`chime_${lastOrderId}`);
+            playPosSuccessChime();
+          }
+          setLastOrder((prev) =>
+            prev && prev.id === lastOrderId
+              ? {
+                  ...prev,
+                  vietqrStatus: 'paid',
+                  status: 'paid',
+                  qrBankRef: prev.qrBankRef || autoRef,
+                }
+              : prev
+          );
+          if (
+            workspace?.paymentGateway?.autoPrintOnPaid !== false &&
+            !lastOrderAutoPrintedIdsRef.current.has(lastOrderId)
+          ) {
+            lastOrderAutoPrintedIdsRef.current.add(lastOrderId);
+            setLastOrderAutoPrint(true);
+          }
+        }
+      },
+      () => {}
+    );
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [
+    isDemoMode,
+    user?.uid,
+    wsId,
+    lastOrderIsAwaitVietqr,
+    lastOrderId,
+    lastOrder?.paymentMethod,
+    lastOrder?.splitQrAmount,
+    lastOrder?.amountDue,
+    lastOrder?.total,
+    workspace?.notificationSettings?.posPaymentSound,
+    workspace?.paymentGateway?.autoPrintOnPaid,
+  ]);
 
   const shiftStats = useMemo(() => {
     const shiftDate = activeShift?.date || getTodayKey();
@@ -1655,7 +1865,9 @@ export default function PosPage({
     const todayIso = getTodayKey(now);
     const todayVn = todayIso.split('-').reverse().join('/');
     const timeHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const orderId = `${payload.isDeliveryMode || payload.channel ? 'POS' : 'POS'}-${Date.now().toString().slice(-6)}`;
+    const cleanPreferredId = String(payload.preferredOrderId || '').trim().toUpperCase();
+    const fallbackOrderId = `POS-${Date.now().toString().slice(-6)}`;
+    const orderId = /^(POS|DH)-\d{6}$/.test(cleanPreferredId) ? cleanPreferredId : fallbackOrderId;
     const orderTotalAfterPoints = Math.max(0, Number(payload.totals?.total) || 0);
     const netTotal = Math.max(
       0,
@@ -1776,6 +1988,8 @@ export default function PosPage({
       ...(cleanReturnDate ? { returnDate: cleanReturnDate } : {}),
       ...(cleanReturnTime ? { returnTime: cleanReturnTime } : {}),
       ...(cleanConditionNotes ? { conditionNotes: cleanConditionNotes } : {}),
+      ...(payload.autoQrRef ? { qrBankRef: String(payload.autoQrRef).trim().slice(0, 128) } : {}),
+      ...(payload.vietqrStatus ? { vietqrStatus: String(payload.vietqrStatus).trim().slice(0, 32) } : {}),
       shiftId: payload.shiftId || '',
       branchId: payload.branchId || '',
       cashierId: payload.cashierId || '',
@@ -1885,8 +2099,19 @@ export default function PosPage({
     return orderId;
   };
 
-  const handleCheckout = async () => {
-    if (!cart.length || saving) return;
+  const executeCheckout = async (rawOpts = {}) => {
+    const opts =
+      rawOpts &&
+      typeof rawOpts === 'object' &&
+      !('nativeEvent' in rawOpts) &&
+      typeof rawOpts.preventDefault !== 'function'
+        ? rawOpts
+        : {};
+    const preferredOrderId =
+      typeof opts.preferredOrderId === 'string' ? opts.preferredOrderId.trim() : '';
+    const autoQrRef = typeof opts.autoQrRef === 'string' ? opts.autoQrRef.trim() : '';
+    const triggerAutoPrint = Boolean(opts.triggerAutoPrint);
+    if (!cart.length || saving || savingRef.current) return;
     const todayIso = getTodayKey(new Date());
     if (isDateLocked(todayIso, securityConfig)) {
       const lockDmy = securityConfig?.lockBeforeDate
@@ -1942,16 +2167,18 @@ export default function PosPage({
       return;
     }
 
+    const effectiveQrRef = qrBankRef.trim() || autoQrRef;
     const combinedNote = [
       orderNote.trim(),
       discountReason.trim() ? `Lý do giảm: ${discountReason.trim()}` : '',
-      (finalPaymentMethod === 'vietqr' || finalPaymentMethod === 'split') && qrBankRef.trim()
-        ? `Mã CK: ${qrBankRef.trim()}`
+      (finalPaymentMethod === 'vietqr' || finalPaymentMethod === 'split') && effectiveQrRef
+        ? `Mã CK: ${effectiveQrRef}`
         : '',
     ]
       .filter(Boolean)
       .join(' • ');
 
+    savingRef.current = true;
     setSaving(true);
     setToast('');
     try {
@@ -2051,6 +2278,9 @@ export default function PosPage({
         customerGroupId: activeCustomerGroup?.id || customerGroupId || '',
         customerGroupDiscount: activeCustomerGroup?.discountPercent || customerGroupDiscount || 0,
         weightGram: isDelivery ? resolvedPackageWeightGram : cartWeightGram,
+        preferredOrderId: preferredOrderId || draftOrderCode,
+        autoQrRef: effectiveQrRef,
+        vietqrStatus: autoQrRef ? 'paid' : '',
         ...(hasTicketData
           ? {
               ticketStatus: 'received',
@@ -2088,7 +2318,7 @@ export default function PosPage({
           ? await checkoutOrderTransaction(txPayload)
           : applyLocalCheckoutFallback(txPayload);
 
-      if (workspace?.notificationSettings?.posPaymentSound !== false) {
+      if (!autoQrRef && workspace?.notificationSettings?.posPaymentSound !== false) {
         playPosSuccessChime();
       }
 
@@ -2177,6 +2407,19 @@ export default function PosPage({
           loyaltySummary.pointsRedeemed +
           loyaltySummary.pointsEarned
       );
+      const shouldAutoPrintNow =
+        workspace?.paymentGateway?.autoPrintOnPaid !== false &&
+        (triggerAutoPrint || deferredAutoPrintOrderCodeRef.current === orderId);
+      if (deferredAutoPrintOrderCodeRef.current === orderId) {
+        deferredAutoPrintOrderCodeRef.current = '';
+        autoPaidSignalHandledRef.current.add(orderId);
+      }
+      if (shouldAutoPrintNow && !lastOrderAutoPrintedIdsRef.current.has(orderId)) {
+        lastOrderAutoPrintedIdsRef.current.add(orderId);
+        setLastOrderAutoPrint(true);
+      } else {
+        setLastOrderAutoPrint(false);
+      }
       setLastOrderDocType('');
       setLastOrder({
         id: orderId,
@@ -2213,6 +2456,8 @@ export default function PosPage({
         cashChange: finalPaymentMethod === 'cash' ? cashChange : 0,
         createdAt: new Date().toISOString(),
         note: combinedNote,
+        qrBankRef: effectiveQrRef,
+        ...(autoQrRef ? { vietqrStatus: 'paid' } : {}),
         customerId: checkoutOutcome.customerId || txPayload.customerId || '',
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
@@ -2236,6 +2481,7 @@ export default function PosPage({
         ...(txPayload.conditionNotes ? { conditionNotes: txPayload.conditionNotes } : {}),
       });
 
+      setVietqrPaidNotice(null);
       resetActiveInvoiceAfterCheckout();
     } catch (err) {
       if (err?.message === 'QUOTA_EXCEEDED_ORDERS' || err?.code === 'QUOTA_EXCEEDED_ORDERS') {
@@ -2245,9 +2491,11 @@ export default function PosPage({
         setToast(translateAppError(err, 'Không thể lưu đơn hàng, vui lòng thử lại.'));
       }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
+  latestExecuteCheckoutRef.current = executeCheckout;
 
   const handleConfirmPendingQr = async (pq) => {
     const todayIso = getTodayKey(new Date());
@@ -2305,23 +2553,126 @@ export default function PosPage({
     const qTrim = localQuery.trim();
     if (!qTrim) return;
     const qLow = qTrim.toLowerCase();
-    const sellable = (products || []).filter(isSellableProduct);
     const matched =
-      sellable.find((p) => String(p.barcode || '').trim().toLowerCase() === qLow) ||
-      sellable.find((p) => String(p.id || '').trim().toLowerCase() === qLow) ||
-      sellable.find((p) => String(p.sku || '').trim().toLowerCase() === qLow) ||
+      sellableItems.find((p) => String(p.barcode || '').trim().toLowerCase() === qLow) ||
+      sellableItems.find((p) => String(p.sku || '').trim().toLowerCase() === qLow) ||
+      sellableItems.find((p) => String(p.id || '').trim().toLowerCase() === qLow) ||
       (filtered.length === 1 ? filtered[0] : null);
     if (!matched) return;
     e.preventDefault();
     if (matched.isOutOfStock) {
-      setToast(`Mặt hàng "${matched.displayName || matched.name}" đang tạm hết hàng.`);
-      setTimeout(() => setToast(''), 2500);
+      showPosToast(`Mặt hàng "${matched.displayName || matched.name}" đang tạm hết hàng.`, 2500);
     } else {
       addToCart(matched);
+      if (workspace?.notificationSettings?.posPaymentSound !== false) {
+        playPosSuccessChime();
+      }
+      showPosToast(`Đã thêm: ${matched.displayName || matched.name} (+1)`, 2500);
     }
     setLocalQuery('');
     setSearchOpen(false);
   };
+
+  latestScannerContextRef.current = {
+    sellableItems,
+    addToCart,
+    showPosToast,
+    workspace,
+    modalOpen: Boolean(
+      lastOrder ||
+        variantModalProd ||
+        shiftDrawerOpen ||
+        oldOrdersOpen ||
+        tourOpen ||
+        pwdPromptOpen ||
+        confirmCloseShiftOpen
+    ),
+  };
+
+  useEffect(() => {
+    const onScannerKeyDown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        scannerBufRef.current = { chars: '', lastTs: 0 };
+        return;
+      }
+      const ctx = latestScannerContextRef.current;
+      if (ctx.modalOpen || document.querySelector('[role="dialog"]')) {
+        scannerBufRef.current = { chars: '', lastTs: 0 };
+        return;
+      }
+      const activeEl = document.activeElement;
+      if (activeEl) {
+        const tag = activeEl.tagName;
+        if (
+          activeEl === searchInputRef.current ||
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          activeEl.isContentEditable ||
+          activeEl.getAttribute?.('contenteditable') === 'true'
+        ) {
+          scannerBufRef.current = { chars: '', lastTs: 0 };
+          return;
+        }
+      }
+
+      if (e.key === 'Shift' || e.key === 'CapsLock' || e.key === 'NumLock') {
+        return;
+      }
+
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+      if (e.key === 'Enter') {
+        const { chars, lastTs } = scannerBufRef.current;
+        scannerBufRef.current = { chars: '', lastTs: 0 };
+        if (chars.length >= 3 && now - lastTs <= 75) {
+          e.preventDefault();
+          const code = chars.trim();
+          const codeLow = code.toLowerCase();
+          if (!codeLow) return;
+          const list = ctx.sellableItems || [];
+          const matched =
+            list.find((p) => String(p.barcode || '').trim().toLowerCase() === codeLow) ||
+            list.find((p) => String(p.sku || '').trim().toLowerCase() === codeLow) ||
+            list.find((p) => String(p.id || '').trim().toLowerCase() === codeLow) ||
+            null;
+          if (!matched) {
+            ctx.showPosToast?.(`Không tìm thấy sản phẩm có mã vạch: ${code}`, 2500);
+            return;
+          }
+          if (matched.isOutOfStock) {
+            ctx.showPosToast?.(
+              `Mặt hàng "${matched.displayName || matched.name}" đang tạm hết hàng.`,
+              2500
+            );
+            return;
+          }
+          ctx.addToCart?.(matched);
+          if (ctx.workspace?.notificationSettings?.posPaymentSound !== false) {
+            playPosSuccessChime();
+          }
+          ctx.showPosToast?.(`Đã thêm: ${matched.displayName || matched.name} (+1)`, 2500);
+        }
+        return;
+      }
+
+      if (e.key && e.key.length === 1) {
+        if (now - scannerBufRef.current.lastTs > 75) {
+          scannerBufRef.current = { chars: e.key, lastTs: now };
+        } else {
+          scannerBufRef.current = {
+            chars: scannerBufRef.current.chars + e.key,
+            lastTs: now,
+          };
+        }
+      } else {
+        scannerBufRef.current = { chars: '', lastTs: 0 };
+      }
+    };
+
+    window.addEventListener('keydown', onScannerKeyDown);
+    return () => window.removeEventListener('keydown', onScannerKeyDown);
+  }, []);
 
   const renderCartLines = (wide = false) => (
     <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2">
@@ -2795,6 +3146,39 @@ export default function PosPage({
           </div>
         ) : qrUrl ? (
           <div className={`${spacious ? 'p-4' : 'p-3'} rounded-lg border border-slate-200 bg-slate-50/70 text-center space-y-2.5`}>
+            {vietqrPaidNotice && vietqrPaidNotice.orderCode === draftOrderCode && (
+              <div
+                className={
+                  'flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-left' // semantic-status
+                }
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2
+                    className={
+                      'w-4 h-4 text-emerald-600 shrink-0' // semantic-status
+                    }
+                  />
+                  <div className="min-w-0">
+                    <div
+                      className={
+                        'text-xs font-semibold text-emerald-800' // semantic-status
+                      }
+                    >
+                      Đã nhận tiền VietQR ({formatVnd(vietqrPaidNotice.amount)})
+                    </div>
+                    {vietqrPaidNotice.ref && (
+                      <div
+                        className={
+                          'text-[11px] font-mono text-emerald-700 truncate' // semantic-status
+                        }
+                      >
+                        Mã GD: {vietqrPaidNotice.ref}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="mx-auto w-fit p-2 rounded-md bg-white border border-slate-200">
               <img
                 src={qrUrl.replace('-compact2.png', '-qr_only.png')}
@@ -2806,6 +3190,9 @@ export default function PosPage({
             <div className="text-[11px] font-light text-slate-900">
               {normalizeVietQrName(workspace?.accountName || '', { trim: true }) || 'Chủ tài khoản'}
               {workspace?.accountNo ? <span className="font-mono font-semibold"> • {workspace.accountNo}</span> : null}
+            </div>
+            <div className="text-[11px] font-light text-slate-900">
+              Nội dung CK: <span className="font-mono font-semibold">{draftOrderCode}</span>
             </div>
             <input
               type="text"
@@ -3309,8 +3696,36 @@ export default function PosPage({
             )}
           </div>
 
-          {/* Compact User Avatar Dropdown (No initial letter circle) */}
-          {user && (
+          {/* Guest Controls / Compact User Avatar Dropdown */}
+          {!user ? (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof document !== 'undefined') {
+                    document.documentElement.classList.remove('fdl-app-locked');
+                    document.body.classList.remove('fdl-app-locked');
+                  }
+                  if (typeof onBackToPortal === 'function') {
+                    onBackToPortal();
+                  } else if (typeof window !== 'undefined') {
+                    window.location.assign('/');
+                  }
+                }}
+                className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 hover:text-slate-900 whitespace-nowrap transition"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <span>Về trang chủ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSignInGoogle?.()}
+                className="h-8 px-2.5 sm:px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition shrink-0"
+              >
+                <span>Đăng nhập</span>
+              </button>
+            </div>
+          ) : (
             <div ref={profileRef} className="relative">
               <button
                 type="button"
@@ -3665,7 +4080,7 @@ export default function PosPage({
                 <button
                   type="button"
                   disabled={!cart.length || saving}
-                  onClick={handleCheckout}
+                  onClick={() => executeCheckout()}
                   className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -4131,7 +4546,7 @@ export default function PosPage({
                     <button
                       type="button"
                       disabled={!cart.length || saving}
-                      onClick={handleCheckout}
+                      onClick={() => executeCheckout()}
                       className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                     >
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -4390,7 +4805,7 @@ export default function PosPage({
                 <button
                   type="button"
                   disabled={!cart.length || saving}
-                  onClick={handleCheckout}
+                  onClick={() => executeCheckout()}
                   className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
                 >
                   <Truck className="w-4 h-4 shrink-0" />
@@ -4967,12 +5382,14 @@ export default function PosPage({
         <ReceiptModal
           order={lastOrder}
           docType={lastOrderDocType || undefined}
+          autoPrintOnOpen={lastOrderAutoPrint}
           workspace={workspace}
           shopBrand={shopBrand}
           preset={preset}
           onClose={() => {
             setLastOrder(null);
             setLastOrderDocType('');
+            setLastOrderAutoPrint(false);
           }}
         />
       )}

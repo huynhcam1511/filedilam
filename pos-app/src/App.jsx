@@ -480,6 +480,7 @@ export default function App() {
         const shopParam = params.get('shop');
         const inviteParam = params.get('invite');
         const modeParam = params.get('mode');
+        const wantLoginView = params.get('view') === 'login';
         const rawIndParam = (params.get('industry') || '').trim();
         const indParam = rawIndParam ? resolveIndustryPreset(rawIndParam).id : '';
         const cleanSParam = String(sParam || '').trim();
@@ -502,6 +503,14 @@ export default function App() {
           window.history.replaceState({}, '', '/');
         } else if (window.location.hash === '#phan-he' && !(cleanSParam || (cleanShopParam && !isWsIdShop))) {
           window.history.replaceState({}, '', '/');
+        }
+
+        if (wantLoginView && !cleanSParam && !(cleanShopParam && !isWsIdShop)) {
+          try {
+            localStorage.removeItem('fdl_launch_ctx');
+            localStorage.removeItem('fdl_needs_onboarding');
+          } catch {}
+          return null;
         }
 
         if (window.__FDL_LAUNCH_CONTEXT__) {
@@ -722,10 +731,11 @@ export default function App() {
       if (!ctx) {
         setLaunchContext(null);
       } else {
+        const sp =
+          typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const isLoginView = sp?.get('view') === 'login';
         const rawUrlInd =
-          typeof window !== 'undefined'
-            ? (new URLSearchParams(window.location.search).get('industry') || '').trim()
-            : '';
+          !isLoginView && sp ? (sp.get('industry') || '').trim() : '';
         const targetInd = rawUrlInd || ctx.industry || '';
         const normalizedInd = targetInd ? resolveIndustryPreset(targetInd).id : '';
         setLaunchContext({
@@ -748,29 +758,47 @@ export default function App() {
     };
   }, []);
 
+  const handleGuestToLogin = () => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.remove('fdl-app-locked');
+      document.body.classList.remove('fdl-app-locked');
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    }
+    try {
+      localStorage.removeItem('fdl_needs_onboarding');
+      localStorage.removeItem('fdl_launch_ctx');
+    } catch {}
+    setShowOnboarding(false);
+    setLaunchContext(null);
+    setShopCode('');
+    setShopSlug('');
+    if (typeof window !== 'undefined') {
+      const nextLoginUrl = window.location.pathname.startsWith('/pos')
+        ? '/pos/?view=login'
+        : '/?view=login';
+      window.history.replaceState({}, '', nextLoginUrl);
+    }
+  };
+
   const handleBackToPortal = () => {
     if (typeof document !== 'undefined') {
       document.documentElement.classList.remove('fdl-app-locked');
       document.body.classList.remove('fdl-app-locked');
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
     }
     if (!user) {
       try {
         localStorage.removeItem('fdl_needs_onboarding');
-        const rawCtx = localStorage.getItem('fdl_launch_ctx');
-        if (rawCtx) {
-          const parsedCtx = JSON.parse(rawCtx);
-          localStorage.setItem(
-            'fdl_launch_ctx',
-            JSON.stringify({ ...parsedCtx, guestTrial: false })
-          );
-        }
+        localStorage.removeItem('fdl_launch_ctx');
       } catch {}
       setLaunchContext(null);
       if (typeof window.__FDL_BACK_TO_HOME__ === 'function') {
         window.__FDL_BACK_TO_HOME__();
         return;
       }
-      window.location.assign('/?view=home');
+      window.location.assign('/');
       return;
     }
     if (typeof window.__FDL_BACK_TO_HOME__ === 'function') {
@@ -865,18 +893,7 @@ export default function App() {
             setIsDemoMode(false);
             setEntitlementReady(true);
             setRoleMode(staffRole);
-            let portalTarget = '';
-            try {
-              portalTarget = sessionStorage.getItem('fdl_post_login_portal') || '';
-            } catch {}
-            const lockedOnDevice = getPosLockModeStorage(staffMap.wsId);
-            if (staffRole === 'staff') {
-              setTab('pos');
-            } else if (lockedOnDevice || portalTarget === 'pos') {
-              setTab('pos');
-            } else {
-              setTab('dashboard');
-            }
+            setTab('pos');
             try {
               localStorage.setItem('fdl_pos_role_mode', staffRole);
               const ctx = { appId: APP_ID, industry: staffInd, title: getIndustryPreset(staffInd).name };
@@ -899,18 +916,7 @@ export default function App() {
           setIsDemoMode(false);
           setEntitlementReady(true);
           setRoleMode(staffRole);
-          let portalTarget = '';
-          try {
-            portalTarget = sessionStorage.getItem('fdl_post_login_portal') || '';
-          } catch {}
-          const lockedOnDevice = getPosLockModeStorage(invite.workspaceId);
-          if (staffRole === 'staff') {
-            setTab('pos');
-          } else if (lockedOnDevice || portalTarget === 'pos') {
-            setTab('pos');
-          } else {
-            setTab('dashboard');
-          }
+          setTab('pos');
           try {
             localStorage.setItem('fdl_pos_role_mode', staffRole);
             const ctx = { appId: APP_ID, industry: staffInd, title: getIndustryPreset(staffInd).name };
@@ -989,13 +995,7 @@ export default function App() {
         setWsId(id);
         setIsDemoMode(false);
         setEntitlementReady(false);
-        let ownerPortal = '';
-        try {
-          ownerPortal = sessionStorage.getItem('fdl_post_login_portal') || '';
-        } catch {}
-        if (getPosLockModeStorage(id) || ownerPortal === 'pos') {
-          setTab('pos');
-        }
+        setTab('pos');
         try {
           if (localStorage.getItem('fdl_needs_onboarding') === '1') {
             setShowOnboarding(true);
@@ -3226,15 +3226,7 @@ export default function App() {
       setTab('pos');
       return;
     }
-    if (portalTarget === 'manage') {
-      if (isPosLocked) {
-        setTab('pos');
-      } else {
-        setTab('dashboard');
-      }
-      return;
-    }
-    if (portalTarget === 'pos') {
+    if (portalTarget === 'pos' || managerPasscodeHash) {
       setTab('pos');
       if (managerPasscodeHash) {
         setPosLockModeStorage(wsId, true);
@@ -3726,6 +3718,10 @@ export default function App() {
     );
   }
 
+  const isLocalHostDev =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
   if (!user && !isGuestTrial) {
     const authNoticeMsg = staffAccessDeniedMsg || sessionRevokedMsg;
     return (
@@ -3788,6 +3784,7 @@ export default function App() {
             </div>
           </div>
         )}
+        {isLocalHostDev && <Agentation />}
       </>
     );
   }
@@ -4257,6 +4254,31 @@ export default function App() {
     });
   };
 
+  const handleFullSignOut = async () => {
+    try {
+      localStorage.removeItem('fdl_launch_ctx');
+      localStorage.removeItem('fdl_needs_onboarding');
+      localStorage.removeItem(LAST_WS_STORAGE_KEY);
+      localStorage.removeItem('fdl_pos_role_mode');
+      sessionStorage.removeItem('fdl_post_login_portal');
+      sessionStorage.removeItem('fdl_target_shop_ws');
+    } catch {}
+    setLaunchContext(null);
+    setWsId('');
+    setStaffSession(null);
+    setPosUnlocked(false);
+    setPasscodeModalOpen(false);
+    pendingPasscodeActionRef.current = null;
+    try {
+      await signOut(auth);
+    } catch {}
+    if (typeof window !== 'undefined') {
+      window.location.replace(
+        window.location.pathname.startsWith('/pos') ? '/pos/?view=login' : '/?view=login'
+      );
+    }
+  };
+
   const locationList = Array.isArray(masterCatalogs?.warehouses) ? masterCatalogs.warehouses : [];
   const branchesCount = Math.max(1, locationList.filter((w) => getLocationKind(w) === 'branch').length);
   const warehousesCount = Math.max(1, locationList.filter((w) => getLocationKind(w) === 'warehouse').length);
@@ -4400,10 +4422,9 @@ export default function App() {
               linkedEmailStatus={linkedEmailStatus}
               staffSession={staffSession}
               onOpenAccount={() => guardNavigation('account', () => setTab('account'), { skipLegacyPwd: true })}
-              onSignOut={async () => {
-                await signOut(auth);
-                window.location.replace('/');
-              }}
+              onBackToPortal={handleBackToPortal}
+              onSignInGoogle={handleGuestToLogin}
+              onSignOut={handleFullSignOut}
               onReprintOrder={(o, docType) => {
                 setReprintOrder(o);
                 setReprintDocType(docType || '');
@@ -4540,21 +4561,8 @@ export default function App() {
               setLaunchContext(nextCtx);
             }}
             onBackToPortal={handleBackToPortal}
-            onSignInGoogle={() => {
-              if (typeof document !== 'undefined') {
-                document.documentElement.classList.remove('fdl-app-locked');
-                document.body.classList.remove('fdl-app-locked');
-              }
-              try {
-                localStorage.removeItem('fdl_needs_onboarding');
-              } catch {}
-              setShowOnboarding(false);
-              setLaunchContext(null);
-            }}
-            onSignOut={async () => {
-              await signOut(auth);
-              window.location.replace('/');
-            }}
+            onSignInGoogle={handleGuestToLogin}
+            onSignOut={handleFullSignOut}
             onInspectOrder={(order, docType) => {
               setReprintOrder(order);
               setReprintDocType(docType || '');
@@ -4750,7 +4758,7 @@ export default function App() {
                   <div className="flex items-center justify-center gap-2 pt-1 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => signInWithPopup(auth, googleProvider).catch(() => {})}
+                      onClick={handleGuestToLogin}
                       className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
                     >
                       Đăng nhập / Tạo tài khoản
@@ -5607,7 +5615,13 @@ export default function App() {
               onOpenPricing={openSubscriptionFullscreen}
               onIncrementProAction={() => incrementProActionUsage(user)}
               onToast={showGlobalToast}
-              onSignInGoogle={() => signInWithPopup(auth, googleProvider).catch(() => {})}
+              onSignInGoogle={() => {
+                if (!user) {
+                  handleGuestToLogin();
+                  return;
+                }
+                signInWithPopup(auth, googleProvider).catch(() => {});
+              }}
               onNavigateTab={handleNavigateTab}
               onUpdateRolePermissions={handleUpdateRolePermissions}
               onOpenTour={handleOpenTour}
@@ -6057,7 +6071,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => signOut(auth).then(() => window.location.replace('/'))}
+                onClick={handleFullSignOut}
                 className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
               >
                 Đăng xuất
@@ -6077,10 +6091,7 @@ export default function App() {
             <div className="flex justify-end pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={async () => {
-                  await signOut(auth).catch(() => {});
-                  window.location.replace('/');
-                }}
+                onClick={handleFullSignOut}
                 className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
               >
                 Đăng xuất về trang chủ
@@ -6408,9 +6419,7 @@ export default function App() {
         </div>
       )}
 
-      {typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
-        <Agentation />
-      )}
+      {isLocalHostDev && <Agentation />}
     </div>
   );
 }

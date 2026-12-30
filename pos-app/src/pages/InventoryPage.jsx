@@ -1425,6 +1425,7 @@ export default function InventoryPage({
         Ma: p.id,
         TenSanPham: p.displayName || p.name,
         DanhMuc: p.category || '',
+        'Mã vạch': p.barcode || '',
         GiaBan: p.price || 0,
         GiaVon: p.cost || 0,
         TonKho: p.stock || 0,
@@ -2756,6 +2757,9 @@ export default function InventoryPage({
               type="text"
               value={cBarcode}
               onChange={(e) => updateCreateDraft({ barcode: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.preventDefault();
+              }}
               placeholder="VD: 893..."
               className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
             />
@@ -3238,6 +3242,9 @@ export default function InventoryPage({
                     type="text"
                     value={barcode}
                     onChange={(e) => setBarcode(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.preventDefault();
+                    }}
                     placeholder="VD: 893..."
                     className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-mono"
                   />

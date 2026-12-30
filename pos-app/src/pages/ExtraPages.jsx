@@ -126,6 +126,7 @@ import {
   deleteFoodAppConfig,
   deleteGhnConfig,
   deleteGhtkConfig,
+  deletePaymentGatewayConfig,
   deleteVtpConfig,
   deleteWorkspaceSubdoc,
   ensureWorkspaceShopCode,
@@ -133,6 +134,7 @@ import {
   getFoodAppConfig,
   getGhnConfig,
   getGhtkConfig,
+  getPaymentGatewayConfig,
   getVtpConfig,
   isValidShopCode,
   loadDemoSubcollection,
@@ -144,6 +146,7 @@ import {
   saveFoodAppConfig,
   saveGhnConfig,
   saveGhtkConfig,
+  savePaymentGatewayConfig,
   saveVtpConfig,
   saveWorkspaceSubdoc,
   syncShopCodeMetadata,
@@ -3492,6 +3495,19 @@ export function SimpleSettingsPage({
       return true;
     }
   });
+  const [openCashDrawerOnCash, setOpenCashDrawerOnCash] = useState(() => {
+    if (workspace?.printConfig?.openCashDrawerOnCash !== undefined) {
+      return Boolean(workspace.printConfig.openCashDrawerOnCash);
+    }
+    if (workspace?.openCashDrawerOnCash !== undefined) {
+      return Boolean(workspace.openCashDrawerOnCash);
+    }
+    try {
+      return localStorage.getItem('fdl_pos_open_cash_drawer') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [showColorCustom, setShowColorCustom] = useState(false);
   const [posShowImages, setPosShowImages] = useState(() => loadShopBrand(scope).posShowImages !== false);
   const [currency, setCurrency] = useState(() => workspace?.currency || 'VND');
@@ -3874,6 +3890,7 @@ export function SimpleSettingsPage({
       localStorage.setItem('fdl_pos_paper_size', paperSize);
       localStorage.setItem('fdl_pos_print_paper_sizes_by_type', JSON.stringify(printPaperSizesByType));
       localStorage.setItem('fdl_pos_thermal_bw', thermalBold ? '1' : '0');
+      localStorage.setItem('fdl_pos_open_cash_drawer', openCashDrawerOnCash ? '1' : '0');
     } catch {}
 
     const safeBusinessTypes =
@@ -3913,7 +3930,9 @@ export function SimpleSettingsPage({
         printPaperSizesByType,
         printCopies: Math.max(1, Number(printCopies) || 1),
         thermalBold,
+        openCashDrawerOnCash: Boolean(openCashDrawerOnCash),
       },
+      openCashDrawerOnCash: Boolean(openCashDrawerOnCash),
       printPaperSizesByType,
       bankBin: cleanBin,
       accountNo: cleanAcc,
@@ -4015,6 +4034,7 @@ export function SimpleSettingsPage({
     paperSize,
     printPaperSizesByType,
     thermalBold,
+    openCashDrawerOnCash,
     currency,
     timezone,
     enableBomDeduct,
@@ -4207,6 +4227,34 @@ export function SimpleSettingsPage({
   const [foodAppFeedback, setFoodAppFeedback] = useState({ tone: '', text: '' });
   const [confirmDisconnectFoodApp, setConfirmDisconnectFoodApp] = useState(false);
 
+  // Tự động xác nhận chuyển khoản VietQR (SePay / Casso) state (Spoke 'payment')
+  const [pgLoading, setPgLoading] = useState(false);
+  const [pgSaving, setPgSaving] = useState(false);
+  const [pgDisconnecting, setPgDisconnecting] = useState(false);
+  const [pgProvider, setPgProvider] = useState(() => {
+    const p = String(workspace?.paymentGateway?.provider || '').trim().toLowerCase();
+    return p === 'casso' ? 'casso' : 'sepay';
+  });
+  const [pgConnected, setPgConnected] = useState(() =>
+    Boolean(workspace?.paymentGateway?.connected)
+  );
+  const [pgEnabled, setPgEnabled] = useState(() =>
+    Boolean(workspace?.paymentGateway?.connected)
+  );
+  const [pgAutoPrintOnPaid, setPgAutoPrintOnPaid] = useState(() =>
+    workspace?.paymentGateway?.autoPrintOnPaid !== false
+  );
+  const [pgApiKeyInput, setPgApiKeyInput] = useState('');
+  const [pgApiKeyMasked, setPgApiKeyMasked] = useState('');
+  const [pgHasApiKey, setPgHasApiKey] = useState(false);
+  const [pgShowApiKey, setPgShowApiKey] = useState(false);
+  const [pgWebhookUrl, setPgWebhookUrl] = useState(() =>
+    String(workspace?.paymentGateway?.webhookUrl || '')
+  );
+  const [pgWebhookCopied, setPgWebhookCopied] = useState(false);
+  const [pgFeedback, setPgFeedback] = useState({ tone: '', text: '' });
+  const [confirmDisconnectPg, setConfirmDisconnectPg] = useState(false);
+
   useEffect(() => {
     if (settingsTab !== 'shipping' || isDemoMode || !user?.uid || !resolvedWsId) return undefined;
     let cancelled = false;
@@ -4294,6 +4342,39 @@ export function SimpleSettingsPage({
         });
     }
 
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsTab, isDemoMode, user?.uid, resolvedWsId, effectiveRoleMode]);
+
+  useEffect(() => {
+    if (settingsTab !== 'payment' || isDemoMode || !user?.uid || !resolvedWsId) return undefined;
+    if (effectiveRoleMode !== 'owner') return undefined;
+    let cancelled = false;
+    setPgLoading(true);
+    setPgFeedback({ tone: '', text: '' });
+    getPaymentGatewayConfig(user, resolvedWsId)
+      .then((res) => {
+        if (cancelled) return;
+        const p = String(res?.provider || 'sepay').trim().toLowerCase();
+        setPgProvider(p === 'casso' ? 'casso' : 'sepay');
+        setPgConnected(Boolean(res?.connected));
+        setPgEnabled(Boolean(res?.enabled));
+        setPgAutoPrintOnPaid(res?.autoPrintOnPaid !== false);
+        setPgApiKeyMasked(res?.apiKeyMasked || '');
+        setPgHasApiKey(Boolean(res?.hasApiKey));
+        setPgWebhookUrl(res?.webhookUrl || '');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPgFeedback({
+          tone: 'err',
+          text: translateAppError(err, 'Không tải được cấu hình Webhook VietQR.'),
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setPgLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -4797,6 +4878,99 @@ export function SimpleSettingsPage({
     } finally {
       setFoodAppDisconnecting(false);
       setConfirmDisconnectFoodApp(false);
+    }
+  };
+
+  const handleSavePaymentGatewayConfig = async (e) => {
+    e?.preventDefault?.();
+    if (pgSaving || effectiveRoleMode !== 'owner') return;
+    if (!user?.uid || !resolvedWsId || isDemoMode) {
+      setPgFeedback({
+        tone: 'err',
+        text: 'Vui lòng đăng nhập tài khoản Chủ cửa hàng để lưu cấu hình Webhook VietQR.',
+      });
+      return;
+    }
+    setPgSaving(true);
+    setPgFeedback({ tone: '', text: '' });
+    try {
+      const cleanApiKey = pgApiKeyInput.trim();
+      const res = await savePaymentGatewayConfig(user, resolvedWsId, {
+        provider: pgProvider,
+        enabled: pgEnabled,
+        autoPrintOnPaid: pgAutoPrintOnPaid,
+        ...(cleanApiKey ? { apiKey: cleanApiKey } : {}),
+      });
+      const nextFlags = res?.paymentGateway || {
+        provider: res?.connected ? res?.provider || pgProvider : '',
+        connected: Boolean(res?.connected),
+        autoPrintOnPaid: res?.autoPrintOnPaid !== false,
+        webhookUrl: res?.webhookUrl || '',
+      };
+      const p = String(res?.provider || pgProvider).trim().toLowerCase();
+      setPgProvider(p === 'casso' ? 'casso' : 'sepay');
+      setPgConnected(Boolean(res?.connected));
+      setPgEnabled(Boolean(res?.enabled));
+      setPgAutoPrintOnPaid(res?.autoPrintOnPaid !== false);
+      setPgApiKeyMasked(res?.apiKeyMasked || '');
+      setPgHasApiKey(Boolean(res?.hasApiKey));
+      setPgApiKeyInput('');
+      setPgShowApiKey(false);
+      setPgWebhookUrl(res?.webhookUrl || '');
+      onWorkspaceUpdate?.({ paymentGateway: nextFlags });
+      onLogAudit?.(
+        'CONFIG',
+        'Thanh toán VietQR',
+        `Cập nhật Webhook xác nhận chuyển khoản (${p === 'casso' ? 'Casso' : 'SePay'})`
+      );
+      setPgFeedback({
+        tone: 'ok',
+        text: 'Đã lưu cấu hình Webhook xác nhận VietQR thành công.',
+      });
+    } catch (err) {
+      setPgFeedback({
+        tone: 'err',
+        text: translateAppError(err, 'Không thể lưu cấu hình Webhook VietQR.'),
+      });
+    } finally {
+      setPgSaving(false);
+    }
+  };
+
+  const handleExecuteDisconnectPaymentGateway = async () => {
+    if (pgDisconnecting || !user?.uid || !resolvedWsId || effectiveRoleMode !== 'owner') return;
+    setPgDisconnecting(true);
+    setPgFeedback({ tone: '', text: '' });
+    try {
+      await deletePaymentGatewayConfig(user, resolvedWsId);
+      const emptyFlags = {
+        provider: '',
+        connected: false,
+        autoPrintOnPaid: false,
+        webhookUrl: '',
+      };
+      setPgConnected(false);
+      setPgEnabled(false);
+      setPgAutoPrintOnPaid(true);
+      setPgApiKeyInput('');
+      setPgApiKeyMasked('');
+      setPgHasApiKey(false);
+      setPgShowApiKey(false);
+      setPgWebhookUrl('');
+      onWorkspaceUpdate?.({ paymentGateway: emptyFlags });
+      onLogAudit?.('CONFIG', 'Thanh toán VietQR', 'Ngắt kết nối Webhook SePay / Casso');
+      setPgFeedback({
+        tone: 'ok',
+        text: 'Đã ngắt kết nối Webhook VietQR.',
+      });
+    } catch (err) {
+      setPgFeedback({
+        tone: 'err',
+        text: translateAppError(err, 'Không thể ngắt kết nối Webhook VietQR.'),
+      });
+    } finally {
+      setPgDisconnecting(false);
+      setConfirmDisconnectPg(false);
     }
   };
 
@@ -5431,8 +5605,10 @@ export function SimpleSettingsPage({
         printPaperSizesByType,
         printCopies: Math.max(1, Number(printCopies) || 1),
         thermalBold,
+        openCashDrawerOnCash: Boolean(openCashDrawerOnCash),
         receiptLayout,
       },
+      openCashDrawerOnCash: Boolean(openCashDrawerOnCash),
       receiptLayout,
       printPaperSizesByType,
     }),
@@ -5452,6 +5628,7 @@ export function SimpleSettingsPage({
       printPaperSizesByType,
       printCopies,
       thermalBold,
+      openCashDrawerOnCash,
       receiptLayout,
     ]
   );
@@ -8678,6 +8855,229 @@ export function SimpleSettingsPage({
               </SpokeSection>
 
               <SpokeSection
+                id="sec-pay-auto-vietqr"
+                title="Tự động xác nhận chuyển khoản VietQR (SePay / Casso)"
+                description="Nhận thông báo biến động số dư qua Webhook để tự động báo Đã nhận tiền và chốt đơn tại quầy POS."
+              >
+                {!user || isDemoMode ? (
+                  <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                    Vui lòng đăng nhập bằng tài khoản Chủ cửa hàng thật để kết nối Webhook SePay hoặc Casso.
+                  </div>
+                ) : effectiveRoleMode !== 'owner' ? (
+                  <div className="space-y-3">
+                    <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
+                      Chỉ <strong className="font-semibold">Chủ cửa hàng</strong> mới có quyền cấu hình API Key và Webhook VietQR.
+                    </div>
+                    <div className="divide-y divide-slate-100 border-t border-b border-slate-100 text-xs">
+                      <div className="py-2.5 flex items-center justify-between gap-3">
+                        <span className="font-light text-slate-900">Trạng thái kết nối</span>
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              pgConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-400'
+                            }`}
+                          />
+                          <span>{pgConnected ? 'Đã kích hoạt' : 'Chưa kết nối'}</span>
+                        </span>
+                      </div>
+                      <div className="py-2.5 flex items-center justify-between gap-3">
+                        <span className="font-light text-slate-900">Cổng đối soát</span>
+                        <span className="font-medium text-slate-900">
+                          {pgProvider === 'casso' ? 'Casso' : 'SePay'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSavePaymentGatewayConfig} className="space-y-4">
+                    <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-100">
+                      <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            pgConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-300'
+                          }`}
+                        />
+                        <span>
+                          {pgLoading
+                            ? 'Đang tải cấu hình Webhook...'
+                            : pgConnected
+                            ? `Đang bật (${pgProvider === 'casso' ? 'Casso' : 'SePay'})`
+                            : 'Chưa kích hoạt tự động xác nhận'}
+                        </span>
+                      </div>
+                      {pgHasApiKey && pgApiKeyMasked && (
+                        <span className="font-mono text-xs font-semibold text-slate-700">
+                          Key: {pgApiKeyMasked}
+                        </span>
+                      )}
+                    </div>
+
+                    {pgFeedback.text && (
+                      <div
+                        className={`border-l-2 pl-3 py-1 text-xs font-medium ${
+                          pgFeedback.tone === 'err'
+                            ? 'border-rose-600 text-rose-600'
+                            : 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
+                        }`}
+                      >
+                        {pgFeedback.text}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          Nhà cung cấp Webhook
+                        </label>
+                        <SaasSelect
+                          size="md"
+                          value={pgProvider}
+                          onChange={(val) => setPgProvider(val === 'casso' ? 'casso' : 'sepay')}
+                          options={[
+                            { value: 'sepay', label: 'SePay (Khuyên dùng)' },
+                            { value: 'casso', label: 'Casso' },
+                          ]}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          {pgProvider === 'casso' ? 'Secure Token (Casso)' : 'API Key (SePay)'}
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={pgShowApiKey ? 'text' : 'password'}
+                            value={pgApiKeyInput}
+                            onChange={(e) => setPgApiKeyInput(e.target.value)}
+                            placeholder={
+                              pgHasApiKey && pgApiKeyMasked
+                                ? pgApiKeyMasked
+                                : pgProvider === 'casso'
+                                ? 'Nhập Secure Token từ Casso...'
+                                : 'Nhập API Key từ SePay...'
+                            }
+                            autoComplete="new-password"
+                            className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setPgShowApiKey((v) => !v)}
+                            aria-label={pgShowApiKey ? 'Ẩn API Key' : 'Hiện API Key'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                          >
+                            {pgShowApiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 pt-1">
+                      <label className="flex items-center gap-2 text-xs font-medium text-slate-900 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={pgEnabled}
+                          onChange={(e) => setPgEnabled(e.target.checked)}
+                          className="w-4 h-4 accent-[var(--fdl-primary)]"
+                        />
+                        <span>Kích hoạt tự động báo Đã nhận tiền</span>
+                      </label>
+                      <label className="flex items-center gap-2 text-xs font-medium text-slate-900 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={pgAutoPrintOnPaid}
+                          onChange={(e) => setPgAutoPrintOnPaid(e.target.checked)}
+                          className="w-4 h-4 accent-[var(--fdl-primary)]"
+                        />
+                        <span>Tự động mở hộp thoại in bill ngay khi nhận tiền</span>
+                      </label>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-slate-700">
+                        Webhook URL nhận thông báo tiền vào
+                      </label>
+                      <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                        <input
+                          type="text"
+                          readOnly
+                          value={pgWebhookUrl || 'Nhấn Lưu cấu hình Webhook để tạo URL riêng cho cửa hàng'}
+                          className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={!pgWebhookUrl}
+                          onClick={() => {
+                            if (!pgWebhookUrl) return;
+                            navigator.clipboard
+                              ?.writeText(pgWebhookUrl)
+                              .then(() => {
+                                setPgWebhookCopied(true);
+                                setTimeout(() => setPgWebhookCopied(false), 2000);
+                              })
+                              .catch(() => {});
+                          }}
+                          className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
+                        >
+                          {pgWebhookCopied ? (
+                            <Check className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5 text-slate-500" />
+                          )}
+                          <span>{pgWebhookCopied ? 'Đã chép' : 'Chép URL'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
+                      <button
+                        type="submit"
+                        disabled={pgSaving}
+                        className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold transition"
+                      >
+                        {pgSaving ? 'Đang lưu...' : 'Lưu cấu hình Webhook'}
+                      </button>
+                      {(pgConnected || pgWebhookUrl || pgHasApiKey) && (
+                        <button
+                          type="button"
+                          disabled={pgDisconnecting}
+                          onClick={() => setConfirmDisconnectPg(true)}
+                          className="h-9 px-3.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Ngắt kết nối</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-100 space-y-1.5">
+                      <div className="text-xs font-semibold text-slate-900">
+                        Hướng dẫn thiết lập nhanh trong 3 bước
+                      </div>
+                      <ol className="divide-y divide-slate-100 text-xs text-slate-900">
+                        <li className="py-2 flex items-start gap-2.5">
+                          <span className="font-mono text-xs font-semibold text-slate-700 shrink-0">1.</span>
+                          <span className="font-light">
+                            Copy <strong className="font-semibold">Webhook URL</strong> và <strong className="font-semibold">API Key / Secure Token</strong> ở phía trên.
+                          </span>
+                        </li>
+                        <li className="py-2 flex items-start gap-2.5">
+                          <span className="font-mono text-xs font-semibold text-slate-700 shrink-0">2.</span>
+                          <span className="font-light">
+                            Đăng nhập <strong className="font-semibold">SePay.vn</strong> hoặc <strong className="font-semibold">Casso.vn</strong>, vào mục <strong className="font-semibold">Tích hợp Webhook</strong>, dán URL và chọn chứng thực <span className="font-mono">API Key</span> / <span className="font-mono">Secure-Token</span>.
+                          </span>
+                        </li>
+                        <li className="py-2 flex items-start gap-2.5">
+                          <span className="font-mono text-xs font-semibold text-slate-700 shrink-0">3.</span>
+                          <span className="font-light">
+                            Chọn đúng tài khoản ngân hàng nhận VietQR của shop và bật thông báo giao dịch tiền vào.
+                          </span>
+                        </li>
+                      </ol>
+                    </div>
+                  </form>
+                )}
+              </SpokeSection>
+
+              <SpokeSection
                 id="sec-pay-cashbook-catalogs"
                 title="Khoản mục Thu – Chi & Tài khoản quỹ"
                 description="Tùy chỉnh các khoản mục thu chi trên Sổ quỹ, tài khoản ngân hàng và số dư quỹ đầu kỳ."
@@ -8763,21 +9163,38 @@ export function SimpleSettingsPage({
                       />
                     </div>
                   </div>
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-900 cursor-pointer pt-1">
-                    <input
-                      type="checkbox"
-                      checked={thermalBold}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setThermalBold(checked);
-                        try {
-                          localStorage.setItem('fdl_pos_thermal_bw', checked ? '1' : '0');
-                        } catch {}
-                      }}
-                      className="w-4 h-4 accent-[var(--fdl-primary)]"
-                    />
-                    <span>In nét đậm tối ưu cho máy in nhiệt K58 / K80</span>
-                  </label>
+                  <div className="space-y-2 pt-1">
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={thermalBold}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setThermalBold(checked);
+                          try {
+                            localStorage.setItem('fdl_pos_thermal_bw', checked ? '1' : '0');
+                          } catch {}
+                        }}
+                        className="w-4 h-4 accent-[var(--fdl-primary)]"
+                      />
+                      <span>In nét đậm tối ưu cho máy in nhiệt K58 / K80</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={openCashDrawerOnCash}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setOpenCashDrawerOnCash(checked);
+                          try {
+                            localStorage.setItem('fdl_pos_open_cash_drawer', checked ? '1' : '0');
+                          } catch {}
+                        }}
+                        className="w-4 h-4 accent-[var(--fdl-primary)]"
+                      />
+                      <span>Tự mở két tiền khi thu tiền mặt</span>
+                    </label>
+                  </div>
 
                   <div className="pt-3 border-t border-slate-100 space-y-2">
                     <div className="text-xs font-semibold text-slate-900">
@@ -10712,6 +11129,16 @@ export function SimpleSettingsPage({
         confirmLabel="Ngắt kết nối"
         onClose={() => setConfirmDisconnectFoodApp(false)}
         onConfirm={handleExecuteDisconnectFoodApp}
+      />
+
+      <ConfirmDialog
+        open={confirmDisconnectPg}
+        tone="danger"
+        title="Ngắt kết nối Webhook xác nhận VietQR?"
+        description="Hệ thống sẽ xóa API Key / Secure Token khỏi cửa hàng và tắt tự động báo Đã nhận tiền khi khách chuyển khoản VietQR."
+        confirmLabel="Ngắt kết nối"
+        onClose={() => setConfirmDisconnectPg(false)}
+        onConfirm={handleExecuteDisconnectPaymentGateway}
       />
 
       <PasswordConfirmDialog

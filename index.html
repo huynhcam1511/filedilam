@@ -622,9 +622,6 @@
         opacity: 1;
         pointer-events: auto;
       }
-      #fdlLoginModal {
-        z-index: 10020;
-      }
       .fdl-trial-topbar {
         flex-shrink: 0;
         z-index: 20;
@@ -923,27 +920,6 @@
       .fdl-trial-info a:hover {
         text-decoration: underline;
       }
-      .fdl-login-meta-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        margin: 6px 0 16px;
-      }
-      .fdl-login-link-btn {
-        border: none;
-        background: transparent;
-        color: #059669;
-        font-family: 'Inter', sans-serif;
-        font-size: 12.5px;
-        font-weight: 600;
-        cursor: pointer;
-        padding: 0;
-        flex-shrink: 0;
-      }
-      .fdl-login-link-btn:hover {
-        text-decoration: underline;
-      }
       .fdl-trial-terms {
         display: flex;
         align-items: flex-start;
@@ -1054,39 +1030,6 @@
         color: #059669;
         font-weight: 700;
         text-decoration: none;
-      }
-      .fdl-login-divider {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        margin: 14px 0;
-        font-size: 12px;
-        color: #94a3b8;
-      }
-      .fdl-login-divider::before,
-      .fdl-login-divider::after {
-        content: "";
-        flex: 1;
-        height: 1px;
-        background: #e2e8f0;
-      }
-      .fdl-login-switch {
-        margin-top: 18px;
-        text-align: center;
-        font-size: 13px;
-        color: #64748b;
-      }
-      .fdl-login-switch button {
-        border: none;
-        background: transparent;
-        color: #059669;
-        font-weight: 600;
-        font-size: 13px;
-        cursor: pointer;
-        padding: 0 2px;
-      }
-      .fdl-login-switch button:hover {
-        text-decoration: underline;
       }
       .fdl-trial-to-login {
         margin-top: 12px;
@@ -1540,8 +1483,7 @@
           margin: 8px 0 14px;
           font-size: 12px;
         }
-        .fdl-trial-hotline,
-        .fdl-login-switch {
+        .fdl-trial-hotline {
           margin-top: 12px;
           font-size: 12.5px;
         }
@@ -2588,6 +2530,9 @@
           <div id="topUserBox" style="display:none; align-items:center; gap:8px;">
             <img id="topUserAvatar" src="./assets/logo.jpg" alt="" style="width:30px; height:30px; border-radius:50%; object-fit:cover;" />
             <span id="topUserName" style="font-size:13px; font-weight:700; color:#0f172a;"></span>
+            <button id="topEnterAppBtn" type="button" class="fdl-btn fdl-btn-primary top-pill-login-btn">
+              Vào Quầy POS
+            </button>
             <button id="topLogoutBtn" type="button" class="fdl-btn fdl-btn-outline top-pill-logout-btn">
               Đăng xuất
             </button>
@@ -3787,125 +3732,6 @@
       </div>
     </div>
 
-    <!-- FULL-BLEED LOGIN CANVAS -->
-    <div id="fdlLoginModal" class="fdl-trial-modal" role="dialog" aria-modal="true" aria-labelledby="fdlLoginTitle">
-      <div class="fdl-trial-topbar">
-        <div class="fdl-trial-topbar-inner">
-          <div class="fdl-trial-brand">
-            <img src="./assets/logo.jpg" alt="File Đi Làm" style="width:30px;height:30px;border-radius:50%;object-fit:cover;border:1.5px solid #059669;" />
-            <strong style="font-family:'Inter',sans-serif;font-size:16px;font-weight:700;color:#059669;letter-spacing:-0.02em;">File Đi Làm</strong>
-          </div>
-
-          <button type="button" id="fdlLoginCloseBtn" class="fdl-trial-close" aria-label="Đóng cửa sổ đăng nhập">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="fdl-trial-body">
-        <section class="fdl-trial-step is-active">
-          <div class="fdl-trial-grid">
-            <div class="fdl-trial-form-col" style="max-width:420px;">
-              <div id="fdlLoginFormView">
-                <h2 id="fdlLoginTitle" class="fdl-trial-title">Đăng nhập tài khoản</h2>
-                <p class="fdl-trial-sub">Truy cập gian hàng của bạn để bán hàng, kiểm kho và theo dõi báo cáo Lãi / Lỗ.</p>
-
-                <div id="fdlLoginError" class="fdl-trial-error" role="alert"></div>
-
-                <div class="fdl-trial-field">
-                  <label class="fdl-trial-label" for="fdlLoginIdentifier">Số điện thoại hoặc Gmail <span class="fdl-trial-req">*</span></label>
-                  <input id="fdlLoginIdentifier" type="text" class="fdl-trial-input" placeholder="0938 134 576 hoặc ten@gmail.com" autocomplete="username" />
-                </div>
-
-                <div class="fdl-trial-field" style="margin-bottom:10px;">
-                  <label class="fdl-trial-label" for="fdlLoginPassword">Mật khẩu <span class="fdl-trial-req">*</span></label>
-                  <div class="fdl-trial-pass-wrap">
-                    <input id="fdlLoginPassword" type="password" class="fdl-trial-input" placeholder="Nhập mật khẩu" autocomplete="current-password" />
-                    <button type="button" id="fdlLoginTogglePass" class="fdl-trial-pass-toggle" aria-label="Hiện mật khẩu" aria-pressed="false">
-                      <svg class="icon-eye" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
-                      <svg class="icon-eye-off" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="fdl-login-meta-row">
-                  <label class="fdl-trial-terms" style="margin:0; align-items:center;">
-                    <input id="fdlLoginRememberChk" type="checkbox" checked style="margin-top:0;" />
-                    <span>Ghi nhớ đăng nhập</span>
-                  </label>
-                  <button type="button" id="fdlLoginForgotBtn" class="fdl-login-link-btn">Quên mật khẩu?</button>
-                </div>
-
-                <button type="button" id="fdlLoginSubmitBtn" class="fdl-trial-btn-primary">
-                  <span>Đăng nhập</span>
-                </button>
-
-                <div class="fdl-login-divider">Hoặc</div>
-
-                <button type="button" id="fdlLoginGoogleBtn" class="fdl-trial-btn-outline">
-                  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.09.73-2.48 1.16-4.22 1.16-3.24 0-5.99-2.19-6.97-5.14H1.02v3.14C3.03 21.14 7.21 24 12 24z"/><path fill="#FBBC05" d="M5.03 14.01c-.25-.73-.39-1.51-.39-2.31s.14-1.58.39-2.31V6.25H1.02C.37 7.55 0 9.01 0 10.5s.37 2.95 1.02 4.25l4.01-2.74z"/><path fill="#EA4335" d="M12 4.75c1.79 0 3.4.62 4.67 1.82l3.5-3.5C18.07 1.19 15.29 0 12 0 7.21 0 3.03 2.86 1.02 7.05l4.01 3.14C6.01 6.94 8.76 4.75 12 4.75z"/></svg>
-                  <span>Đăng nhập nhanh bằng Google</span>
-                </button>
-
-                <div class="fdl-login-switch">
-                  <span>Chưa có tài khoản?</span>
-                  <button type="button" id="fdlLoginToRegisterBtn">Đăng ký dùng thử 0đ</button>
-                </div>
-
-                <div class="fdl-support-box">
-                  <div class="fdl-support-head">
-                    <span>Bạn gặp khó khăn? Để lại SĐT để được hỗ trợ hoặc nhắn Zalo</span>
-                    <a href="https://zalo.me/0938134576" target="_blank" rel="noopener noreferrer" class="fdl-support-zalo">Zalo 0938.134.576</a>
-                  </div>
-                  <div class="fdl-support-row">
-                    <input id="fdlLoginSupportPhone" type="tel" class="fdl-trial-input" placeholder="Nhập SĐT của bạn để CSKH gọi lại" autocomplete="tel" />
-                    <button type="button" id="fdlLoginSupportBtn" class="fdl-support-btn">Gửi yêu cầu</button>
-                  </div>
-                  <div id="fdlLoginSupportStatus" class="fdl-support-msg" role="status"></div>
-                </div>
-              </div>
-
-              <div id="fdlForgotView" style="display:none;">
-                <h2 class="fdl-trial-title">Quên mật khẩu</h2>
-                <p class="fdl-trial-sub">Nhập số điện thoại hoặc Gmail đã liên kết để nhận hướng dẫn đặt lại mật khẩu.</p>
-
-                <div id="fdlForgotError" class="fdl-trial-error" role="alert"></div>
-                <div id="fdlForgotResult" class="fdl-trial-info" role="status"></div>
-
-                <div class="fdl-trial-field">
-                  <label class="fdl-trial-label" for="fdlForgotIdentifier">Số điện thoại hoặc Gmail <span class="fdl-trial-req">*</span></label>
-                  <input id="fdlForgotIdentifier" type="text" class="fdl-trial-input" placeholder="0938 134 576 hoặc ten@gmail.com" autocomplete="username" />
-                </div>
-
-                <button type="button" id="fdlForgotSubmitBtn" class="fdl-trial-btn-primary" style="margin-top:6px;">
-                  <span>Gửi yêu cầu đặt lại mật khẩu</span>
-                </button>
-
-                <button type="button" id="fdlForgotBackBtn" class="fdl-trial-btn-outline" style="margin-top:10px;">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
-                  <span>Quay lại đăng nhập</span>
-                </button>
-              </div>
-
-              <div class="fdl-trial-hotline">
-                <span>Hỗ trợ đăng nhập</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                <a href="tel:0938134576">0938 134 576</a>
-              </div>
-            </div>
-
-            <div class="fdl-trial-visual-col">
-              <img src="./assets/hero-slide-fnb.jpg" alt="Đăng nhập gian hàng File Đi Làm" />
-              <div class="fdl-trial-visual-overlay">
-                <div class="fdl-trial-visual-h">Bán hàng 0 giây<br/>Kiểm soát Lãi / Lỗ</div>
-                <p class="fdl-trial-visual-p">Đồng bộ dữ liệu thời gian thực giữa quầy thu ngân, kho nguyên liệu và sổ thu chi trên mọi thiết bị.</p>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
-
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
@@ -3951,6 +3777,7 @@
         var topUserBox = document.getElementById('topUserBox');
         var topUserAvatar = document.getElementById('topUserAvatar');
         var topUserName = document.getElementById('topUserName');
+        var topEnterAppBtn = document.getElementById('topEnterAppBtn');
         var topLogoutBtn = document.getElementById('topLogoutBtn');
         var portalGreeting = document.getElementById('portalGreeting');
         var portalEmailSub = document.getElementById('portalEmailSub');
@@ -3963,7 +3790,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798638261020';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798648844784';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -3997,7 +3824,11 @@
           var launchCtx = ctx || { appId: 'pos', industry: 'retail_fnb', title: 'POS Bán hàng, Kho & Thu Chi' };
           try {
             localStorage.setItem('fdl_last_app', launchCtx.appId || 'pos');
-            localStorage.setItem('fdl_launch_ctx', JSON.stringify(launchCtx));
+            if (!launchCtx.industry && !launchCtx.guestTrial && !launchCtx.shopCode && !launchCtx.shopSlug) {
+              localStorage.removeItem('fdl_launch_ctx');
+            } else {
+              localStorage.setItem('fdl_launch_ctx', JSON.stringify(launchCtx));
+            }
           } catch (e) {}
           window.__FDL_LAUNCH_CONTEXT__ = launchCtx;
           if (typeof window.__FDL_SET_CONTEXT__ === 'function') {
@@ -4082,6 +3913,16 @@
 
         window.__FDL_BACK_TO_HOME__ = function () {
           var curUser = auth && auth.currentUser;
+          if (!curUser) {
+            try {
+              localStorage.removeItem('fdl_launch_ctx');
+              localStorage.removeItem('fdl_needs_onboarding');
+            } catch (e) {}
+          }
+          document.documentElement.classList.remove('fdl-app-locked');
+          document.body.classList.remove('fdl-app-locked');
+          document.documentElement.style.overflow = '';
+          document.body.style.overflow = '';
           if (portalShell) portalShell.style.display = 'block';
           if (rootEl) rootEl.style.display = 'none';
           if (portalSec) portalSec.style.display = 'none';
@@ -4113,368 +3954,28 @@
           });
         }
 
-        /* ===== FULL-BLEED LOGIN CONTROLLER ===== */
-        var loginModal = document.getElementById('fdlLoginModal');
-        var loginCloseBtn = document.getElementById('fdlLoginCloseBtn');
-        var loginFormView = document.getElementById('fdlLoginFormView');
-        var loginIdInput = document.getElementById('fdlLoginIdentifier');
-        var loginPassInput = document.getElementById('fdlLoginPassword');
-        var loginTogglePass = document.getElementById('fdlLoginTogglePass');
-        var loginRememberChk = document.getElementById('fdlLoginRememberChk');
-        var loginErrBox = document.getElementById('fdlLoginError');
-        var loginSubmitBtn = document.getElementById('fdlLoginSubmitBtn');
-        var loginGoogleBtn = document.getElementById('fdlLoginGoogleBtn');
-        var loginToRegisterBtn = document.getElementById('fdlLoginToRegisterBtn');
-        var loginForgotBtn = document.getElementById('fdlLoginForgotBtn');
-        var forgotView = document.getElementById('fdlForgotView');
-        var forgotIdInput = document.getElementById('fdlForgotIdentifier');
-        var forgotErrBox = document.getElementById('fdlForgotError');
-        var forgotResultBox = document.getElementById('fdlForgotResult');
-        var forgotSubmitBtn = document.getElementById('fdlForgotSubmitBtn');
-        var forgotBackBtn = document.getElementById('fdlForgotBackBtn');
-
-        function setLoginError(msg) {
-          if (!loginErrBox) return;
-          if (!msg) {
-            loginErrBox.textContent = '';
-            loginErrBox.classList.remove('is-visible');
-          } else {
-            loginErrBox.textContent = msg;
-            loginErrBox.classList.add('is-visible');
-          }
-        }
-
-        function setForgotError(msg) {
-          if (!forgotErrBox) return;
-          if (!msg) {
-            forgotErrBox.textContent = '';
-            forgotErrBox.classList.remove('is-visible');
-          } else {
-            forgotErrBox.textContent = msg;
-            forgotErrBox.classList.add('is-visible');
-          }
-        }
-
-        function setForgotResult(html) {
-          if (!forgotResultBox) return;
-          if (!html) {
-            forgotResultBox.innerHTML = '';
-            forgotResultBox.classList.remove('is-visible');
-          } else {
-            forgotResultBox.innerHTML = html;
-            forgotResultBox.classList.add('is-visible');
-          }
-        }
-
-        function switchLoginView(mode) {
-          var isForgot = mode === 'forgot';
-          if (loginFormView) loginFormView.style.display = isForgot ? 'none' : 'block';
-          if (forgotView) forgotView.style.display = isForgot ? 'block' : 'none';
-          setLoginError('');
-          setForgotError('');
-          setForgotResult('');
-          if (isForgot && forgotIdInput) {
-            if (!forgotIdInput.value && loginIdInput && loginIdInput.value) {
-              forgotIdInput.value = loginIdInput.value.trim();
-            }
-            setTimeout(function () { forgotIdInput.focus(); }, 40);
-          } else if (!isForgot && loginIdInput) {
-            setTimeout(function () { loginIdInput.focus(); }, 40);
-          }
-        }
-
-        function normalizeLoginIdentifier(rawInput) {
-          var raw = String(rawInput || '').trim();
-          if (!raw) return { kind: 'empty', value: '' };
-          if (raw.indexOf('@') !== -1) {
-            var email = raw.toLowerCase();
-            var validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-            return { kind: validEmail ? 'email' : 'invalid_email', value: email, primaryAuthEmail: email };
-          }
-          var cleaned = raw.replace(/[\s.\-()]/g, '');
-          if (cleaned.indexOf('+84') === 0) {
-            cleaned = '0' + cleaned.slice(3);
-          } else if (cleaned.indexOf('84') === 0 && cleaned.length >= 10 && cleaned.length <= 12) {
-            cleaned = '0' + cleaned.slice(2);
-          }
-          var digits = cleaned.replace(/\D/g, '');
-          var validPhone = /^0\d{8,10}$/.test(digits);
-          return {
-            kind: validPhone ? 'phone' : 'invalid_phone',
-            value: digits,
-            primaryAuthEmail: validPhone ? (digits + '@phone.filedilam.vn') : ''
-          };
-        }
-
-        function resolveLoginAlias(identifier) {
-          return fetch('/api/webapp/resolve-login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ identifier: identifier })
-          })
-            .then(function (res) {
-              return res.json().catch(function () { return {}; }).then(function (data) {
-                return res.ok && data && data.ok && data.authEmail ? data.authEmail : '';
-              });
-            })
-            .catch(function () { return ''; });
-        }
-
+        /* ===== UNIFIED LOGIN REDIRECT TO LoginPage.jsx ===== */
         function openLoginModal() {
-          if (!loginModal) return;
           var trialModalEl = document.getElementById('fdlTrialModal');
           if (trialModalEl && trialModalEl.classList.contains('is-open')) {
             trialModalEl.classList.remove('is-open');
           }
           window.__FDL_TRIAL_WIZARD_ACTIVE__ = false;
-          switchLoginView('login');
-          if (loginPassInput) loginPassInput.type = 'password';
-          if (loginTogglePass) {
-            loginTogglePass.classList.remove('is-shown');
-            loginTogglePass.setAttribute('aria-pressed', 'false');
-            loginTogglePass.setAttribute('aria-label', 'Hiện mật khẩu');
-          }
-          if (loginIdInput && !loginIdInput.value) {
-            try {
-              var savedId = localStorage.getItem('fdl_remember_phone') || '';
-              if (savedId) loginIdInput.value = savedId;
-            } catch (e) {}
-          }
-          loginModal.classList.add('is-open');
-          document.documentElement.style.overflow = 'hidden';
-          document.body.style.overflow = 'hidden';
-          if (loginIdInput) setTimeout(function () { loginIdInput.focus(); }, 60);
-        }
-
-        function closeLoginModal() {
-          if (!loginModal) return;
-          loginModal.classList.remove('is-open');
+          document.documentElement.classList.remove('fdl-app-locked');
+          document.body.classList.remove('fdl-app-locked');
           document.documentElement.style.overflow = '';
           document.body.style.overflow = '';
+          try {
+            localStorage.removeItem('fdl_launch_ctx');
+            localStorage.removeItem('fdl_needs_onboarding');
+            window.history.replaceState({}, '', '/?view=login');
+          } catch (e) {}
+          mountWebApp({ appId: 'pos', initialTab: 'pos' });
         }
 
         function doLogin() {
           openLoginModal();
         }
-
-        function handleLoginSubmit() {
-          setLoginError('');
-          var rawId = (loginIdInput && loginIdInput.value || '').trim();
-          var password = (loginPassInput && loginPassInput.value) || '';
-          var parsed = normalizeLoginIdentifier(rawId);
-
-          if (parsed.kind === 'empty' || parsed.kind === 'invalid_phone' || parsed.kind === 'invalid_email') {
-            setLoginError('Vui lòng nhập Số điện thoại (bắt đầu bằng 0 hoặc +84) hoặc Gmail hợp lệ.');
-            if (loginIdInput) loginIdInput.focus();
-            return;
-          }
-          if (password.length < 6) {
-            setLoginError('Vui lòng nhập mật khẩu (tối thiểu 6 ký tự).');
-            if (loginPassInput) loginPassInput.focus();
-            return;
-          }
-
-          var remember = !loginRememberChk || loginRememberChk.checked;
-
-          ensureFbClients();
-          if (!auth || typeof firebase === 'undefined' || !firebase.auth) {
-            setLoginError('Hệ thống đang kết nối lại dịch vụ đăng nhập, vui lòng tải lại trang hoặc thử lại sau giây lát.');
-            return;
-          }
-
-          if (loginSubmitBtn) {
-            loginSubmitBtn.disabled = true;
-            loginSubmitBtn.querySelector('span').textContent = 'Đang đăng nhập...';
-          }
-
-          var persistence = (firebase.auth.Auth && firebase.auth.Auth.Persistence)
-            ? (remember ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION)
-            : (remember ? 'local' : 'session');
-
-          var persistPromise = (typeof auth.setPersistence === 'function')
-            ? auth.setPersistence(persistence).catch(function () {})
-            : Promise.resolve();
-
-          persistPromise
-            .then(function () {
-              return auth.signInWithEmailAndPassword(parsed.primaryAuthEmail, password)
-                .catch(function (err) {
-                  var code = (err && err.code) || '';
-                  if (code === 'auth/user-not-found' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials') {
-                    return resolveLoginAlias(parsed.value).then(function (resolvedEmail) {
-                      if (resolvedEmail && resolvedEmail.toLowerCase() !== parsed.primaryAuthEmail.toLowerCase()) {
-                        return auth.signInWithEmailAndPassword(resolvedEmail, password);
-                      }
-                      throw err;
-                    });
-                  }
-                  throw err;
-                });
-            })
-            .then(function () {
-              try {
-                if (remember) localStorage.setItem('fdl_remember_phone', parsed.value);
-                else localStorage.removeItem('fdl_remember_phone');
-              } catch (e) {}
-              closeLoginModal();
-            })
-            .catch(function (err) {
-              var code = (err && err.code) || '';
-              var msg = 'Không thể đăng nhập lúc này. Vui lòng thử lại.';
-              if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials') {
-                msg = 'Số điện thoại, Gmail hoặc mật khẩu chưa chính xác.';
-              } else if (code === 'auth/user-disabled') {
-                msg = 'Tài khoản này đang tạm khóa. Liên hệ hỗ trợ 0938.134.576.';
-              } else if (code === 'auth/too-many-requests') {
-                msg = 'Bạn đã thử sai quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.';
-              } else if (code === 'auth/network-request-failed') {
-                msg = 'Kết nối mạng gián đoạn. Vui lòng kiểm tra Internet và thử lại.';
-              }
-              setLoginError(msg);
-            })
-            .finally(function () {
-              if (loginSubmitBtn) {
-                loginSubmitBtn.disabled = false;
-                loginSubmitBtn.querySelector('span').textContent = 'Đăng nhập';
-              }
-            });
-        }
-
-        function handleForgotSubmit() {
-          setForgotError('');
-          setForgotResult('');
-          var rawId = (forgotIdInput && forgotIdInput.value || '').trim();
-          var parsed = normalizeLoginIdentifier(rawId);
-
-          if (parsed.kind === 'empty' || parsed.kind === 'invalid_phone' || parsed.kind === 'invalid_email') {
-            setForgotError('Vui lòng nhập Số điện thoại hoặc Gmail hợp lệ.');
-            if (forgotIdInput) forgotIdInput.focus();
-            return;
-          }
-
-          if (forgotSubmitBtn) {
-            forgotSubmitBtn.disabled = true;
-            forgotSubmitBtn.querySelector('span').textContent = 'Đang kiểm tra...';
-          }
-
-          fetch('/api/webapp/forgot-password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ identifier: parsed.value })
-          })
-            .then(function (res) {
-              return res.json().catch(function () { return {}; }).then(function (data) {
-                return { ok: res.ok, status: res.status, data: data };
-              });
-            })
-            .then(function (resp) {
-              var data = resp.data || {};
-              if (!resp.ok || data.ok === false) {
-                var errCode = String(data.error || '').toUpperCase();
-                if (errCode === 'ACCOUNT_NOT_FOUND' || errCode === 'USER_NOT_FOUND') {
-                  setForgotError('Không tìm thấy tài khoản tương ứng với Số điện thoại hoặc Gmail này.');
-                } else if (errCode === 'INVALID_IDENTIFIER') {
-                  setForgotError('Số điện thoại hoặc Gmail chưa đúng định dạng.');
-                } else {
-                  setForgotError(data.message || 'Không thể xử lý yêu cầu đặt lại mật khẩu. Vui lòng thử lại.');
-                }
-                return;
-              }
-              if (data.method === 'email_sent') {
-                setForgotResult(
-                  'Đã gửi liên kết đặt lại mật khẩu về Gmail (<strong>' + escHtml(data.maskedEmail || '') + '</strong>). Vui lòng kiểm tra hộp thư (kể cả Spam).'
-                );
-              } else if (data.method === 'zalo_owner_reset') {
-                setForgotResult(
-                  'Tài khoản này chưa liên kết Gmail để tự đặt lại qua email:<br/>' +
-                  '&bull; <strong>Chủ cửa hàng:</strong> Nhắn <a href="https://zalo.me/0938134576" target="_blank" rel="noopener">Zalo 0938.134.576</a> hoặc gọi Hotline <strong>0938.134.576</strong> để Admin hỗ trợ cấp lại mật khẩu nhanh.<br/>' +
-                  '&bull; <strong>Nhân viên:</strong> Liên hệ <strong>Chủ cửa hàng</strong> đặt lại mật khẩu trực tiếp trong mục <strong>Nhân sự</strong>.'
-                );
-              } else {
-                setForgotError('Không xác định được phương thức khôi phục mật khẩu. Vui lòng liên hệ 0938.134.576.');
-              }
-            })
-            .catch(function () {
-              setForgotError('Kết nối mạng gián đoạn. Vui lòng kiểm tra Internet và thử lại.');
-            })
-            .finally(function () {
-              if (forgotSubmitBtn) {
-                forgotSubmitBtn.disabled = false;
-                forgotSubmitBtn.querySelector('span').textContent = 'Gửi yêu cầu đặt lại mật khẩu';
-              }
-            });
-        }
-
-        if (loginCloseBtn) loginCloseBtn.addEventListener('click', closeLoginModal);
-        if (loginSubmitBtn) loginSubmitBtn.addEventListener('click', handleLoginSubmit);
-        if (loginForgotBtn) loginForgotBtn.addEventListener('click', function () { switchLoginView('forgot'); });
-        if (forgotBackBtn) forgotBackBtn.addEventListener('click', function () { switchLoginView('login'); });
-        if (forgotSubmitBtn) forgotSubmitBtn.addEventListener('click', handleForgotSubmit);
-        if (forgotIdInput) {
-          forgotIdInput.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              handleForgotSubmit();
-            }
-          });
-        }
-        [loginIdInput, loginPassInput].forEach(function (inp) {
-          if (!inp) return;
-          inp.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              handleLoginSubmit();
-            }
-          });
-        });
-        if (loginTogglePass && loginPassInput) {
-          loginTogglePass.addEventListener('click', function () {
-            var showing = loginPassInput.type === 'text';
-            loginPassInput.type = showing ? 'password' : 'text';
-            loginTogglePass.classList.toggle('is-shown', !showing);
-            loginTogglePass.setAttribute('aria-pressed', String(!showing));
-            loginTogglePass.setAttribute('aria-label', showing ? 'Hiện mật khẩu' : 'Ẩn mật khẩu');
-          });
-        }
-        if (loginGoogleBtn) {
-          loginGoogleBtn.addEventListener('click', function () {
-            setLoginError('');
-            ensureFbClients();
-            if (!auth || !provider || typeof auth.signInWithPopup !== 'function') {
-              setLoginError('Hệ thống đang kết nối lại dịch vụ đăng nhập, vui lòng tải lại trang hoặc thử lại sau giây lát.');
-              return;
-            }
-            auth.signInWithPopup(provider)
-              .then(function () {
-                closeLoginModal();
-              })
-              .catch(function (err) {
-                var code = (err && err.code) || '';
-                if (code === 'auth/popup-closed-by-user') {
-                  setLoginError('Bạn đã đóng cửa sổ đăng nhập Google.');
-                } else {
-                  setLoginError('Không thể đăng nhập Google: ' + (err && err.message ? err.message : 'Vui lòng thử lại.'));
-                }
-              });
-          });
-        }
-        if (loginToRegisterBtn) {
-          loginToRegisterBtn.addEventListener('click', function (e) {
-            if (e && typeof e.preventDefault === 'function') e.preventDefault();
-            closeLoginModal();
-            if (typeof window.__FDL_OPEN_TRIAL__ === 'function') {
-              window.__FDL_OPEN_TRIAL__('retail_fnb');
-            } else {
-              var regBtn = document.getElementById('topRegisterBtn');
-              if (regBtn) regBtn.click();
-            }
-          });
-        }
-        document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape' && loginModal && loginModal.classList.contains('is-open')) {
-            closeLoginModal();
-          }
-        });
 
         function normalizeSupportPhone(rawPhone) {
           var cleaned = String(rawPhone || '').trim().replace(/[\s.\-()]/g, '');
@@ -4552,12 +4053,6 @@
           });
         }
 
-        bindSupportRequestWidget(
-          document.getElementById('fdlLoginSupportPhone'),
-          document.getElementById('fdlLoginSupportBtn'),
-          document.getElementById('fdlLoginSupportStatus'),
-          'login_page'
-        );
         bindSupportRequestWidget(
           document.getElementById('fdlTrialSupportPhone'),
           document.getElementById('fdlTrialSupportBtn'),
@@ -4942,9 +4437,6 @@
 
           function openTrialModal(industryId) {
             if (!modal) return;
-            if (loginModal && loginModal.classList.contains('is-open')) {
-              closeLoginModal();
-            }
             window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
             showBoxError(errBox1, '');
             showBoxError(errBox3, '');
@@ -5398,6 +4890,15 @@
             mountWebApp({ appId: 'pos', industry: 'retail_fnb', title: 'POS Bán hàng, Kho & Thu Chi' });
           });
         });
+        if (topEnterAppBtn) {
+          topEnterAppBtn.addEventListener('click', function () {
+            try {
+              window.history.replaceState({}, '', '/?mode=pos');
+            } catch (e) {}
+            mountWebApp({ appId: 'pos', initialTab: 'pos' });
+          });
+        }
+
         if (topLogoutBtn) {
           topLogoutBtn.addEventListener('click', function () {
             if (auth && typeof auth.signOut === 'function') {
@@ -5457,6 +4958,7 @@
           var modeParam = params.get('mode');
           var wantPortal = params.get('view') === 'portal';
           var wantHome = params.get('view') === 'home';
+          var wantLogin = params.get('view') === 'login';
 
           if (!user) {
             if ((sParam || shopParam) && !wantPortal && !wantHome) {
@@ -5469,6 +4971,17 @@
                 initialTab: modeParam === 'pos' ? 'pos' : 'dashboard',
                 shopLogin: true
               });
+              return;
+            }
+            if (wantLogin) {
+              try {
+                localStorage.removeItem('fdl_launch_ctx');
+                localStorage.removeItem('fdl_needs_onboarding');
+                if (urlIndustry) {
+                  window.history.replaceState({}, '', '/?view=login');
+                }
+              } catch (e) {}
+              mountWebApp({ appId: 'pos', initialTab: 'pos' });
               return;
             }
             if (urlIndustry && !wantPortal && !wantHome) {
@@ -5489,6 +5002,14 @@
             if (topRegisterBtn) topRegisterBtn.style.display = 'inline-flex';
             topUserBox.style.display = 'none';
             return;
+          }
+
+          if (wantLogin) {
+            try {
+              params.delete('view');
+              var cleanedSearch = params.toString();
+              window.history.replaceState({}, '', '/' + (cleanedSearch ? '?' + cleanedSearch : '') + (window.location.hash || ''));
+            } catch (e) {}
           }
 
           var savedCtx = null;
@@ -5574,10 +5095,8 @@
           function isLandingScrollActive() {
             var ps = document.getElementById('portalShell');
             var modal = document.getElementById('fdlTrialModal');
-            var lModal = document.getElementById('fdlLoginModal');
             if (!ps || ps.style.display === 'none') return false;
             if (modal && modal.classList.contains('is-open')) return false;
-            if (lModal && lModal.classList.contains('is-open')) return false;
             return true;
           }
 

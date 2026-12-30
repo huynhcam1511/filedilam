@@ -37,6 +37,7 @@ const ALLOWED_ROOT_JS_FILES = new Set([
 
 const ALLOWED_ROOT_ASSET_EXTS = new Set([
   '.css',
+  '.webmanifest',
   '.png',
   '.jpg',
   '.jpeg',
@@ -114,6 +115,15 @@ function rootPagesDevProxyPlugin() {
           return next();
         }
 
+        // Serve built /pos/assets/* from repo root when index.html mounts the Web App on localhost:3000
+        if (pathname.startsWith('/pos/assets/')) {
+          const builtAsset = resolveSafeRootFile(pathname);
+          if (builtAsset) {
+            serveStaticFile(res, builtAsset, method);
+            return;
+          }
+        }
+
         // Preserve Vite POS app (base: '/pos/'), HMR internals, and /api proxy
         if (
           pathname === '/pos' ||
@@ -150,6 +160,15 @@ function rootPagesDevProxyPlugin() {
             );
           }
           return;
+        }
+
+        // Serve / and /index.html from repo root
+        if (pathname === '/' || pathname === '/index.html') {
+          const rootHtml = resolveSafeRootFile('/index.html');
+          if (rootHtml) {
+            serveStaticFile(res, rootHtml, method);
+            return;
+          }
         }
 
         // Serve /admin and /admin/* from repo root

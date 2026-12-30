@@ -11,6 +11,34 @@ const rootOut = path.resolve(__dirname, '../../shared-catalog.js');
 
 const seededSet = new Set(SEEDED_INDUSTRY_KEYS);
 
+const srcRoot = path.resolve(__dirname, '../src');
+const readSrcSafe = (relPath) => {
+  try {
+    return fs.readFileSync(path.join(srcRoot, relPath), 'utf8');
+  } catch {
+    return '';
+  }
+};
+const quotaSrc = readSrcSafe('services/quota.js');
+const posStoreSrc = readSrcSafe('services/posStore.js');
+const sessionPkgSrc = readSrcSafe('services/sessionPackages.js');
+const posPageSrc = readSrcSafe('pages/PosPage.jsx');
+
+const VERIFIED_CAPABILITY_BY_SLUG = {
+  in_tach_tem_tung_ly_combo_50x30:
+    quotaSrc.includes('expandOrderItemsToLabels') && quotaSrc.includes('50x30'),
+  in_tem_ma_vach_tem_gia_50x30:
+    quotaSrc.includes('expandOrderItemsToLabels') && quotaSrc.includes('50x30'),
+  dong_bo_don_food_app_grab_shopee:
+    posStoreSrc.includes('getFoodApp') || posStoreSrc.includes('foodApp'),
+  the_lieu_trinh_hoi_vien:
+    sessionPkgSrc.includes('applySessionCheckoutToPackages'),
+  phieu_nhan_hen_tra:
+    posPageSrc.includes('enableTicketFlow') || posPageSrc.includes('ticketStatus'),
+  phieu_thue_dat_coc:
+    posPageSrc.includes('enableTicketFlow') && posPageSrc.includes('depositAmount'),
+};
+
 const CORE_BASE_MODULES = [
   { id: 'dashboard', group: 'Core 1 • Tổng quan & Báo cáo', name: 'Trang chủ & Việc hôm nay', subfeatures: ['4 biểu đồ ECharts', 'Lọc 4 kỳ', 'Khởi tạo nhanh'], active: true },
   { id: 'report', group: 'Core 1 • Tổng quan & Báo cáo', name: '6 Báo cáo chuyên sâu', subfeatures: ['Doanh thu & Mặt hàng', 'Kho XNT & P&L', 'Khuyến mãi & NV'], active: true },
@@ -176,7 +204,8 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     const cleanName = String(name || '').trim();
     if (!cleanName) return;
     const id = String(customId || '').trim() || slugifyToggle(cleanName);
-    const normalizedStatus = status === 'done' ? 'done' : 'plan';
+    const isCodeVerified = Boolean(VERIFIED_CAPABILITY_BY_SLUG[id]);
+    const normalizedStatus = status === 'done' && isCodeVerified ? 'done' : 'plan';
     const existing = toggleMap.get(id);
     if (!existing) {
       toggleMap.set(id, { id, moduleId: `toggle_${id}`, name: cleanName, status: normalizedStatus });
@@ -252,60 +281,58 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
   const doneFeatures = featureRecords.filter((r) => r.status === 'done').map((r) => r.name);
   const planFeatures = featureRecords.filter((r) => r.status === 'plan').map((r) => r.name);
 
-  const SIDEBAR_GROUP_DEFS = [
-    { groupId: 'overview', groupName: 'Tổng quan & Báo cáo' },
-    { groupId: 'sales', groupName: 'Bán hàng & Vận đơn' },
-    { groupId: 'customers', groupName: 'Khách hàng' },
-    { groupId: 'catalog_stock', groupName: 'Hàng hóa & Kho' },
-    { groupId: 'hr_finance', groupName: 'Nhân sự & Tài chính' },
-  ];
-
-  const resolveSidebarGroupId = (rec) => {
-    const modId = String(rec?.moduleId || '').toLowerCase();
+  const resolveTogglePortalLocation = (rec) => {
     const label = String(rec?.name || '').toLowerCase();
-    if (modId === 'pos' || modId === 'orders' || modId === 'bookings' || modId === 'promotions') {
-      return 'sales';
+    if (/in tách tem|in tem mã vạch/.test(label)) {
+      return { portal: 'pos', location: 'In tem' };
     }
-    if (modId === 'customers') return 'customers';
-    if (modId === 'inventory' || modId === 'production' || modId === 'stock_in' || modId.startsWith('seed_')) {
-      return 'catalog_stock';
+    if (/food app/.test(label)) {
+      return { portal: 'pos', location: 'Bán hàng' };
     }
-    if (modId === 'shifts' || modId === 'hr_staff' || modId === 'cashbook') {
-      return 'hr_finance';
+    if (/bếp|bar|tách \/ gộp bàn/.test(label)) {
+      return { portal: 'pos', location: 'Bàn / Bếp' };
     }
-    if (
-      /bàn|bếp|bar|tem ly|food app|shopee|tiktok|chuyến xe|giao hàng|hẹn trả|đặt cọc|báo giá|hợp đồng/.test(label)
-    ) {
-      return 'sales';
+    if (/phiếu nhận|phiếu thuê|cân điện tử/.test(label)) {
+      return { portal: 'pos', location: 'Quầy POS' };
     }
-    if (/liệu trình|hội viên|tái khám|lịch hẹn|điểm danh|check-in|bảo dưỡng|biển số|lấy đồ/.test(label)) {
-      return 'customers';
+    if (/sàn tmđt|shopee\/tiktok|chuyến xe|giao hàng nhiều đợt/.test(label)) {
+      return { portal: 'pos', location: 'Đơn giao' };
     }
-    if (/cổ tức|chi phí|lương|hoa hồng|chấm công/.test(label)) {
-      return 'hr_finance';
+    if (/size|màu|biến thể|ảnh mẫu|thiệp chúc/.test(label)) {
+      return { portal: 'manager', location: 'Hàng hóa' };
     }
-    return 'catalog_stock';
+    if (/số lô|hsd|lệnh sản xuất|imei|serial/.test(label)) {
+      return { portal: 'manager', location: 'Kho hàng' };
+    }
+    if (/hợp đồng|tiến độ|điện – nước|điện - nước/.test(label)) {
+      return { portal: 'manager', location: 'Tài chính' };
+    }
+    return { portal: 'manager', location: 'Khách hàng' };
   };
 
-  const sidebarBuckets = new Map(
-    SIDEBAR_GROUP_DEFS.map((g) => [g.groupId, { groupId: g.groupId, groupName: g.groupName, items: [] }])
-  );
-  sidebarBuckets.get('overview').items.push(
-    { moduleId: 'dashboard', name: 'Tổng quan hôm nay', status: 'done', kind: 'core' },
-    { moduleId: 'reports', name: 'Báo cáo Lời / Lỗ & Vận hành', status: 'done', kind: 'core' }
-  );
-  featureRecords.forEach((rec) => {
-    const gid = resolveSidebarGroupId(rec);
-    sidebarBuckets.get(gid)?.items.push({
+  const managerItems = [];
+  const posItems = [];
+  toggleRecords.forEach((rec) => {
+    const loc = resolveTogglePortalLocation(rec);
+    const entry = {
       moduleId: rec.moduleId,
       name: rec.name,
       status: rec.status,
-      kind: rec.kind,
-    });
+      kind: 'toggle',
+      portal: loc.portal,
+      location: loc.location,
+    };
+    if (loc.portal === 'pos') posItems.push(entry);
+    else managerItems.push(entry);
   });
-  const sidebarGroups = SIDEBAR_GROUP_DEFS
-    .map((g) => sidebarBuckets.get(g.groupId))
-    .filter((g) => g && g.items.length > 0);
+
+  const sidebarGroups = [];
+  if (managerItems.length) {
+    sidebarGroups.push({ groupId: 'manager', groupName: '', portal: 'manager', items: managerItems });
+  }
+  if (posItems.length) {
+    sidebarGroups.push({ groupId: 'pos', groupName: '', portal: 'pos', items: posItems });
+  }
 
   const doneTogglesCount = featureToggles.filter((t) => t.status === 'done').length;
   const planTogglesCount = featureToggles.filter((t) => t.status === 'plan').length;
