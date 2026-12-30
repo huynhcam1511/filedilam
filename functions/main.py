@@ -2919,19 +2919,24 @@ def _parse_vn_address_hints(order_data: dict, req_data: dict = None):
             if not district_hint:
                 district_hint = m.group(2).strip()
 
-    if address_raw:
-        parts = [p.strip() for p in address_raw.split(",") if p.strip()]
+    if address_raw or hamlet_hint:
+        combined_text = ", ".join([x for x in (hamlet_hint, address_raw) if x])
+        parts = [p.strip() for p in combined_text.split(",") if p.strip()]
         if not province_hint and len(parts) >= 2:
             province_hint = parts[-1]
+        if not district_hint:
+            for seg in reversed(parts):
+                if _is_explicit_district_segment(seg):
+                    district_hint = seg
+                    break
         if not district_hint and len(parts) >= 3:
-            # Check if 2nd-to-last part looks like a district or if ward_hint already matched it
             cand_dist = parts[-2]
             if _vn_strip_accents(cand_dist) != _vn_strip_accents(ward_hint):
                 district_hint = cand_dist
         if not ward_hint and len(parts) >= 4:
             ward_hint = parts[-3]
-        if not hamlet_hint:
-            hamlet_hint = parts[0] if parts else address_raw
+        if not hamlet_hint and parts:
+            hamlet_hint = parts[0]
 
     return province_hint, district_hint, ward_hint, hamlet_hint
 
@@ -3216,11 +3221,11 @@ def _ghn_resolve_destination(token: str, order_data: dict, req_data: dict = None
             pass
 
     province_hint, district_hint, ward_hint, _ = _parse_vn_address_hints(od, rd)
-    if not province_hint or not district_hint:
+    if not province_hint:
         return (
             None,
             "",
-            "Chưa xác định được Quận/Huyện nhận hàng cho GHN. Vui lòng chọn đúng Tỉnh/Quận/Phường hoặc nhập toDistrictId/toWardCode.",
+            "Thiếu Tỉnh/Thành phố nhận hàng cho GHN. Vui lòng chọn Tỉnh/Thành phố rồi thử lại.",
         )
 
     provinces = _GHN_MASTER_CACHE.get("provinces")
@@ -3257,6 +3262,55 @@ def _ghn_resolve_destination(token: str, order_data: dict, req_data: dict = None
                 _GHN_MASTER_CACHE["districts"][prov_id] = districts
         else:
             return None, "", f"Không thể tra cứu Quận/Huyện từ GHN: {err or (parsed.get('message') if isinstance(parsed, dict) else '')}"
+
+    if not district_hint:
+        if not ward_hint:
+            return (
+                None,
+                "",
+                "Chưa xác định được Quận/Huyện hoặc Phường/Xã nhận hàng cho GHN. Vui lòng chọn Phường/Xã hoặc ghi rõ Quận/Huyện.",
+            )
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        def _fetch_dist_wards(d_obj):
+            d_id = int(d_obj.get("DistrictID") or 0)
+            if not d_id:
+                return d_id, []
+            cached = _GHN_MASTER_CACHE["wards"].get(d_id)
+            if cached is not None:
+                return d_id, cached
+            st_w, parsed_w, _ = _carrier_http_json(
+                "GET",
+                f"{_GHN_API_BASE}/master-data/ward?district_id={d_id}",
+                headers={"Token": token},
+                timeout=8,
+            )
+            if st_w == 200 and isinstance(parsed_w, dict) and int(parsed_w.get("code") or 0) == 200 and isinstance(parsed_w.get("data"), list):
+                _GHN_MASTER_CACHE["wards"][d_id] = parsed_w["data"]
+                return d_id, parsed_w["data"]
+            return d_id, []
+
+        matched_dist_id = None
+        matched_ward_code = ""
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futs = [pool.submit(_fetch_dist_wards, d_obj) for d_obj in (districts or [])]
+            for fut in as_completed(futs):
+                d_id, w_list = fut.result()
+                if not w_list:
+                    continue
+                w_match = _match_ghn_admin_item(ward_hint, w_list, ("WardName",), "ward")
+                if w_match and str(w_match.get("WardCode") or "").strip():
+                    matched_dist_id = d_id
+                    matched_ward_code = str(w_match["WardCode"]).strip()
+                    break
+
+        if matched_dist_id and matched_ward_code:
+            return matched_dist_id, matched_ward_code, ""
+        return (
+            None,
+            "",
+            f"GHN chưa hỗ trợ tự động tra tên '{ward_hint}' ({province_hint}) theo địa chỉ 2 cấp. Vui lòng ghi thêm Quận/Huyện (VD: Quận 5) vào ô địa chỉ chi tiết.",
+        )
 
     dist_match = _match_ghn_admin_item(district_hint, districts or [], ("DistrictName",), "district")
     if not dist_match or not dist_match.get("DistrictID"):

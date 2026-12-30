@@ -623,6 +623,12 @@ export default function OrdersPage({
       return;
     }
     const resolvedWeight = resolveOrderWeightGram(order, productsById);
+    const addrPayload = {
+      ...(order.shippingProvince ? { shippingProvince: order.shippingProvince } : {}),
+      ...(order.shippingWard ? { shippingWard: order.shippingWard } : {}),
+      ...(order.shippingAddressDetail ? { shippingAddressDetail: order.shippingAddressDetail } : {}),
+      ...(order.shippingAddress ? { shippingAddress: order.shippingAddress } : {}),
+    };
     setCarrierPushingId(order.id);
     onLocalOrderPatch?.(order.id, { carrierPushStatus: 'pushing', carrierPushError: '' });
     try {
@@ -631,6 +637,7 @@ export default function OrdersPage({
         res = await pushOrderToGhn(user, wsId, {
           orderId: order.id,
           weightGram: resolvedWeight,
+          ...addrPayload,
           ...(workspace?.ghnServiceTypeId
             ? { serviceTypeId: Number(workspace.ghnServiceTypeId) }
             : {}),
@@ -639,6 +646,7 @@ export default function OrdersPage({
         res = await pushOrderToGhtk(user, wsId, {
           orderId: order.id,
           weightGram: resolvedWeight,
+          ...addrPayload,
         });
       } else {
         res = await pushOrderToVtp(user, wsId, {
@@ -2270,7 +2278,28 @@ export default function OrdersPage({
                       key={cm.key}
                       type="button"
                       disabled={isPushing}
-                      onClick={() => handlePushOrderCarrier(detailOrder, cm.key)}
+                      onClick={() =>
+                        handlePushOrderCarrier(
+                          {
+                            ...detailOrder,
+                            customerName: detailDraft.customerName.trim() || detailOrder.customerName,
+                            customerPhone: detailDraft.customerPhone.trim() || detailOrder.customerPhone,
+                            shippingProvince: detailDraft.shippingProvince || '',
+                            shippingWard: detailDraft.shippingWard || '',
+                            shippingAddressDetail: (detailDraft.shippingAddressDetail || '').trim(),
+                            shippingAddress:
+                              composeFullAddress(
+                                detailDraft.shippingAddressDetail,
+                                detailDraft.shippingWard,
+                                detailDraft.shippingProvince
+                              ) || detailDraft.shippingAddress.trim(),
+                            weightGram:
+                              Math.max(0, Number(detailDraft.weightGram) || 0) ||
+                              detailOrder.weightGram,
+                          },
+                          cm.key
+                        )
+                      }
                       className="h-9 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-xs font-semibold text-[var(--fdl-primary-text)] inline-flex items-center gap-1.5"
                     >
                       <Send className="w-3.5 h-3.5" />
@@ -2325,7 +2354,28 @@ export default function OrdersPage({
                           key={cm.key}
                           type="button"
                           disabled={isPushing}
-                          onClick={() => handlePushOrderCarrier(detailOrder, cm.key)}
+                          onClick={() =>
+                            handlePushOrderCarrier(
+                              {
+                                ...detailOrder,
+                                customerName: detailDraft.customerName.trim() || detailOrder.customerName,
+                                customerPhone: detailDraft.customerPhone.trim() || detailOrder.customerPhone,
+                                shippingProvince: detailDraft.shippingProvince || '',
+                                shippingWard: detailDraft.shippingWard || '',
+                                shippingAddressDetail: (detailDraft.shippingAddressDetail || '').trim(),
+                                shippingAddress:
+                                  composeFullAddress(
+                                    detailDraft.shippingAddressDetail,
+                                    detailDraft.shippingWard,
+                                    detailDraft.shippingProvince
+                                  ) || detailDraft.shippingAddress.trim(),
+                                weightGram:
+                                  Math.max(0, Number(detailDraft.weightGram) || 0) ||
+                                  detailOrder.weightGram,
+                              },
+                              cm.key
+                            )
+                          }
                           className="h-8 px-2.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-700 inline-flex items-center gap-1.5 transition"
                         >
                           <Send className="w-3 h-3 shrink-0" />
