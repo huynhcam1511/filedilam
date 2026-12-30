@@ -113,7 +113,7 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
         selector: 'header',
         placement: 'bottom',
         title: 'Hóa đơn cũ, Ca làm việc & Quản lý',
-        desc: 'Mở nhanh Hóa đơn cũ để in lại bill K58/K80, bấm thanh Ca ở chân quầy để Mở/Chốt ca két trực tiếp, hoặc bấm Quản lý để về màn tổng quan.',
+        desc: 'Mở nhanh Hóa đơn cũ để in lại bill K58/K80, bấm thanh Ca ở chân quầy để Mở/Chốt ca két trực tiếp, hoặc bấm Quản lý để thiết lập / nhập Passcode 6 số bảo vệ quầy.',
       },
     ];
   }

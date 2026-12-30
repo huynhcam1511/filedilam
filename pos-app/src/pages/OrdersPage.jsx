@@ -472,7 +472,7 @@ export default function OrdersPage({
   };
 
   const hasConnectedCarrier = Boolean(
-    workspace?.vtpConnected || workspace?.ghnConnected || workspace?.ghtkConnected
+    workspace?.ghnConnected || workspace?.ghtkConnected
   );
   const hasDeliveryOrders = useMemo(
     () =>
@@ -578,21 +578,18 @@ export default function OrdersPage({
     const list = [];
     if (workspace?.ghnConnected) list.push(CARRIER_META.ghn);
     if (workspace?.ghtkConnected) list.push(CARRIER_META.ghtk);
-    if (workspace?.vtpConnected) list.push(CARRIER_META.vtp);
-    if (list.length === 0 && showShipping) list.push(CARRIER_META.vtp);
     return list;
-  }, [workspace?.ghnConnected, workspace?.ghtkConnected, workspace?.vtpConnected, showShipping]);
+  }, [workspace?.ghnConnected, workspace?.ghtkConnected]);
 
   const getEligiblePushCarriers = (order) => {
     if (!order) return [];
     const connected = [];
     if (workspace?.ghnConnected) connected.push(CARRIER_META.ghn);
     if (workspace?.ghtkConnected) connected.push(CARRIER_META.ghtk);
-    if (workspace?.vtpConnected) connected.push(CARRIER_META.vtp);
     const explicitKey = resolveOrderCarrierKey(order);
-    if (explicitKey) return [CARRIER_META[explicitKey]];
+    if (explicitKey === 'vtp') return [];
+    if (explicitKey && CARRIER_META[explicitKey]) return [CARRIER_META[explicitKey]];
     if (connected.length > 0) return connected;
-    if (showShipping) return [CARRIER_META.vtp];
     return [];
   };
 
@@ -807,7 +804,7 @@ export default function OrdersPage({
         String(order.trackingCode || '').trim()
       ) {
         const cKey = resolveOrderCarrierKey(order);
-        const cMeta = cKey ? CARRIER_META[cKey] : null;
+        const cMeta = cKey && cKey !== 'vtp' ? CARRIER_META[cKey] : null;
         if (cMeta && workspace?.[cMeta.connectedFlag]) {
           try {
             if (cMeta.key === 'ghtk') await cancelGhtkOrder(user, wsId, order.id, order.trackingCode);
@@ -2068,7 +2065,7 @@ export default function OrdersPage({
                             <Tag className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span>In tem</span>
                           </button>
-                          {(showShipping || o.orderMode === 'delivery' || Boolean(o.carrier) || Boolean(o.shippingAddress) || Boolean(workspace?.vtpConnected) || Boolean(workspace?.ghnConnected) || Boolean(workspace?.ghtkConnected)) && (() => {
+                          {(showShipping || o.orderMode === 'delivery' || Boolean(o.carrier) || Boolean(o.shippingAddress) || Boolean(workspace?.ghnConnected) || Boolean(workspace?.ghtkConnected)) && (() => {
                             const hasTracking = Boolean(String(o.trackingCode || '').trim());
                             const isApiPushed = o.carrierPushStatus === 'pushed';
                             const isPushed = hasTracking || isApiPushed;
@@ -2253,7 +2250,7 @@ export default function OrdersPage({
                     <Ban className="w-3.5 h-3.5" /> Hủy đơn
                   </button>
                 )}
-                {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier) || Boolean(detailOrder.shippingAddress) || Boolean(workspace?.vtpConnected) || Boolean(workspace?.ghnConnected) || Boolean(workspace?.ghtkConnected)) && (() => {
+                {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier) || Boolean(detailOrder.shippingAddress) || Boolean(workspace?.ghnConnected) || Boolean(workspace?.ghtkConnected)) && (() => {
                   const hasTracking = Boolean(String(detailOrder.trackingCode || '').trim());
                   const isApiPushed = detailOrder.carrierPushStatus === 'pushed';
                   const isPushed = hasTracking || isApiPushed;
@@ -2345,7 +2342,7 @@ export default function OrdersPage({
               const syncedKey = resolveOrderCarrierKey(detailOrder) || 'ghtk';
               const syncedMeta = CARRIER_META[syncedKey] || CARRIER_META.ghtk;
               const isSyncingNow = carrierSyncing === syncedMeta.key;
-              const canSync = Boolean(workspace?.[syncedMeta.connectedFlag]);
+              const canSync = syncedMeta.key !== 'vtp' && Boolean(workspace?.[syncedMeta.connectedFlag]);
               let syncedAtText = '';
               try {
                 const rawTs = detailOrder.carrierSyncedAt;
@@ -2358,7 +2355,9 @@ export default function OrdersPage({
                 return (
                   <div className="border-l-2 border-slate-300 pl-3 py-1.5 space-y-0.5">
                     <div className="text-xs font-semibold text-slate-700">
-                      Mã vận đơn nhập tay (chưa kết nối API {syncedMeta.fullName})
+                      {syncedMeta.key === 'vtp'
+                        ? 'Mã vận đơn nhập tay (Viettel Post)'
+                        : `Mã vận đơn nhập tay (chưa kết nối API ${syncedMeta.fullName})`}
                     </div>
                     <div className="text-[11px] font-mono font-light text-slate-600 truncate">
                       {detailOrder.trackingCode}

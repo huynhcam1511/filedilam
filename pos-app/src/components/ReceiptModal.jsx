@@ -469,6 +469,32 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
         ]
       : [];
 
+  const earnedPts = Math.max(0, Number(doc.pointsEarned) || 0);
+  const redeemedPts = Math.max(0, Number(doc.pointsRedeemed) || 0);
+  const redeemedVnd = Math.max(0, Number(doc.pointsDiscountAmount) || 0);
+  const hasLoyalty =
+    ['sales_receipt', 'provisional', 'delivery'].includes(resolvedType) &&
+    (earnedPts > 0 || redeemedPts > 0 || Boolean(String(doc.customerPhone || '').trim()));
+  const loyaltyPolicyAsc =
+    doc.loyaltyPolicySummary ||
+    (workspace?.loyaltyConfig?.enabled
+      ? `1 diem / ${formatVndAscii(workspace.loyaltyConfig.earnAmountPerPoint || 10000)}; doi 1 diem = ${formatVndAscii(workspace.loyaltyConfig.pointValueVnd || 1000)}`
+      : 'Tich diem thanh vien theo SDT khach hang');
+  const loyaltyLines = hasLoyalty
+    ? [
+        line,
+        'DIEM TICH LUY THANH VIEN',
+        `Diem cong: +${earnedPts}`,
+        ...(redeemedPts > 0
+          ? [`Diem da dung: -${redeemedPts} (-${formatVndAscii(redeemedVnd)})`]
+          : ['Diem da dung: 0']),
+        ...(doc.loyaltyBalanceAfter !== undefined
+          ? [`Diem tich luy hien co: ${Math.max(0, Number(doc.loyaltyBalanceAfter) || 0)}`]
+          : []),
+        loyaltyPolicyAsc,
+      ]
+    : [];
+
   const rows = [
     displayShop.toUpperCase(),
     ...(meta.shopAddress ? [meta.shopAddress] : []),
@@ -514,6 +540,7 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
       : []),
     ...ticketLines,
     ...sessionLines,
+    ...loyaltyLines,
     line,
     ...(meta.receiptFooter ? [meta.receiptFooter] : []),
     ...(meta.receiptWifi ? [`Wi-Fi: ${meta.receiptWifi}`] : []),
@@ -727,6 +754,54 @@ export function DocumentPrintPreview({
     );
   };
 
+  const loyaltyEarned = Math.max(0, Number(srcDoc.pointsEarned) || 0);
+  const loyaltyRedeemed = Math.max(0, Number(srcDoc.pointsRedeemed) || 0);
+  const loyaltyDiscountVnd = Math.max(0, Number(srcDoc.pointsDiscountAmount) || 0);
+  const hasLoyaltyBlock =
+    ['sales_receipt', 'provisional', 'delivery'].includes(resolvedType) &&
+    (loyaltyEarned > 0 ||
+      loyaltyRedeemed > 0 ||
+      Boolean(String(srcDoc.customerPhone || '').trim()));
+  const loyaltyPolicyLine =
+    srcDoc.loyaltyPolicySummary ||
+    (workspace?.loyaltyConfig?.enabled
+      ? `Chính sách: 1 điểm / ${formatVnd(workspace.loyaltyConfig.earnAmountPerPoint || 10000)}; đổi 1 điểm = ${formatVnd(workspace.loyaltyConfig.pointValueVnd || 1000)}`
+      : 'Chính sách: Tích điểm thành viên theo SĐT khách hàng');
+
+  const renderLoyaltyBlock = () => {
+    if (!hasLoyaltyBlock) return null;
+    return (
+      <div className="py-2 my-2 border-y border-dashed border-slate-300 text-[11px] space-y-1 text-left">
+        <div className="font-bold text-slate-900 uppercase tracking-wide">
+          Điểm tích lũy thành viên
+        </div>
+        <div className="flex justify-between gap-2 tabular-nums">
+          <span className="text-slate-600">Điểm cộng:</span>
+          <span className="font-semibold text-slate-900">+{loyaltyEarned}</span>
+        </div>
+        <div className="flex justify-between gap-2 tabular-nums">
+          <span className="text-slate-600">Điểm đã dùng:</span>
+          <span className="font-semibold text-slate-900">
+            {loyaltyRedeemed > 0
+              ? `-${loyaltyRedeemed} (-${formatVnd(loyaltyDiscountVnd)})`
+              : '0'}
+          </span>
+        </div>
+        {srcDoc.loyaltyBalanceAfter !== undefined && (
+          <div className="flex justify-between gap-2 tabular-nums">
+            <span className="text-slate-600">Điểm tích lũy hiện có:</span>
+            <span className="font-bold text-slate-900">
+              {Math.max(0, Number(srcDoc.loyaltyBalanceAfter) || 0)}
+            </span>
+          </div>
+        )}
+        <div className="text-[11px] font-light text-slate-700 pt-0.5 leading-snug">
+          {loyaltyPolicyLine}
+        </div>
+      </div>
+    );
+  };
+
   // 0. TEM NHÃN / TEM LY (50x30 / 40x30)
   if (resolvedType === 'label') {
     const labels = expandOrderItemsToLabels(srcDoc);
@@ -916,6 +991,7 @@ export function DocumentPrintPreview({
         </div>
         {renderTicketBlock()}
         {renderSessionPackageBlock()}
+        {renderLoyaltyBlock()}
         {renderFooter()}
       </div>
     );
@@ -1354,10 +1430,11 @@ export function DocumentPrintPreview({
       ? Math.max(0, cashGiven - total)
       : 0;
 
+  const depositApplied = Math.max(0, Number(srcDoc.depositApplied) || 0);
   const qrAmount =
     srcDoc.paymentMethod === 'split'
       ? Math.max(0, Number(srcDoc.splitQrAmount) || 0)
-      : total;
+      : Math.max(0, total - depositApplied);
   const shouldShowQr =
     srcDoc.showQr !== false &&
     (srcDoc.paymentMethod === 'vietqr' ||
@@ -1648,6 +1725,7 @@ export function DocumentPrintPreview({
 
       {renderTicketBlock()}
       {renderSessionPackageBlock()}
+      {renderLoyaltyBlock()}
 
       {qrUrl && (
         <div className="flex flex-col items-center my-2 pt-3 border-t border-dashed border-slate-300">

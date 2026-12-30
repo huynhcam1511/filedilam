@@ -1460,20 +1460,63 @@ export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRol
   return { ok: true, usedTotal, usedManagers, reason: '' };
 }
 
-export function evaluateDeviceSessions(sessions = [], currentDeviceId = '', userEmail = '', roleMode = 'owner', limits = PLAN_LIMITS.free) {
-  if (!currentDeviceId || !userEmail) return { allowed: true, reason: '' };
+export const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function isSessionFresh(session, nowMs = Date.now()) {
+  if (!session || typeof session !== 'object') return false;
+  if (session.revoked === true || session.status === 'revoked') return false;
+  const refNow = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+  const lastActive = Number(session.lastActiveMs || 0);
+  if (!Number.isFinite(lastActive) || lastActive <= 0) return false;
+  return (refNow - lastActive) <= SESSION_MAX_AGE_MS;
+}
+
+export function filterFreshSessions(sessions = [], nowMs = Date.now()) {
+  return (Array.isArray(sessions) ? sessions : []).filter((s) => isSessionFresh(s, nowMs));
+}
+
+export function evaluateDeviceSessions(
+  sessions = [],
+  currentDeviceId = '',
+  userEmail = '',
+  roleMode = 'owner',
+  limits = PLAN_LIMITS.free,
+  options = {}
+) {
+  const rawNow = options && typeof options === 'object' ? options.nowMs : null;
+  const hasNowMs = typeof rawNow === 'number' && Number.isFinite(rawNow);
+  const expiredSessions = hasNowMs
+    ? (sessions || []).filter((s) => {
+        if (!s || typeof s !== 'object') return false;
+        const lastActive = Number(s.lastActiveMs || 0);
+        return !Number.isFinite(lastActive) || lastActive <= 0 || (rawNow - lastActive) > SESSION_MAX_AGE_MS;
+      })
+    : [];
+  const expiredMeta = hasNowMs
+    ? { expiredSessions, expiredCount: expiredSessions.length }
+    : {};
+
+  if (!currentDeviceId || !userEmail) {
+    return { allowed: true, reason: '', ...expiredMeta };
+  }
   const normEmail = String(userEmail).trim().toLowerCase();
   const mine = (sessions || [])
-    .filter((s) => String(s.email || '').trim().toLowerCase() === normEmail && !s.revoked)
+    .filter((s) => {
+      if (!s || String(s.email || '').trim().toLowerCase() !== normEmail || s.revoked || s.status === 'revoked') {
+        return false;
+      }
+      return !hasNowMs || isSessionFresh(s, rawNow);
+    })
     .sort((a, b) => (Number(b.lastActiveMs) || 0) - (Number(a.lastActiveMs) || 0));
 
   const currentRec = (sessions || []).find(
-    (s) => s.deviceId === currentDeviceId && String(s.email || '').trim().toLowerCase() === normEmail
+    (s) => s && (s.deviceId === currentDeviceId || s.id === currentDeviceId) && String(s.email || '').trim().toLowerCase() === normEmail
   );
   if (currentRec?.revoked) {
     return {
       allowed: false,
       reason: 'Thiết bị này đã được Chủ tiệm đăng xuất từ xa.',
+      ...expiredMeta,
     };
   }
 
@@ -1482,7 +1525,7 @@ export function evaluateDeviceSessions(sessions = [], currentDeviceId = '', user
       ? Math.max(1, Number(limits?.maxOwnerDevices) || 3)
       : Math.max(1, Number(limits?.maxStaffDevices) || 1);
   if (mine.length > maxPerUser) {
-    const allowedIds = new Set(mine.slice(0, maxPerUser).map((s) => s.deviceId));
+    const allowedIds = new Set(mine.slice(0, maxPerUser).map((s) => s.deviceId || s.id));
     if (!allowedIds.has(currentDeviceId)) {
       return {
         allowed: false,
@@ -1490,10 +1533,11 @@ export function evaluateDeviceSessions(sessions = [], currentDeviceId = '', user
           roleMode === 'owner'
             ? `Tài khoản Chủ tiệm đã đạt tối đa ${maxPerUser} thiết bị hoạt động cùng lúc.`
             : 'Tài khoản nhân viên của bạn vừa đăng nhập trên một thiết bị khác.',
+        ...expiredMeta,
       };
     }
   }
-  return { allowed: true, reason: '' };
+  return { allowed: true, reason: '', ...expiredMeta };
 }
 
 export function computeStockCancelReversal(record, currentStock = 0) {

@@ -2793,10 +2793,15 @@
     }
     body.drawer-open .floating-cart-bar,
     body.checkout-page-open .floating-cart-bar,
-    body.mobile-keyboard-open .floating-cart-bar {
+    body.mobile-keyboard-open .floating-cart-bar,
+    body.is-mini-app-active .floating-cart-bar,
+    body.is-mini-app-active #floatingCartBar,
+    body.is-mini-app-active #cartFab,
+    body.is-mini-app-active #floatingOrderBar,
+    body.is-mini-app-active #catalog {
+      display: none !important;
       opacity: 0 !important;
       pointer-events: none !important;
-      transform: translate(-50%, 140%) !important;
     }
     .floating-cart-bar.is-pulsing {
       animation: floatingCartPulse 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -3238,9 +3243,23 @@
 
     <!-- CATALOG & FILTER SECTION (PRIMARY FOCUS) -->
 
+    <!-- MINI WEB APP MOUNT (?app=APP-519304) -->
+    <section id="miniAppMount" style="display: none; min-height: 75vh; background: #f8fafc;"></section>
+
     <!-- CATALOG & FILTER SECTION (DYNAMIC FIRESTORE PRODUCTS) -->
     <section class="catalog-section-wrap" id="catalog">
       <div class="container">
+        <!-- Mini App Discovery Entry Card -->
+        <div id="miniAppCatalogBanner" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;margin-bottom:14px;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+            <span style="font-family:ui-monospace,monospace;font-size:0.72rem;font-weight:700;padding:3px 8px;border-radius:6px;background:#b91c1c;color:#fef08a;flex-shrink:0;">APP-519304</span>
+            <div style="min-width:0;">
+              <div style="font-size:0.9rem;font-weight:700;color:#0f172a;">Lịch Block Âm Dương &amp; Sổ Cúng Kiếng / Ngày Giỗ (Mới)</div>
+              <div style="font-size:0.78rem;color:#475569;">Đổi Âm ↔ Dương UTC+7, nhắc Rằm / Mùng 1 / Ngày Giỗ trước 3–7 ngày &amp; xuất ảnh khóa màn hình.</div>
+            </div>
+          </div>
+          <a href="/ecom?app=APP-519304" style="display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border-radius:9px;background:#b91c1c;color:#ffffff;font-size:0.82rem;font-weight:700;text-decoration:none;white-space:nowrap;">Mở dùng miễn phí</a>
+        </div>
         <h1 class="catalog-hero-title" style="display:none;">
           Google Sheet &amp; Web App <span class="gradient-text">dành cho người Phải Đi Làm</span>
         </h1>
@@ -4457,6 +4476,7 @@
     <script src="./storefront-data.js?v=22"></script>
     <script src="./storefront-products.generated.js?v=20261217_01"></script>
     <script src="assets/qrcode-generator-1.4.4.js" defer></script>
+    <script src="assets/app-519304.js?v=20261230_01"></script>
     <script src="storefront.js?v=202612260125"></script>
     <!-- Agentation: Visual Feedback & Annotation for AI agents -->
     <script src="./agentation-vanilla.js" defer></script>

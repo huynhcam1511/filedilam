@@ -134,6 +134,26 @@ export const HELP_SUGGESTION_CHIPS = [
     label: 'Xác thực Gmail chủ tiệm',
     query: 'Xác thực Gmail liên kết và đổi mật khẩu ở đâu?',
   },
+  {
+    id: 'pos_passcode',
+    label: 'Đặt Passcode 6 số khóa POS',
+    query: 'Cách đặt mật khẩu passcode 6 số khóa quầy POS ở đâu?',
+  },
+  {
+    id: 'vtp_excel_scn',
+    label: 'Xuất Excel Viettel Post (SCN)',
+    query: 'Xuất file Excel đơn hàng Viettel Post SCN ở đâu?',
+  },
+  {
+    id: 'loyalty_points',
+    label: 'Tích & Đổi điểm khách hàng',
+    query: 'Cách bật tích điểm và đổi điểm khách hàng theo SĐT?',
+  },
+  {
+    id: 'support_escalation',
+    label: 'Hỗ trợ Zalo & Ticket báo lỗi',
+    query: 'Cần hỗ trợ trực tiếp Zalo 0938.134.576 hoặc gửi ticket TCK ở đâu?',
+  },
 ];
 
 function formatVnd(amount) {
@@ -1188,6 +1208,91 @@ const NAVIGATION_ROUTES = [
     settingsSubTab: null,
     tourContext: 'account',
   },
+  {
+    id: 'nav-settings-pos-passcode',
+    keywords: ['passcode', 'passcode 6 so', 'khoa quay pos', 'mat khau pos', 'ma khoa pos', 'khoa man hinh pos'],
+    synonyms: ['6 so', 'khoa quay', 'bao mat pos', 'pin pos', 'chuyen man hinh'],
+    title: 'Thiết lập Passcode 6 số khóa Quầy POS',
+    answer:
+      'Vào Thiết lập → Bảo mật & Khóa sổ (#sec-sec-pos-lock) để đặt Mật khẩu Quản lý 6 số, giúp khóa quầy POS khi thu ngân rời máy hoặc khi chuyển từ POS sang màn Quản lý.',
+    bullets: [
+      'Chủ tiệm thiết lập mã 6 chữ số và chọn thời gian tự khóa khi rảnh (mặc định 15 phút).',
+      'Khi bật khóa chuyển màn hình, nhân viên cần Passcode 6 số mới quay lại trang Quản lý.',
+    ],
+    targetTab: 'settings',
+    settingsSubTab: 'security',
+    tourContext: 'settings_security',
+    secondaryActions: [],
+  },
+  {
+    id: 'nav-vtp-excel-scn',
+    keywords: [
+      'excel viettel post',
+      'xuat excel viettel post',
+      'viettel post scn',
+      'scn',
+      '22 cot',
+      'file mau viettel post',
+      'xuat file excel viettel post',
+    ],
+    synonyms: ['excel', 'vtp', 'van don', 'nhap tay ma van don', 'tracking'],
+    title: 'Xuất Excel chuẩn Viettel Post (SCN) & Nhập mã vận đơn',
+    answer:
+      'Mở Đơn hàng & Vận đơn → bấm Xuất Excel ĐVVC và chọn mẫu Viettel Post (22 cột, mã SCN) để tải file lên Viettel Post, sau đó nhập tay Mã vận đơn (trackingCode) vào từng đơn.',
+    bullets: [
+      'Hệ thống tự lọc sẵn các đơn chưa có mã vận đơn để xuất file hàng loạt không bị trùng.',
+      'Hỗ trợ đồng thời mẫu Excel chuẩn GHN, GHTK, J&T Express.',
+    ],
+    targetTab: 'orders',
+    settingsSubTab: null,
+    tourContext: 'orders',
+    secondaryActions: [],
+  },
+  {
+    id: 'nav-loyalty-points',
+    keywords: ['tich diem', 'doi diem', 'diem tich luy', 'diem thuong', 'the thanh vien', 'tra cuu diem'],
+    synonyms: ['khach hang', 'sdt', 'loyalty', 'quy doi diem'],
+    title: 'Tích điểm & Đổi điểm khách hàng theo SĐT',
+    answer:
+      'Khi nhập SĐT khách tại Quầy POS, hệ thống tự động tìm hoặc tạo mới hồ sơ Khách hàng (CUS-), cộng điểm sau khi thanh toán và cho phép đổi điểm giảm tiền trực tiếp.',
+    bullets: [
+      'Cấu hình tỷ lệ tích điểm và quy đổi tiền tại Khách hàng → Tích điểm & Thành viên.',
+      'Xem điểm tích lũy hiện có và lịch sử cộng/trừ điểm trong hồ sơ chi tiết từng khách hàng.',
+    ],
+    targetTab: 'customer_loyalty',
+    settingsSubTab: null,
+    tourContext: 'customers',
+    secondaryActions: [
+      { label: 'Danh sách Khách hàng', targetTab: 'customers' },
+    ],
+  },
+  {
+    id: 'nav-support-escalation',
+    keywords: [
+      'zalo',
+      'bao loi',
+      'gop y',
+      'ticket',
+      'tck-',
+      'ho tro truc tiep',
+      'lien he ky thuat',
+      '0938134576',
+      '0938.134.576',
+    ],
+    synonyms: ['cham soc khach hang', 'gap nguoi ho tro', 'nhan vien ho tro', 'hotline'],
+    title: 'Hỗ trợ 2 tầng (Zalo 0938.134.576) & Ticket Báo lỗi (TCK-)',
+    answer:
+      'Nếu Trợ lý AI (Tầng 1) chưa xử lý được ngay, bạn có thể nhắn trực tiếp Zalo 0938.134.576 (Tầng 2) hoặc mở mục Báo lỗi & Góp ý (TCK-) trong Trung tâm Hỗ trợ.',
+    bullets: [
+      'Hỗ trợ 1-1 trực tiếp qua Zalo / Hotline: 0938.134.576.',
+      'Ticket TCK- hỗ trợ phân loại rõ: Lỗi không lưu, Lệch kho, Lỗi ĐVVC và Góp ý cải tiến.',
+    ],
+    targetTab: 'chat_center',
+    settingsSubTab: null,
+    tourContext: null,
+    zaloSupport: ZALO_SUPPORT_INFO,
+    secondaryActions: [],
+  },
 ];
 
 function buildRouteTokenSet(route) {
@@ -1205,6 +1310,10 @@ function buildRouteTokenSet(route) {
   return tokenSet;
 }
 
+const ROUTE_TOKEN_SETS = new Map(
+  NAVIGATION_ROUTES.map((route) => [route.id, buildRouteTokenSet(route)])
+);
+
 function matchNavigationRoute(normText) {
   const queryTokens = tokenizeMeaningful(normText);
   let best = null;
@@ -1221,7 +1330,7 @@ function matchNavigationRoute(normText) {
     let tokenScore = 0;
     let matchedTokenCount = 0;
     if (queryTokens.length > 0) {
-      const routeTokens = buildRouteTokenSet(route);
+      const routeTokens = ROUTE_TOKEN_SETS.get(route.id) || buildRouteTokenSet(route);
       for (const qt of queryTokens) {
         if (routeTokens.has(qt)) {
           matchedTokenCount += 1;
@@ -1263,28 +1372,35 @@ function computeBigrams(str) {
   return set;
 }
 
+const PRECOMPUTED_FALLBACK_CANDIDATES = [
+  ...HELP_SUGGESTION_CHIPS.map((chip) => ({
+    id: chip.id,
+    label: chip.label,
+    query: chip.query,
+    searchText: `${chip.label} ${chip.query}`,
+  })),
+  ...NAVIGATION_ROUTES.map((r) => ({
+    id: r.id,
+    label: r.title,
+    query: r.keywords[0] || r.title,
+    searchText: `${r.title} ${(r.keywords || []).join(' ')} ${(r.synonyms || []).join(' ')}`,
+  })),
+].map((cand) => {
+  const normCand = normalizeVietnameseText(cand.searchText);
+  return {
+    ...cand,
+    normCand,
+    candTokens: new Set(tokenizeMeaningful(normCand)),
+    candBigrams: computeBigrams(normCand),
+  };
+});
+
 function getClosestFallbackSuggestions(normText) {
   const queryTokens = tokenizeMeaningful(normText);
   const queryBigrams = computeBigrams(normText);
 
-  const candidates = [
-    ...HELP_SUGGESTION_CHIPS.map((chip) => ({
-      id: chip.id,
-      label: chip.label,
-      query: chip.query,
-      searchText: `${chip.label} ${chip.query}`,
-    })),
-    ...NAVIGATION_ROUTES.map((r) => ({
-      id: r.id,
-      label: r.title,
-      query: r.keywords[0] || r.title,
-      searchText: `${r.title} ${(r.keywords || []).join(' ')} ${(r.synonyms || []).join(' ')}`,
-    })),
-  ];
-
-  const scored = candidates.map((cand, idx) => {
-    const normCand = normalizeVietnameseText(cand.searchText);
-    const candTokens = new Set(tokenizeMeaningful(normCand));
+  const scored = PRECOMPUTED_FALLBACK_CANDIDATES.map((cand, idx) => {
+    const { candTokens, candBigrams } = cand;
     let score = 0;
     for (const qt of queryTokens) {
       if (candTokens.has(qt)) {
@@ -1299,7 +1415,6 @@ function getClosestFallbackSuggestions(normText) {
       }
     }
     if (queryBigrams.size > 0) {
-      const candBigrams = computeBigrams(normCand);
       let overlap = 0;
       for (const bg of queryBigrams) {
         if (candBigrams.has(bg)) overlap += 1;
@@ -1505,7 +1620,7 @@ export function answerHelpQuestion(question, context = {}) {
       settingsSubTab: matchedRoute.settingsSubTab,
       secondaryActions: matchedRoute.secondaryActions || [],
       tourContext: matchedRoute.tourContext,
-      zaloSupport: null,
+      zaloSupport: matchedRoute.zaloSupport || null,
     };
   }
 

@@ -26,6 +26,7 @@ import { auth } from '../firebase';
 import {
   formatOwnerCode,
   formatUserIdentity,
+  isSessionFresh,
   resolveMemberDisplayCode,
 } from '../services/quota';
 import { translateAppError } from '../services/errorMessages';
@@ -282,8 +283,9 @@ export default function AccountPage({
   );
 
   const visibleSessions = useMemo(() => {
+    const nowMs = Date.now();
     const list = (activeSessions || []).filter(
-      (s) => s && !s.revoked && s.status !== 'revoked'
+      (s) => s && !s.revoked && s.status !== 'revoked' && isSessionFresh(s, nowMs)
     );
     if (roleMode === 'owner') {
       return list;
@@ -1214,6 +1216,20 @@ export default function AccountPage({
                       const isCurrent = Boolean(currentDeviceId && sess.deviceId === currentDeviceId);
                       const isMobile = /iPhone|iPad|Android/i.test(String(sess.deviceLabel || ''));
                       const DeviceIcon = isMobile ? Smartphone : Laptop;
+                      let resolvedHost = String(sess.originHost || '').trim();
+                      if (!resolvedHost && isCurrent) {
+                        try {
+                          resolvedHost = String(
+                            localStorage.getItem(`fdl_session_host_${sess.id || currentDeviceId}`) || ''
+                          ).trim();
+                        } catch {}
+                        if (!resolvedHost && typeof window !== 'undefined') {
+                          resolvedHost = String(window.location.host || '').trim();
+                        }
+                      }
+                      const isLocalOrigin = Boolean(
+                        resolvedHost && /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(resolvedHost)
+                      );
                       return (
                         <div
                           key={sess.id}
@@ -1245,8 +1261,24 @@ export default function AccountPage({
                                   {formatUserIdentity(sess.email) || 'Tài khoản'}
                                 </span>
                               </div>
-                              <div className="text-[11px] font-light text-slate-900 tabular-nums">
-                                Hoạt động gần nhất: {formatDateTime24(sess)}
+                              <div className="text-[11px] font-light text-slate-900 flex items-center gap-1.5 flex-wrap tabular-nums">
+                                <span>Hoạt động gần nhất: {formatDateTime24(sess)}</span>
+                                {resolvedHost && (
+                                  <>
+                                    <span aria-hidden="true">&bull;</span>
+                                    <span>
+                                      Nguồn:{' '}
+                                      <span className="font-mono font-normal text-slate-900">
+                                        {resolvedHost}
+                                      </span>
+                                      {isLocalOrigin ? (
+                                        <span className="text-amber-700 font-medium"> (Phiên Dev local)</span>
+                                      ) : (
+                                        <span className="text-slate-600"> (Production)</span>
+                                      )}
+                                    </span>
+                                  </>
+                                )}
                               </div>
                             </div>
                           </div>

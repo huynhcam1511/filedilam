@@ -458,6 +458,8 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
     assert.doesNotMatch(indBranch, /Full 8 Core chuẩn|Mở rộng theo ngành/, 'IND- cards must not render generic placeholder strings');
     assert.match(indBranch, /data-module-id="pos"/, 'IND- cards must render real Core moduleId data attributes');
     assert.match(indBranch, /data-module-id="toggle_in_tach_tem_tung_ly_combo_50x30"/, 'IND- cards must render Core 6 toggle moduleId data attributes');
+    assert.match(indBranch, /Bán hàng &amp; Vận đơn/, 'IND- cards must group items under real Sidebar groups (III.8)');
+    assert.doesNotMatch(indBranch, />Đã có trong Core<\/span>|>Kế hoạch mở rộng<\/span>/, 'IND- cards must not split into separate Done/Plan bucket headers (III.8)');
 
     // Verify Mở xem ↗ links on every IND- card match INDUSTRY_CATEGORIES_L1 1-1
     for (const l1 of INDUSTRY_CATEGORIES_L1) {

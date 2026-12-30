@@ -906,6 +906,63 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     getActiveUrlAutoCoupon: getActiveUrlAutoCoupon
   };
 
+  function getActiveMiniAppCode() {
+    try {
+      var code = new URLSearchParams(window.location.search).get("app");
+      return code ? String(code).trim().toUpperCase() : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function initMiniAppRoute() {
+    var appCode = getActiveMiniAppCode();
+    var mountEl = document.getElementById("miniAppMount");
+    var catalogEl = document.getElementById("catalog");
+    var floatingBarEl = document.getElementById("floatingCartBar");
+    var cartFabEl = document.getElementById("cartFab");
+    var floatingOrderEl = document.getElementById("floatingOrderBar");
+
+    if (appCode === "APP-519304" && mountEl && window.FdlApp519304 && typeof window.FdlApp519304.mount === "function") {
+      document.body.classList.add("is-mini-app-active");
+      mountEl.style.display = "block";
+      if (catalogEl) catalogEl.style.display = "none";
+      if (floatingBarEl) {
+        floatingBarEl.classList.remove("is-visible");
+        floatingBarEl.style.display = "none";
+      }
+      if (cartFabEl) {
+        cartFabEl.classList.remove("is-visible");
+        cartFabEl.style.display = "none";
+      }
+      if (floatingOrderEl) floatingOrderEl.style.display = "none";
+
+      window.FdlApp519304.mount(mountEl, {
+        backHref: "/ecom",
+        onBackToStore: function () {
+          document.body.classList.remove("is-mini-app-active");
+          mountEl.style.display = "none";
+          mountEl.innerHTML = "";
+          if (catalogEl) catalogEl.style.display = "";
+          if (floatingBarEl) floatingBarEl.style.display = "";
+          if (cartFabEl) cartFabEl.style.display = "";
+          try {
+            if (window.history && window.history.pushState) {
+              window.history.pushState({}, "", "/ecom");
+            }
+          } catch (e) {}
+          renderCart();
+        }
+      });
+      return true;
+    }
+
+    document.body.classList.remove("is-mini-app-active");
+    if (mountEl) mountEl.style.display = "none";
+    if (catalogEl) catalogEl.style.display = "";
+    return false;
+  }
+
   var db = (typeof firebase !== 'undefined' && firebase.firestore) ? firebase.firestore() : null;
 
   renderFolders();
@@ -916,6 +973,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
   bindEvents();
   initAuth();
   initTelemetry();
+  initMiniAppRoute();
 
   if (window.location.hash === "#thanh-toan" && !pendingAutoAddState) {
     if (isFirestoreProductsLoaded || state.cart.some(function(e) { return !!getProductById(e.productId); })) {
@@ -3569,11 +3627,18 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       lbMobileCartBadge.textContent = totalCount > 99 ? "99+" : String(totalCount);
       lbMobileCartBadge.style.display = totalCount > 0 ? "inline-flex" : "none";
     }
+    var isMiniAppMode = document.body.classList.contains("is-mini-app-active");
     if (cartFabEl) {
-      if (totalCount >= 1) {
-        cartFabEl.classList.add("is-visible");
-      } else {
+      if (isMiniAppMode) {
         cartFabEl.classList.remove("is-visible");
+        cartFabEl.style.display = "none";
+      } else {
+        cartFabEl.style.display = "";
+        if (totalCount >= 1) {
+          cartFabEl.classList.add("is-visible");
+        } else {
+          cartFabEl.classList.remove("is-visible");
+        }
       }
     }
     if (openCartButton) {
@@ -3587,6 +3652,12 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     var floatingProgressWrap = document.getElementById("floatingCartProgressWrap");
     var floatingProgressFill = document.getElementById("floatingCartProgressFill");
     if (floatingBar) {
+      if (isMiniAppMode) {
+        floatingBar.classList.remove("is-visible");
+        floatingBar.style.display = "none";
+        return;
+      }
+      floatingBar.style.display = "";
       floatingBar.classList.add("is-visible");
       floatingBar.classList.toggle("has-items", totalCount >= 1);
       if (totalCount >= 1) {
@@ -10442,6 +10513,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
   }
 
   function isExitIntentSuppressed() {
+    if (document.body.classList.contains("is-mini-app-active")) return true;
     if (pendingAutoAddState && !pendingAutoAddState.handled) return true;
     if (cartDrawer && cartDrawer.classList.contains("is-open")) return true;
     if (detailModal && detailModal.classList.contains("is-open")) return true;

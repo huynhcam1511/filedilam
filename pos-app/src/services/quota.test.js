@@ -570,6 +570,9 @@ describe('setupProgress & blank workspace helpers', () => {
     assert.equal(isDemoRecordId('MAT-209013', 'product'), true);
     assert.equal(isDemoRecordId('sp-12', 'product'), true);
     assert.equal(isDemoRecordId('PRD-482910', 'product'), false);
+    assert.equal(isDemoRecordId('PRD-234567', 'product'), false);
+    assert.equal(isDemoRecordId('PRD-299999', 'product'), false);
+    assert.equal(isDemoRecordId('MAT-241234', 'product'), false);
 
     assert.equal(isDemoRecordId('POS-810701', 'order'), true);
     assert.equal(isDemoRecordId('POS-820071', 'order'), true);
@@ -867,15 +870,15 @@ describe('Phase 3 foundation helpers (PnL flag, multi-type payroll, stock-in tot
     });
   });
 
-  it('exports all 63 unique official Vietnamese provinces and municipalities', () => {
-    assert.equal(VN_PROVINCES.length, 63);
-    assert.equal(new Set(VN_PROVINCES).size, 63);
+  it('exports all 34 unique official 2-tier Vietnamese provinces and municipalities', () => {
+    assert.equal(VN_PROVINCES.length, 34);
+    assert.equal(new Set(VN_PROVINCES).size, 34);
     assert.ok(VN_PROVINCES.includes('TP. Hồ Chí Minh'));
     assert.ok(VN_PROVINCES.includes('Hà Nội'));
     assert.ok(VN_PROVINCES.includes('Đà Nẵng'));
     assert.ok(VN_PROVINCES.includes('Hải Phòng'));
     assert.ok(VN_PROVINCES.includes('Cần Thơ'));
-    assert.ok(VN_PROVINCES.includes('Yên Bái'));
+    assert.ok(VN_PROVINCES.includes('Huế'));
   });
 });
 
@@ -1166,21 +1169,26 @@ describe('Milestone 1 Foundation: vnNumberWords, vnAddressData, date lock & shop
     assert.equal(numberToVietnameseWords(-125000), 'Âm một trăm hai mươi lăm nghìn đồng');
   });
 
-  it('provides complete offline 2-level Vietnam address dataset with accent-insensitive ward search', () => {
+  it('provides complete offline 2-level Vietnam address dataset with 34 provinces & 3,321 wards', () => {
     const provinces = getProvincesLevel2();
-    assert.equal(VN_ADMIN_LEVEL2.length, 63);
-    assert.equal(provinces.length, 63);
+    assert.equal(VN_ADMIN_LEVEL2.length, 34);
+    assert.equal(provinces.length, 34);
+    const totalWards = VN_ADMIN_LEVEL2.reduce((sum, p) => sum + (p.wards?.length || 0), 0);
+    assert.equal(totalWards, 3321);
     VN_PROVINCES.forEach((p) => {
       assert.ok(provinces.includes(p), `Missing province in level 2 dataset: ${p}`);
       assert.ok(getWardsByProvince(p).length >= 5, `Expected wards for ${p}`);
     });
 
     assert.ok(getWardsByProvince('TP. Hà Nội').includes('Phường Hoàn Kiếm'));
-    assert.ok(getWardsByProvince('Hồ Chí Minh').includes('Phường Bến Nghé'));
+    assert.ok(getWardsByProvince('Hồ Chí Minh').includes('Phường Sài Gòn'));
+    assert.ok(getWardsByProvince('TP. Hồ Chí Minh').includes('Phường An Đông'));
+    assert.ok(getWardsByProvince('Bình Dương').length > 0, 'Old province Bình Dương must map to TP. Hồ Chí Minh');
+    assert.ok(getWardsByProvince('Thừa Thiên Huế').length > 0, 'Old province Thừa Thiên Huế must map to Huế');
     assert.deepEqual(getWardsByProvince('Không tồn tại'), []);
 
-    const hcmSearch = searchWards('TP. Hồ Chí Minh', 'ben nghe');
-    assert.ok(hcmSearch.includes('Phường Bến Nghé'));
+    const hcmSearch = searchWards('TP. Hồ Chí Minh', 'an dong');
+    assert.ok(hcmSearch.includes('Phường An Đông'));
     const hnSearch = searchWards('Hà Nội', 'hoan kiem');
     assert.ok(hnSearch.includes('Phường Hoàn Kiếm'));
     assert.equal(searchWards('Đà Nẵng', '').length, getWardsByProvince('Đà Nẵng').length);
@@ -1304,7 +1312,7 @@ describe('Milestone 1 Foundation: vnNumberWords, vnAddressData, date lock & shop
     assert.equal(getWardsByProvince('TP. Hồ Chí Minh').length, origLen);
     assert.deepEqual(searchWards('Không tồn tại', 'ben'), []);
     assert.ok(searchWards('TP. Hà Nội', 'dong anh').includes('Xã Đông Anh'));
-    assert.ok(searchWards('Đắk Lắk', 'ea tam').includes('Phường Ea Tam'));
+    assert.ok(searchWards('Đắk Lắk', 'buon ma thuot').includes('Phường Buôn Ma Thuột'));
 
     // auditLog: leap-year & invalid calendar dates, Timestamp variants, exact lock boundary
     assert.equal(normalizeDateToYmd('29/02/2024'), '2024-02-29');
@@ -2645,15 +2653,15 @@ describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.1.0 defaul
   it('searches Vietnamese provinces accent-insensitively and via merged/colloquial aliases', () => {
     assert.equal(PROVINCE_SEARCH_ALIASES['sai gon'], 'TP. Hồ Chí Minh');
     assert.equal(PROVINCE_SEARCH_ALIASES['da lat'], 'Lâm Đồng');
-    assert.equal(searchProvincesLevel2('').length, 63);
+    assert.equal(searchProvincesLevel2('').length, 34);
     assert.ok(searchProvincesLevel2('sai gon').includes('TP. Hồ Chí Minh'));
     assert.ok(searchProvincesLevel2('thu duc').includes('TP. Hồ Chí Minh'));
     assert.ok(searchProvincesLevel2('da lat').includes('Lâm Đồng'));
     assert.ok(searchProvincesLevel2('nha trang').includes('Khánh Hòa'));
-    assert.ok(searchProvincesLevel2('vung tau').includes('Bà Rịa - Vũng Tàu'));
+    assert.ok(searchProvincesLevel2('vung tau').includes('TP. Hồ Chí Minh'));
     assert.ok(searchProvincesLevel2('ha tay').includes('Hà Nội'));
-    assert.ok(searchProvincesLevel2('hue').includes('Thừa Thiên Huế'));
-    assert.ok(searchProvincesLevel2('binh duong').includes('Bình Dương'));
+    assert.ok(searchProvincesLevel2('hue').includes('Huế'));
+    assert.ok(searchProvincesLevel2('binh duong').includes('TP. Hồ Chí Minh'));
     assert.ok(searchProvincesLevel2('ho chi minh').includes('TP. Hồ Chí Minh'));
   });
 

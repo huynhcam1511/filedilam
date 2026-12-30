@@ -252,6 +252,61 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
   const doneFeatures = featureRecords.filter((r) => r.status === 'done').map((r) => r.name);
   const planFeatures = featureRecords.filter((r) => r.status === 'plan').map((r) => r.name);
 
+  const SIDEBAR_GROUP_DEFS = [
+    { groupId: 'overview', groupName: 'Tổng quan & Báo cáo' },
+    { groupId: 'sales', groupName: 'Bán hàng & Vận đơn' },
+    { groupId: 'customers', groupName: 'Khách hàng' },
+    { groupId: 'catalog_stock', groupName: 'Hàng hóa & Kho' },
+    { groupId: 'hr_finance', groupName: 'Nhân sự & Tài chính' },
+  ];
+
+  const resolveSidebarGroupId = (rec) => {
+    const modId = String(rec?.moduleId || '').toLowerCase();
+    const label = String(rec?.name || '').toLowerCase();
+    if (modId === 'pos' || modId === 'orders' || modId === 'bookings' || modId === 'promotions') {
+      return 'sales';
+    }
+    if (modId === 'customers') return 'customers';
+    if (modId === 'inventory' || modId === 'production' || modId === 'stock_in' || modId.startsWith('seed_')) {
+      return 'catalog_stock';
+    }
+    if (modId === 'shifts' || modId === 'hr_staff' || modId === 'cashbook') {
+      return 'hr_finance';
+    }
+    if (
+      /bàn|bếp|bar|tem ly|food app|shopee|tiktok|chuyến xe|giao hàng|hẹn trả|đặt cọc|báo giá|hợp đồng/.test(label)
+    ) {
+      return 'sales';
+    }
+    if (/liệu trình|hội viên|tái khám|lịch hẹn|điểm danh|check-in|bảo dưỡng|biển số|lấy đồ/.test(label)) {
+      return 'customers';
+    }
+    if (/cổ tức|chi phí|lương|hoa hồng|chấm công/.test(label)) {
+      return 'hr_finance';
+    }
+    return 'catalog_stock';
+  };
+
+  const sidebarBuckets = new Map(
+    SIDEBAR_GROUP_DEFS.map((g) => [g.groupId, { groupId: g.groupId, groupName: g.groupName, items: [] }])
+  );
+  sidebarBuckets.get('overview').items.push(
+    { moduleId: 'dashboard', name: 'Tổng quan hôm nay', status: 'done', kind: 'core' },
+    { moduleId: 'reports', name: 'Báo cáo Lời / Lỗ & Vận hành', status: 'done', kind: 'core' }
+  );
+  featureRecords.forEach((rec) => {
+    const gid = resolveSidebarGroupId(rec);
+    sidebarBuckets.get(gid)?.items.push({
+      moduleId: rec.moduleId,
+      name: rec.name,
+      status: rec.status,
+      kind: rec.kind,
+    });
+  });
+  const sidebarGroups = SIDEBAR_GROUP_DEFS
+    .map((g) => sidebarBuckets.get(g.groupId))
+    .filter((g) => g && g.items.length > 0);
+
   const doneTogglesCount = featureToggles.filter((t) => t.status === 'done').length;
   const planTogglesCount = featureToggles.filter((t) => t.status === 'plan').length;
 
@@ -281,6 +336,7 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     planFeatures,
     featureToggles,
     featureRecords,
+    sidebarGroups,
   };
 });
 

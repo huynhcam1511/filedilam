@@ -40,6 +40,7 @@ import {
   normalizeIndustryId,
 } from '../services/industryPresets';
 import { hasPermission } from '../services/quota';
+import { isGenericOrOtherPresetShopName } from '../services/shopTheme';
 
 export const PERM_BY_TAB = {
   chat_center: 'always',
@@ -452,12 +453,18 @@ export default function SidebarNav({
 
   if (tab === 'pos') return null;
 
+  const activeInd = industryId || preset?.id || 'retail_fnb';
+  const rawBrandName = String(shopBrand?.shopName || '').trim();
+  const rawWsName = String(workspace?.shopName || workspace?.name || '').trim();
+  const customBrandName =
+    rawBrandName && !isGenericOrOtherPresetShopName(rawBrandName, activeInd) ? rawBrandName : '';
+  const customWsName =
+    rawWsName && !isGenericOrOtherPresetShopName(rawWsName, activeInd) ? rawWsName : '';
   const displayShopName =
-    shopBrand?.shopName && shopBrand.shopName !== 'Cửa hàng của tôi'
-      ? shopBrand.shopName
-      : workspace?.shopName && workspace.shopName !== 'Cửa hàng của tôi'
-      ? workspace.shopName
-      : preset?.defaultShopName || 'File Đi Làm';
+    customBrandName ||
+    customWsName ||
+    preset?.defaultShopName ||
+    'Cửa hàng của tôi';
 
   const handleToggleGroup = (groupId) => {
     setOpenGroups((prev) =>
@@ -545,9 +552,8 @@ export default function SidebarNav({
                 }`}
               >
                 <div className="overflow-hidden">
-                  <div className="pl-2 space-y-0.5 py-0.5">
+                  <div className="pl-6 space-y-0.5 py-0.5">
                     {grp.items.map((item) => {
-                      const ItemIcon = item.icon;
                       const isItemActive = activeRouteId === item.id;
                       return (
                         <button
@@ -562,15 +568,7 @@ export default function SidebarNav({
                               : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-normal'
                           }`}
                         >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <ItemIcon
-                              strokeWidth={1.6}
-                              className={`w-3.5 h-3.5 shrink-0 ${
-                                isItemActive ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
-                              }`}
-                            />
-                            <span className="truncate">{item.label}</span>
-                          </span>
+                          <span className="truncate">{item.label}</span>
                           {badgeSet.has(item.id) && (
                             <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
                               Mới
@@ -590,9 +588,9 @@ export default function SidebarNav({
   );
 
   const renderBottomSettingsAndFooter = () => (
-    <div className="mt-auto pt-2 shrink-0">
+    <div className="shrink-0 bg-white border-t border-slate-100">
       {(showSettingsBtn || !user) && (
-        <div className="pt-1.5 border-t border-slate-100 space-y-1">
+        <div className="px-1.5 py-1.5 space-y-1">
           {showSettingsBtn && (
             <button
               type="button"
@@ -676,10 +674,10 @@ export default function SidebarNav({
         }`}
       >
         <div className="w-56 min-w-[14rem] h-full flex flex-col">
-          <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-1.5 py-2 flex flex-col gap-2">
+          <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-1.5 py-2 space-y-2">
             {renderAccordionList()}
-            {renderBottomSettingsAndFooter()}
           </div>
+          {renderBottomSettingsAndFooter()}
         </div>
       </aside>
 
@@ -715,10 +713,10 @@ export default function SidebarNav({
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-2 py-3 flex flex-col gap-3">
+            <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-2 py-3 space-y-3">
               {renderAccordionList()}
-              {renderBottomSettingsAndFooter()}
             </div>
+            {renderBottomSettingsAndFooter()}
           </aside>
         </div>
       )}

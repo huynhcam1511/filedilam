@@ -1069,6 +1069,7 @@ export default function InventoryPage({
           allowDirectSale: !isMaterialsMode,
           isMaterial: isMaterialsMode,
           isSemiFinished: false,
+          isDemo: false,
         };
         onLocalProductAdd?.({ ...newProd, displayName: rawName });
         if (user?.uid && wsId) {
@@ -1276,7 +1277,7 @@ export default function InventoryPage({
     }
 
     const prefix = cItemKind === 'MAT' ? 'MAT' : cItemKind === 'SEM' ? 'SEM' : 'PRD';
-    const id = `${prefix}-${Date.now().toString().slice(-6)}`;
+    const id = generateRecordId(prefix);
     const cleanRecipe =
       cItemKind !== 'MAT'
         ? cNewRecipeRows
@@ -1316,6 +1317,7 @@ export default function InventoryPage({
       sessionValidityDays: parsedSessionValidity,
       isMaterial: cItemKind === 'MAT',
       isSemiFinished: cItemKind === 'SEM',
+      isDemo: false,
       createdAtMs: Date.now(),
       ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe, deductMode: cDeductMode } : {}),
       note: cProdNote.trim(),
@@ -1328,7 +1330,11 @@ export default function InventoryPage({
         ...baseProduct,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      }).catch(() => {});
+      }).catch((err) => {
+        const errMsg = `Không thể lưu sản phẩm "${trimmedName}" lên máy chủ: ${translateAppError(err, 'Vui lòng kiểm tra kết nối mạng.')}`;
+        setMsg(errMsg);
+        onToast?.(errMsg, 'error');
+      });
     }
 
     const savedKind = cItemKind;

@@ -51,11 +51,13 @@ export default function WeeklyFeedbackModal({
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape' && !submitting) onClose?.();
+      if (e.key === 'Escape' && !submitting) {
+        onClose?.({ dismissWeek });
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, submitting, onClose]);
+  }, [open, submitting, onClose, dismissWeek]);
 
   if (!open) return null;
 
@@ -108,7 +110,7 @@ export default function WeeklyFeedbackModal({
       aria-modal="true"
       aria-labelledby="weekly-feedback-title"
       onClick={() => {
-        if (!submitting) onClose?.();
+        if (!submitting) onClose?.({ dismissWeek });
       }}
     >
       <div
@@ -130,7 +132,7 @@ export default function WeeklyFeedbackModal({
           <button
             type="button"
             disabled={submitting}
-            onClick={() => onClose?.()}
+            onClick={() => onClose?.({ dismissWeek })}
             aria-label="Đóng đánh giá tuần"
             className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-white/80 transition shrink-0 disabled:opacity-50"
           >
@@ -253,7 +255,7 @@ export default function WeeklyFeedbackModal({
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => onClose?.()}
+                onClick={() => onClose?.({ dismissWeek })}
                 className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition disabled:opacity-50"
               >
                 Để sau

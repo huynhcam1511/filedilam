@@ -486,13 +486,34 @@ def send_single_delivery_email(customer_email, customer_name, order_id, file_ite
 
         files_html_parts = []
         plain_links = []
+        missing_link_items = []
         for idx, it in enumerate(items_list, 1):
             it_name = it.get("product_name") or order_data.get("product_name") or f"File #{idx}"
-            raw_file_url = it.get("product_file_url") or order_data.get("product_file_url") or "https://filedilam.web.app"
-            it_url = ensure_copy_link(raw_file_url)
+            raw_file_url = str(it.get("product_file_url") or order_data.get("product_file_url") or "").strip()
+            if (not raw_file_url or raw_file_url == "https://filedilam.web.app") and it.get("product_id"):
+                try:
+                    raw_file_url = get_product_delivery_url(firestore.client(), it.get("product_id")) or raw_file_url
+                except Exception:
+                    pass
             it_ptype = normalize_product_type(it.get("product_type") or it.get("type"), it_name)
             it_appscript = (it_ptype == "apps_script")
             it_docs = (it_ptype == "google_docs")
+            if not raw_file_url or raw_file_url == "https://filedilam.web.app":
+                missing_link_items.append(it_name)
+                print(f"[Email] CẢNH BÁO THIẾU LINK FILE cho sản phẩm '{it_name}' (Đơn #{order_data.get('id', '')})")
+                files_html_parts.append(f"""
+        <div style="margin: 20px 0 16px 0; padding: 18px 20px; background-color: #fffbeb; border: 1.5px dashed #d97706; border-radius: 10px; text-align: center;">
+          <div style="font-size: 13px; font-weight: 700; color: #b45309; margin-bottom: 6px;">
+            {it_name}
+          </div>
+          <div style="font-size: 13px; color: #334155; line-height: 1.5;">
+            Link file đang được Admin đồng bộ lại. Vui lòng nhắn Zalo <strong>0938.134.576</strong> kèm mã đơn <strong>#{order_data.get('id', '')}</strong> để nhận link trực tiếp ngay!
+          </div>
+        </div>
+        """)
+                plain_links.append(f"- {it_name}: (Chưa có link file - Liên hệ Zalo 0938.134.576)")
+                continue
+            it_url = ensure_copy_link(raw_file_url)
 
             if it_appscript:
                 btn_title = f"Đã đọc kỹ hướng dẫn &rarr; Bắt đầu Bước 1: Khởi động & Tạo bản sao ({it_name})"
@@ -4735,7 +4756,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
                         base_price = int(p_data.get("price") or 0)
                         if req_package_type == "coaching" and int(p_data.get("coachingPrice") or 0) > 0:
                             base_price = int(p_data.get("coachingPrice") or 0)
-                        resolved_url = get_product_delivery_url(db, it_pid, p_data)
+                        resolved_url = get_product_delivery_url(db, it_pid, p_data) or str(it.get("product_file_url") or "")
                         resolved_name = str(p_data.get("name") or it.get("product_name") or "")
                         resolved_type = str(p_data.get("type") or it.get("product_type") or "google_sheets")
                     else:

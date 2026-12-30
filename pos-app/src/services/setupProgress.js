@@ -2,7 +2,7 @@ import { getDefaultBusinessTypesForIndustry, normalizeIndustryId, VALID_BUSINESS
 
 const DEMO_PRODUCT_PATTERNS = [
   /^(PRD|MAT|SEM)-1000\d{2}$/,
-  /^(PRD|MAT|SEM)-2\d{5}$/,
+  /^(PRD|MAT|SEM)-2[0-2]\d0\d{2}$/,
   /^(PRD|MAT|SEM)-910\d{3}$/,
   /^sp-\d+$/i,
 ];
@@ -87,6 +87,14 @@ function isDefaultShopName(name) {
   return false;
 }
 
+export function evaluatePosPasscodeSetup(securityConfig) {
+  const hash = String(securityConfig?.managerPasscodeHash || '').trim();
+  return {
+    configured: Boolean(hash),
+    length: 6,
+  };
+}
+
 export function evaluateStoreSetup({
   workspace,
   shopBrand,
@@ -95,6 +103,8 @@ export function evaluateStoreSetup({
   orders = [],
   securityConfig,
 } = {}) {
+  const resolvedSecurityConfig = securityConfig || workspace?.securityConfig;
+  const passcodeConfigured = evaluatePosPasscodeSetup(resolvedSecurityConfig).configured;
   const resolvedShopName = String(
     shopBrand?.name ||
       shopBrand?.shopName ||
@@ -119,8 +129,8 @@ export function evaluateStoreSetup({
   );
   const staffAccessDone =
     (staffList || []).some((s) => s && !isDemoRecordId(s.id, 'staff')) ||
-    (Array.isArray(securityConfig?.staffMembers) &&
-      securityConfig.staffMembers.some(
+    (Array.isArray(resolvedSecurityConfig?.staffMembers) &&
+      resolvedSecurityConfig.staffMembers.some(
         (m) => m && String(m.email || '').includes('@')
       ));
   const firstOrderDone = (orders || []).some(
@@ -176,6 +186,7 @@ export function evaluateStoreSetup({
     completed: steps.filter((s) => s.done).length,
     total: 5,
     steps,
+    passcodeConfigured,
   };
 }
 

@@ -152,6 +152,24 @@ describe('helpAssistant — Vietnamese synonym navigation dictionary & fuzzy sco
     assert.equal(res2.targetTab, 'settings');
     assert.equal(res2.settingsSubTab, 'shipping');
   });
+
+  it('routes POS 6-digit passcode, VTP Excel (SCN), loyalty points & 2-tier Zalo/TCK escalation (VI.1)', () => {
+    const passcodeRes = answerHelpQuestion('cách đặt passcode 6 số khóa quầy POS ở đâu?', {});
+    assert.equal(passcodeRes.targetTab, 'settings');
+    assert.equal(passcodeRes.settingsSubTab, 'security');
+
+    const vtpExcelRes = answerHelpQuestion('xuất file excel viettel post scn 22 cột ở đâu?', {});
+    assert.equal(vtpExcelRes.targetTab, 'orders');
+
+    const loyaltyRes = answerHelpQuestion('cách tích điểm và đổi điểm khách hàng theo sđt', {});
+    assert.equal(loyaltyRes.targetTab, 'customer_loyalty');
+    assert.ok(loyaltyRes.secondaryActions?.some((a) => a.targetTab === 'customers'));
+
+    const zaloRes = answerHelpQuestion('nhắn zalo hỗ trợ trực tiếp hoặc gửi ticket báo lỗi tck-', {});
+    assert.equal(zaloRes.targetTab, 'chat_center');
+    assert.equal(zaloRes.zaloSupport?.url, ZALO_SUPPORT_INFO.url);
+    assert.equal(zaloRes.zaloSupport?.displayPhone, '0938 134 576');
+  });
 });
 
 describe('helpAssistant — live data queries, lookups & strict role gating (XXIV.1)', () => {

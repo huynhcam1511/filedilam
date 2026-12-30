@@ -366,8 +366,8 @@ function createIndexDomHarness({ firebaseValue = undefined } = {}) {
 }
 
 describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
-  describe('II.1 & II.2 — DashboardPage layout, Khởi tạo nhanh -> Hạn mức sử dụng, Expense Pie Charts', () => {
-    it('places Khởi tạo nhanh at top of <aside> above Hỗ trợ triển khai 1-1, separates Row 1 from Row 2, and removes progress bar/dot/bottom CTA', async () => {
+  describe('II.1, II.2, II.5 & VII.3 — DashboardPage layout, Khởi tạo nhanh -> Hạn mức sử dụng, Passcode setup row, Support card & Expense Pie Charts', () => {
+    it('places Khởi tạo nhanh at top of <aside> above Chuyên viên hỗ trợ trực tiếp, shows 6-digit passcode setup row only when unconfigured for owner, and removes progress bar/counter dot/bottom CTA', async () => {
       const { DashboardPage, cleanup } = await loadDashboardComponent();
       try {
         const demoFnb = getDemoDataset('retail_fnb');
@@ -390,21 +390,29 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
         const idxTodo = html.indexOf('Cần xử lý');
         const idxAside = html.indexOf('<aside');
         const idxQuickSetup = html.indexOf('data-tour="quick-setup"');
-        const idxSupport = html.indexOf('Hỗ trợ triển khai 1-1');
+        const idxSupport = html.indexOf('Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm');
         const idxAsideClose = html.indexOf('</aside>');
         const idxChart = html.indexOf('Biểu đồ Doanh thu thuần');
 
         assert.ok(idxToday >= 0 && idxTodo > idxToday, 'Row 1 left column renders Kết quả hôm nay then Cần xử lý');
         assert.ok(idxAside > idxTodo, 'Row 1 <aside> follows left column');
-        assert.ok(idxQuickSetup > idxAside && idxSupport > idxQuickSetup && idxAsideClose > idxSupport,
-          'Khởi tạo nhanh must appear at top of <aside> directly above Hỗ trợ triển khai 1-1');
+        assert.ok(
+          idxQuickSetup > idxAside && idxSupport > idxQuickSetup && idxAsideClose > idxSupport,
+          'Khởi tạo nhanh must appear at top of <aside> directly above Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm'
+        );
         assert.ok(idxChart > idxAsideClose, 'Row 2 Biểu đồ Doanh thu thuần must be separated below Row 1 </aside>');
+
+        // II.5: Old support card header/subtitle removed; direct specialist + Zalo + phone preserved
+        assert.doesNotMatch(html, /Hỗ trợ triển khai 1-1/);
+        assert.doesNotMatch(html, /Cài đặt menu, máy in &amp; sổ sách cửa hàng/);
+        assert.match(html, /https:\/\/zalo\.me\/0938134576/);
+        assert.match(html, /0938\.134\.576/);
 
         const idxQuickSetupEnd = html.indexOf('</section>', idxQuickSetup);
         assert.ok(idxQuickSetupEnd > idxQuickSetup && idxQuickSetupEnd < idxSupport);
         const quickSetupCard = html.slice(idxQuickSetup, idxQuickSetupEnd);
         assert.match(quickSetupCard, />Khởi tạo nhanh</);
-        // 2 completed steps: first_product + first_order
+        // 2 completed steps: first_product + first_order (still 5 steps total)
         assert.match(
           quickSetupCard,
           /<span class="text-\[var\(--fdl-primary-text\)\] font-semibold">2<\/span><span class="text-slate-400 font-normal">\/5<\/span>/,
@@ -415,19 +423,48 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
           /h-2 w-full rounded-sm bg-slate-100/,
           'Khởi tạo nhanh must remove the horizontal progress bar'
         );
+        const quickSetupHeader = quickSetupCard.slice(0, quickSetupCard.indexOf('<div class="space-y-1">'));
         assert.doesNotMatch(
-          quickSetupCard,
+          quickSetupHeader,
           /w-1\.5 h-1\.5 rounded-full/,
-          'Khởi tạo nhanh must remove the status dot next to the counter'
+          'Khởi tạo nhanh header must remove the status dot next to the 2/5 counter'
         );
         assert.doesNotMatch(
           quickSetupCard,
           /data-tour="usage-quota"/,
           'Hạn mức sử dụng must not render before 5/5 completion'
         );
-        // No standalone bottom CTA button outside the 5 step buttons
+        // VII.3: 5 setup steps + 1 optional 6-digit POS passcode setup row when owner & !passcodeConfigured
+        assert.match(quickSetupCard, /Bảo mật Quầy POS: Thiết lập Mật khẩu 6 số/);
         const buttonMatches = quickSetupCard.match(/<button\b/g) || [];
-        assert.equal(buttonMatches.length, 5, 'Khởi tạo nhanh should only have the 5 interactive step rows, no bottom CTA button');
+        assert.equal(
+          buttonMatches.length,
+          6,
+          'Khởi tạo nhanh should have 5 interactive step rows + 1 POS passcode setup row when unconfigured for owner'
+        );
+
+        // When 6-digit passcode is configured, Khởi tạo nhanh hides the extra passcode row (5 step rows only)
+        const htmlConfigured = renderToStaticMarkup(
+          React.createElement(DashboardPage, {
+            tier: 'free',
+            limits: PLAN_LIMITS.free,
+            products: [...demoFnb.products, { id: 'PRD-450001', name: 'Cà phê Muối Đặc Biệt', price: 39000 }],
+            orders: [...demoFnb.orders, { id: 'POS-450001', total: 39000, dateStr: '30/12/2026', paymentMethod: 'cash' }],
+            cashbook: demoFnb.cashbook,
+            stockIns: demoFnb.stockIns,
+            shifts: demoFnb.shifts,
+            staffList: demoFnb.staff,
+            workspace: {
+              shopName: 'Cửa hàng của tôi',
+              securityConfig: { managerPasscodeHash: 'a'.repeat(64) },
+            },
+            shopBrand: { name: 'Tiệm Cà Phê & Bánh Mì' },
+          })
+        );
+        const idxQs2 = htmlConfigured.indexOf('data-tour="quick-setup"');
+        const qsConfigured = htmlConfigured.slice(idxQs2, htmlConfigured.indexOf('</section>', idxQs2));
+        assert.doesNotMatch(qsConfigured, /Bảo mật Quầy POS: Thiết lập Mật khẩu 6 số/);
+        assert.equal((qsConfigured.match(/<button\b/g) || []).length, 5);
       } finally {
         cleanup();
       }
@@ -463,8 +500,11 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
 
         const idxAside = html.indexOf('<aside');
         const idxQuota = html.indexOf('data-tour="usage-quota"');
-        const idxSupport = html.indexOf('Hỗ trợ triển khai 1-1');
-        assert.ok(idxQuota > idxAside && idxSupport > idxQuota, 'Hạn mức sử dụng renders at top of <aside> above Hỗ trợ triển khai 1-1');
+        const idxSupport = html.indexOf('Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm');
+        assert.ok(
+          idxQuota > idxAside && idxSupport > idxQuota,
+          'Hạn mức sử dụng renders at top of <aside> above Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm'
+        );
         assert.doesNotMatch(html, /data-tour="quick-setup"/, 'Khởi tạo nhanh must disappear when 5/5 steps complete');
 
         const quotaCard = html.slice(idxQuota, idxSupport);

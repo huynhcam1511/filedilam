@@ -12022,6 +12022,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       base.featureRecords = Array.isArray(defItem.featureRecords)
         ? defItem.featureRecords.map((r) => ({ ...r }))
         : (Array.isArray(base.featureRecords) ? base.featureRecords.map((r) => ({ ...r })) : []);
+      base.sidebarGroups = Array.isArray(defItem.sidebarGroups)
+        ? defItem.sidebarGroups.map((g) => ({ ...g, items: Array.isArray(g.items) ? g.items.map((it) => ({ ...it })) : [] }))
+        : (Array.isArray(base.sidebarGroups) ? base.sidebarGroups.map((g) => ({ ...g, items: Array.isArray(g.items) ? g.items.map((it) => ({ ...it })) : [] })) : []);
       base.stage = 'Sẵn sàng';
       base.l2Names = Array.isArray(defItem.l2Names) ? [...defItem.l2Names] : (Array.isArray(base.l2Names) ? base.l2Names : []);
     } else {
@@ -12032,6 +12035,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       base.planFeatures = Array.isArray(base.planFeatures) ? [...base.planFeatures] : ['Chờ phát triển vào Web App'];
       base.featureToggles = Array.isArray(base.featureToggles) ? base.featureToggles.map((t) => ({ ...t })) : [];
       base.featureRecords = Array.isArray(base.featureRecords) ? base.featureRecords.map((r) => ({ ...r })) : [];
+      base.sidebarGroups = Array.isArray(base.sidebarGroups) ? base.sidebarGroups.map((g) => ({ ...g, items: Array.isArray(g.items) ? g.items.map((it) => ({ ...it })) : [] })) : [];
       base.l2Names = Array.isArray(base.l2Names) ? base.l2Names : [];
     }
     base.l2Count = base.l2Names.length;
@@ -12580,17 +12584,17 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       },
       {
         code: 'APP-519304',
-        version: 'v0.1.0',
-        stage: 'Kế hoạch',
+        version: 'v1.0.0',
+        stage: 'Đang chạy',
         name: 'Lịch Cúng kiếng & Ngày Giỗ Âm lịch',
         audience: 'Gia đình',
         pricing: 'Free + Gold 19k',
         features: [
-          { moduleId: 'app_519304_lunar_convert', name: 'Quy đổi Âm ↔ Dương chuẩn thiên văn UTC+7', status: 'plan' },
-          { moduleId: 'app_519304_ritual_remind', name: 'Nhắc ngày Giỗ, Rằm, Mùng 1 trước 3–7 ngày', status: 'plan' },
-          { moduleId: 'app_519304_offering_checklist', name: 'Checklist đồ cúng & mâm cỗ từng năm', status: 'plan' },
-          { moduleId: 'app_519304_cost_attendees', name: 'Lưu ghi chú chi phí & người tham dự', status: 'plan' },
-          { moduleId: 'app_519304_gold_family_remind', name: 'Gold: Đồng bộ nhắc lịch cho cả gia đình', status: 'plan' },
+          { moduleId: 'app_519304_block_ui', name: 'Lịch Block xé tờ Tết: Con giáp, Can Chi, Giờ Hoàng Đạo & Tiết Khí', status: 'done' },
+          { moduleId: 'app_519304_lunar_convert', name: 'Quy đổi Âm ↔ Dương chuẩn thiên văn UTC+7', status: 'done' },
+          { moduleId: 'app_519304_ritual_remind', name: 'Nhắc ngày Giỗ, Rằm, Mùng 1 trước 3–7 ngày', status: 'done' },
+          { moduleId: 'app_519304_offering_checklist', name: 'Checklist đồ cúng, mâm cỗ & chi phí từng năm', status: 'done' },
+          { moduleId: 'app_519304_gold_family_remind', name: 'Gold: Xuất ảnh màn hình khóa & đồng bộ nhắc lịch cả gia đình', status: 'done' },
         ],
       },
       {
@@ -12639,6 +12643,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         ],
       },
     ];
+
+    const ORG_ICON_DONE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>';
+    const ORG_ICON_PLAN = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"></path><path d="m16.2 7.8 2.9-2.9"></path><path d="M18 12h4"></path><path d="m16.2 16.2 2.9 2.9"></path><path d="M12 18v4"></path><path d="m4.9 19.1 2.9-2.9"></path><path d="M2 12h4"></path><path d="m4.9 4.9 2.9 2.9"></path></svg>';
+    const ORG_ICON_DEPT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
 
     const industryOrgHtml = `
       <div class="wa-org-wrap">
@@ -12825,15 +12833,37 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                           <span style="color:#64748b; font-size:11px; font-weight:500; white-space:nowrap;">Gói phí:</span>
                           <span style="font-weight:600; color:#059669; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">${escapeHtml(app.pricing)}</span>
                         </div>
-                        <div style="padding-top:6px; border-top:1px dashed #e2e8f0; display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; margin-top:2px;">
-                          ${app.features.map((f) => {
-                            const feat = typeof f === 'string' ? { moduleId: `${app.code.toLowerCase()}_feat`, name: f, status: 'plan' } : f;
+                        ${(() => {
+                          const normalizedFeats = (app.features || []).map((f) => (typeof f === 'string' ? { moduleId: `${app.code.toLowerCase()}_feat`, name: f, status: 'plan' } : f));
+                          const appDoneFeats = normalizedFeats.filter((f) => f && f.status === 'done');
+                          const appPlanFeats = normalizedFeats.filter((f) => f && f.status !== 'done');
+                          const renderAppMod = (feat) => {
                             const isDone = feat.status === 'done';
                             const color = isDone ? '#059669' : '#d97706';
                             const statusLabel = isDone ? 'Đã hoàn thành' : 'Kế hoạch';
                             return `<div data-module-id="${escapeHtml(feat.moduleId || '')}" title="${escapeHtml(`${feat.moduleId || ''} • ${statusLabel}`)}" style="font-size:11.5px; font-weight:600; color:${color}; line-height:1.4; margin-bottom:2px;">${escapeHtml(feat.name)}</div>`;
-                          }).join('')}
-                        </div>
+                          };
+                          return `
+                            <div style="padding-top:6px; border-top:1px dashed #e2e8f0; display:flex; flex-direction:column; gap:8px; flex:1; min-width:0; margin-top:2px;">
+                              ${appDoneFeats.length ? `
+                                <div>
+                                  <div class="wa-org-group-hdr" style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${ORG_ICON_DONE}<span>Tính năng đang chạy</span></div>
+                                  <div class="wa-org-group-items">
+                                    ${appDoneFeats.map(renderAppMod).join('')}
+                                  </div>
+                                </div>
+                              ` : ''}
+                              ${appPlanFeats.length ? `
+                                <div style="${appDoneFeats.length ? 'padding-top:6px; border-top:1px dashed #e2e8f0;' : ''}">
+                                  <div class="wa-org-group-hdr" style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${ORG_ICON_PLAN}<span>${appDoneFeats.length ? 'Kế hoạch mở rộng' : 'Kế hoạch &amp; Gold'}</span></div>
+                                  <div class="wa-org-group-items">
+                                    ${appPlanFeats.map(renderAppMod).join('')}
+                                  </div>
+                                </div>
+                              ` : ''}
+                            </div>
+                          `;
+                        })()}
                       </div>
                     </div>
                   </div>
@@ -12868,6 +12898,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                 const featureRecords = (Array.isArray(ind.featureRecords) && ind.featureRecords.length)
                   ? ind.featureRecords
                   : ((defaultInd && Array.isArray(defaultInd.featureRecords) && defaultInd.featureRecords.length) ? defaultInd.featureRecords : []);
+                const sidebarGroups = (Array.isArray(ind.sidebarGroups) && ind.sidebarGroups.length)
+                  ? ind.sidebarGroups
+                  : ((defaultInd && Array.isArray(defaultInd.sidebarGroups) && defaultInd.sidebarGroups.length) ? defaultInd.sidebarGroups : []);
                 const doneRecords = featureRecords.length
                   ? featureRecords.filter((r) => r && r.status === 'done')
                   : (Array.isArray(ind.doneFeatures) ? ind.doneFeatures.map((name, idx) => ({ moduleId: `core_${idx + 1}`, name, status: 'done', kind: 'core' })) : []);
@@ -12882,10 +12915,38 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                         <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#d97706'}; font-weight:700; text-decoration:none;">${isReady ? 'Mở xem ↗' : 'Kế hoạch'}</a>
                       </div>
                       <div class="wa-org-title" title="${escapeHtml(ind.name)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(ind.name)}</div>
-                      <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0;">
-                        <div style="display:flex; flex-direction:column; gap:2px; flex:1; min-width:0;">
-                          ${doneRecords.map((rec) => `<div data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(`${rec.moduleId || ''} • Đã có trong Core`)}" style="font-size:11.5px; font-weight:600; color:#059669; line-height:1.4;">${escapeHtml(rec.name)}</div>`).join('')}
-                          ${planRecords.map((rec) => `<div data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(`${rec.moduleId || ''} • Kế hoạch mở rộng`)}" style="font-size:11.5px; font-weight:600; color:#d97706; line-height:1.4;">${escapeHtml(rec.name)}</div>`).join('')}
+                      <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0;">
+                        <div style="display:flex; flex-direction:column; gap:8px; flex:1; min-width:0;">
+                          ${sidebarGroups.length ? sidebarGroups.map((grp, gIdx) => `
+                            <div style="${gIdx > 0 ? 'padding-top:6px; border-top:1px dashed #e2e8f0;' : ''}">
+                              <div class="wa-org-group-hdr" style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${escapeHtml(grp.groupName)}</div>
+                              <div class="wa-org-group-items">
+                                ${(Array.isArray(grp.items) ? grp.items : []).map((rec) => {
+                                  const isDoneRec = rec && rec.status === 'done';
+                                  const recColor = isDoneRec ? '#059669' : '#d97706';
+                                  const recTip = `${rec.moduleId || ''} • ${isDoneRec ? 'Đã có trong Core' : 'Kế hoạch mở rộng'}`;
+                                  return `<div data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(recTip)}" style="font-size:11.5px; font-weight:600; color:${recColor}; line-height:1.4; margin-bottom:2px;">${escapeHtml(rec.name)}</div>`;
+                                }).join('')}
+                              </div>
+                            </div>
+                          `).join('') : `
+                            ${doneRecords.length ? `
+                              <div>
+                                <div class="wa-org-group-hdr" style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;"><span>Đã có trong Core</span></div>
+                                <div class="wa-org-group-items">
+                                  ${doneRecords.map((rec) => `<div data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(`${rec.moduleId || ''} • Đã có trong Core`)}" style="font-size:11.5px; font-weight:600; color:#059669; line-height:1.4; margin-bottom:2px;">${escapeHtml(rec.name)}</div>`).join('')}
+                                </div>
+                              </div>
+                            ` : ''}
+                            ${planRecords.length ? `
+                              <div style="${doneRecords.length ? 'padding-top:6px; border-top:1px dashed #e2e8f0;' : ''}">
+                                <div class="wa-org-group-hdr" style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;"><span>Kế hoạch mở rộng</span></div>
+                                <div class="wa-org-group-items">
+                                  ${planRecords.map((rec) => `<div data-module-id="${escapeHtml(rec.moduleId || '')}" title="${escapeHtml(`${rec.moduleId || ''} • Kế hoạch mở rộng`)}" style="font-size:11.5px; font-weight:600; color:#d97706; line-height:1.4; margin-bottom:2px;">${escapeHtml(rec.name)}</div>`).join('')}
+                                </div>
+                              </div>
+                            ` : ''}
+                          `}
                         </div>
                         <div class="wa-org-l2-body" style="padding-top: 6px; border-top: 1px solid #f1f5f9; margin-top: 4px;">
                           ${l2List.length > 0
@@ -12930,12 +12991,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                       <div class="wa-org-sublist" style="margin-top:9px; padding-top:9px; border-top:1px dashed #e2e8f0; display:flex; flex-direction:column; gap:8px; flex:1; min-width:0;">
                         ${dept.coreGroups.map((cg) => `
                           <div>
-                            <div style="font-size:13.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${escapeHtml(cg.groupName)}</div>
-                            ${cg.modules.map((mod) => `
-                              <div data-module-id="${escapeHtml(mod.moduleId || '')}" title="${escapeHtml(`${mod.moduleId || ''} • ${mod.done ? 'Đã có trong Core' : 'Kế hoạch ERP'}`)}" style="font-size:11.5px; font-weight:600; color:${mod.done ? '#059669' : '#d97706'}; line-height:1.4; margin-bottom:2px;">
-                                ${escapeHtml(mod.name)}
-                              </div>
-                            `).join('')}
+                            <div class="wa-org-group-hdr" style="font-size:13.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${ORG_ICON_DEPT}<span>${escapeHtml(cg.groupName)}</span></div>
+                            <div class="wa-org-group-items">
+                              ${cg.modules.map((mod) => `
+                                <div data-module-id="${escapeHtml(mod.moduleId || '')}" title="${escapeHtml(`${mod.moduleId || ''} • ${mod.done ? 'Đã có trong Core' : 'Kế hoạch ERP'}`)}" style="font-size:11.5px; font-weight:600; color:${mod.done ? '#059669' : '#d97706'}; line-height:1.4; margin-bottom:2px;">
+                                  ${escapeHtml(mod.name)}
+                                </div>
+                              `).join('')}
+                            </div>
                           </div>
                         `).join('')}
                         ${dept.industryToggles && dept.industryToggles.length ? (() => {
@@ -12954,12 +13017,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                             <div style="padding-top:6px; border-top:1px dashed #e2e8f0; margin-top:auto; display:flex; flex-direction:column; gap:8px;">
                               ${indToggleGroups.map((ig) => `
                                 <div>
-                                  <div style="font-size:13.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${escapeHtml(ig.groupName)}</div>
-                                  ${ig.modules.map((tg) => `
-                                    <div data-module-id="${escapeHtml(tg.moduleId || '')}" title="${escapeHtml(`${tg.moduleId || ''} • ${tg.done ? 'Đã có trong Core' : 'Kế hoạch ERP'}`)}" style="font-size:11.5px; font-weight:600; color:${tg.done ? '#059669' : '#d97706'}; line-height:1.4; margin-bottom:2px;">
-                                      ${escapeHtml(tg.name)}
-                                    </div>
-                                  `).join('')}
+                                  <div class="wa-org-group-hdr" style="font-size:13.5px; font-weight:700; color:#0f172a; margin-bottom:3px; line-height:1.3;">${ORG_ICON_PLAN}<span>${escapeHtml(ig.groupName)}</span></div>
+                                  <div class="wa-org-group-items">
+                                    ${ig.modules.map((tg) => `
+                                      <div data-module-id="${escapeHtml(tg.moduleId || '')}" title="${escapeHtml(`${tg.moduleId || ''} • ${tg.done ? 'Đã có trong Core' : 'Kế hoạch ERP'}`)}" style="font-size:11.5px; font-weight:600; color:${tg.done ? '#059669' : '#d97706'}; line-height:1.4; margin-bottom:2px;">
+                                        ${escapeHtml(tg.name)}
+                                      </div>
+                                    `).join('')}
+                                  </div>
                                 </div>
                               `).join('')}
                             </div>
@@ -14323,18 +14388,69 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
 
+  const TICKET_CATEGORY_META = {
+    bug_save_load: { label: 'Lỗi không lưu / treo tải', bg: '#fef2f2', color: '#dc2626', border: '#fecaca' },
+    bug_data_sync: { label: 'Lệch số / lệch kho', bg: '#fff7ed', color: '#ea580c', border: '#fed7aa' },
+    bug_shipping: { label: 'Lỗi kết nối ĐVVC', bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
+    feature_feedback: { label: 'Đánh giá tuần & Góp ý', bg: '#ecfdf5', color: '#059669', border: '#a7f3d0' },
+    general: { label: 'Hỗ trợ khác', bg: '#f8fafc', color: '#475569', border: '#e2e8f0' },
+  };
+
+  function parseTicketCategory(ticket) {
+    const rawSubject = String(ticket?.subject || '').trim();
+    const rawKey = String(ticket?.ticketCategory || '').trim().toLowerCase();
+    const prefixMatch = rawSubject.match(/^\[([^\]]+)\]\s*(.*)$/);
+    const prefixLabel = prefixMatch ? prefixMatch[1].trim() : '';
+    const cleanSubject = (prefixMatch ? prefixMatch[2].trim() : rawSubject) || rawSubject || 'Ticket hỗ trợ';
+
+    let key = TICKET_CATEGORY_META[rawKey] ? rawKey : '';
+    if (!key && prefixLabel) {
+      const lowerPrefix = prefixLabel.toLowerCase();
+      if (lowerPrefix.includes('không lưu') || lowerPrefix.includes('treo')) key = 'bug_save_load';
+      else if (lowerPrefix.includes('lệch số') || lowerPrefix.includes('lệch kho')) key = 'bug_data_sync';
+      else if (lowerPrefix.includes('đvvc') || lowerPrefix.includes('vận chuyển') || lowerPrefix.includes('viettel')) key = 'bug_shipping';
+      else if (lowerPrefix.includes('góp ý') || lowerPrefix.includes('đánh giá') || lowerPrefix.includes('cải tiến')) key = 'feature_feedback';
+    }
+    if (!key) key = 'general';
+    const meta = TICKET_CATEGORY_META[key] || TICKET_CATEGORY_META.general;
+    return {
+      key,
+      label: prefixLabel || meta.label,
+      cleanSubject,
+      bg: meta.bg,
+      color: meta.color,
+      border: meta.border,
+    };
+  }
+
+  function getTicketStatusMeta(status) {
+    const s = String(status || 'Mới tiếp nhận').trim();
+    if (s === 'Đã hoàn tất' || s === 'Đã xong') {
+      return { raw: s, label: 'Đã xong', text: '#047857', dot: '#10b981', bg: '#ecfdf5', border: '#a7f3d0' };
+    }
+    if (s === 'Đang xử lý') {
+      return { raw: s, label: 'Đang xử lý', text: '#0369a1', dot: '#0ea5e9', bg: '#f0f9ff', border: '#bae6fd' };
+    }
+    return { raw: s, label: 'Mới', text: '#b45309', dot: '#f59e0b', bg: '#fffbeb', border: '#fde68a' };
+  }
+
   function renderSupportTicketsTable() {
     const body = document.getElementById('waTicketsBody');
     const sumEl = document.getElementById('waTicketCountSummary');
     if (!body) return;
     const kw = (document.getElementById('waTicketSearchInput')?.value || '').trim().toLowerCase();
     const stFilter = document.getElementById('waTicketStatusFilter')?.value || 'ALL';
+    const catFilter = document.getElementById('waTicketCategoryFilter')?.value || 'ALL';
 
     const filtered = cachedSupportTickets.filter((t) => {
       if (stFilter === 'PENDING') {
         if (!(t.unreadByAdmin === true || t.status === 'Mới tiếp nhận')) return false;
       } else if (stFilter !== 'ALL') {
         if (t.status !== stFilter) return false;
+      }
+      if (catFilter !== 'ALL') {
+        const catInfo = parseTicketCategory(t);
+        if (catInfo.key !== catFilter) return false;
       }
       if (!kw) return true;
       return (
@@ -14343,7 +14459,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         String(t.shopName || '').toLowerCase().includes(kw) ||
         String(t.shopCode || '').toLowerCase().includes(kw) ||
         String(t.contactPhone || '').toLowerCase().includes(kw) ||
-        String(t.contactEmail || '').toLowerCase().includes(kw)
+        String(t.contactEmail || '').toLowerCase().includes(kw) ||
+        String(t.currentHost || '').toLowerCase().includes(kw)
       );
     });
 
@@ -14355,46 +14472,48 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
 
     if (!filtered.length) {
-      body.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:24px; color:#64748b;">Chưa có Ticket hỗ trợ nào phù hợp bộ lọc.</td></tr>';
+      body.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:28px; color:#64748b;">Chưa có Ticket hỗ trợ nào phù hợp bộ lọc.</td></tr>';
       return;
     }
 
     body.innerHTML = filtered.map((t) => {
       const msgs = Array.isArray(t.messages) ? t.messages : [];
       const lastMsg = msgs[msgs.length - 1] || {};
-      const stColor = t.status === 'Đã hoàn tất'
-        ? { text: '#059669', dot: '#10b981' }
-        : t.status === 'Đang xử lý'
-          ? { text: '#0284c7', dot: '#0ea5e9' }
-          : { text: '#d97706', dot: '#f59e0b' };
+      const stMeta = getTicketStatusMeta(t.status);
+      const catInfo = parseTicketCategory(t);
       const shopTitle = [t.shopCode, t.shopName].filter(Boolean).join(' — ') || 'Cửa hàng';
       const contactLine = [formatAdminUserIdentity(t.contactPhone || ''), formatAdminUserIdentity(t.contactEmail || '')].filter(Boolean).join(' • ') || t.uid;
+      const metaBits = [t.appVersion, t.currentHost].filter(Boolean).join(' • ');
       return `
         <tr>
-          <td style="white-space:nowrap;">
-            <div class="font-mono" style="font-weight:700; color:#0f172a; font-size:0.82rem;">${escapeHtml(t.id)}</div>
-            <div style="font-size:0.74rem; color:#64748b; margin-top:2px;">${escapeHtml(formatTicketMs(t.lastMessageAtMs))}</div>
+          <td style="white-space:nowrap; vertical-align:top;">
+            <div class="font-mono wa-ticket-row-title" style="font-weight:700;">${escapeHtml(t.id)}</div>
+            <div class="wa-ticket-row-meta" style="font-size:0.73rem; margin-top:2px;">${escapeHtml(formatTicketMs(t.lastMessageAtMs))}</div>
           </td>
-          <td style="min-width:180px; max-width:250px;">
-            <div style="font-weight:600; color:#0f172a; font-size:0.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(shopTitle)}</div>
-            <div style="font-size:0.74rem; color:#64748b; word-break:break-word;">${escapeHtml(contactLine)}${t.appVersion ? ` • ${escapeHtml(t.appVersion)}` : ''}</div>
+          <td style="min-width:180px; max-width:250px; vertical-align:top;">
+            <div class="wa-ticket-row-title" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(shopTitle)}</div>
+            <div class="wa-ticket-row-sub" style="font-size:0.74rem; word-break:break-word; margin-top:2px;">${escapeHtml(contactLine)}</div>
+            ${metaBits ? `<div class="wa-ticket-row-meta" style="font-size:0.71rem; margin-top:2px;">${escapeHtml(metaBits)}</div>` : ''}
           </td>
-          <td style="max-width:340px;">
-            <div style="font-weight:600; color:#0f172a; font-size:0.82rem; word-break:break-word;">
-              ${escapeHtml(t.subject || '-')}
-              ${t.unreadByAdmin ? '<span style="margin-left:6px; font-size:0.70rem; font-weight:700; color:#dc2626;">• Mới</span>' : ''}
+          <td style="max-width:360px; vertical-align:top;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+              <span class="wa-ticket-cat-pill" style="background:${catInfo.bg}; color:${catInfo.color}; border-color:${catInfo.border};">${escapeHtml(catInfo.label)}</span>
+              ${t.unreadByAdmin ? '<span style="font-size:0.70rem; font-weight:700; color:#dc2626;">• Chưa đọc</span>' : ''}
             </div>
-            <div style="font-size:0.76rem; color:#475569; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+            <div class="wa-ticket-row-title" style="word-break:break-word;">
+              ${escapeHtml(catInfo.cleanSubject)}
+            </div>
+            <div class="wa-ticket-row-sub" style="font-size:0.76rem; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
               ${lastMsg.senderRole === 'admin' ? 'CSKH: ' : 'Khách: '}${escapeHtml(lastMsg.text || '-')}
             </div>
           </td>
-          <td style="white-space:nowrap;">
-            <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${stColor.text};">
-              <span class="wa-status-dot" style="background:${stColor.dot};"></span>
-              ${escapeHtml(t.status || 'Mới tiếp nhận')}
+          <td style="white-space:nowrap; vertical-align:top;">
+            <span class="wa-ticket-status-pill" style="color:${stMeta.text}; background:${stMeta.bg}; border-color:${stMeta.border};" title="${escapeHtml(stMeta.raw)}">
+              <span class="wa-status-dot" style="background:${stMeta.dot};"></span>
+              ${escapeHtml(stMeta.label)}
             </span>
           </td>
-          <td style="text-align:right; white-space:nowrap;">
+          <td style="text-align:right; white-space:nowrap; vertical-align:top;">
             <button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-open-ticket" data-id="${escapeHtml(t.id)}">Mở hội thoại</button>
           </td>
         </tr>
@@ -14407,24 +14526,20 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (!wrap || !ticket) return;
     const msgs = Array.isArray(ticket.messages) ? ticket.messages : [];
     if (!msgs.length) {
-      wrap.innerHTML = '<div style="text-align:center; padding:24px; color:#64748b; font-size:0.82rem;">Chưa có tin nhắn nào.</div>';
+      wrap.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b; font-size:0.82rem;">Chưa có tin nhắn nào trong hội thoại này.</div>';
       return;
     }
     wrap.innerHTML = msgs.map((m) => {
       const isAdminMsg = m.senderRole === 'admin';
       return `
         <div style="display:flex; flex-direction:column; align-items:${isAdminMsg ? 'flex-end' : 'flex-start'};">
-          <div style="max-width:85%; padding:10px 12px; border-radius:10px; font-size:0.82rem; line-height:1.45; white-space:pre-line; word-break:break-word; ${
-            isAdminMsg
-              ? 'background:#059669; color:#ffffff;'
-              : 'background:#f8fafc; border:1px solid #e2e8f0; color:#0f172a;'
-          }">
-            <div style="font-size:0.70rem; font-weight:700; margin-bottom:3px; opacity:${isAdminMsg ? '0.9' : '0.8'};">
-              ${escapeHtml(m.senderName || (isAdminMsg ? 'CSKH File Đi Làm' : 'Khách hàng'))}
+          <div class="wa-ticket-msg-bubble${isAdminMsg ? ' is-admin' : ''}">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:0.71rem; font-weight:700; margin-bottom:4px;">
+              <span class="wa-ticket-msg-sender">${escapeHtml(m.senderName || (isAdminMsg ? 'CSKH File Đi Làm' : 'Khách hàng'))}</span>
+              <span class="wa-ticket-msg-time">${escapeHtml(formatTicketMs(m.createdAtMs))}</span>
             </div>
             <div>${escapeHtml(m.text || '')}</div>
           </div>
-          <span style="font-size:0.70rem; color:#64748b; margin-top:3px;">${escapeHtml(formatTicketMs(m.createdAtMs))}</span>
         </div>
       `;
     }).join('');
@@ -14435,20 +14550,50 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const ticket = cachedSupportTickets.find((t) => t.id === ticketId);
     const drawer = document.getElementById('waTicketDrawer');
     if (!ticket || !drawer) return;
+    const catInfo = parseTicketCategory(ticket);
+    const stMeta = getTicketStatusMeta(ticket.status);
+
     document.getElementById('waTicketDrawerId').value = ticket.id;
-    document.getElementById('waTicketDrawerTitle').textContent = `${ticket.id} — ${ticket.subject || 'Hỗ trợ'}`;
+    const codeBadgeEl = document.getElementById('waTicketDrawerCodeBadge');
+    if (codeBadgeEl) codeBadgeEl.textContent = ticket.id;
+
+    const catBadgeEl = document.getElementById('waTicketDrawerCategoryBadge');
+    if (catBadgeEl) {
+      catBadgeEl.textContent = catInfo.label;
+      catBadgeEl.style.display = 'inline-flex';
+      catBadgeEl.style.background = catInfo.bg;
+      catBadgeEl.style.color = catInfo.color;
+      catBadgeEl.style.borderColor = catInfo.border;
+    }
+
+    const stBadgeEl = document.getElementById('waTicketDrawerStatusBadge');
+    if (stBadgeEl) {
+      stBadgeEl.innerHTML = `<span class="wa-status-dot" style="background:${stMeta.dot};"></span><span>${escapeHtml(stMeta.label)}</span>`;
+      stBadgeEl.style.display = 'inline-flex';
+      stBadgeEl.style.color = stMeta.text;
+      stBadgeEl.style.background = stMeta.bg;
+      stBadgeEl.style.borderColor = stMeta.border;
+    }
+
+    document.getElementById('waTicketDrawerTitle').textContent = catInfo.cleanSubject;
     document.getElementById('waTicketDrawerSub').textContent =
-      [ticket.shopCode, ticket.shopName, ticket.appVersion].filter(Boolean).join(' • ') || ticket.uid;
+      [ticket.shopCode, ticket.shopName, ticket.appVersion, ticket.currentHost].filter(Boolean).join(' • ') || ticket.uid;
+
     const ctxEl = document.getElementById('waTicketShopContext');
     if (ctxEl) {
-      ctxEl.innerHTML = [
-        ticket.shopName ? `<b>Shop:</b> ${escapeHtml(ticket.shopName)}` : '',
-        ticket.shopCode ? `<b>Mã:</b> <span class="font-mono">${escapeHtml(ticket.shopCode)}</span>` : '',
-        ticket.contactPhone ? `<b>SĐT:</b> ${escapeHtml(formatAdminUserIdentity(ticket.contactPhone))}` : '',
-        ticket.contactEmail ? `<b>Email:</b> ${escapeHtml(formatAdminUserIdentity(ticket.contactEmail))}` : '',
-        ticket.roleMode ? `<b>Vai trò:</b> ${escapeHtml(ticket.roleMode)}` : '',
-        ticket.appVersion ? `<b>Phiên bản:</b> ${escapeHtml(ticket.appVersion)}` : '',
-      ].filter(Boolean).join(' &bull; ');
+      const cleanPhone = normalizePhoneNumber(ticket.contactPhone || '') || String(ticket.contactPhone || '').replace(/\D/g, '');
+      const chips = [
+        ticket.shopCode ? `<span class="wa-ticket-meta-chip"><b>Mã shop:</b> <span class="font-mono">${escapeHtml(ticket.shopCode)}</span></span>` : '',
+        ticket.shopName ? `<span class="wa-ticket-meta-chip"><b>Cửa hàng:</b> ${escapeHtml(ticket.shopName)}</span>` : '',
+        ticket.contactPhone
+          ? `<span class="wa-ticket-meta-chip"><b>SĐT:</b> <a href="tel:${escapeHtml(cleanPhone)}" class="wa-ticket-phone-link">${escapeHtml(formatAdminUserIdentity(ticket.contactPhone))}</a>${cleanPhone ? ` <a href="https://zalo.me/${escapeHtml(cleanPhone)}" target="_blank" rel="noopener noreferrer" class="wa-ticket-zalo-link">Zalo</a>` : ''}</span>`
+          : '',
+        ticket.contactEmail ? `<span class="wa-ticket-meta-chip"><b>Email:</b> ${escapeHtml(formatAdminUserIdentity(ticket.contactEmail))}</span>` : '',
+        ticket.roleMode ? `<span class="wa-ticket-meta-chip"><b>Vai trò:</b> ${escapeHtml(ticket.roleMode)}</span>` : '',
+        ticket.appVersion ? `<span class="wa-ticket-meta-chip"><b>Phiên bản:</b> ${escapeHtml(ticket.appVersion)}</span>` : '',
+        ticket.currentHost ? `<span class="wa-ticket-meta-chip"><b>Nguồn:</b> ${escapeHtml(ticket.currentHost)}</span>` : '',
+      ].filter(Boolean);
+      ctxEl.innerHTML = chips.join('');
     }
     const statusSel = document.getElementById('waTicketDetailStatus');
     if (statusSel) {
@@ -14622,7 +14767,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       cachedNewFeedbackCount = newFbCount;
       cachedNewSupportReqCount = newSupportCount;
       updateSidebarFeedbackBadge();
-      ['waTicketStatusFilter'].forEach((id) => syncSaasSelect(document.getElementById(id)));
+      ['waTicketStatusFilter', 'waTicketCategoryFilter'].forEach((id) => syncSaasSelect(document.getElementById(id)));
       renderSupportTicketsTable();
       if (fbSummaryEl) {
         fbSummaryEl.textContent = `${fbRows.length} phản hồi (${newFbCount} mới)`;
@@ -15274,8 +15419,20 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   if (btnRefreshEntitlements) btnRefreshEntitlements.addEventListener('click', loadWebAppEntitlementsTab);
   if (btnRefreshFeedback) btnRefreshFeedback.addEventListener('click', loadWebAppFeedbackTab);
   document.getElementById('waTicketSearchInput')?.addEventListener('input', renderSupportTicketsTable);
+  document.getElementById('waTicketCategoryFilter')?.addEventListener('change', renderSupportTicketsTable);
   document.getElementById('waTicketStatusFilter')?.addEventListener('change', renderSupportTicketsTable);
   document.getElementById('btnCloseWaTicketDrawer')?.addEventListener('click', closeWaTicketDrawer);
+  document.getElementById('waTicketDrawer')?.addEventListener('click', (ev) => {
+    if (ev.target && ev.target.id === 'waTicketDrawer') closeWaTicketDrawer();
+  });
+  document.getElementById('waTicketQuickReplies')?.addEventListener('click', (ev) => {
+    const tplBtn = ev.target.closest('.wa-ticket-tpl-btn');
+    if (!tplBtn) return;
+    const inputEl = document.getElementById('waTicketReplyInput');
+    if (!inputEl) return;
+    inputEl.value = tplBtn.dataset.tpl || '';
+    inputEl.focus();
+  });
   document.getElementById('btnUpdateWaTicketStatus')?.addEventListener('click', async () => {
     if (typeof firebase === 'undefined' || !firebase.firestore) return;
     const ticketId = document.getElementById('waTicketDrawerId')?.value;
@@ -15288,6 +15445,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       });
       const idx = cachedSupportTickets.findIndex((t) => t.id === ticketId);
       if (idx >= 0) cachedSupportTickets[idx] = { ...cachedSupportTickets[idx], status: nextStatus };
+      const stMeta = getTicketStatusMeta(nextStatus);
+      const stBadgeEl = document.getElementById('waTicketDrawerStatusBadge');
+      if (stBadgeEl) {
+        stBadgeEl.innerHTML = `<span class="wa-status-dot" style="background:${stMeta.dot};"></span><span>${escapeHtml(stMeta.label)}</span>`;
+        stBadgeEl.style.color = stMeta.text;
+        stBadgeEl.style.background = stMeta.bg;
+        stBadgeEl.style.borderColor = stMeta.border;
+      }
       updateSidebarFeedbackBadge();
       renderSupportTicketsTable();
       if (typeof showToast === 'function') showToast(`Đã cập nhật ${ticketId} → ${nextStatus}`);

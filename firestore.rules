@@ -50,8 +50,8 @@ rules_version = '2';
 //       Read: Owner or active workspace member. Create/Update/Delete: Owner only (or Admin SDK).
 //   - webapp_workspaces/{workspaceId}/sessions/{sessionId}: Active device sessions.
 //       Fields: id, uid, deviceId, deviceLabel, email, role, revoked, status,
-//               lastActiveMs, lastActiveStr, userAgent, platform, revokedBy,
-//               createdAt, updatedAt, revokedAt (<= 20 keys total).
+//               lastActiveMs, lastActiveStr, userAgent, platform, originHost,
+//               revokedBy, createdAt, updatedAt, revokedAt (<= 20 keys total).
 //       Read: Owner or active workspace member.
 //       Create: Owner, or active member with request.resource.data.uid == request.auth.uid.
 //       Update: Owner, or active member with resource.data.uid == request.auth.uid (uid immutable).
@@ -77,7 +77,8 @@ rules_version = '2';
 //       Read/Update/Delete: admin only; Create: denied (server-written only).
 //   - webapp_support_tickets/{ticketId}: 2-way customer support tickets (ID = ^TCK-\d{6}$).
 //       Fields: id, uid (immutable), wsId (immutable), shopCode, shopName, contactPhone, contactEmail,
-//               roleMode, appVersion, subject (1..240), status ('Mới tiếp nhận'|'Đang xử lý'|'Đã hoàn tất'),
+//               roleMode, appVersion, ticketCategory, currentHost, subject (1..240),
+//               status ('Mới tiếp nhận'|'Đang xử lý'|'Đã hoàn tất'),
 //               messages (list 1..100), lastMessageAtMs (int), lastSenderRole ('customer'|'admin'),
 //               unreadByAdmin (bool), unreadByCustomer (bool), createdAt (immutable), updatedAt.
 //       Read: Admin or ticket uid / active workspace member.
@@ -395,7 +396,7 @@ service cloud.firestore {
              hasOnlyAllowedFields([
                'id', 'uid', 'deviceId', 'deviceLabel', 'email', 'role',
                'revoked', 'status', 'lastActiveMs', 'lastActiveStr',
-               'userAgent', 'platform', 'createdAt', 'updatedAt',
+               'userAgent', 'platform', 'originHost', 'createdAt', 'updatedAt',
                'revokedAt', 'revokedBy'
              ]) &&
              (!('id' in data) || (data.id is string && data.id.size() > 0 && data.id.size() <= 128)) &&
@@ -410,6 +411,7 @@ service cloud.firestore {
              (!('lastActiveStr' in data) || (data.lastActiveStr is string && data.lastActiveStr.size() <= 60)) &&
              (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 300)) &&
              (!('platform' in data) || (data.platform is string && data.platform.size() <= 60)) &&
+             (!('originHost' in data) || (data.originHost is string && data.originHost.size() <= 120)) &&
              (!('revokedBy' in data) || (data.revokedBy is string && data.revokedBy.size() <= 128)) &&
              (!('createdAt' in data) || data.createdAt is timestamp) &&
              (!('updatedAt' in data) || data.updatedAt is timestamp) &&
@@ -546,6 +548,7 @@ service cloud.firestore {
              hasOnlyAllowedFields([
                'id', 'uid', 'wsId', 'shopCode', 'shopName',
                'contactPhone', 'contactEmail', 'roleMode', 'appVersion',
+               'ticketCategory', 'currentHost',
                'subject', 'status', 'messages', 'lastMessageAtMs',
                'lastSenderRole', 'unreadByAdmin', 'unreadByCustomer',
                'createdAt', 'updatedAt'
@@ -560,6 +563,8 @@ service cloud.firestore {
              (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 150)) &&
              (!('roleMode' in data) || (data.roleMode is string && data.roleMode in ['owner', 'manager', 'staff', 'guest'])) &&
              (!('appVersion' in data) || (data.appVersion is string && data.appVersion.size() <= 32)) &&
+             (!('ticketCategory' in data) || (data.ticketCategory is string && data.ticketCategory.size() <= 64)) &&
+             (!('currentHost' in data) || (data.currentHost is string && data.currentHost.size() <= 120)) &&
              data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240 &&
              data.status is string && data.status in ['Mới tiếp nhận', 'Đang xử lý', 'Đã hoàn tất'] &&
              data.messages is list && data.messages.size() >= 1 && data.messages.size() <= 100 &&

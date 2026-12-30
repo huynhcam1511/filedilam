@@ -1,3 +1,10 @@
+import {
+  INDUSTRY_CATEGORIES_L1,
+  INDUSTRY_CATALOG_L2,
+  INDUSTRY_PRESETS,
+  resolveIndustryPreset,
+} from './industryPresets.js';
+
 const s = (id, name, primary, text = primary) => ({
   id,
   name,
@@ -614,4 +621,43 @@ export function getProductVisual(product) {
     bg: 'bg-slate-100',
     text: 'text-slate-600',
   };
+}
+
+export function isGenericOrOtherPresetShopName(name, industryId = '', allDefaultNames = []) {
+  const clean = String(name || '').trim();
+  if (!clean) return true;
+  const lower = clean.toLowerCase();
+  if (lower === 'cửa hàng của tôi') return true;
+
+  const hasIndustry = String(industryId || '').trim().length > 0;
+  const currentPreset = hasIndustry ? resolveIndustryPreset(industryId) : null;
+  const currentPresetId = currentPreset?.id || '';
+  const currentDefaultLower = String(currentPreset?.defaultShopName || '').trim().toLowerCase();
+
+  if (lower === 'tiệm cà phê & bánh' && currentPresetId !== 'retail_fnb') {
+    return true;
+  }
+
+  if (currentDefaultLower && lower === currentDefaultLower) {
+    return false;
+  }
+
+  const defaultNamesSet = new Set();
+  const addDefaultName = (val) => {
+    const normalized = String(val || '').trim().toLowerCase();
+    if (normalized) defaultNamesSet.add(normalized);
+  };
+
+  if (Array.isArray(allDefaultNames) && allDefaultNames.length > 0) {
+    allDefaultNames.forEach(addDefaultName);
+  }
+  INDUSTRY_CATEGORIES_L1.forEach((p) => addDefaultName(p?.defaultShopName));
+  INDUSTRY_CATALOG_L2.forEach((p) => addDefaultName(p?.defaultShopName));
+  Object.values(INDUSTRY_PRESETS).forEach((p) => addDefaultName(p?.defaultShopName));
+
+  if (currentDefaultLower) {
+    defaultNamesSet.delete(currentDefaultLower);
+  }
+
+  return defaultNamesSet.has(lower);
 }

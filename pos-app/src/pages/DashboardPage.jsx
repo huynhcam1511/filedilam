@@ -15,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { darkenHex, getShopTheme } from '../services/shopTheme';
-import { evaluateStoreSetup } from '../services/setupProgress';
+import { evaluatePosPasscodeSetup, evaluateStoreSetup } from '../services/setupProgress';
 import {
   buildTimeSeries,
   buildUsageMeters,
@@ -167,6 +167,7 @@ export default function DashboardPage({
   auditLogs = [],
   workspace = null,
   wsId = '',
+  roleMode = 'owner',
   shopBrand,
   securityConfig = null,
   preset,
@@ -193,6 +194,10 @@ export default function DashboardPage({
   const secondaryTheme = useMemo(
     () => getShopTheme(shopBrand?.secondaryThemeId || 'amber'),
     [shopBrand?.secondaryThemeId]
+  );
+  const tertiaryTheme = useMemo(
+    () => getShopTheme(shopBrand?.tertiaryThemeId || 'teal'),
+    [shopBrand?.tertiaryThemeId]
   );
 
   // Anchor "Kết quả hôm nay" cleanly to today if data exists today, else latest dataset date
@@ -483,9 +488,20 @@ export default function DashboardPage({
   const showCodDebtDueAlert = workspace?.notificationSettings?.codDebtDueAlert !== false;
 
   // Quick setup progress
+  const resolvedSecConfig = useMemo(
+    () => workspace?.securityConfig || securityConfig || null,
+    [workspace?.securityConfig, securityConfig]
+  );
   const setupProgress = useMemo(
-    () => evaluateStoreSetup({ workspace, shopBrand, products, staffList, orders, securityConfig }),
-    [workspace, shopBrand, products, staffList, orders, securityConfig]
+    () => evaluateStoreSetup({ workspace, shopBrand, products, staffList, orders, securityConfig: resolvedSecConfig }),
+    [workspace, shopBrand, products, staffList, orders, resolvedSecConfig]
+  );
+  const posPasscodeMeta = useMemo(
+    () => evaluatePosPasscodeSetup(resolvedSecConfig),
+    [resolvedSecConfig]
+  );
+  const isPasscodeConfigured = Boolean(
+    setupProgress?.passcodeConfigured || posPasscodeMeta?.configured
   );
 
   // Usage meters (shown in place of Khởi tạo nhanh when setupProgress reaches 5/5)
@@ -668,8 +684,13 @@ export default function DashboardPage({
     typeof document !== 'undefined'
       ? getComputedStyle(document.documentElement).getPropertyValue('--fdl-secondary').trim()
       : '';
+  const domAccent =
+    typeof document !== 'undefined'
+      ? getComputedStyle(document.documentElement).getPropertyValue('--fdl-accent').trim()
+      : '';
   const primaryColor = domPrimary || activeTheme?.primary || '#334155';
   const secondaryColor = domSecondary || secondaryTheme?.primary || '#d97706';
+  const accentColor = domAccent || tertiaryTheme?.primary || '#334155';
   const primaryHoverColor = darkenHex(primaryColor, 0.15);
 
   const revenueBarOption = useMemo(() => {
@@ -791,11 +812,11 @@ export default function DashboardPage({
         name: 'Chi phí',
         type: 'bar',
         barMaxWidth: 20,
-        itemStyle: { color: '#cbd5e1', borderRadius: [4, 4, 0, 0] },
+        itemStyle: { color: accentColor, borderRadius: [4, 4, 0, 0] },
         data: chartSeries.map((d) => d.exp),
       },
     ],
-  }), [chartSeries, secondaryColor, primaryColor]);
+  }), [chartSeries, secondaryColor, primaryColor, accentColor]);
 
   // Secondary Chart 2: Smooth Area Line Dòng tiền (Tiền vào vs Tiền ra)
   const waterfallOption = useMemo(() => ({
@@ -923,9 +944,9 @@ export default function DashboardPage({
       buildExpensePieOption(
         expenseBreakdown,
         'Chưa có phát sinh chi phí trong kỳ',
-        [primaryColor, secondaryColor, '#475569', '#94a3b8', '#cbd5e1']
+        [primaryColor, secondaryColor, accentColor, '#64748b', '#cbd5e1']
       ),
-    [expenseBreakdown, primaryColor, secondaryColor]
+    [expenseBreakdown, primaryColor, secondaryColor, accentColor]
   );
 
   const expenseDetailChartOption = useMemo(
@@ -933,9 +954,9 @@ export default function DashboardPage({
       buildExpensePieOption(
         expenseDetailBreakdown,
         'Chưa có chi tiết khoản chi trong kỳ',
-        ['#0f766e', '#d97706', '#2563eb', '#64748b', '#cbd5e1']
+        [primaryColor, secondaryColor, accentColor, '#64748b', '#cbd5e1']
       ),
-    [expenseDetailBreakdown]
+    [expenseDetailBreakdown, primaryColor, secondaryColor, accentColor]
   );
 
   const activeChartOption =
@@ -946,6 +967,16 @@ export default function DashboardPage({
       : chartTab === 'expenses'
       ? expenseChartOption
       : revenueBarOption;
+
+  const handleOpenPosPasscodeSettings = () => {
+    onGoSettings?.('security');
+    if (typeof window !== 'undefined') {
+      setTimeout(() => {
+        const el = document.getElementById('sec-sec-pos-lock');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 180);
+    }
+  };
 
   const handleSetupAction = (step) => {
     if (!step) return;
@@ -1322,6 +1353,23 @@ export default function DashboardPage({
                           )}
                         </button>
                       ))}
+                      {roleMode === 'owner' && !isPasscodeConfigured && (
+                        <button
+                          type="button"
+                          onClick={handleOpenPosPasscodeSettings}
+                          className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 transition border-t border-slate-100 mt-1 pt-2"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                            <span className="text-xs font-medium text-slate-900 truncate">
+                              Bảo mật Quầy POS: Thiết lập Mật khẩu 6 số
+                            </span>
+                          </span>
+                          <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
+                            Thiết lập
+                          </span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </section>
@@ -1376,6 +1424,22 @@ export default function DashboardPage({
                     </div>
                   </div>
 
+                  {roleMode === 'owner' && !isPasscodeConfigured && (
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 min-w-0 text-[11px] font-medium text-slate-900">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                        <span className="truncate">Bảo mật Quầy POS: Thiết lập Mật khẩu 6 số</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleOpenPosPasscodeSettings}
+                        className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline whitespace-nowrap shrink-0"
+                      >
+                        Thiết lập
+                      </button>
+                    </div>
+                  )}
+
                   <div className="pt-1 border-t border-slate-100 flex items-center justify-end">
                     <button
                       type="button"
@@ -1388,38 +1452,25 @@ export default function DashboardPage({
                 </section>
               )}
 
-              {/* Banner "Hỗ trợ triển khai 1-1" */}
+              {/* Banner hỗ trợ trực tiếp */}
               <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                    <span>Hỗ trợ triển khai 1-1</span>
-                  </span>
-                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">Trực tiếp</span>
+                <div className="text-xs font-semibold text-slate-900 leading-snug">
+                  Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm
                 </div>
 
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-900 truncate">
-                    Chuyên viên hỗ trợ: Huỳnh Kiến Cẩm
-                  </div>
-                  <div className="text-[11px] font-light text-slate-900 truncate">
-                    Cài đặt menu, máy in &amp; sổ sách cửa hàng
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <a
                     href="https://zalo.me/0938134576"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
+                    className="min-h-[44px] sm:min-h-[38px] px-3 rounded-lg border border-slate-200 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
                   >
                     <MessageCircle className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
                     <span>Chat Zalo</span>
                   </a>
                   <a
                     href="tel:0938134576"
-                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 tabular-nums transition"
+                    className="min-h-[44px] sm:min-h-[38px] px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center justify-center gap-1.5 tabular-nums transition"
                   >
                     <PhoneCall className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                     <span>0938.134.576</span>

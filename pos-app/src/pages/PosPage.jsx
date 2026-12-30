@@ -93,6 +93,8 @@ const MANUAL_DELIVERY_CARRIERS = [
   'SPX',
 ];
 
+const normalizePhoneKey = (phone) => String(phone || '').replace(/[\s.\-()]/g, '').trim();
+
 const PAYMENT_OPTIONS = [
   { id: 'cash', label: 'Tiền mặt' },
   { id: 'vietqr', label: 'Chuyển khoản (VietQR)' },
@@ -260,6 +262,71 @@ function createEmptyInvoice(seq, preset, workspace) {
     returnTime: '',
     conditionNotes: '',
   };
+}
+
+function QtyStepperInput({ qty, onDecrease, onIncrease, onSetQty, compact = false }) {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(() => String(qty));
+
+  return (
+    <div className="inline-flex items-center bg-slate-100 rounded-lg p-0.5">
+      <button
+        type="button"
+        onClick={onDecrease}
+        aria-label="Giảm số lượng"
+        className="w-6 h-6 rounded-md hover:bg-white flex items-center justify-center text-slate-700 shrink-0"
+      >
+        <Minus className="w-3 h-3" />
+      </button>
+      <input
+        type="number"
+        min="0.01"
+        step="any"
+        inputMode="decimal"
+        aria-label="Số lượng"
+        value={focused ? draft : String(qty)}
+        onFocus={(e) => {
+          setFocused(true);
+          setDraft(String(qty));
+          const input = e.currentTarget;
+          setTimeout(() => input.select(), 0);
+        }}
+        onChange={(e) => {
+          const val = e.target.value;
+          setDraft(val);
+          const parsed = parseFloat(val);
+          if (Number.isFinite(parsed) && parsed > 0) {
+            onSetQty(parsed);
+          }
+        }}
+        onBlur={() => {
+          setFocused(false);
+          const parsed = parseFloat(draft);
+          if (Number.isFinite(parsed) && parsed > 0) {
+            onSetQty(parsed);
+          } else {
+            setDraft(String(qty));
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.currentTarget.blur();
+          }
+        }}
+        className={`${
+          compact ? 'w-11' : 'w-12'
+        } h-6 px-0.5 text-center text-[16px] sm:text-xs font-bold text-slate-900 tabular-nums bg-transparent focus:bg-white rounded border border-transparent focus:border-[var(--fdl-primary)] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
+      />
+      <button
+        type="button"
+        onClick={onIncrease}
+        aria-label="Tăng số lượng"
+        className="w-6 h-6 rounded-md bg-white shadow-2xs flex items-center justify-center text-slate-900 hover:text-[var(--fdl-primary-text)] shrink-0"
+      >
+        <Plus className="w-3 h-3" />
+      </button>
+    </div>
+  );
 }
 
 export default function PosPage({
@@ -718,9 +785,6 @@ export default function PosPage({
   );
   const activePushCarrier = useMemo(() => {
     if (isDemoMode) return null;
-    if (carrier === 'Viettel Post' && workspace?.vtpConnected) {
-      return { key: 'vtp', label: 'Viettel Post', provider: 'viettelpost' };
-    }
     if (carrier === 'GHN' && workspace?.ghnConnected) {
       return { key: 'ghn', label: 'GHN', provider: 'ghn' };
     }
@@ -728,7 +792,7 @@ export default function PosPage({
       return { key: 'ghtk', label: 'GHTK', provider: 'ghtk' };
     }
     return null;
-  }, [carrier, workspace?.vtpConnected, workspace?.ghnConnected, workspace?.ghtkConnected, isDemoMode]);
+  }, [carrier, workspace?.ghnConnected, workspace?.ghtkConnected, isDemoMode]);
   const paymentMethod = activeInvoice.paymentMethod || 'cash';
   const qrBankRef = activeInvoice.qrBankRef || '';
   const draftOrderCode = activeInvoice.draftOrderCode || `POS-${Date.now().toString().slice(-6)}`;
@@ -816,9 +880,15 @@ export default function PosPage({
       const byId = customerPartners.find((p) => p.id === customerId);
       if (byId) return byId;
     }
-    const cleanPhone = customerPhone.trim();
-    if (cleanPhone) {
-      const byPhone = customerPartners.find((p) => String(p.phone || '').trim() === cleanPhone);
+    const cleanPhoneKey = normalizePhoneKey(customerPhone);
+    if (cleanPhoneKey) {
+      const byPhone =
+        customerPartners.find(
+          (p) =>
+            String(p.id || '').startsWith('CUS-') &&
+            normalizePhoneKey(p.phone) === cleanPhoneKey
+        ) ||
+        customerPartners.find((p) => normalizePhoneKey(p.phone) === cleanPhoneKey);
       if (byPhone) return byPhone;
     }
     return null;
@@ -977,7 +1047,16 @@ export default function PosPage({
   const loyaltySummary = useMemo(() => {
     const cfg = resolvedLoyaltyConfig;
     if (!cfg?.enabled) {
-      return { enabled: false, pointsEarned: 0, pointsRedeemed: 0, pointsDiscountAmount: 0, availablePoints: 0 };
+      return {
+        enabled: false,
+        pointsEarned: 0,
+        pointsRedeemed: 0,
+        pointsDiscountAmount: 0,
+        availablePoints: 0,
+        earnRate: 10000,
+        pointVal: 1000,
+        minRedeem: 10,
+      };
     }
     const availablePoints = Math.max(0, Number(matchedCustomerPartner?.loyaltyPoints) || 0);
     const pointVal = Math.max(100, Number(cfg.pointValueVnd) || 1000);
@@ -998,7 +1077,16 @@ export default function PosPage({
       allowEarn && (customerName.trim() || customerPhone.trim() || matchedCustomerPartner)
         ? Math.floor(eligibleSpend / earnRate)
         : 0;
-    return { enabled: true, pointsEarned, pointsRedeemed, pointsDiscountAmount, availablePoints, minRedeem };
+    return {
+      enabled: true,
+      pointsEarned,
+      pointsRedeemed,
+      pointsDiscountAmount,
+      availablePoints,
+      minRedeem,
+      earnRate,
+      pointVal,
+    };
   }, [resolvedLoyaltyConfig, matchedCustomerPartner, redeemPoints, totals.total, totals.discount, customerName, customerPhone]);
 
   const amountDue = useMemo(
@@ -1233,6 +1321,47 @@ export default function PosPage({
     }));
   };
 
+  const setExactQty = (key, rawNextQty) => {
+    const target = cart.find((it) => (it.cartKey || it.id) === key);
+    if (!target) return;
+    let cleanQty = Math.round((Number(rawNextQty) || 0) * 1000) / 1000;
+    if (!Number.isFinite(cleanQty) || cleanQty <= 0) return;
+    if (target.isSessionRedeem) {
+      cleanQty = Math.max(1, Math.floor(cleanQty));
+      const pkg = (matchedCustomerPartner?.sessionPackages || []).find(
+        (p) => p.id === target.sessionPackageId
+      );
+      const total = Math.max(0, Math.floor(Number(pkg?.totalSessions) || 0));
+      const used = Math.max(0, Math.floor(Number(pkg?.usedSessions) || 0));
+      const maxAvail = Math.max(0, total - used);
+      if (maxAvail > 0 && cleanQty > maxAvail) {
+        cleanQty = maxAvail;
+        showPosToast(`Đã giới hạn tối đa ${maxAvail} buổi còn lại của thẻ liệu trình.`);
+      }
+    }
+    updateActiveInvoice((inv) => ({
+      cart: (inv.cart || []).map((it) => {
+        if ((it.cartKey || it.id) !== key) return it;
+        if (it.isSessionRedeem) {
+          const pkg = (matchedCustomerPartner?.sessionPackages || []).find(
+            (p) => p.id === it.sessionPackageId
+          );
+          const total = Math.max(0, Math.floor(Number(pkg?.totalSessions) || 0));
+          const used = Math.max(0, Math.floor(Number(pkg?.usedSessions) || 0));
+          return {
+            ...it,
+            qty: cleanQty,
+            note:
+              cleanQty === 1
+                ? `Buổi ${used + 1}/${total}`
+                : `Trừ ${cleanQty} buổi (${used + 1}-${used + cleanQty}/${total})`,
+          };
+        }
+        return { ...it, qty: cleanQty };
+      }),
+    }));
+  };
+
   const updateItemField = (key, patch) => {
     updateActiveInvoice((inv) => ({
       cart: (inv.cart || []).map((it) => ((it.cartKey || it.id) === key ? { ...it, ...patch } : it)),
@@ -1394,6 +1523,10 @@ export default function PosPage({
 
   const handlePrintProvisional = () => {
     if (!cart.length) return;
+    const netProvisionalTotal = Math.max(
+      0,
+      (Number(totals.total) || 0) - (Number(loyaltySummary.pointsDiscountAmount) || 0)
+    );
     const hasTicketData = Boolean(
       preset?.enableTicketFlow ||
         ticketEnabled ||
@@ -1407,9 +1540,11 @@ export default function PosPage({
       isProvisional: true,
       items: cart,
       subtotal: totals.subtotal,
-      discount: totals.discount,
+      discount: totals.discount + loyaltySummary.pointsDiscountAmount,
       surcharge: totals.surcharge,
-      total: totals.total,
+      total: netProvisionalTotal,
+      depositApplied,
+      amountDue,
       paymentMethod,
       splitCashAmount: paymentMethod === 'split' ? splitCashNum : 0,
       splitQrAmount: paymentMethod === 'split' ? splitQrAmount : 0,
@@ -1419,6 +1554,21 @@ export default function PosPage({
       note: orderNote,
       customerName,
       customerPhone,
+      pointsEarned: loyaltySummary.pointsEarned,
+      pointsRedeemed: loyaltySummary.pointsRedeemed,
+      pointsDiscountAmount: loyaltySummary.pointsDiscountAmount,
+      ...(loyaltySummary.enabled &&
+      (customerPhone.trim() || matchedCustomerPartner || loyaltySummary.pointsEarned > 0 || loyaltySummary.pointsRedeemed > 0)
+        ? {
+            loyaltyBalanceAfter: Math.max(
+              0,
+              (Number(matchedCustomerPartner?.loyaltyPoints) || 0) -
+                loyaltySummary.pointsRedeemed +
+                loyaltySummary.pointsEarned
+            ),
+            loyaltyPolicySummary: `1 điểm / ${formatVnd(loyaltySummary.earnRate)}; đổi 1 điểm = ${formatVnd(loyaltySummary.pointVal)}`,
+          }
+        : {}),
       ...(hasTicketData
         ? {
             ticketStatus: 'received',
@@ -1506,11 +1656,10 @@ export default function PosPage({
     const todayVn = todayIso.split('-').reverse().join('/');
     const timeHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const orderId = `${payload.isDeliveryMode || payload.channel ? 'POS' : 'POS'}-${Date.now().toString().slice(-6)}`;
+    const orderTotalAfterPoints = Math.max(0, Number(payload.totals?.total) || 0);
     const netTotal = Math.max(
       0,
-      (Number(payload.totals.total) || 0) -
-        (Number(payload.pointsDiscountAmount) || 0) -
-        (Number(payload.depositApplied) || 0)
+      orderTotalAfterPoints - (Number(payload.depositApplied) || 0)
     );
     const resolvedDebt = payload.paymentMethod === 'debt' ? netTotal : 0;
     const resolvedCod = payload.paymentMethod === 'cod' ? Number(payload.codAmount || netTotal) || 0 : 0;
@@ -1522,12 +1671,14 @@ export default function PosPage({
         : netTotal;
 
     const byId = Object.fromEntries((products || []).map((p) => [p.id, p]));
+    const cleanPhone = String(payload.customerPhone || '').trim();
+    const cleanPhoneKey = normalizePhoneKey(cleanPhone);
     const existingPartner =
       (payload.customerId && customerPartners.find((p) => p.id === payload.customerId)) ||
       customerPartners.find(
         (p) =>
-          (payload.customerPhone && p.phone === payload.customerPhone) ||
-          (payload.customerName && String(p.name || '').toLowerCase() === payload.customerName.toLowerCase())
+          (cleanPhoneKey && normalizePhoneKey(p.phone) === cleanPhoneKey) ||
+          (payload.customerName && String(p.name || '').trim().toLowerCase() === payload.customerName.trim().toLowerCase())
       ) ||
       null;
     const existingPackages = Array.isArray(existingPartner?.sessionPackages)
@@ -1545,9 +1696,17 @@ export default function PosPage({
     );
     const hasGrantedPackage = sessionPackageSummary.some((ev) => ev.action === 'grant');
     let resolvedCustomerId = String(existingPartner?.id || payload.customerId || '').trim();
-    if (!resolvedCustomerId && hasGrantedPackage) {
+    if (!resolvedCustomerId && (hasGrantedPackage || cleanPhone)) {
       resolvedCustomerId = `CUS-${Date.now().toString().slice(-6)}`;
     }
+
+    const earnedPts = Math.max(0, Number(payload.pointsEarned) || 0);
+    const redeemedPts = Math.max(0, Number(payload.pointsRedeemed) || 0);
+    const prevPoints = Math.max(0, Number(existingPartner?.loyaltyPoints) || 0);
+    const loyaltyBalanceAfter =
+      existingPartner || resolvedCustomerId
+        ? Math.max(0, prevPoints - redeemedPts + earnedPts)
+        : 0;
 
     const cleanTicketStatus = ['received', 'processing', 'ready', 'returned'].includes(
       String(payload.ticketStatus || '').trim()
@@ -1577,7 +1736,7 @@ export default function PosPage({
       discount: payload.totals.discount,
       surcharge: Number(payload.totals.surcharge) || 0,
       platformFee: Number(payload.platformFee) || 0,
-      total: payload.totals.total,
+      total: orderTotalAfterPoints,
       paymentMethod: payload.paymentMethod,
       status: resolvedDebt > 0 ? 'unpaid' : 'paid',
       debtAmount: resolvedDebt,
@@ -1585,9 +1744,12 @@ export default function PosPage({
       paidAmount: paidPortion,
       depositApplied: Number(payload.depositApplied) || 0,
       bookingId: payload.bookingId || '',
-      pointsEarned: Number(payload.pointsEarned) || 0,
-      pointsRedeemed: Number(payload.pointsRedeemed) || 0,
-      pointsDiscountAmount: Number(payload.pointsDiscountAmount) || 0,
+      pointsEarned: earnedPts,
+      pointsRedeemed: redeemedPts,
+      pointsDiscountAmount: Math.max(0, Number(payload.pointsDiscountAmount) || 0),
+      ...(existingPartner || resolvedCustomerId || earnedPts > 0 || redeemedPts > 0
+        ? { loyaltyBalanceAfter }
+        : {}),
       customerGroupId: payload.customerGroupId || '',
       customerGroupDiscount: Number(payload.customerGroupDiscount) || 0,
       splitCashAmount: payload.splitCashAmount || 0,
@@ -1634,34 +1796,34 @@ export default function PosPage({
       }
     });
 
-    const ptsDelta = (Math.max(0, Number(payload.pointsEarned) || 0)) - (Math.max(0, Number(payload.pointsRedeemed) || 0));
     if (existingPartner) {
       if (
         sessionPackageSummary.length > 0 ||
         resolvedDebt > 0 ||
-        ptsDelta !== 0 ||
-        Number(payload.totals?.total || 0) > 0
+        earnedPts !== 0 ||
+        redeemedPts !== 0 ||
+        orderTotalAfterPoints > 0
       ) {
         onLocalPartnerSync?.({
           ...existingPartner,
-          totalSpent: Math.max(0, Number(existingPartner.totalSpent || 0) + (Number(payload.totals?.total) || 0)),
+          totalSpent: Math.max(0, Number(existingPartner.totalSpent || 0) + orderTotalAfterPoints),
           ...(resolvedDebt > 0 ? { debtBalance: Math.max(0, Number(existingPartner.debtBalance || 0) + resolvedDebt) } : {}),
-          ...(ptsDelta !== 0 ? { loyaltyPoints: Math.max(0, Number(existingPartner.loyaltyPoints || 0) + ptsDelta) } : {}),
+          loyaltyPoints: loyaltyBalanceAfter,
           ...(sessionPackageSummary.length > 0 ? { sessionPackages: nextPackages } : {}),
           lastOrderId: orderId,
           updatedAtStr: todayVn,
         });
       }
-    } else if (hasGrantedPackage && resolvedCustomerId) {
+    } else if ((hasGrantedPackage || cleanPhone) && resolvedCustomerId) {
       onLocalPartnerSync?.({
         id: resolvedCustomerId,
         kind: 'customer',
-        name: String(payload.customerName || payload.customerPhone || 'Khách liệu trình').trim().slice(0, 300),
-        phone: String(payload.customerPhone || '').trim().slice(0, 30),
-        totalSpent: Math.max(0, Number(payload.totals?.total) || 0),
+        name: String(payload.customerName || (cleanPhone ? `Khách ${cleanPhone}` : 'Khách hàng')).trim().slice(0, 300),
+        phone: cleanPhone.slice(0, 30),
+        totalSpent: orderTotalAfterPoints,
         debtBalance: resolvedDebt,
-        loyaltyPoints: Math.max(0, Number(payload.pointsEarned) || 0),
-        sessionPackages: nextPackages,
+        loyaltyPoints: loyaltyBalanceAfter,
+        ...(nextPackages.length > 0 ? { sessionPackages: nextPackages } : {}),
         lastOrderId: orderId,
         createdAtStr: todayVn,
         updatedAtStr: todayVn,
@@ -1717,6 +1879,7 @@ export default function PosPage({
     payload.onResult?.({
       orderId,
       customerId: resolvedCustomerId,
+      loyaltyBalanceAfter,
       sessionPackageSummary,
     });
     return orderId;
@@ -1815,12 +1978,13 @@ export default function PosPage({
       const resolvedChannel = isDelivery ? channel : preset?.enableChannel ? channel : '';
       const resolvedCodAmount = isDelivery ? effectiveCodAmount : 0;
 
+      const cleanPhoneKey = normalizePhoneKey(customerPhone);
       const matchedPartner =
         (customerId && customerPartners.find((p) => p.id === customerId)) ||
         customerPartners.find(
           (p) =>
-            (customerPhone.trim() && p.phone === customerPhone.trim()) ||
-            (customerName.trim() && String(p.name || '').toLowerCase() === customerName.trim().toLowerCase())
+            (cleanPhoneKey && normalizePhoneKey(p.phone) === cleanPhoneKey) ||
+            (customerName.trim() && String(p.name || '').trim().toLowerCase() === customerName.trim().toLowerCase())
         );
 
       const hasTicketData = Boolean(
@@ -1834,8 +1998,14 @@ export default function PosPage({
       let checkoutOutcome = {
         orderId: '',
         customerId: matchedPartner?.id || customerId || '',
+        loyaltyBalanceAfter: undefined,
         sessionPackageSummary: [],
       };
+
+      const netOrderTotalAfterPoints = Math.max(
+        0,
+        (Number(totals.total) || 0) - (Number(loyaltySummary.pointsDiscountAmount) || 0)
+      );
 
       const txPayload = {
         user,
@@ -1844,6 +2014,7 @@ export default function PosPage({
         totals: {
           ...totals,
           discount: totals.discount + loyaltySummary.pointsDiscountAmount,
+          total: netOrderTotalAfterPoints,
         },
         paymentMethod: finalPaymentMethod,
         limits,
@@ -1893,6 +2064,7 @@ export default function PosPage({
             checkoutOutcome = {
               orderId: res.orderId || checkoutOutcome.orderId,
               customerId: res.customerId ?? checkoutOutcome.customerId,
+              loyaltyBalanceAfter: res.loyaltyBalanceAfter ?? checkoutOutcome.loyaltyBalanceAfter,
               sessionPackageSummary: Array.isArray(res.sessionPackageSummary)
                 ? res.sessionPackageSummary
                 : [],
@@ -1999,6 +2171,12 @@ export default function PosPage({
         }
       }
 
+      const fallbackLoyaltyBalanceAfter = Math.max(
+        0,
+        (Number(matchedPartner?.loyaltyPoints) || 0) -
+          loyaltySummary.pointsRedeemed +
+          loyaltySummary.pointsEarned
+      );
       setLastOrderDocType('');
       setLastOrder({
         id: orderId,
@@ -2008,7 +2186,7 @@ export default function PosPage({
         discount: totals.discount + loyaltySummary.pointsDiscountAmount,
         surcharge: totals.surcharge,
         platformFee: txPayload.platformFee,
-        total: totals.total,
+        total: netOrderTotalAfterPoints,
         depositApplied,
         amountDue,
         paymentMethod: finalPaymentMethod,
@@ -2038,6 +2216,17 @@ export default function PosPage({
         customerId: checkoutOutcome.customerId || txPayload.customerId || '',
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
+        pointsEarned: loyaltySummary.pointsEarned,
+        pointsRedeemed: loyaltySummary.pointsRedeemed,
+        pointsDiscountAmount: loyaltySummary.pointsDiscountAmount,
+        ...(loyaltySummary.enabled &&
+        (customerPhone.trim() || checkoutOutcome.customerId || loyaltySummary.pointsEarned > 0 || loyaltySummary.pointsRedeemed > 0)
+          ? {
+              loyaltyBalanceAfter:
+                checkoutOutcome.loyaltyBalanceAfter ?? fallbackLoyaltyBalanceAfter,
+              loyaltyPolicySummary: `1 điểm / ${formatVnd(loyaltySummary.earnRate)}; đổi 1 điểm = ${formatVnd(loyaltySummary.pointVal)}`,
+            }
+          : {}),
         ...(checkoutOutcome.sessionPackageSummary?.length > 0
           ? { sessionPackageSummary: checkoutOutcome.sessionPackageSummary }
           : {}),
@@ -2191,25 +2380,12 @@ export default function PosPage({
                       {formatVnd(it.price)}
                     </td>
                     <td className="py-2.5 px-2 text-center">
-                      <div className="inline-flex items-center bg-slate-100 rounded-lg p-0.5">
-                        <button
-                          type="button"
-                          onClick={() => updateQty(rowKey, -1)}
-                          className="w-6 h-6 rounded-md hover:bg-white flex items-center justify-center text-slate-700"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="w-7 text-center text-xs font-bold text-slate-900 tabular-nums">
-                          {it.qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => updateQty(rowKey, 1)}
-                          className="w-6 h-6 rounded-md bg-white shadow-2xs flex items-center justify-center text-slate-900 hover:text-[var(--fdl-primary-text)]"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
+                      <QtyStepperInput
+                        qty={it.qty}
+                        onDecrease={() => updateQty(rowKey, -1)}
+                        onIncrease={() => updateQty(rowKey, 1)}
+                        onSetQty={(val) => setExactQty(rowKey, val)}
+                      />
                     </td>
                     <td className="py-2.5 px-2 text-right text-xs font-semibold text-slate-900 tabular-nums">
                       {formatVnd(lineTotal)}
@@ -2293,23 +2469,13 @@ export default function PosPage({
                     >
                       <FileText className="w-3.5 h-3.5" />
                     </button>
-                    <div className="inline-flex items-center bg-slate-100 rounded-lg p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => updateQty(rowKey, -1)}
-                        className="w-6 h-6 rounded-md hover:bg-white flex items-center justify-center text-slate-700"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span className="w-6 text-center text-xs font-bold text-slate-900 tabular-nums">{it.qty}</span>
-                      <button
-                        type="button"
-                        onClick={() => updateQty(rowKey, 1)}
-                        className="w-6 h-6 rounded-md bg-white shadow-2xs flex items-center justify-center text-slate-900 hover:text-[var(--fdl-primary-text)]"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
+                    <QtyStepperInput
+                      qty={it.qty}
+                      compact
+                      onDecrease={() => updateQty(rowKey, -1)}
+                      onIncrease={() => updateQty(rowKey, 1)}
+                      onSetQty={(val) => setExactQty(rowKey, val)}
+                    />
                   </div>
                 </div>
                 {isEditing && (
@@ -2338,6 +2504,55 @@ export default function PosPage({
       )}
     </div>
   );
+
+  const handleCustomerPhoneMatch = (rawPhone, fillNameOnMatch = false) => {
+    const cleanPhoneKey = normalizePhoneKey(rawPhone);
+    const byPhone = cleanPhoneKey
+      ? customerPartners.find(
+          (p) =>
+            String(p.id || '').startsWith('CUS-') &&
+            normalizePhoneKey(p.phone) === cleanPhoneKey
+        ) || customerPartners.find((p) => normalizePhoneKey(p.phone) === cleanPhoneKey)
+      : null;
+
+    if (byPhone) {
+      const grp = resolvedCustomerGroups.find((g) => g.id === (byPhone.groupId || byPhone.customerGroupId));
+      const grpDisc = Number(grp?.discountPercent) || 0;
+      const patch = {
+        customerPhone: rawPhone,
+        customerId: byPhone.id,
+        ...(fillNameOnMatch || !customerName.trim() ? { customerName: byPhone.name || customerName } : {}),
+        shippingAddress:
+          activeInvoice.shippingAddress ||
+          composeFullAddress(byPhone.address, byPhone.ward, byPhone.province) ||
+          '',
+        shippingProvince: activeInvoice.shippingProvince || byPhone.province || '',
+        shippingWard: activeInvoice.shippingWard || byPhone.ward || '',
+        shippingAddressDetail: activeInvoice.shippingAddressDetail || byPhone.address || '',
+        customerGroupId: grp?.id || '',
+        customerGroupDiscount: grpDisc,
+      };
+      if (grpDisc > 0 && !activeInvoice.promoId && !activeInvoice.discount) {
+        patch.discountType = 'percent';
+        patch.discount = grpDisc;
+        patch.discountReason = `Chiết khấu ${grp.name}`;
+      }
+      updateActiveInvoice(patch);
+      return;
+    }
+
+    const patch = { customerPhone: rawPhone };
+    if (customerId) {
+      const linked = customerPartners.find((p) => p.id === customerId);
+      if (!linked || normalizePhoneKey(linked.phone) !== cleanPhoneKey) {
+        patch.customerId = '';
+        patch.customerGroupId = '';
+        patch.customerGroupDiscount = 0;
+        patch.redeemPoints = false;
+      }
+    }
+    updateActiveInvoice(patch);
+  };
 
   const renderCustomerInputs = () => (
     <div className="space-y-1.5 relative">
@@ -2371,7 +2586,8 @@ export default function PosPage({
             inputMode="tel"
             required={posMode === 'delivery'}
             value={customerPhone}
-            onChange={(e) => updateActiveInvoice({ customerPhone: e.target.value })}
+            onChange={(e) => handleCustomerPhoneMatch(e.target.value, false)}
+            onBlur={(e) => handleCustomerPhoneMatch(e.target.value, true)}
             placeholder="09..."
             className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
           />
@@ -2379,32 +2595,44 @@ export default function PosPage({
       </div>
 
       {(activeCustomerGroup || loyaltySummary.enabled) && (customerName.trim() || customerPhone.trim() || matchedCustomerPartner) && (
-        <div className="flex items-center justify-between gap-2 text-[11px] flex-wrap">
-          {activeCustomerGroup && Number(activeCustomerGroup.discountPercent) > 0 && (
-            <span className="inline-flex items-center gap-1 text-[var(--fdl-primary-text)] font-medium">
-              <Tag className="w-3 h-3 shrink-0" />
-              <span>{activeCustomerGroup.name} (-{activeCustomerGroup.discountPercent}%)</span>
-            </span>
-          )}
+        <div className="space-y-1 text-[11px]">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            {activeCustomerGroup && Number(activeCustomerGroup.discountPercent) > 0 && (
+              <span className="inline-flex items-center gap-1 text-[var(--fdl-primary-text)] font-medium">
+                <Tag className="w-3 h-3 shrink-0" />
+                <span>{activeCustomerGroup.name} (-{activeCustomerGroup.discountPercent}%)</span>
+              </span>
+            )}
+            {loyaltySummary.enabled && (
+              <div className="flex items-center gap-2.5 ml-auto flex-wrap">
+                {matchedCustomerPartner && (
+                  <span className="text-[11px] font-medium text-slate-900 tabular-nums">
+                    Điểm hiện có: <strong className="font-mono text-[var(--fdl-primary-text)]">{loyaltySummary.availablePoints}</strong> điểm
+                  </span>
+                )}
+                {loyaltySummary.pointsEarned > 0 && (
+                  <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] inline-flex items-center gap-1 tabular-nums">
+                    <Sparkles className="w-3 h-3 shrink-0" />
+                    <span>+{loyaltySummary.pointsEarned} điểm</span>
+                  </span>
+                )}
+                {loyaltySummary.availablePoints >= (loyaltySummary.minRedeem || 10) && (
+                  <label className="inline-flex items-center gap-1 cursor-pointer select-none text-[11px] font-medium text-slate-900">
+                    <input
+                      type="checkbox"
+                      checked={redeemPoints}
+                      onChange={(e) => updateActiveInvoice({ redeemPoints: e.target.checked })}
+                      className="w-3.5 h-3.5 accent-[var(--fdl-primary)]"
+                    />
+                    <span>Đổi {loyaltySummary.availablePoints} điểm</span>
+                  </label>
+                )}
+              </div>
+            )}
+          </div>
           {loyaltySummary.enabled && (
-            <div className="flex items-center gap-2 ml-auto">
-              {loyaltySummary.pointsEarned > 0 && (
-                <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] inline-flex items-center gap-1 tabular-nums">
-                  <Sparkles className="w-3 h-3 shrink-0" />
-                  <span>+{loyaltySummary.pointsEarned} điểm</span>
-                </span>
-              )}
-              {loyaltySummary.availablePoints >= (loyaltySummary.minRedeem || 10) && (
-                <label className="inline-flex items-center gap-1 cursor-pointer select-none text-[11px] font-medium text-slate-900">
-                  <input
-                    type="checkbox"
-                    checked={redeemPoints}
-                    onChange={(e) => updateActiveInvoice({ redeemPoints: e.target.checked })}
-                    className="w-3.5 h-3.5 accent-[var(--fdl-primary)]"
-                  />
-                  <span>Đổi {loyaltySummary.availablePoints}đ</span>
-                </label>
-              )}
+            <div className="text-[11px] font-light text-slate-900 tabular-nums">
+              Tích điểm: 1 điểm / {formatVnd(loyaltySummary.earnRate)}; đổi 1 điểm = {formatVnd(loyaltySummary.pointVal)}
             </div>
           )}
         </div>
@@ -3105,7 +3333,7 @@ export default function PosPage({
                 ) : (
                   <User className="w-4 h-4 text-slate-600 sm:hidden shrink-0" />
                 )}
-                <div className="hidden sm:block min-w-0 max-w-[140px]">
+                <div className="hidden sm:block min-w-0 max-w-[160px] lg:max-w-[250px]">
                   <div className="text-xs font-medium text-slate-900 truncate leading-tight">
                     {displayName}
                   </div>
@@ -3123,7 +3351,7 @@ export default function PosPage({
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 top-10 z-50 w-60 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5 animate-popover-in">
+                <div className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5 animate-popover-in">
                   <div className="px-2 py-1.5 space-y-1">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900 truncate">{displayName}</div>

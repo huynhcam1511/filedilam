@@ -109,16 +109,19 @@ export default function ManagerPasscodeModal({
   open = false,
   wsId = 'demo',
   managerPasscodeHash = '',
+  initialMode = 'verify',
   roleMode = 'owner',
   user = null,
   title = 'Nhập Passcode Quản lý',
   subtitle = '',
+  setupTitle = 'Tạo Passcode 6 số bảo vệ Quầy',
+  setupSubtitle = 'Thiết lập mã 6 số lần đầu để khóa màn hình Quản lý (Báo cáo, Kho, Nhân sự, Cài đặt) trước khi giao quầy POS cho nhân viên.',
   onVerified,
   onClose,
   onLockoutAudit,
   onResetPasscode,
 }) {
-  const [mode, setMode] = useState('verify'); // 'verify' | 'reset'
+  const [mode, setMode] = useState(initialMode === 'setup' ? 'setup' : 'verify'); // 'verify' | 'reset' | 'setup'
   const [digits, setDigits] = useState('');
   const [newCode, setNewCode] = useState('');
   const [confirmCode, setConfirmCode] = useState('');
@@ -156,12 +159,13 @@ export default function ManagerPasscodeModal({
   useEffect(() => {
     if (!open) return undefined;
     const now = Date.now();
-    setMode('verify');
+    const startMode = initialMode === 'setup' ? 'setup' : 'verify';
+    setMode(startMode);
     setDigits('');
     setNewCode('');
     setConfirmCode('');
     setActiveResetField('new');
-    setFocusedField('verify');
+    setFocusedField(startMode === 'setup' ? 'new' : 'verify');
     setShowDigits(false);
     setError('');
     setForgotNotice(false);
@@ -174,7 +178,8 @@ export default function ManagerPasscodeModal({
     setNowMs(now);
 
     const focusTimer = setTimeout(() => {
-      verifyInputRef.current?.focus();
+      if (startMode === 'setup') newInputRef.current?.focus();
+      else verifyInputRef.current?.focus();
     }, 30);
 
     const onKey = (e) => {
@@ -192,7 +197,7 @@ export default function ManagerPasscodeModal({
       clearTimeout(focusTimer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open, wsId]);
+  }, [open, wsId, initialMode]);
 
   useEffect(() => {
     if (!open || lockoutState.cooldownUntilMs <= Date.now()) return undefined;
@@ -405,14 +410,15 @@ export default function ManagerPasscodeModal({
 
   if (!open) return null;
 
-  const isResetMode = mode === 'reset';
+  const isSetupMode = mode === 'setup';
+  const isResetMode = mode === 'reset' || isSetupMode;
   const keypadDisabled = isResetMode ? savingReset : isLockedOut || verifying;
   const busy = verifying || savingReset;
 
   return (
     <>
       <div
-        className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+        className="fixed inset-0 z-[95] bg-white flex items-center justify-center p-4 animate-fade-in"
         onClick={() => {
           if (!busy && !showOwnerReauth) onClose?.();
         }}
@@ -435,7 +441,7 @@ export default function ManagerPasscodeModal({
                 id="fdl-passcode-modal-title"
                 className="text-[13px] font-semibold font-heading text-slate-900 truncate"
               >
-                {isResetMode ? 'Đặt lại Passcode 6 số mới' : title}
+                {isSetupMode ? setupTitle : isResetMode ? 'Đặt lại Passcode 6 số mới' : title}
               </h3>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -505,7 +511,9 @@ export default function ManagerPasscodeModal({
             ) : (
               <form id="fdl-reset-passcode-form" onSubmit={handleSaveResetPasscode} className="space-y-3">
                 <p className="text-xs font-light text-slate-900 leading-relaxed">
-                  Nhập và xác nhận mã Passcode Quản lý gồm 6 chữ số mới cho cửa hàng.
+                  {isSetupMode
+                    ? setupSubtitle
+                    : 'Nhập và xác nhận mã Passcode Quản lý gồm 6 chữ số mới cho cửa hàng.'}
                 </p>
 
                 {error && (
@@ -626,6 +634,10 @@ export default function ManagerPasscodeModal({
                   type="button"
                   disabled={savingReset}
                   onClick={() => {
+                    if (isSetupMode) {
+                      onClose?.();
+                      return;
+                    }
                     setMode('verify');
                     setError('');
                     setNewCode('');
@@ -634,8 +646,8 @@ export default function ManagerPasscodeModal({
                   }}
                   className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition inline-flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  Quay lại
+                  {!isSetupMode && <ArrowLeft className="w-3.5 h-3.5" />}
+                  {isSetupMode ? 'Hủy' : 'Quay lại'}
                 </button>
                 <button
                   type="submit"
@@ -643,7 +655,7 @@ export default function ManagerPasscodeModal({
                   disabled={savingReset || newCode.length < 6 || confirmCode.length < 6}
                   className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition disabled:opacity-55"
                 >
-                  {savingReset ? 'Đang lưu...' : 'Lưu Passcode mới'}
+                  {savingReset ? 'Đang lưu...' : isSetupMode ? 'Lưu & Vào Quản lý' : 'Lưu Passcode mới'}
                 </button>
               </>
             )}

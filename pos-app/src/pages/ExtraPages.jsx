@@ -78,11 +78,13 @@ import {
 import { evaluateStoreSetup } from '../services/setupProgress';
 import {
   BUSINESS_TYPE_LIST,
+  INDUSTRY_CATEGORIES_L1,
   VALID_BUSINESS_TYPE_IDS,
   getDefaultBusinessTypesForIndustry,
   resolveIndustryPreset,
   resolveWorkspaceBusinessTypes,
 } from '../services/industryPresets';
+import * as shopThemeService from '../services/shopTheme';
 import {
   COLOR_FAMILIES,
   COLOR_PAIR_PRESETS,
@@ -151,6 +153,20 @@ import FilterDropdown from '../components/FilterDropdown';
 import PeriodFilterBar, { formatPeriodLabel } from '../components/PeriodFilterBar';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
+
+const normalizePhoneKey = (phone) => String(phone || '').replace(/[\s.\-()]/g, '').trim();
+
+const isPresetOrGenericShopName = (name, targetIndustryId) => {
+  if (typeof shopThemeService.isGenericOrOtherPresetShopName === 'function') {
+    return shopThemeService.isGenericOrOtherPresetShopName(name, targetIndustryId);
+  }
+  const clean = String(name || '').trim().toLowerCase();
+  if (!clean || clean === 'cửa hàng của tôi') return true;
+  if (targetIndustryId !== 'retail_fnb' && clean === 'tiệm cà phê & bánh') return true;
+  return INDUSTRY_CATEGORIES_L1.some(
+    (cat) => cat.id !== targetIndustryId && String(cat.defaultShopName || '').trim().toLowerCase() === clean
+  );
+};
 
 const PRINT_DOC_TYPES = [
   { id: 'sales_receipt', label: 'Hóa đơn bán hàng' },
@@ -226,6 +242,7 @@ function SearchableAddressSelect({
   searchPlaceholder = 'Tìm nhanh...',
   emptyLabel = 'Không tìm thấy kết quả phù hợp.',
   allowClear = false,
+  allowCustom = false,
   clearLabel = 'Bỏ chọn',
   onChange,
 }) {
@@ -236,8 +253,19 @@ function SearchableAddressSelect({
   const filtered = useMemo(() => {
     const q = normalizeVnText(query);
     if (!q) return options;
-    return (options || []).filter((opt) => normalizeVnText(opt).includes(q));
+    const qStripped = q.replace(/^(phuong|p\.?|xa|x\.?|thi tran|tt\.?|dac khu|tp\.?|thanh pho|tinh)\s+/i, '').trim();
+    return (options || []).filter((opt) => {
+      const n = normalizeVnText(opt);
+      return n.includes(q) || (qStripped && n.includes(qStripped));
+    });
   }, [options, query]);
+
+  const trimmedQuery = query.trim();
+  const hasExactMatch = useMemo(() => {
+    if (!trimmedQuery) return true;
+    const q = normalizeVnText(trimmedQuery);
+    return (options || []).some((opt) => normalizeVnText(opt) === q);
+  }, [options, trimmedQuery]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -283,6 +311,15 @@ function SearchableAddressSelect({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && allowCustom && trimmedQuery) {
+                    e.preventDefault();
+                    const picked = filtered.length > 0 ? filtered[0] : trimmedQuery;
+                    onChange?.(picked);
+                    setOpen(false);
+                    setQuery('');
+                  }
+                }}
                 placeholder={searchPlaceholder}
                 className="w-full h-8 pl-8 pr-2 rounded-md border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
               />
@@ -303,29 +340,58 @@ function SearchableAddressSelect({
               </button>
             )}
             {filtered.length === 0 ? (
-              <div className="px-3 py-4 text-center text-xs font-light text-slate-900">
-                {emptyLabel}
-              </div>
-            ) : (
-              filtered.map((item) => (
+              allowCustom && trimmedQuery ? (
                 <button
-                  key={item}
                   type="button"
                   onClick={() => {
-                    onChange?.(item);
+                    onChange?.(trimmedQuery);
                     setOpen(false);
                     setQuery('');
                   }}
-                  className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition ${
-                    value === item
-                      ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                      : 'text-slate-900 hover:bg-slate-50'
-                  }`}
+                  className="w-full px-3 py-2.5 text-left text-xs font-medium text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] transition"
                 >
-                  <span className="truncate">{item}</span>
-                  {value === item && <Check className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />}
+                  Dùng &ldquo;{trimmedQuery}&rdquo;
                 </button>
-              ))
+              ) : (
+                <div className="px-3 py-4 text-center text-xs font-light text-slate-900">
+                  {emptyLabel}
+                </div>
+              )
+            ) : (
+              <>
+                {filtered.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => {
+                      onChange?.(item);
+                      setOpen(false);
+                      setQuery('');
+                    }}
+                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition ${
+                      value === item
+                        ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                        : 'text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="truncate">{item}</span>
+                    {value === item && <Check className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />}
+                  </button>
+                ))}
+                {allowCustom && trimmedQuery && !hasExactMatch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange?.(trimmedQuery);
+                      setOpen(false);
+                      setQuery('');
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-medium text-[var(--fdl-primary-text)] bg-slate-50/70 hover:bg-[var(--fdl-primary-soft)] transition"
+                  >
+                    Dùng &ldquo;{trimmedQuery}&rdquo;
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -855,6 +921,31 @@ export function CustomersPage({
     () => (partners || []).find((p) => p.id === editingPartnerId) || null,
     [partners, editingPartnerId]
   );
+
+  const activePartnerPointHistory = useMemo(() => {
+    if (!editingPartnerId || partnerKind !== 'customer') return [];
+    const partnerPhoneKey = normalizePhoneKey(activePartner?.phone || partnerPhone);
+    return (orders || [])
+      .filter((o) => {
+        if (!o || o.status === 'cancelled' || o.shippingStatus === 'cancelled') return false;
+        const matchById = Boolean(o.customerId && o.customerId === editingPartnerId);
+        const matchByPhone = Boolean(
+          partnerPhoneKey && normalizePhoneKey(o.customerPhone) === partnerPhoneKey
+        );
+        if (!matchById && !matchByPhone) return false;
+        return (
+          Number(o.pointsEarned) > 0 ||
+          Number(o.pointsRedeemed) > 0 ||
+          Number(o.pointsDiscountAmount) > 0 ||
+          o.loyaltyBalanceAfter !== undefined
+        );
+      })
+      .sort((a, b) => {
+        const msA = a.createdAt?.toMillis ? a.createdAt.toMillis() : new Date(a.createdAt || 0).getTime() || 0;
+        const msB = b.createdAt?.toMillis ? b.createdAt.toMillis() : new Date(b.createdAt || 0).getTime() || 0;
+        return msB - msA;
+      });
+  }, [orders, editingPartnerId, partnerKind, activePartner?.phone, partnerPhone]);
 
   const groupNameOptions = useMemo(() => {
     const names = effectiveGroups
@@ -1634,7 +1725,7 @@ export function CustomersPage({
                     onClick={r.rowType === 'partner' ? () => openEditPartnerDrawer(r.raw) : undefined}
                     title={r.partner || r.id}
                     rightTop={r.status === 'partner' && r.amount === 0 ? '—' : formatVnd(r.amount)}
-                    subtitle={`${r.id} • ${r.date || '-'}${r.title ? ` • ${r.title}` : ''}${r.primaryPkg ? ` • ${formatSessionProgressLabel(r.primaryPkg)}` : ''}`}
+                    subtitle={`${r.id} • ${r.date || '-'}${r.title ? ` • ${r.title}` : ''}${r.loyaltyPoints > 0 ? ` • ${r.loyaltyPoints} điểm` : ''}${r.primaryPkg ? ` • ${formatSessionProgressLabel(r.primaryPkg)}` : ''}`}
                     rightBottom={
                       <span
                         className={`inline-flex items-center gap-1 text-[11px] font-medium ${
@@ -1709,8 +1800,8 @@ export function CustomersPage({
                             {r.province}
                           </span>
                         )}
-                        {r.loyaltyPoints > 0 && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[11px] font-mono font-semibold text-[var(--fdl-primary-text)]">
+                        {(r.loyaltyPoints > 0 || (loyaltyForm?.enabled && r.rowType === 'partner' && r.debtType === 'customer')) && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[11px] font-mono font-semibold text-[var(--fdl-primary-text)] tabular-nums">
                             {r.loyaltyPoints} điểm
                           </span>
                         )}
@@ -2272,6 +2363,59 @@ export function CustomersPage({
           </>
         )}
 
+        {/* Điểm tích lũy & Lịch sử cộng / trừ điểm */}
+        {editingPartnerId && partnerKind === 'customer' && (
+          <div className="border-t border-slate-200 pt-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-700">Điểm tích lũy &amp; Lịch sử cộng / trừ</span>
+              <span className="text-xs font-mono font-bold text-[var(--fdl-primary-text)] tabular-nums">
+                {Math.max(0, Number(activePartner?.loyaltyPoints) || 0)} điểm
+              </span>
+            </div>
+            {activePartnerPointHistory.length > 0 ? (
+              <div className="divide-y divide-slate-100 border-t border-slate-100">
+                {activePartnerPointHistory.slice(0, 12).map((ord) => {
+                  const earned = Math.max(0, Number(ord.pointsEarned) || 0);
+                  const redeemed = Math.max(0, Number(ord.pointsRedeemed) || 0);
+                  const discAmt = Math.max(0, Number(ord.pointsDiscountAmount) || 0);
+                  return (
+                    <div key={ord.id} className="py-2 flex items-start justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-mono font-semibold text-slate-900">{ord.id}</div>
+                        <div className="text-[11px] font-light text-slate-900 tabular-nums">
+                          {ord.dateStr || ord.date || '-'}
+                          {ord.total !== undefined ? ` • ${formatVnd(ord.total)}` : ''}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 space-y-0.5 tabular-nums">
+                        <div className="flex items-center justify-end gap-2 font-mono font-semibold">
+                          {earned > 0 && (
+                            <span className="text-[var(--fdl-primary-text)]">+{earned} điểm</span>
+                          )}
+                          {redeemed > 0 && (
+                            <span className="text-rose-600">
+                              -{redeemed} điểm{discAmt > 0 ? ` (-${formatVnd(discAmt)})` : ''}
+                            </span>
+                          )}
+                        </div>
+                        {ord.loyaltyBalanceAfter !== undefined && (
+                          <div className="text-[11px] font-light text-slate-900">
+                            Tồn sau đơn: {Math.max(0, Number(ord.loyaltyBalanceAfter) || 0)} điểm
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="text-xs font-light text-slate-900 py-1">
+                Chưa có giao dịch cộng hoặc trừ điểm nào.
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Thẻ liệu trình / Gói buổi (Module 1) */}
         {editingPartnerId &&
           partnerKind === 'customer' &&
@@ -2446,6 +2590,7 @@ export function CustomersPage({
                     placeholder="Chọn Tỉnh / Thành..."
                     searchPlaceholder="Tìm Tỉnh / Thành..."
                     allowClear
+                    allowCustom
                     onChange={(nextProv) => {
                       setProvince(nextProv);
                       const nextWards = getWardsByProvince(nextProv);
@@ -2462,6 +2607,7 @@ export function CustomersPage({
                       placeholder="Chọn Phường / Xã..."
                       searchPlaceholder="Tìm Phường / Xã..."
                       allowClear
+                      allowCustom
                       onChange={setWard}
                     />
                   ) : (
@@ -2934,6 +3080,7 @@ export function SimpleSettingsPage({
   onLogAudit,
   onLocalImageUpdate,
   onWorkspaceUpdate,
+  onBrandChange = null,
   onIndustryChange,
   onClearDemoData,
   versionInfo,
@@ -2976,12 +3123,13 @@ export function SimpleSettingsPage({
   const scope = brandScopeKey || resolvedWsId || industryId || 'retail_fnb';
   const sk = (k) => `${k}_${scope}`;
   const initialBrand = useMemo(() => loadShopBrand(scope), [scope]);
-  const resolvedInitialShopName = (
-    initialBrand.shopName ||
-    workspace?.shopName ||
-    workspace?.name ||
-    'Cửa hàng của tôi'
-  ).trim();
+  const resolvedInitialShopName = (() => {
+    const brandName = String(initialBrand.shopName || '').trim();
+    if (brandName && !isPresetOrGenericShopName(brandName, industryId)) return brandName;
+    const wsName = String(workspace?.shopName || workspace?.name || '').trim();
+    if (wsName && !isPresetOrGenericShopName(wsName, industryId)) return wsName;
+    return String(preset?.defaultShopName || wsName || brandName || 'Cửa hàng của tôi').trim();
+  })();
   const prevScopeRef = useRef(scope);
   const initialShopNameRef = useRef(resolvedInitialShopName);
   if (prevScopeRef.current !== scope) {
@@ -4062,32 +4210,6 @@ export function SimpleSettingsPage({
   useEffect(() => {
     if (settingsTab !== 'shipping' || isDemoMode || !user?.uid || !resolvedWsId) return undefined;
     let cancelled = false;
-    setVtpLoading(true);
-    setVtpFeedback({ tone: '', text: '' });
-    getVtpConfig(user, resolvedWsId)
-      .then((res) => {
-        if (cancelled) return;
-        setVtpConnected(Boolean(res?.connected));
-        setVtpTokenMasked(res?.tokenMasked || '');
-        setVtpTokenSource(res?.tokenSource || '');
-        setVtpPickupStores(Array.isArray(res?.pickupStores) ? res.pickupStores : []);
-        setVtpDefaultStoreId(res?.defaultPickupStoreId || '');
-        setVtpDefaultStoreName(res?.defaultPickupStoreName || '');
-        setVtpDefaultService(res?.defaultServiceCode || 'LCOD');
-        setVtpAutoSyncCod(res?.autoSyncCod !== false);
-        setVtpWebhookUrl(res?.webhookUrl || '');
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setVtpFeedback({
-          tone: 'err',
-          text: translateAppError(err, 'Không tải được trạng thái kết nối Viettel Post.'),
-        });
-      })
-      .finally(() => {
-        if (!cancelled) setVtpLoading(false);
-      });
-
     setGhnLoading(true);
     setGhnFeedback({ tone: '', text: '' });
     getGhnConfig(user, resolvedWsId)
@@ -4732,6 +4854,11 @@ export function SimpleSettingsPage({
         },
         hasExisting ? 'Đổi Passcode Quản lý 6 số' : 'Thiết lập Passcode Quản lý 6 số'
       );
+      if (!hasExisting) {
+        setPosLockModeStorage(targetWsId, true);
+        setPosLockMode(true);
+        onPosLockModeChange?.(true);
+      }
       setPasscodeCurrentInput('');
       setPasscodeNewInput('');
       setPasscodeConfirmInput('');
@@ -5905,7 +6032,7 @@ export function SimpleSettingsPage({
 
           {/* ==================== DEFAULT HUB VIEW (3-Column Grid x 14 Items) ==================== */}
           {settingsTab === 'hub' && (
-            <div className="space-y-10">
+            <div className="space-y-14">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <h1 className="text-lg font-bold font-heading text-slate-900">
@@ -5930,8 +6057,8 @@ export function SimpleSettingsPage({
                 </button>
               </div>
 
-              {hubGroups.map((grp) => (
-                <section key={grp.title} className="space-y-4">
+              {hubGroups.map((grp, idx) => (
+                <section key={grp.title} className={idx > 0 ? 'space-y-4 border-t border-slate-100 pt-8' : 'space-y-4'}>
                   <h2 className="text-[13px] font-semibold font-heading text-slate-900">
                     {grp.title}
                   </h2>
@@ -6166,14 +6293,40 @@ export function SimpleSettingsPage({
                       value={shopName}
                       onChange={(e) => {
                         const v = e.target.value;
+                        const cleanName = v.trim() || 'Cửa hàng của tôi';
                         setShopName(v);
                         try {
-                          localStorage.setItem(sk('fdl_pos_shop_name'), v.trim());
+                          localStorage.setItem(sk('fdl_pos_shop_name'), cleanName);
                         } catch {}
+                        const nextBrandPayload = {
+                          shopName: cleanName,
+                          tagline: shopTagline.trim(),
+                          ownerName: ownerName.trim(),
+                          legalEntityType,
+                          legalName: legalName.trim(),
+                          taxCode: taxCode.trim(),
+                          fiscalYear: fiscalYear.trim() || String(new Date().getFullYear()),
+                          businessType,
+                          customIndustryName: customIndustryName.trim(),
+                          province: province.trim(),
+                          ward: ward.trim(),
+                          notifyEmail: notifyEmail.trim(),
+                          logoUrl,
+                          phone: shopPhone.trim(),
+                          address: shopAddress.trim(),
+                          receiptFooter: receiptFooter.trim(),
+                          receiptWifi: receiptWifi.trim(),
+                          themeId,
+                          secondaryThemeId,
+                          tertiaryThemeId,
+                          posShowImages,
+                        };
+                        saveShopBrand(nextBrandPayload, scope);
+                        onBrandChange?.(nextBrandPayload);
                         if (typeof onWorkspaceUpdate === 'function') {
                           onWorkspaceUpdate({
-                            shopName: v.trim() || 'Cửa hàng của tôi',
-                            name: v.trim() || 'Cửa hàng của tôi',
+                            shopName: cleanName,
+                            name: cleanName,
                           });
                         }
                       }}
@@ -6185,7 +6338,28 @@ export function SimpleSettingsPage({
                     <input
                       type="text"
                       value={shopTagline}
-                      onChange={(e) => setShopTagline(e.target.value)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setShopTagline(v);
+                        const nextBrandPayload = {
+                          shopName: shopName.trim() || 'Cửa hàng của tôi',
+                          tagline: v.trim(),
+                          logoUrl,
+                          phone: shopPhone.trim(),
+                          province: province.trim(),
+                          ward: ward.trim(),
+                          address: shopAddress.trim(),
+                          receiptFooter: receiptFooter.trim(),
+                          receiptWifi: receiptWifi.trim(),
+                          themeId,
+                          secondaryThemeId,
+                          tertiaryThemeId,
+                          posShowImages,
+                        };
+                        saveShopBrand(nextBrandPayload, scope);
+                        onBrandChange?.(nextBrandPayload);
+                        onWorkspaceUpdate?.({ tagline: v.trim() });
+                      }}
                       placeholder="VD: Cà phê rang xay & Bánh ngọt"
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
@@ -6216,6 +6390,7 @@ export function SimpleSettingsPage({
                       options={provincesLevel2}
                       placeholder="Chọn Tỉnh / Thành phố..."
                       searchPlaceholder="Tìm nhanh Tỉnh / Thành phố..."
+                      allowCustom
                       onChange={handleProvinceChange}
                     />
                   </div>
@@ -6230,6 +6405,7 @@ export function SimpleSettingsPage({
                       searchPlaceholder="Tìm nhanh Phường / Xã..."
                       emptyLabel="Không tìm thấy Phường / Xã phù hợp."
                       allowClear
+                      allowCustom
                       clearLabel="Bỏ chọn Phường / Xã"
                       onChange={setWard}
                     />
@@ -6774,12 +6950,12 @@ export function SimpleSettingsPage({
                     <span
                       className="h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center border"
                       style={{
-                        backgroundColor: activeTheme.light,
+                        backgroundColor: '#ffffff',
                         color: activeTheme.text,
                         borderColor: activeTheme.border,
                       }}
                     >
-                      Màu chữ
+                      Chữ nhấn (Màu 1)
                     </span>
                   </div>
 
@@ -6789,7 +6965,7 @@ export function SimpleSettingsPage({
                       { label: 'Chuyển khoản', h: '52%', color: activeTheme.primary, val: '800k' },
                       { label: 'Thu khác', h: '40%', color: secondaryTheme.primary, val: '936k' },
                       { label: 'Đã chi', h: '30%', color: secondaryTheme.primary, val: '-420k' },
-                      { label: 'Tiền lời', h: '76%', color: activeTheme.text, val: '1.90tr' },
+                      { label: 'Tiền lời', h: '76%', color: tertiaryTheme.primary, val: '1.90tr' },
                     ].map((b) => (
                       <div key={b.label} className="flex flex-col items-center justify-end h-full gap-1">
                         <span className="text-[11px] font-bold text-slate-700 tabular-nums">{b.val}</span>
@@ -6797,6 +6973,21 @@ export function SimpleSettingsPage({
                         <span className="text-[11px] text-slate-500 truncate max-w-full">{b.label}</span>
                       </div>
                     ))}
+                  </div>
+
+                  <div className="flex items-center gap-4 flex-wrap text-[11px] font-light text-slate-900">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: activeTheme.primary }} />
+                      <span>Màu 1 ({activeTheme.name})</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: secondaryTheme.primary }} />
+                      <span>Màu 2 ({secondaryTheme.name})</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: tertiaryTheme.primary }} />
+                      <span>Màu 3 ({tertiaryTheme.name})</span>
+                    </span>
                   </div>
                 </div>
               </SpokeSection>
@@ -7219,325 +7410,29 @@ export function SimpleSettingsPage({
                 </div>
               </SpokeSection>
 
-              <form onSubmit={handleSaveVtpConfig}>
-                <SpokeSection
-                  id="sec-shipping-vtp"
-                  title="Tài khoản Viettel Post (2 chiều)"
-                  description="Kết nối API Token từ Viettel Post để đẩy đơn 1 chạm, lấy mã vận đơn tự động và đồng bộ trạng thái giao hàng."
-                >
-                  {!user || isDemoMode ? (
-                    <div className="space-y-3">
-                      <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
-                        Vui lòng đăng nhập bằng tài khoản Chủ cửa hàng thật để kết nối API Viettel Post.
-                      </div>
-                      <TokenGuidePanel carrier="vtp" connected={false} />
-                    </div>
-                  ) : effectiveRoleMode !== 'owner' ? (
-                    <div className="space-y-4">
-                      <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900">
-                        Chỉ <strong className="font-semibold">Chủ cửa hàng</strong> mới có quyền cập nhật hoặc ngắt kết nối API Token Viettel Post.
-                      </div>
-                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100 text-xs">
-                        <div className="py-2.5 flex items-center justify-between gap-3">
-                          <span className="font-light text-slate-900">Trạng thái kết nối</span>
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                            <span className={`w-2 h-2 rounded-full ${vtpConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-400'}`} />
-                            <span>{vtpLoading ? 'Đang kiểm tra...' : vtpConnected ? 'Đã kết nối' : 'Chưa kết nối'}</span>
-                          </span>
-                        </div>
-                        {vtpConnected && (
-                          <>
-                            <div className="py-2.5 flex items-center justify-between gap-3">
-                              <span className="font-light text-slate-900">Kho lấy hàng mặc định</span>
-                              <span className="font-medium text-slate-900">{vtpDefaultStoreName || 'Chưa chọn'}</span>
-                            </div>
-                            <div className="py-2.5 flex items-center justify-between gap-3">
-                              <span className="font-light text-slate-900">Dịch vụ mặc định</span>
-                              <span className="font-mono font-semibold text-slate-900">{vtpDefaultService}</span>
-                            </div>
-                            <div className="py-2.5 flex items-center justify-between gap-3">
-                              <span className="font-light text-slate-900">Tự động đối soát COD về Sổ quỹ</span>
-                              <span className="font-medium text-slate-900">{vtpAutoSyncCod ? 'Đang bật' : 'Đang tắt'}</span>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-100">
-                        <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
-                          <span className={`w-2 h-2 rounded-full ${vtpConnected ? 'bg-[var(--fdl-primary)]' : 'bg-slate-300'}`} />
-                          <span>{vtpLoading ? 'Đang kiểm tra kết nối...' : vtpConnected ? 'Đã kết nối Viettel Post' : 'Chưa kết nối Viettel Post'}</span>
-                        </div>
-                        {vtpConnected && vtpTokenMasked && (
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-mono font-semibold text-slate-700">
-                            Token: {vtpTokenMasked}
-                            {vtpTokenSource === 'ownerconnect' ? ' (1 năm)' : ''}
-                          </span>
-                        )}
-                      </div>
-
-                      {vtpFeedback.text && (
-                        <div
-                          className={`border-l-2 pl-3 py-1 text-xs font-medium ${
-                            vtpFeedback.tone === 'err'
-                              ? 'border-rose-600 text-rose-600'
-                              : 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)]'
-                          }`}
-                        >
-                          {vtpFeedback.text}
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-0.5 gap-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setVtpAuthMode('login')}
-                          className={`h-8 px-2.5 rounded-md text-xs font-semibold transition truncate ${
-                            vtpAuthMode === 'login'
-                              ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
-                              : 'text-slate-700 hover:text-slate-900'
-                          }`}
-                        >
-                          Đăng nhập lấy Token 1 năm
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setVtpAuthMode('token')}
-                          className={`h-8 px-2.5 rounded-md text-xs font-semibold transition truncate ${
-                            vtpAuthMode === 'token'
-                              ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
-                              : 'text-slate-700 hover:text-slate-900'
-                          }`}
-                        >
-                          Dán Token thủ công
-                        </button>
-                      </div>
-
-                      {vtpAuthMode === 'login' ? (
-                        <div className="space-y-3">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label htmlFor="vtp-username" className="block text-xs font-medium text-slate-700 mb-1">
-                                Số điện thoại / Email Viettel Post
-                              </label>
-                              <input
-                                id="vtp-username"
-                                type="text"
-                                autoComplete="off"
-                                value={vtpUsername}
-                                onChange={(e) => setVtpUsername(e.target.value)}
-                                placeholder="09xx... hoặc email@shop.vn"
-                                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
-                              />
-                            </div>
-                            <div>
-                              <label htmlFor="vtp-password" className="block text-xs font-medium text-slate-700 mb-1">
-                                Mật khẩu Viettel Post
-                              </label>
-                              <div className="relative">
-                                <input
-                                  id="vtp-password"
-                                  type={vtpShowPassword ? 'text' : 'password'}
-                                  autoComplete="new-password"
-                                  value={vtpPassword}
-                                  onChange={(e) => setVtpPassword(e.target.value)}
-                                  placeholder="Nhập mật khẩu tài khoản Viettel Post..."
-                                  className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => setVtpShowPassword((v) => !v)}
-                                  aria-label={vtpShowPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                                >
-                                  {vtpShowPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between gap-3 flex-wrap">
-                            <p className="text-[11px] font-light text-slate-900">
-                              Hệ thống chỉ lấy Token đối tác 1 năm từ Viettel Post, tuyệt đối không lưu mật khẩu.
-                            </p>
-                            <button
-                              type="submit"
-                              disabled={vtpSaving}
-                              className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition"
-                            >
-                              {vtpSaving ? 'Đang kết nối...' : 'Kết nối & Lấy Token 1 năm'}
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="space-y-1.5">
-                            <label htmlFor="vtp-api-token" className="block text-xs font-medium text-slate-700">
-                              {vtpConnected ? 'Cập nhật API Token mới' : 'API Token Viettel Post *'}
-                            </label>
-                            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                              <div className="relative flex-1 min-w-0 w-full">
-                                <input
-                                  id="vtp-api-token"
-                                  type={vtpShowToken ? 'text' : 'password'}
-                                  autoComplete="off"
-                                  value={vtpTokenInput}
-                                  onChange={(e) => setVtpTokenInput(e.target.value)}
-                                  placeholder={vtpConnected ? 'Nhập token mới nếu muốn thay thế...' : 'Dán API Token lấy từ Viettel Post Partner...'}
-                                  className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => setVtpShowToken((v) => !v)}
-                                  aria-label={vtpShowToken ? 'Ẩn Token' : 'Hiện Token'}
-                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                                >
-                                  {vtpShowToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                                </button>
-                              </div>
-                              <button
-                                type="submit"
-                                disabled={vtpSaving}
-                                className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition"
-                              >
-                                {vtpSaving ? 'Đang kiểm tra...' : 'Lưu & Kiểm tra Token'}
-                              </button>
-                            </div>
-                          </div>
-
-                          <TokenGuidePanel carrier="vtp" connected={vtpConnected} />
-                        </>
-                      )}
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-1">
-                            <label className="block text-xs font-medium text-slate-700">Kho lấy hàng mặc định</label>
-                            {vtpConnected && (
-                              <button
-                                type="button"
-                                disabled={vtpRefreshingStores}
-                                onClick={handleRefreshVtpStores}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline disabled:opacity-50"
-                              >
-                                <RefreshCw className={`w-3 h-3 ${vtpRefreshingStores ? 'animate-spin' : ''}`} />
-                                <span>Làm mới kho lấy hàng</span>
-                              </button>
-                            )}
-                          </div>
-                          <SaasSelect
-                            size="md"
-                            value={vtpDefaultStoreId}
-                            onChange={setVtpDefaultStoreId}
-                            placeholder={vtpPickupStores.length ? 'Chọn kho lấy hàng...' : 'Chưa có danh sách kho'}
-                            options={
-                              vtpPickupStores.length > 0
-                                ? vtpPickupStores.map((st) => ({
-                                    value: String(st.groupaddressId || ''),
-                                    label: `${st.name || st.groupaddressId}${st.address ? ` — ${st.address}` : ''}`,
-                                  }))
-                                : [{ value: '', label: 'Kết nối Token để tải kho lấy hàng' }]
-                            }
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">Dịch vụ mặc định</label>
-                          <SaasSelect
-                            size="md"
-                            value={vtpDefaultService}
-                            onChange={setVtpDefaultService}
-                            options={VTP_SERVICE_OPTIONS}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
-                        <div className="py-3.5 flex items-center justify-between gap-4">
-                          <div className="min-w-0">
-                            <div className="text-xs font-medium text-slate-900">
-                              Tự động đối soát COD về Sổ quỹ
-                            </div>
-                            <div className="text-[11px] font-light text-slate-900">
-                              Khi Viettel Post báo giao thành công (mã 501), tự động ghi phiếu thu vào Sổ Thu – Chi
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={vtpAutoSyncCod}
-                            aria-label="Tự động đối soát COD Viettel Post về Sổ quỹ"
-                            onClick={() => setVtpAutoSyncCod((v) => !v)}
-                            className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                              vtpAutoSyncCod ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                                vtpAutoSyncCod ? 'translate-x-5' : 'translate-x-0.5'
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      </div>
-
-                      {vtpConnected && vtpWebhookUrl && (
-                        <div className="space-y-1.5">
-                          <label className="block text-xs font-medium text-slate-700">
-                            Webhook URL nhận trạng thái tự động từ Viettel Post
-                          </label>
-                          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                            <input
-                              type="text"
-                              readOnly
-                              value={vtpWebhookUrl}
-                              className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-mono text-slate-900 focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard
-                                  ?.writeText(vtpWebhookUrl)
-                                  .then(() => {
-                                    setVtpWebhookCopied(true);
-                                    setTimeout(() => setVtpWebhookCopied(false), 2000);
-                                  })
-                                  .catch(() => {});
-                              }}
-                              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
-                            >
-                              <Copy className="w-3.5 h-3.5 text-slate-500" />
-                              <span>{vtpWebhookCopied ? 'Đã chép' : 'Chép URL'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {vtpConnected && (
-                        <div className="pt-2 flex items-center justify-between gap-3 flex-wrap">
-                          <button
-                            type="submit"
-                            disabled={vtpSaving}
-                            className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-[var(--fdl-primary-text)] text-xs font-semibold transition"
-                          >
-                            {vtpSaving ? 'Đang lưu...' : 'Lưu thay đổi cấu hình'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={vtpDisconnecting}
-                            onClick={() => setConfirmDisconnectVtp(true)}
-                            className="h-9 px-3.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 transition"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Ngắt kết nối</span>
-                          </button>
-                        </div>
-                      )}
+              <SpokeSection
+                id="sec-shipping-vtp"
+                title="Viettel Post — Xuất Excel chuẩn 22 cột (SCN)"
+                description="Tạm ẩn kết nối API Token Viettel Post để đảm bảo ổn định. Cửa hàng xuất file Excel chuẩn 22 cột tải lên cổng Viettel Post và nhập tay mã vận đơn khi cần."
+              >
+                <div className="space-y-3">
+                  <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 text-xs font-light text-slate-900 leading-relaxed">
+                    Chọn mặc định <strong className="font-semibold">Viettel Post</strong> ở mục trên, sau đó vào{' '}
+                    <strong className="font-semibold">Bán hàng &amp; Vận đơn &gt; Xuất Excel ĐVVC</strong> để tải mẫu chuẩn 22 cột (<span className="font-mono font-semibold">SCN</span>) và nhập mã vận đơn thủ công trên từng đơn.
+                  </div>
+                  {typeof onNavigateTab === 'function' && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => onNavigateTab('orders')}
+                        className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold transition"
+                      >
+                        Mở Đơn hàng để Xuất Excel Viettel Post
+                      </button>
                     </div>
                   )}
-                </SpokeSection>
-              </form>
+                </div>
+              </SpokeSection>
 
               <form onSubmit={handleSaveGhnConfig}>
                 <SpokeSection
@@ -10723,6 +10618,7 @@ export function SimpleSettingsPage({
           if (!pendingIndustryChange) return;
           const nextId = pendingIndustryChange.id;
           const nextCustom = pendingIndustryChange.customName || '';
+          const nextPreset = resolveIndustryPreset(nextId, nextCustom);
           setPendingIndustryChange(null);
           setSelectedIndustryId(nextId);
           setCustomIndustryName(nextCustom);
@@ -10730,6 +10626,50 @@ export function SimpleSettingsPage({
           setSelectedBusinessTypes(
             getDefaultBusinessTypesForIndustry(nextId === 'custom' ? 'retail_fnb' : nextId)
           );
+          const shouldSwitchName =
+            Boolean(nextPreset?.defaultShopName) && isPresetOrGenericShopName(shopName, nextId);
+          const nextShopName = shouldSwitchName
+            ? nextPreset.defaultShopName
+            : shopName.trim() || 'Cửa hàng của tôi';
+          const isTaglineGeneric =
+            !shopTagline.trim() ||
+            INDUSTRY_CATEGORIES_L1.some((c) => c.shortDesc && c.shortDesc === shopTagline.trim());
+          const nextTagline = isTaglineGeneric && nextPreset?.shortDesc ? nextPreset.shortDesc : shopTagline.trim();
+          if (shouldSwitchName) {
+            setShopName(nextShopName);
+            initialShopNameRef.current = nextShopName;
+            try {
+              localStorage.setItem(sk('fdl_pos_shop_name'), nextShopName);
+            } catch {}
+          }
+          if (nextTagline !== shopTagline.trim()) {
+            setShopTagline(nextTagline);
+          }
+          const nextBrandPayload = {
+            shopName: nextShopName,
+            tagline: nextTagline,
+            customIndustryName: nextCustom,
+            logoUrl,
+            phone: shopPhone.trim(),
+            province: province.trim(),
+            ward: ward.trim(),
+            address: shopAddress.trim(),
+            receiptFooter: receiptFooter.trim(),
+            receiptWifi: receiptWifi.trim(),
+            themeId,
+            secondaryThemeId,
+            tertiaryThemeId,
+            posShowImages,
+          };
+          saveShopBrand(nextBrandPayload, scope);
+          onBrandChange?.(nextBrandPayload);
+          onWorkspaceUpdate?.({
+            industry: nextId,
+            industryId: nextId,
+            customIndustryName: nextCustom,
+            ...(shouldSwitchName ? { shopName: nextShopName, name: nextShopName } : {}),
+            ...(nextTagline !== shopTagline.trim() ? { tagline: nextTagline } : {}),
+          });
           onIndustryChange?.(nextId, nextCustom);
         }}
       />

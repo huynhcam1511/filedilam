@@ -17,6 +17,7 @@ import {
   User,
 } from 'lucide-react';
 import { formatUserIdentity } from '../services/quota';
+import { isGenericOrOtherPresetShopName } from '../services/shopTheme';
 import { canAccessNavTab } from './SidebarNav';
 import SaaSSelect from './SaaSSelect';
 
@@ -25,6 +26,7 @@ export default function TopNavBar({
   wsId,
   workspace,
   shopBrand,
+  resolvedShopName = '',
   activeTheme,
   preset,
   industryId,
@@ -54,6 +56,7 @@ export default function TopNavBar({
   onOpenGuide,
   onOpenAssistant,
   onOpenFeedback,
+  onOpenTicketComposer,
   onOpenAccount,
   onOpenSettings,
   onOpenPricing,
@@ -108,12 +111,23 @@ export default function TopNavBar({
     onSelectTab?.(normalized);
   };
 
+  const activeInd = industryId || preset?.id || 'retail_fnb';
+  const rawShopBrandName = String(shopBrand?.shopName || '').trim();
+  const rawWorkspaceShopName = String(workspace?.shopName || workspace?.name || '').trim();
+  const customShopBrandName =
+    rawShopBrandName && !isGenericOrOtherPresetShopName(rawShopBrandName, activeInd)
+      ? rawShopBrandName
+      : '';
+  const customWorkspaceShopName =
+    rawWorkspaceShopName && !isGenericOrOtherPresetShopName(rawWorkspaceShopName, activeInd)
+      ? rawWorkspaceShopName
+      : '';
   const displayShopName =
-    shopBrand?.shopName && shopBrand.shopName !== 'Cửa hàng của tôi'
-      ? shopBrand.shopName
-      : workspace?.shopName && workspace.shopName !== 'Cửa hàng của tôi'
-      ? workspace.shopName
-      : preset?.defaultShopName || 'File Đi Làm';
+    String(resolvedShopName || '').trim() ||
+    customShopBrandName ||
+    customWorkspaceShopName ||
+    preset?.defaultShopName ||
+    'Cửa hàng của tôi';
 
   const defaultLogoUrl = `${String(import.meta?.env?.BASE_URL || '/').replace(/\/+$/, '')}/assets/logo.jpg`;
   const shopLogoUrl = shopBrand?.logoUrl || workspace?.logoUrl || defaultLogoUrl;
@@ -306,17 +320,6 @@ export default function TopNavBar({
                     Ctrl+/
                   </kbd>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSupportOpen(false);
-                    onOpenGuide?.();
-                  }}
-                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                >
-                  <HelpCircle className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
-                  <span>Hướng dẫn sử dụng</span>
-                </button>
                 <a
                   href="https://zalo.me/0938134576"
                   target="_blank"
@@ -334,12 +337,23 @@ export default function TopNavBar({
                   type="button"
                   onClick={() => {
                     setSupportOpen(false);
-                    onOpenFeedback?.();
+                    try {
+                      sessionStorage.setItem('fdl_chat_center_tab', 'tickets');
+                      localStorage.setItem('fdl_chat_center_tab', 'tickets');
+                    } catch {}
+                    if (typeof window !== 'undefined') {
+                      window.dispatchEvent(new CustomEvent('fdl:open-chat-ticket'));
+                    }
+                    if (typeof onOpenTicketComposer === 'function') {
+                      onOpenTicketComposer();
+                    } else {
+                      handleNavigate('chat_center');
+                    }
                   }}
                   className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
                   <MessageSquarePlus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span>Gửi góp ý cải tiến</span>
+                  <span>Báo lỗi &amp; Góp ý (TCK-)</span>
                 </button>
                 <div className="my-1 border-t border-slate-100" />
                 <a

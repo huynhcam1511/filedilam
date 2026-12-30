@@ -491,6 +491,7 @@ export default function ReportsCatalogPage({
 
   const activeTheme = useMemo(() => getShopTheme(shopBrand?.themeId), [shopBrand?.themeId]);
   const secondaryTheme = useMemo(() => getShopTheme(shopBrand?.secondaryThemeId || 'amber'), [shopBrand?.secondaryThemeId]);
+  const tertiaryTheme = useMemo(() => getShopTheme(shopBrand?.tertiaryThemeId || 'teal'), [shopBrand?.tertiaryThemeId]);
   const domPrimary =
     typeof document !== 'undefined'
       ? getComputedStyle(document.documentElement).getPropertyValue('--fdl-primary').trim()
@@ -499,8 +500,13 @@ export default function ReportsCatalogPage({
     typeof document !== 'undefined'
       ? getComputedStyle(document.documentElement).getPropertyValue('--fdl-secondary').trim()
       : '';
+  const domAccent =
+    typeof document !== 'undefined'
+      ? getComputedStyle(document.documentElement).getPropertyValue('--fdl-accent').trim()
+      : '';
   const primaryColor = domPrimary || activeTheme?.primary || '#334155';
   const secondaryColor = domSecondary || secondaryTheme?.primary || '#d97706';
+  const accentColor = domAccent || tertiaryTheme?.primary || '#334155';
 
   const anchorDate = useMemo(() => resolveAnchorDate(orders, cashbook), [orders, cashbook]);
   const activePeriodKey = useMemo(
@@ -1141,7 +1147,7 @@ export default function ReportsCatalogPage({
               series: [
                 { name: 'Doanh thu', type: 'bar', barMaxWidth: 20, itemStyle: { color: primaryColor, borderRadius: [4, 4, 0, 0] }, data: trendRows.length ? trendRows.map((r) => r.rev) : [0] },
                 { name: 'Giá vốn', type: 'bar', barMaxWidth: 20, itemStyle: { color: secondaryColor, borderRadius: [4, 4, 0, 0] }, data: trendRows.length ? trendRows.map((r) => r.cogs) : [0] },
-                { name: 'Lãi gộp', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { width: 2.5, color: '#0f172a' }, itemStyle: { color: '#0f172a' }, data: trendRows.length ? trendRows.map((r) => r.rev - r.cogs) : [0] },
+                { name: 'Lãi gộp', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { width: 2.5, color: accentColor }, itemStyle: { color: accentColor }, data: trendRows.length ? trendRows.map((r) => r.rev - r.cogs) : [0] },
               ],
             },
           },
@@ -1162,7 +1168,7 @@ export default function ReportsCatalogPage({
                   data: [
                     { name: 'Giá vốn hàng bán', value: Math.max(0, cur.dCogs), itemStyle: { color: primaryColor } },
                     { name: 'Chi phí cố định', value: Math.max(0, cur.f1Fixed), itemStyle: { color: secondaryColor } },
-                    { name: 'Lương & Hoa hồng', value: Math.max(0, cur.f2Payroll), itemStyle: { color: '#64748b' } },
+                    { name: 'Lương & Hoa hồng', value: Math.max(0, cur.f2Payroll), itemStyle: { color: accentColor } },
                     { name: 'Chi phí khác', value: Math.max(0, cur.f3OtherOp), itemStyle: { color: '#cbd5e1' } },
                   ].filter((d) => d.value > 0),
                 },
@@ -1197,7 +1203,7 @@ export default function ReportsCatalogPage({
                   { value: cur.bTotal, itemStyle: { color: '#94a3b8', borderRadius: [4, 4, 0, 0] } },
                   { value: cur.cNetRev, itemStyle: { color: primaryColor, borderRadius: [4, 4, 0, 0] } },
                   { value: cur.dCogs, itemStyle: { color: secondaryColor, borderRadius: [4, 4, 0, 0] } },
-                  { value: cur.eGrossProfit, itemStyle: { color: primaryColor, borderRadius: [4, 4, 0, 0] } },
+                  { value: cur.eGrossProfit, itemStyle: { color: accentColor, borderRadius: [4, 4, 0, 0] } },
                   { value: cur.fTotal, itemStyle: { color: secondaryColor, borderRadius: [4, 4, 0, 0] } },
                   { value: cur.hNetProfit, itemStyle: { color: cur.hNetProfit >= 0 ? primaryColor : '#e11d48', borderRadius: [4, 4, 0, 0] } },
                 ],
@@ -1362,7 +1368,7 @@ export default function ReportsCatalogPage({
           series: [
             { name: 'Thu', type: 'bar', barMaxWidth: 34, itemStyle: { color: primaryColor, borderRadius: [4, 4, 0, 0] }, data: summaryRows.map((r) => r.inflow) },
             { name: 'Chi', type: 'bar', barMaxWidth: 34, itemStyle: { color: secondaryColor, borderRadius: [4, 4, 0, 0] }, data: summaryRows.map((r) => r.outflow) },
-            { name: 'Cuối kỳ', type: 'bar', barMaxWidth: 34, itemStyle: { color: '#334155', borderRadius: [4, 4, 0, 0] }, data: summaryRows.map((r) => r.closing) },
+            { name: 'Cuối kỳ', type: 'bar', barMaxWidth: 34, itemStyle: { color: accentColor, borderRadius: [4, 4, 0, 0] }, data: summaryRows.map((r) => r.closing) },
           ],
         },
         columns: [
@@ -1665,6 +1671,7 @@ export default function ReportsCatalogPage({
     timeSlot,
     primaryColor,
     secondaryColor,
+    accentColor,
     preset,
     wsId,
     subReportOptions,

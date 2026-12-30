@@ -864,13 +864,16 @@ export async function clearWorkspaceDemoData(wsId) {
     const snap = await getDocs(collection(db, 'webapp_workspaces', wsId, subcol));
     if (snap.empty) continue;
     const kind = kindBySubcol[subcol];
-    const toDelete = snap.docs.filter((d) =>
-      subcol === 'roster'
-        ? d.id === 'default'
-        : idSet.has(d.id) ||
-          (kind && isDemoRecordId(d.id, kind)) ||
-          (subcol === 'products' && /^sp-\d+$/i.test(d.id))
-    );
+    const toDelete = snap.docs.filter((d) => {
+      if (subcol === 'roster') return d.id === 'default';
+      const data = d.data() || {};
+      if (data.isDemo === false) return false;
+      return (
+        idSet.has(d.id) ||
+        (kind && isDemoRecordId(d.id, kind)) ||
+        (subcol === 'products' && /^sp-\d+$/i.test(d.id))
+      );
+    });
     for (let i = 0; i < toDelete.length; i += 400) {
       const batch = writeBatch(db);
       toDelete.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
@@ -1085,11 +1088,74 @@ export async function submitBetaFeedback(user, payload) {
   }
 }
 
+const WEEKLY_FB_VALID_STATUSES = new Set(['submitted', 'skipped', 'dismissed']);
+
+export function getWeeklyFeedbackLocalKey(uid, weekKey) {
+  const cleanUid = String(uid || '').trim();
+  const cleanWeek = String(weekKey || '').trim();
+  if (!cleanUid || !cleanWeek) return '';
+  return `fdl_weekly_fb_done_${cleanUid}_${cleanWeek}`;
+}
+
+function getLegacyWeeklyFeedbackLocalKey(uid, weekKey) {
+  const cleanUid = String(uid || '').trim();
+  const cleanWeek = String(weekKey || '').trim();
+  if (!cleanUid || !cleanWeek) return '';
+  return `fdl_weekly_fb_${cleanWeek}_${cleanUid}`;
+}
+
+export function readWeeklyFeedbackLocalStatus(uid, weekKey) {
+  try {
+    if (typeof localStorage === 'undefined') return '';
+    const primaryKey = getWeeklyFeedbackLocalKey(uid, weekKey);
+    const legacyKey = getLegacyWeeklyFeedbackLocalKey(uid, weekKey);
+    const raw = String(
+      (primaryKey ? localStorage.getItem(primaryKey) : '') ||
+        (legacyKey ? localStorage.getItem(legacyKey) : '') ||
+        ''
+    ).trim();
+    if (!raw) return '';
+    if (raw === '1' || raw === 'true') return 'submitted';
+    return WEEKLY_FB_VALID_STATUSES.has(raw) ? raw : 'submitted';
+  } catch {
+    return '';
+  }
+}
+
+export function writeWeeklyFeedbackLocalStatus(uid, weekKey, status = 'submitted') {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    const primaryKey = getWeeklyFeedbackLocalKey(uid, weekKey);
+    const legacyKey = getLegacyWeeklyFeedbackLocalKey(uid, weekKey);
+    if (!primaryKey) return false;
+    const normStatus = WEEKLY_FB_VALID_STATUSES.has(String(status || '').trim())
+      ? String(status).trim()
+      : 'submitted';
+    localStorage.setItem(primaryKey, normStatus);
+    if (legacyKey) {
+      localStorage.setItem(legacyKey, normStatus);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function submitWeeklyFeedback(user, payload = {}) {
   const weekInfo = resolveWeekIsoInfo();
   const weekKey = String(payload?.weekKey || weekInfo.weekKey).trim().slice(0, 16);
   const weekLabel = String(payload?.weekLabel || weekInfo.weekLabel).trim().slice(0, 24);
   const dismissed = Boolean(payload?.dismissed);
+  const weeklyStatus =
+    payload?.status === 'dismissed'
+      ? 'dismissed'
+      : dismissed
+      ? 'skipped'
+      : 'submitted';
+
+  // Persist local durable marker FIRST so offline / feedback write failures cannot re-open modal this week
+  const localSaved = writeWeeklyFeedbackLocalStatus(user?.uid || 'guest', weekKey, weeklyStatus);
+
   const sentiment = dismissed
     ? 'skipped'
     : payload?.sentiment === 'unsatisfied'
@@ -1150,7 +1216,7 @@ export async function submitWeeklyFeedback(user, payload = {}) {
         localStorage.setItem('fdl_guest_weekly_feedback', JSON.stringify(prev.slice(0, 20)));
       }
     } catch {}
-    return { ok: true, id: 'guest', dismissed };
+    return { ok: true, id: 'guest', dismissed, localSaved };
   }
 
   const fbId = `${Date.now()}_${user.uid.slice(0, 6)}`;
@@ -1183,9 +1249,14 @@ export async function submitWeeklyFeedback(user, payload = {}) {
     }
   }
 
-  await setDoc(doc(db, 'webapp_feedback', fbId), docData);
+  let feedbackErr = null;
+  try {
+    await setDoc(doc(db, 'webapp_feedback', fbId), docData);
+  } catch (err) {
+    feedbackErr = err;
+  }
 
-  const weeklyStatus = dismissed ? 'skipped' : 'submitted';
+  let telemetrySaved = false;
   try {
     await setDoc(
       doc(db, 'webapp_telemetry', `${user.uid}_${APP_ID}`),
@@ -1201,6 +1272,7 @@ export async function submitWeeklyFeedback(user, payload = {}) {
       },
       { merge: true }
     );
+    telemetrySaved = true;
   } catch {
     // Non-blocking telemetry persistence
   }
@@ -1218,6 +1290,10 @@ export async function submitWeeklyFeedback(user, payload = {}) {
     } catch {
       // Non-blocking workspace persistence
     }
+  }
+
+  if (feedbackErr && !dismissed) {
+    throw feedbackErr;
   }
 
   if (!dismissed) {
@@ -1250,22 +1326,40 @@ export async function submitWeeklyFeedback(user, payload = {}) {
     }
   }
 
-  return { ok: true, id: fbId, dismissed };
+  return { ok: true, id: fbId, dismissed, localSaved, telemetrySaved };
 }
 
-export async function fetchUserTelemetryFlags(uid) {
+export async function fetchUserTelemetryFlags(uid, weekKey = '') {
   const cleanUid = String(uid || '').trim();
   if (!cleanUid) return { weeklyFeedbackDoneWeek: '', spotlightTourSeen: false };
+  const targetWeekKey = String(weekKey || resolveWeekIsoInfo().weekKey).trim();
+  const localStatus = readWeeklyFeedbackLocalStatus(cleanUid, targetWeekKey);
   try {
     const snap = await getDoc(doc(db, 'webapp_telemetry', `${cleanUid}_${APP_ID}`));
-    if (!snap.exists()) return { weeklyFeedbackDoneWeek: '', spotlightTourSeen: false };
+    if (!snap.exists()) {
+      return {
+        weeklyFeedbackDoneWeek: localStatus ? targetWeekKey : '',
+        spotlightTourSeen: false,
+      };
+    }
     const meta = snap.data()?.meta || {};
+    const firestoreDoneWeek = String(meta.weeklyFeedbackDoneWeek || '').trim();
+    if (firestoreDoneWeek) {
+      writeWeeklyFeedbackLocalStatus(
+        cleanUid,
+        firestoreDoneWeek,
+        meta.weeklyFeedbackStatus || 'submitted'
+      );
+    }
     return {
-      weeklyFeedbackDoneWeek: String(meta.weeklyFeedbackDoneWeek || '').trim(),
+      weeklyFeedbackDoneWeek: firestoreDoneWeek || (localStatus ? targetWeekKey : ''),
       spotlightTourSeen: Boolean(meta.spotlightTourSeen),
     };
   } catch {
-    return { weeklyFeedbackDoneWeek: '', spotlightTourSeen: false };
+    return {
+      weeklyFeedbackDoneWeek: localStatus ? targetWeekKey : '',
+      spotlightTourSeen: false,
+    };
   }
 }
 
@@ -1403,7 +1497,52 @@ export async function checkoutOrderTransaction({
   const todayIso = getTodayKey(now);
   const todayVn = todayIso.split('-').reverse().join('/');
   const timeHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  let txOutcome = { orderId, customerId: String(customerId || '').trim(), sessionPackageSummary: [] };
+
+  const cleanPhone = String(customerPhone || '').trim().slice(0, 30);
+  const rawPhoneDigits = cleanPhone.replace(/\D/g, '');
+  const normalizedPhoneDigits =
+    rawPhoneDigits.startsWith('84') && rawPhoneDigits.length >= 10
+      ? `0${rawPhoneDigits.slice(2)}`
+      : rawPhoneDigits;
+  const storedCustomerPhone = (normalizedPhoneDigits || cleanPhone).slice(0, 30);
+  const phoneCandidates = Array.from(
+    new Set(
+      [
+        cleanPhone,
+        rawPhoneDigits,
+        normalizedPhoneDigits,
+        ...(normalizedPhoneDigits.startsWith('0') && normalizedPhoneDigits.length >= 9
+          ? [`84${normalizedPhoneDigits.slice(1)}`, `+84${normalizedPhoneDigits.slice(1)}`]
+          : []),
+      ].filter(Boolean)
+    )
+  ).slice(0, 10);
+  let preResolvedCustomerId = String(customerId || '').trim();
+
+  if (!preResolvedCustomerId && cleanPhone) {
+    try {
+      const partnersCol = collection(db, 'webapp_workspaces', wsId, 'partners');
+      for (const candidatePhone of phoneCandidates) {
+        const phoneSnap = await getDocs(
+          query(partnersCol, where('phone', '==', candidatePhone), limit(5))
+        );
+        const matchDoc = phoneSnap?.docs?.find((d) => (d.data() || {}).kind !== 'supplier');
+        if (matchDoc) {
+          preResolvedCustomerId = matchDoc.id;
+          break;
+        }
+      }
+    } catch {
+      // Non-blocking: auto-create CUS- inside transaction if lookup fails
+    }
+  }
+
+  let txOutcome = {
+    orderId,
+    customerId: preResolvedCustomerId,
+    loyaltyBalanceAfter: 0,
+    sessionPackageSummary: [],
+  };
 
   await runTransaction(db, async (tx) => {
     const usageSnap = await tx.get(usageRef);
@@ -1449,8 +1588,8 @@ export async function checkoutOrderTransaction({
 
     let partnerRef = null;
     let partnerSnap = null;
-    if (customerId) {
-      partnerRef = doc(db, 'webapp_workspaces', wsId, 'partners', customerId);
+    if (preResolvedCustomerId) {
+      partnerRef = doc(db, 'webapp_workspaces', wsId, 'partners', preResolvedCustomerId);
       partnerSnap = await tx.get(partnerRef);
     }
 
@@ -1476,12 +1615,20 @@ export async function checkoutOrderTransaction({
       }
     );
     const hasGrantedPackage = sessionPackageSummary.some((ev) => ev.action === 'grant');
-    let resolvedCustomerId = String(customerId || '').trim();
+    let resolvedCustomerId = preResolvedCustomerId;
     let createdPartnerRef = null;
-    if (!resolvedCustomerId && hasGrantedPackage) {
+    if (!resolvedCustomerId && (cleanPhone || hasGrantedPackage)) {
       resolvedCustomerId = `CUS-${Date.now().toString().slice(-6)}`;
       createdPartnerRef = doc(db, 'webapp_workspaces', wsId, 'partners', resolvedCustomerId);
     }
+
+    const cleanPointsEarned = Math.max(0, Number(pointsEarned) || 0);
+    const cleanPointsRedeemed = Math.max(0, Number(pointsRedeemed) || 0);
+    const cleanPointsDiscountAmount = Math.max(0, Number(pointsDiscountAmount) || 0);
+    const currentPoints = partnerSnap?.exists()
+      ? Math.max(0, Number(existingPartnerData?.loyaltyPoints) || 0)
+      : 0;
+    const loyaltyBalanceAfter = Math.max(0, currentPoints - cleanPointsRedeemed + cleanPointsEarned);
 
     const deductions = computeStockDeductions(cartItems, productDocsMap);
     for (const [targetId, deductQty] of Object.entries(deductions)) {
@@ -1563,9 +1710,10 @@ export async function checkoutOrderTransaction({
       paidAmount: paidPortion,
       depositApplied: appliedDeposit,
       bookingId: bookingId || '',
-      pointsEarned: Math.max(0, Number(pointsEarned) || 0),
-      pointsRedeemed: Math.max(0, Number(pointsRedeemed) || 0),
-      pointsDiscountAmount: Math.max(0, Number(pointsDiscountAmount) || 0),
+      pointsEarned: cleanPointsEarned,
+      pointsRedeemed: cleanPointsRedeemed,
+      pointsDiscountAmount: cleanPointsDiscountAmount,
+      loyaltyBalanceAfter,
       customerGroupId: customerGroupId || '',
       customerGroupDiscount: Math.max(0, Number(customerGroupDiscount) || 0),
       splitCashAmount: Number(splitCashAmount) || 0,
@@ -1585,8 +1733,8 @@ export async function checkoutOrderTransaction({
       stockRestored: false,
       note: orderNote || '',
       customerId: resolvedCustomerId,
-      customerName: customerName || '',
-      customerPhone: customerPhone || '',
+      customerName: customerName || existingPartnerData?.name || '',
+      customerPhone: cleanPhone || existingPartnerData?.phone || '',
       ...(sessionPackageSummary.length > 0 ? { sessionPackageSummary } : {}),
       ...(cleanTicketStatus ? { ticketStatus: cleanTicketStatus } : {}),
       ...(cleanReturnDate ? { returnDate: cleanReturnDate } : {}),
@@ -1664,27 +1812,30 @@ export async function checkoutOrderTransaction({
     }
 
     if (partnerRef && partnerSnap?.exists()) {
-      const ptsDelta = (Math.max(0, Number(pointsEarned) || 0)) - (Math.max(0, Number(pointsRedeemed) || 0));
       tx.update(partnerRef, {
         totalSpent: increment(Math.max(0, Number(totals.total) || 0)),
         ...(resolvedDebtAmount > 0 ? { debtBalance: increment(resolvedDebtAmount) } : {}),
-        ...(ptsDelta !== 0 ? { loyaltyPoints: increment(ptsDelta) } : {}),
+        loyaltyPoints: loyaltyBalanceAfter,
         ...(sessionPackageSummary.length > 0 ? { sessionPackages: nextPackages } : {}),
         lastOrderId: orderId,
         updatedAtStr: todayVn,
         updatedAt: serverTimestamp(),
       });
-    } else if ((partnerRef || createdPartnerRef) && hasGrantedPackage) {
+    } else if ((partnerRef || createdPartnerRef) && (cleanPhone || hasGrantedPackage)) {
       const targetPartnerRef = partnerRef || createdPartnerRef;
       tx.set(targetPartnerRef, {
         id: resolvedCustomerId,
         kind: 'customer',
-        name: String(customerName || customerPhone || 'Khách liệu trình').trim().slice(0, 300),
-        phone: String(customerPhone || '').trim().slice(0, 30),
+        name: String(
+          customerName || (storedCustomerPhone ? `Khách ${storedCustomerPhone}` : 'Khách liệu trình')
+        )
+          .trim()
+          .slice(0, 300),
+        phone: storedCustomerPhone,
         totalSpent: Math.max(0, Number(totals.total) || 0),
         debtBalance: resolvedDebtAmount,
-        loyaltyPoints: Math.max(0, Number(pointsEarned) || 0),
-        sessionPackages: nextPackages,
+        loyaltyPoints: loyaltyBalanceAfter,
+        ...(nextPackages.length > 0 ? { sessionPackages: nextPackages } : {}),
         lastOrderId: orderId,
         createdAtStr: todayVn,
         updatedAtStr: todayVn,
@@ -1696,6 +1847,7 @@ export async function checkoutOrderTransaction({
     txOutcome = {
       orderId,
       customerId: resolvedCustomerId,
+      loyaltyBalanceAfter,
       sessionPackageSummary,
     };
 
@@ -2414,8 +2566,14 @@ let lastGenSeq = 0;
 export function generateRecordId(prefix = 'REC') {
   const cleanPrefix = String(prefix || 'REC').trim().toUpperCase().slice(0, 3) || 'REC';
   lastGenSeq = Math.max(Date.now(), lastGenSeq + 1);
-  const suffix = String(lastGenSeq % 1000000).padStart(6, '0');
-  return `${cleanPrefix}-${suffix}`;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const suffix = String(lastGenSeq % 1000000).padStart(6, '0');
+    const candidate = `${cleanPrefix}-${suffix}`;
+    if (!isDemoRecordId(candidate)) return candidate;
+    lastGenSeq += 10000;
+  }
+  const fallbackSuffix = String(lastGenSeq % 1000000).padStart(6, '0');
+  return `${cleanPrefix}-${fallbackSuffix}`;
 }
 
 export function getDemoSubcollectionStorageKey(wsId, subcol) {

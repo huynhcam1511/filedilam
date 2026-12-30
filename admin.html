@@ -3571,6 +3571,298 @@
       border-color: #1e293b !important;
       color: #f8fafc !important;
     }
+    /* Flat SaaS Ticket Inbox & Drawer (VI.3) */
+    .wa-ticket-inbox-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      background: #ffffff;
+      margin-bottom: 24px;
+      overflow: hidden;
+    }
+    .wa-ticket-inbox-toolbar {
+      padding: 12px 16px;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: #ffffff;
+    }
+    .wa-ticket-cat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.70rem;
+      font-weight: 600;
+      line-height: 1.35;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .wa-ticket-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      line-height: 1.3;
+      white-space: nowrap;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+    .wa-ticket-drawer-panel {
+      background: #ffffff;
+      width: 540px;
+      max-width: 100vw;
+      height: 100%;
+      border-left: 1px solid #e2e8f0;
+      box-shadow: -12px 0 36px rgba(15, 23, 42, 0.12);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .wa-ticket-meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .wa-ticket-meta-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      font-size: 0.74rem;
+      color: #334155;
+      line-height: 1.3;
+    }
+    .wa-ticket-meta-chip b {
+      color: #64748b;
+      font-weight: 500;
+    }
+    .wa-ticket-quick-replies {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .wa-ticket-tpl-btn {
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #334155;
+      font-size: 0.73rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      font-family: inherit;
+    }
+    .wa-ticket-tpl-btn:hover {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #047857;
+    }
+    .wa-ticket-inbox-title {
+      font-weight: 700;
+      color: #0f172a;
+      font-size: 0.92rem;
+    }
+    .wa-ticket-row-title {
+      font-weight: 600;
+      color: #0f172a;
+      font-size: 0.82rem;
+    }
+    .wa-ticket-row-sub {
+      font-size: 0.75rem;
+      color: #475569;
+    }
+    .wa-ticket-row-meta {
+      font-size: 0.72rem;
+      color: #64748b;
+    }
+    .wa-ticket-drawer-header {
+      padding: 14px 20px;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      background: #ffffff;
+    }
+    .wa-ticket-code-badge {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #0f172a;
+      background: #f1f5f9;
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px solid #e2e8f0;
+    }
+    .wa-ticket-drawer-title {
+      font-size: 0.96rem;
+      color: #0f172a;
+      display: block;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .wa-ticket-drawer-sub {
+      font-size: 0.74rem;
+      color: #64748b;
+      display: block;
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .wa-ticket-close-btn {
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      color: #64748b;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .wa-ticket-context-bar {
+      padding: 12px 20px;
+      border-bottom: 1px solid #e2e8f0;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .wa-ticket-status-label {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: #475569;
+      white-space: nowrap;
+    }
+    .wa-ticket-messages-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: #ffffff;
+    }
+    .wa-ticket-reply-form {
+      padding: 12px 20px 14px;
+      border-top: 1px solid #e2e8f0;
+      background: #ffffff;
+      flex-shrink: 0;
+    }
+    .wa-ticket-msg-bubble {
+      max-width: 86%;
+      padding: 10px 13px;
+      border-radius: 10px;
+      font-size: 0.83rem;
+      line-height: 1.5;
+      white-space: pre-line;
+      word-break: break-word;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      color: #0f172a;
+    }
+    .wa-ticket-msg-bubble.is-admin {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+    }
+    .wa-ticket-msg-sender {
+      color: #475569;
+    }
+    .wa-ticket-msg-bubble.is-admin .wa-ticket-msg-sender {
+      color: #047857;
+    }
+    .wa-ticket-msg-time {
+      font-weight: 500;
+      color: #64748b;
+    }
+    .wa-ticket-phone-link {
+      color: #0f172a;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .wa-ticket-zalo-link {
+      color: #0284c7;
+      font-weight: 700;
+      text-decoration: none;
+      margin-left: 4px;
+    }
+    html.admin-dark .wa-ticket-inbox-card,
+    html.admin-dark .wa-ticket-inbox-toolbar,
+    html.admin-dark .wa-ticket-drawer-panel,
+    html.admin-dark .wa-ticket-drawer-header,
+    html.admin-dark .wa-ticket-messages-wrap,
+    html.admin-dark .wa-ticket-reply-form {
+      background: #0f172a !important;
+      border-color: #1e293b !important;
+      color: #f8fafc !important;
+    }
+    html.admin-dark .wa-ticket-context-bar {
+      background: #162033 !important;
+      border-color: #1e293b !important;
+    }
+    html.admin-dark .wa-ticket-inbox-title,
+    html.admin-dark .wa-ticket-drawer-title,
+    html.admin-dark .wa-ticket-row-title,
+    html.admin-dark .wa-ticket-phone-link {
+      color: #f8fafc !important;
+    }
+    html.admin-dark .wa-ticket-row-sub,
+    html.admin-dark .wa-ticket-status-label,
+    html.admin-dark .wa-ticket-msg-sender {
+      color: #cbd5e1 !important;
+    }
+    html.admin-dark .wa-ticket-row-meta,
+    html.admin-dark .wa-ticket-drawer-sub,
+    html.admin-dark .wa-ticket-msg-time,
+    html.admin-dark .wa-ticket-meta-chip b {
+      color: #94a3b8 !important;
+    }
+    html.admin-dark .wa-ticket-code-badge,
+    html.admin-dark .wa-ticket-close-btn,
+    html.admin-dark .wa-ticket-meta-chip,
+    html.admin-dark .wa-ticket-tpl-btn,
+    html.admin-dark .wa-ticket-status-pill {
+      background: #1e293b !important;
+      border-color: #334155 !important;
+      color: #e2e8f0 !important;
+    }
+    html.admin-dark .wa-ticket-msg-bubble {
+      background: #1e293b !important;
+      border-color: #334155 !important;
+      color: #f8fafc !important;
+    }
+    html.admin-dark .wa-ticket-msg-bubble.is-admin {
+      background: rgba(5, 150, 105, 0.22) !important;
+      border-color: rgba(16, 185, 129, 0.45) !important;
+    }
+    html.admin-dark .wa-ticket-msg-bubble.is-admin .wa-ticket-msg-sender {
+      color: #34d399 !important;
+    }
+    html.admin-dark .wa-ticket-zalo-link {
+      color: #38bdf8 !important;
+    }
+    html.admin-dark .wa-ticket-cat-pill {
+      filter: brightness(0.95);
+    }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
@@ -5482,7 +5774,12 @@
           .wa-org-stat-lbl { font-size: 11px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.03em; }
           .wa-org-stat-val { font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px; font-variant-numeric: tabular-nums; }
           .wa-org-bar { height: 3px; border-radius: 99px; margin-top: 10px; }
-          .wa-org-sublist { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 5px; }
+          .wa-org-sublist { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 6px; }
+          .wa-org-group-hdr { display: flex; align-items: center; gap: 6px; font-weight: 700; color: #0f172a; line-height: 1.3; margin-bottom: 3px; }
+          .wa-org-group-hdr svg { flex-shrink: 0; color: #64748b; }
+          .wa-org-group-items { padding-left: 19px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+          html.admin-dark .wa-org-group-hdr { color: #f4f4f5; }
+          html.admin-dark .wa-org-group-hdr svg { color: #94a3b8; }
           .wa-org-subitem { font-size: 0.74rem; color: #334155; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
           .wa-tier-box { margin-top: 10px; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #ffffff; }
           .wa-tier-row { padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid #f1f5f9; }
@@ -6012,15 +6309,23 @@
         </div>
 
         <!-- 2-WAY CUSTOMER SUPPORT INBOX (webapp_support_tickets) -->
-        <div class="data-table-card" style="border: 1px solid #e2e8f0; box-shadow: none; background: #fff; border-radius: 10px; margin-bottom: 24px;">
-          <div style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div class="data-table-card wa-ticket-inbox-card">
+          <div class="wa-ticket-inbox-toolbar">
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-              <span style="font-weight: 700; color: #0f172a;">Hộp thư Hỗ trợ Khách hàng (2 chiều)</span>
-              <span id="waTicketCountSummary" style="font-size: 0.80rem; color: #64748b;"></span>
+              <span class="wa-ticket-inbox-title">Hộp thư Ticket Báo lỗi &amp; Góp ý (2 chiều)</span>
+              <span id="waTicketCountSummary" class="wa-ticket-row-meta" style="font-size: 0.78rem; font-variant-numeric: tabular-nums;"></span>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <input type="search" id="waTicketSearchInput" placeholder="Tìm TCK-, tên shop, SĐT, email..." style="height: 32px; width: 230px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.78rem;" />
-              <select id="waTicketStatusFilter" class="pill-select" style="height: 32px;">
+              <input type="search" id="waTicketSearchInput" placeholder="Tìm TCK-, tên shop, SĐT, email..." style="height: 34px; width: 220px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.78rem;" />
+              <select id="waTicketCategoryFilter" class="pill-select" style="height: 34px;">
+                <option value="ALL">Tất cả phân loại</option>
+                <option value="bug_save_load">Lỗi không lưu / treo tải</option>
+                <option value="bug_data_sync">Lệch số / lệch kho</option>
+                <option value="bug_shipping">Lỗi kết nối ĐVVC</option>
+                <option value="feature_feedback">Đánh giá tuần &amp; Góp ý</option>
+                <option value="general">Hỗ trợ khác</option>
+              </select>
+              <select id="waTicketStatusFilter" class="pill-select" style="height: 34px;">
                 <option value="ALL">Tất cả trạng thái</option>
                 <option value="PENDING">Chờ phản hồi</option>
                 <option value="Đang xử lý">Đang xử lý</option>
@@ -6032,10 +6337,10 @@
             <table class="alocal-table">
               <thead>
                 <tr>
-                  <th style="width: 150px;">Mã Ticket &amp; Thời gian</th>
-                  <th style="width: 240px;">Cửa hàng &amp; Liên hệ</th>
-                  <th>Chủ đề &amp; Tin nhắn cuối</th>
-                  <th style="width: 140px;">Trạng thái</th>
+                  <th style="width: 145px;">Mã Ticket &amp; Thời gian</th>
+                  <th style="width: 235px;">Cửa hàng &amp; Ngữ cảnh</th>
+                  <th>Phân loại, Chủ đề &amp; Tin nhắn cuối</th>
+                  <th style="width: 145px;">Trạng thái</th>
                   <th style="text-align:right; width: 120px;">Thao tác</th>
                 </tr>
               </thead>
@@ -6046,33 +6351,45 @@
           </div>
         </div>
 
-        <!-- Side Drawer Chi tiết & Trả lời Ticket 2 chiều -->
-        <div id="waTicketDrawer" style="display:none; position:fixed; inset:0; z-index:2147483647; background:rgba(15,23,42,0.35); backdrop-filter: blur(2px); justify-content:flex-end;">
-          <div style="background:#fff; width:500px; max-width:100vw; height:100%; border-left:1px solid #e2e8f0; box-shadow:-12px 0 36px rgba(15,23,42,0.12); display:flex; flex-direction:column; overflow:hidden;">
-            <div style="padding:14px 20px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
-              <div style="min-width:0;">
-                <strong id="waTicketDrawerTitle" style="font-size:0.96rem; color:#0f172a; display:block;">Ticket hỗ trợ</strong>
-                <span id="waTicketDrawerSub" style="font-size:0.74rem; color:#64748b; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+        <!-- Side Drawer Chi tiết & Trả lời Ticket 2 chiều (Flat SaaS) -->
+        <div id="waTicketDrawer" style="display:none; position:fixed; inset:0; z-index:2147483647; background:rgba(15,23,42,0.38); backdrop-filter: blur(2px); justify-content:flex-end;">
+          <div class="wa-ticket-drawer-panel">
+            <div class="wa-ticket-drawer-header">
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                  <span id="waTicketDrawerCodeBadge" class="font-mono wa-ticket-code-badge">TCK-</span>
+                  <span id="waTicketDrawerCategoryBadge" class="wa-ticket-cat-pill" style="display:none;"></span>
+                  <span id="waTicketDrawerStatusBadge" class="wa-ticket-status-pill" style="display:none;"></span>
+                </div>
+                <strong id="waTicketDrawerTitle" class="wa-ticket-drawer-title">Ticket hỗ trợ</strong>
+                <span id="waTicketDrawerSub" class="wa-ticket-drawer-sub"></span>
               </div>
-              <button type="button" id="btnCloseWaTicketDrawer" style="border:1px solid #e2e8f0; background:#fff; color:#64748b; width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:600; display:inline-flex; align-items:center; justify-content:center;">✕</button>
+              <button type="button" id="btnCloseWaTicketDrawer" class="wa-ticket-close-btn" aria-label="Đóng">✕</button>
             </div>
-            <div style="padding:12px 20px; border-bottom:1px solid #f1f5f9; background:#f8fafc; display:flex; flex-direction:column; gap:8px; flex-shrink:0;">
-              <div id="waTicketShopContext" style="font-size:0.76rem; color:#334155; line-height:1.45;"></div>
+            <div class="wa-ticket-context-bar">
+              <div id="waTicketShopContext" class="wa-ticket-meta-strip"></div>
               <div style="display:flex; align-items:center; gap:8px;">
-                <label for="waTicketDetailStatus" style="font-size:0.76rem; font-weight:600; color:#475569;">Trạng thái:</label>
-                <select id="waTicketDetailStatus" class="wa-drawer-select" style="height:32px; flex:1;">
+                <label for="waTicketDetailStatus" class="wa-ticket-status-label">Trạng thái xử lý:</label>
+                <select id="waTicketDetailStatus" class="wa-drawer-select" style="height:34px; flex:1;">
                   <option value="Mới tiếp nhận">Mới tiếp nhận</option>
                   <option value="Đang xử lý">Đang xử lý</option>
                   <option value="Đã hoàn tất">Đã hoàn tất</option>
                 </select>
-                <button type="button" id="btnUpdateWaTicketStatus" class="wa-action-btn" style="height:32px;">Lưu trạng thái</button>
+                <button type="button" id="btnUpdateWaTicketStatus" class="wa-action-btn" style="height:34px;">Lưu trạng thái</button>
               </div>
             </div>
-            <div id="waTicketMessagesWrap" style="flex:1; overflow-y:auto; padding:16px 20px; display:flex; flex-direction:column; gap:10px; background:#fff;"></div>
-            <form id="waTicketReplyForm" style="padding:12px 20px; border-top:1px solid #e2e8f0; display:flex; gap:8px; align-items:flex-end; background:#fff; flex-shrink:0;">
+            <div id="waTicketMessagesWrap" class="wa-ticket-messages-wrap"></div>
+            <form id="waTicketReplyForm" class="wa-ticket-reply-form">
               <input type="hidden" id="waTicketDrawerId" />
-              <textarea id="waTicketReplyInput" rows="2" required placeholder="Nhập nội dung phản hồi cho khách hàng..." style="flex:1; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.82rem; resize:none; outline:none;"></textarea>
-              <button type="submit" id="btnSendWaTicketReply" style="height:38px; padding:0 16px; border-radius:8px; border:none; background:#059669; color:#fff; font-weight:600; cursor:pointer; font-size:0.82rem; white-space:nowrap;">Gửi phản hồi</button>
+              <div class="wa-ticket-quick-replies" id="waTicketQuickReplies">
+                <button type="button" class="wa-ticket-tpl-btn" data-tpl="Chào anh/chị, đội ngũ kỹ thuật đã tiếp nhận Ticket và đang kiểm tra dữ liệu cho shop mình ạ.">Đã tiếp nhận &amp; đang kiểm tra</button>
+                <button type="button" class="wa-ticket-tpl-btn" data-tpl="Đã khắc phục xong lỗi trên hệ thống! Anh/chị vui lòng tải lại trang (Ctrl+F5 hoặc kéo làm mới trên điện thoại) để nhận bản cập nhật mới nhất nhé.">Đã fix xong — Tải lại trang</button>
+                <button type="button" class="wa-ticket-tpl-btn" data-tpl="Để xử lý nhanh hơn, anh/chị nhắn trực tiếp Zalo 0938.134.576 kèm ảnh màn hình giúp em nhé.">Nhắn Zalo 0938.134.576</button>
+              </div>
+              <div style="display:flex; gap:8px; align-items:flex-end;">
+                <textarea id="waTicketReplyInput" rows="2" required placeholder="Nhập nội dung phản hồi gửi thẳng về Web App của khách..." style="flex:1; padding:9px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.82rem; line-height:1.45; resize:none; outline:none; font-family:inherit;"></textarea>
+                <button type="submit" id="btnSendWaTicketReply" style="height:40px; padding:0 16px; border-radius:8px; border:none; background:#059669; color:#fff; font-weight:600; cursor:pointer; font-size:0.82rem; white-space:nowrap;">Gửi phản hồi</button>
+              </div>
             </form>
           </div>
         </div>

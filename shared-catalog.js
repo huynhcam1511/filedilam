@@ -1,6 +1,6 @@
 /* AUTO-GENERATED FROM pos-app (SOURCE OF TRUTH) — DO NOT EDIT MANUALLY */
 window.FILEDILAM_SHARED_CATALOG = {
-  "generatedAt": "2026-12-30T01:34:27.694Z",
+  "generatedAt": "2026-12-30T04:14:52.133Z",
   "source": "pos-app",
   "coreVersion": "v2.1.0",
   "pricing": {
@@ -1167,6 +1167,128 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Bán hàng & Tính tiền",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Xem lại Hóa đơn cũ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_dong_bo_don_food_app_grab_shopee",
+              "name": "Đồng bộ đơn Food App (Grab/Shopee)",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_man_hinh_bep_bar",
+              "name": "Màn hình bếp / Bar",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho hàng & Thêm món",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định lượng & Giá vốn",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_in_tach_tem_tung_ly_combo_50x30",
+              "name": "In tách tem từng ly (Combo 50x30)",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_retail_fnb",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -1314,6 +1436,128 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Gọi món & Tính tiền bàn",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Xem lại Hóa đơn cũ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_tach_gop_ban_phieu_bep",
+              "name": "Tách / Gộp bàn & Phiếu bếp",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_dong_bo_don_food_app_grab_shopee",
+              "name": "Đồng bộ đơn Food App (Grab/Shopee)",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_man_hinh_bep_bar",
+              "name": "Màn hình bếp / Bar",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Thực đơn & Nguyên liệu",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định lượng Món ăn (BOM)",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "seed_restaurant",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -1463,6 +1707,128 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Bán hàng & Xuất mẻ bánh",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Đơn đặt bánh & Phân phối",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Bánh & Nguyên liệu",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Công thức Làm bánh (BOM)",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_lenh_san_xuat_theo_me_chia_cn",
+              "name": "Lệnh sản xuất theo mẻ & Chia CN",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_quan_ly_so_lo_hsd",
+              "name": "Quản lý Số lô & HSD",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_in_tach_tem_tung_ly_combo_50x30",
+              "name": "In tách tem từng ly (Combo 50x30)",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_central_kitchen",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -1597,6 +1963,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Quét mã & Tính tiền",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Hóa đơn bán lẻ",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho hàng & Hạn dùng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Đóng gói Combo / Thùng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_so_lo_hsd",
+              "name": "Quản lý Số lô & HSD",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_can_dien_tu_ma_vach_can_ky",
+              "name": "Cân điện tử & Mã vạch cân ký",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_grocery",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -1733,6 +2215,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Cân ký & Tính tiền",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Đơn giao sỉ & Lẻ tươi sống",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Tươi sống & Sơ chế",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định mức Sơ chế & Đóng hộp",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_can_dien_tu_ma_vach_can_ky",
+              "name": "Cân điện tử & Mã vạch cân ký",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_quan_ly_so_lo_hsd",
+              "name": "Quản lý Số lô & HSD",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_seafood_fresh",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -1868,6 +2466,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Lên đơn Tại quầy & Online",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Đơn hàng & Đối soát COD",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_dong_bo_don_san_tmdt_shopee_tiktok",
+              "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho hàng & Combo sỉ/lẻ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Combo / Set đóng gói",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_in_tem_ma_vach_tem_gia_50x30",
+              "name": "In tem mã vạch & Tem giá (50x30)",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_retail_general",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Thu – Chi & Tiền COD",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -2017,6 +2731,128 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Quầy thu ngân (POS)",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Hóa đơn bán hàng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_dong_bo_don_san_tmdt_shopee_tiktok",
+              "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho hàng (Size / Màu)",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Thành phần Combo / Set",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_size_mau_bien_the",
+              "name": "Quản lý Size / Màu & Biến thể",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_in_tem_ma_vach_tem_gia_50x30",
+              "name": "In tem mã vạch & Tem giá (50x30)",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_fashion",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -2151,6 +2987,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Bán hàng & Tư vấn da",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Đơn hàng & Đối soát COD",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_dong_bo_don_san_tmdt_shopee_tiktok",
+              "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Mỹ phẩm & Lô HSD",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Combo Skincare / Quà tặng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_so_lo_hsd",
+              "name": "Quản lý Số lô & HSD",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_beauty_cosmetics",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -2287,6 +3239,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Bán hàng & Tích điểm Mẹ Bé",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Hóa đơn & Đơn giao tận nhà",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_dong_bo_don_san_tmdt_shopee_tiktok",
+              "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Sữa, Bỉm & Đồ sơ sinh",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Combo Đi sinh / Quà đầy tháng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_so_lo_hsd",
+              "name": "Quản lý Số lô & HSD",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_mom_baby",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -2422,6 +3490,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Bán thuốc & Kê đơn nhanh",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Hóa đơn & Lịch sử mua thuốc",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Thuốc & Cảnh báo cận date",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Liều dùng / Combo chăm sóc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_so_lo_hsd",
+              "name": "Quản lý Số lô & HSD",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_in_tem_ma_vach_tem_gia_50x30",
+              "name": "In tem mã vạch & Tem giá (50x30)",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_pharmacy",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -2565,6 +3749,128 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Thu phí Khám & Thủ thuật",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Phiếu thu & Hồ sơ điều trị",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "bookings",
+              "name": "Đặt lịch hẹn & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_the_lieu_trinh_hoi_vien",
+              "name": "Thẻ liệu trình & Hội viên",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_ho_so_tai_kham_nhac_lich_hen",
+              "name": "Hồ sơ tái khám / Nhắc lịch hẹn",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Bảng giá Dịch vụ & Vật tư y tế",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định mức Vật tư tiêu hao",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Nhập vật tư y tế & Thuốc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "seed_medical_clinic",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Chốt Ca & Doanh số bác sĩ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -2706,6 +4012,128 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Tính tiền Dịch vụ & Mỹ phẩm",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Phiếu dịch vụ đã thu",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "bookings",
+              "name": "Đặt lịch hẹn & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_the_lieu_trinh_hoi_vien",
+              "name": "Thẻ liệu trình & Hội viên",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_ho_so_tai_kham_nhac_lich_hen",
+              "name": "Hồ sơ tái khám / Nhắc lịch hẹn",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Bảng giá Dịch vụ & Mỹ phẩm",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định lượng Vật tư tiêu hao",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Nhập mỹ phẩm & Vật tư",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "seed_spa_salon",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Chốt Ca & Hoa hồng thợ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -2875,6 +4303,140 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Lập hợp đồng & Thu cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Phiếu thu & Hợp đồng cưới",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "bookings",
+              "name": "Đặt lịch hẹn & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_phieu_nhan_hen_tra",
+              "name": "Phiếu nhận – Hẹn trả",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_phieu_thue_dat_coc",
+              "name": "Phiếu thuê & Đặt cọc",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_quan_ly_hop_dong_tien_do",
+              "name": "Quản lý Hợp đồng & Tiến độ",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Gói chụp, Váy cưới & Trang trí",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Thành phần Gói cưới trọn gói",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Chi phí Ekip, Hoa & Giặt ủi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_anh_mau_thanh_pham_thiep_chuc",
+              "name": "Ảnh mẫu thành phẩm & Thiệp chúc",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_wedding",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Chốt sổ thu theo ngày",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -3010,6 +4572,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Bán hoa & Đặt giao tận nơi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Đơn hoa & Lịch giao theo giờ",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Hoa, Cây & Phụ liệu bó",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định lượng Cắm hoa & Phụ liệu",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_anh_mau_thanh_pham_thiep_chuc",
+              "name": "Ảnh mẫu thành phẩm & Thiệp chúc",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_lenh_san_xuat_theo_me_chia_cn",
+              "name": "Lệnh sản xuất theo mẻ & Chia CN",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_flower_gift",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -3152,6 +4830,128 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Bán máy, Phụ kiện & Bảo hành",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Hóa đơn & Phiếu sửa chữa",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "bookings",
+              "name": "Đặt lịch hẹn & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_phieu_nhan_hen_tra",
+              "name": "Phiếu nhận – Hẹn trả",
+              "status": "done",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Máy, Linh kiện & Serial/IMEI",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Combo Lắp đặt / Bộ phụ kiện",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_imei_serial_bao_hanh",
+              "name": "IMEI / Serial & Bảo hành",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_electronics",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -3308,6 +5108,134 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Lập phiếu sửa chữa & Thay thế",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Lịch sử Phiếu sửa xe",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "bookings",
+              "name": "Đặt lịch hẹn & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_phieu_nhan_hen_tra",
+              "name": "Phiếu nhận – Hẹn trả",
+              "status": "done",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_bien_so_xe_nhac_bao_duong",
+              "name": "Biển số xe & Nhắc bảo dưỡng",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_ho_so_tai_kham_nhac_lich_hen",
+              "name": "Hồ sơ tái khám / Nhắc lịch hẹn",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Phụ tùng & Công thợ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Combo Bảo dưỡng định kỳ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Nhập phụ tùng & NCC",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "seed_garage",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Chốt Ca xưởng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -3442,6 +5370,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Lập phiếu vận đơn",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Danh sách Vận đơn",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_bang_ke_chuyen_xe",
+              "name": "Bảng kê chuyến xe",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_giao_hang_nhieu_dot_bang_ke",
+              "name": "Giao hàng nhiều đợt & Bảng kê",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Bảng giá Tuyến & Xe",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định mức Nhiên liệu / Đóng kiện",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Chi phí Xe & Nhiên liệu",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "seed_transport",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Chốt Ca điều phối",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -3578,6 +5622,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Xuất bán vật tư",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Phiếu xuất công trình",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_hop_dong_tien_do",
+              "name": "Quản lý Hợp đồng & Tiến độ",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_giao_hang_nhieu_dot_bang_ke",
+              "name": "Giao hàng nhiều đợt & Bảng kê",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Vật tư & Giá bán",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định mức Vật tư (BOM)",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Nhập vật tư & Đại lý",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "seed_construction",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Chốt Ca xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -3713,6 +5873,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Báo giá & Thu tiền công trình",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Đơn hàng & Phiếu bàn giao",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_hop_dong_tien_do",
+              "name": "Quản lý Hợp đồng & Tiến độ",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Danh mục Sản phẩm & Vật liệu",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định mức Vật tư thi công",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Nhập gỗ, Phụ kiện & Xưởng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_anh_mau_thanh_pham_thiep_chuc",
+              "name": "Ảnh mẫu thành phẩm & Thiệp chúc",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_interior",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi & Tạm ứng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Chốt thu theo đợt",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -3847,6 +6123,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Thu tiền phòng & Điện nước",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Phiếu thu tiền phòng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_phieu_thue_dat_coc",
+              "name": "Phiếu thuê & Đặt cọc",
+              "status": "done",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Danh sách Phòng & Giá",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Combo Tiền phòng & Tiện ích",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Chi bảo trì & Điện nước",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_chot_chi_so_dien_nuoc",
+              "name": "Chốt chỉ số Điện – Nước",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_rental",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Chốt sổ thu theo đợt",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -4003,6 +6395,134 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Tạo phiếu thuê & Thu tiền cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Lịch thuê & Trả đồ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "bookings",
+              "name": "Đặt lịch hẹn & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_phieu_nhan_hen_tra",
+              "name": "Phiếu nhận – Hẹn trả",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_phieu_thue_dat_coc",
+              "name": "Phiếu thuê & Đặt cọc",
+              "status": "done",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Thiết bị & Tình trạng sẵn sàng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Bộ Kit phụ kiện đi kèm",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_imei_serial_bao_hanh",
+              "name": "IMEI / Serial & Bảo hành",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_equipment_rental",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -4145,6 +6665,128 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Thu phí Hội viên & Đặt sân",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Phiếu tập & Hóa đơn đồ thể thao",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "bookings",
+              "name": "Đặt lịch hẹn & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_the_lieu_trinh_hoi_vien",
+              "name": "Thẻ liệu trình & Hội viên",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_diem_danh_check_in_the_hoi_vien",
+              "name": "Điểm danh & Check-in Thẻ hội viên",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Gói tập, Sân bãi & Đồ thể thao",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Combo Hội viên & Phụ kiện",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "seed_sports_fitness",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -4279,6 +6921,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Tính tiền VPP & Phiếu in ấn",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Đơn VPP & Hợp đồng in ấn",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_dong_bo_don_san_tmdt_shopee_tiktok",
+              "name": "Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Sách, Giấy & Vật tư in",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định mức Giấy, Mực & Gia công",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_in_tem_ma_vach_tem_gia_50x30",
+              "name": "In tem mã vạch & Tem giá (50x30)",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_books_stationery",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -4415,6 +7173,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Bán hàng, Thu đổi & Bảo hành",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Hóa đơn & Phiếu bảo hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Trang sức, Tròng kính & Đồng hồ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Gia công & Gắn đá / Cắt tròng",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_imei_serial_bao_hanh",
+              "name": "IMEI / Serial & Bảo hành",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_quan_ly_trong_luong_tuoi_vang",
+              "name": "Quản lý Trọng lượng & Tuổi vàng",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_jewelry_watch",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -4549,6 +7423,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Bán hàng & Phiếu dịch vụ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Hóa đơn & Sổ khách hàng",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_ho_so_tai_kham_nhac_lich_hen",
+              "name": "Hồ sơ tái khám / Nhắc lịch hẹn",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Thức ăn, Vật tư & Phụ kiện",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Combo Chăm sóc / Định lượng phối trộn",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_so_lo_hsd",
+              "name": "Quản lý Số lô & HSD",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_pet_agri",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -4685,6 +7675,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "status": "done",
           "kind": "seed"
         }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Xuất bán Vải & Đơn gia công",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Đơn đặt may & Giao sỉ vải",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Vải cây, Phụ liệu & Thành phẩm",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định mức Vải & Phụ liệu (BOM)",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Phiếu Nhập / Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_size_mau_bien_the",
+              "name": "Quản lý Size / Màu & Biến thể",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_lenh_san_xuat_theo_me_chia_cn",
+              "name": "Lệnh sản xuất theo mẻ & Chia CN",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_textile_garment",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        }
       ]
     },
     {
@@ -4819,6 +7925,122 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Lên đơn sản xuất & Xuất bán",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Đơn hàng & Lệnh sản xuất",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_hop_dong_tien_do",
+              "name": "Quản lý Hợp đồng & Tiến độ",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Kho Thành phẩm & Nguyên liệu (BOM)",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định mức Nguyên liệu (BOM)",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Nhập nguyên liệu & Xuất kho",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_lenh_san_xuat_theo_me_chia_cn",
+              "name": "Lệnh sản xuất theo mẻ & Chia CN",
+              "status": "plan",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "seed_manufacturing_craft",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -4961,6 +8183,128 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Nhận đồ & Thu tiền",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Phiếu giặt & Hẹn trả đồ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "bookings",
+              "name": "Đặt lịch hẹn & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_phieu_nhan_hen_tra",
+              "name": "Phiếu nhận – Hẹn trả",
+              "status": "done",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_nhac_lich_lay_do_giat_theo_can",
+              "name": "Nhắc lịch lấy đồ & Giặt theo cân",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Bảng giá Giặt & Vật tư",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Định mức Nước giặt / Xả",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Nhập Nước giặt & Hóa chất",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "seed_laundry_cleaning",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     },
@@ -5116,6 +8460,134 @@ window.FILEDILAM_SHARED_CATALOG = {
           "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
           "status": "done",
           "kind": "seed"
+        }
+      ],
+      "sidebarGroups": [
+        {
+          "groupId": "overview",
+          "groupName": "Tổng quan & Báo cáo",
+          "items": [
+            {
+              "moduleId": "dashboard",
+              "name": "Tổng quan hôm nay",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "reports",
+              "name": "Báo cáo Lời / Lỗ & Vận hành",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
+        },
+        {
+          "groupId": "sales",
+          "groupName": "Bán hàng & Vận đơn",
+          "items": [
+            {
+              "moduleId": "pos",
+              "name": "Đăng ký khóa & Thu học phí",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "orders",
+              "name": "Phiếu thu học phí & Bảo lưu",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "bookings",
+              "name": "Đặt lịch hẹn & Tiền cọc",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_quan_ly_hop_dong_tien_do",
+              "name": "Quản lý Hợp đồng & Tiến độ",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "customers",
+          "groupName": "Khách hàng",
+          "items": [
+            {
+              "moduleId": "customers",
+              "name": "Công nợ KH & NCC",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "toggle_the_lieu_trinh_hoi_vien",
+              "name": "Thẻ liệu trình & Hội viên",
+              "status": "done",
+              "kind": "toggle"
+            },
+            {
+              "moduleId": "toggle_diem_danh_check_in_the_hoi_vien",
+              "name": "Điểm danh & Check-in Thẻ hội viên",
+              "status": "plan",
+              "kind": "toggle"
+            }
+          ]
+        },
+        {
+          "groupId": "catalog_stock",
+          "groupName": "Hàng hóa & Kho",
+          "items": [
+            {
+              "moduleId": "inventory",
+              "name": "Khóa học, Lớp & Giáo trình",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "production",
+              "name": "Bộ giáo trình & Học cụ kèm khóa",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "stock_in",
+              "name": "Nhập Sách, Giáo trình & Học cụ",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "seed_education_tutoring",
+              "name": "Bộ dữ liệu mẫu 8 Core theo ngành",
+              "status": "done",
+              "kind": "seed"
+            }
+          ]
+        },
+        {
+          "groupId": "hr_finance",
+          "groupName": "Nhân sự & Tài chính",
+          "items": [
+            {
+              "moduleId": "cashbook",
+              "name": "Sổ Thu – Chi",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "shifts",
+              "name": "Mở / Đóng Ca & Checklist",
+              "status": "done",
+              "kind": "core"
+            },
+            {
+              "moduleId": "hr_staff",
+              "name": "Nhân viên & Lịch ca",
+              "status": "done",
+              "kind": "core"
+            }
+          ]
         }
       ]
     }
