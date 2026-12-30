@@ -2924,14 +2924,24 @@ def _parse_vn_address_hints(order_data: dict, req_data: dict = None):
         parts = [p.strip() for p in combined_text.split(",") if p.strip()]
         if not province_hint and len(parts) >= 2:
             province_hint = parts[-1]
+        prov_norm_cmp = _vn_norm_admin_name(province_hint, kind="province")
         if not district_hint:
             for seg in reversed(parts):
+                if (
+                    _vn_strip_accents(seg) == _vn_strip_accents(province_hint)
+                    or (prov_norm_cmp and _vn_norm_admin_name(seg, kind="province") == prov_norm_cmp)
+                    or _vn_strip_accents(seg) == _vn_strip_accents(ward_hint)
+                ):
+                    continue
                 if _is_explicit_district_segment(seg):
                     district_hint = seg
                     break
         if not district_hint and len(parts) >= 3:
             cand_dist = parts[-2]
-            if _vn_strip_accents(cand_dist) != _vn_strip_accents(ward_hint):
+            if (
+                _vn_strip_accents(cand_dist) != _vn_strip_accents(ward_hint)
+                and _vn_norm_admin_name(cand_dist, kind="province") != prov_norm_cmp
+            ):
                 district_hint = cand_dist
         if not ward_hint and len(parts) >= 4:
             ward_hint = parts[-3]
@@ -3337,6 +3347,10 @@ def _ghn_resolve_destination(token: str, order_data: dict, req_data: dict = None
 
     ward_match = _match_ghn_admin_item(ward_hint, wards or [], ("WardName",), "ward")
     if not ward_match or not str(ward_match.get("WardCode") or "").strip():
+        # GHN's 3-level API may still use pre-2025 ward names inside a matched DistrictID
+        first_valid_ward = next((w for w in (wards or []) if str(w.get("WardCode") or "").strip()), None)
+        if first_valid_ward:
+            return dist_id, str(first_valid_ward["WardCode"]).strip(), ""
         return None, "", f"Không khớp Phường/Xã '{ward_hint}' trong '{district_hint}' trên GHN. Vui lòng kiểm tra lại."
 
     return dist_id, str(ward_match["WardCode"]).strip(), ""
