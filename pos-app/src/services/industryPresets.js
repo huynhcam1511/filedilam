@@ -1582,6 +1582,50 @@ export function resolveIndustryPosFeatures(preset, workspace = null) {
     enableContractMilestones: pickFlag('enableContractMilestones'),
     enableUtilityMeter: pickFlag('enableUtilityMeter'),
     enableVehicleTracking: pickFlag('enableVehicleTracking'),
+    enableSpotMap: pickFlag('enableSpotMap'),
+  };
+}
+
+export function isSpaBeautyIndustry(industryIdOrPreset) {
+  if (!industryIdOrPreset) return false;
+  if (typeof industryIdOrPreset === 'object') {
+    const l1 = String(industryIdOrPreset.l1Id || '').trim().toLowerCase();
+    if (l1 === 'spa_salon') return true;
+    const demoBase = String(industryIdOrPreset.demoBaseId || '').trim().toLowerCase();
+    if (demoBase === 'spa_salon') return true;
+    const id = String(industryIdOrPreset.id || '').trim().toLowerCase();
+    return isSpaBeautyIndustry(id);
+  }
+  const clean = String(industryIdOrPreset || '').trim().toLowerCase();
+  if (!clean) return false;
+  if (clean === 'spa_salon') return true;
+  const normalized = normalizeIndustryId(clean);
+  if (normalized === 'spa_salon') return true;
+  const l2 = INDUSTRY_CATALOG_L2_MAP[clean] || INDUSTRY_CATALOG_L2_MAP[normalized];
+  return Boolean(l2 && l2.l1Id === 'spa_salon');
+}
+
+export function getServiceSpotLabels(preset) {
+  const isSpa = isSpaBeautyIndustry(preset);
+  if (isSpa) {
+    return {
+      spotNoun: 'Giường',
+      mapLabel: 'Sơ đồ giường',
+      emptyLabel: 'Chọn giường / Tại tiệm',
+      customPlaceholder: 'VD: Giường 02...',
+      customOptionLabel: 'Nhập tên giường...',
+      takeawayLabel: 'Tại tiệm',
+      areaHeadingFallback: 'Khu vực phòng / giường',
+    };
+  }
+  return {
+    spotNoun: 'Bàn',
+    mapLabel: 'Sơ đồ bàn',
+    emptyLabel: 'Chọn bàn / Mang về',
+    customPlaceholder: 'VD: Phòng VIP 2...',
+    customOptionLabel: 'Nhập tên bàn...',
+    takeawayLabel: 'Mang về',
+    areaHeadingFallback: 'Khu vực chính',
   };
 }
 

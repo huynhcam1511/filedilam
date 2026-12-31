@@ -17,8 +17,17 @@ import {
 } from './inventoryLots.js';
 import {
   INDUSTRY_PRESETS,
+  getServiceSpotLabels,
+  isSpaBeautyIndustry,
   resolveIndustryPreset,
 } from './industryPresets.js';
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  MANAGEMENT_PORTAL_PERMS,
+  PLAN_LIMITS,
+  PLAN_PRICING,
+  hasPermission,
+} from './quota.js';
 import {
   hashManagerPasscode,
   verifyManagerPasscode,
@@ -175,6 +184,7 @@ async function loadStubbedComponent(relPathFromSrc) {
       build.onResolve({ filter: /^firebase\// }, () => ({ path: 'firebase-pkg-stub', namespace: 'p3112c' }));
       build.onResolve({ filter: /^xlsx$/ }, () => ({ path: 'xlsx-stub', namespace: 'p3112c' }));
       build.onResolve({ filter: /^echarts$/ }, () => ({ path: 'echarts-stub', namespace: 'p3112c' }));
+      build.onResolve({ filter: /^qrcode$/ }, () => ({ path: 'qrcode-stub', namespace: 'p3112c' }));
 
       build.onLoad({ filter: /^react-stub$/, namespace: 'p3112c' }, () => {
         const reactKeys = Object.keys(React).filter(
@@ -252,6 +262,10 @@ async function loadStubbedComponent(relPathFromSrc) {
       }));
       build.onLoad({ filter: /^echarts-stub$/, namespace: 'p3112c' }, () => ({
         contents: 'export const graphic = { LinearGradient: function () {} }; export const init = () => ({ setOption: () => {}, resize: () => {}, dispose: () => {} });',
+        loader: 'js',
+      }));
+      build.onLoad({ filter: /^qrcode-stub$/, namespace: 'p3112c' }, () => ({
+        contents: 'export default { toDataURL: async () => "data:image/png;base64," }; export const toDataURL = async () => "data:image/png;base64,";',
         loader: 'js',
       }));
     },
@@ -749,5 +763,323 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
     assert.ok(posSrc.includes('cashierStaffId'));
     assert.match(posSrc, /Trưởng ca/);
     assert.match(posSrc, /Thu ngân/);
+  });
+
+  it('PHASE X (X.4, X.5, X.12-POS, X.14, X.17): PosPage layout cleanup, Spa bed localization, and role portal guards', async () => {
+    assert.equal(isSpaBeautyIndustry('spa_salon'), true);
+    assert.equal(isSpaBeautyIndustry('retail_fnb'), false);
+    assert.equal(INDUSTRY_PRESETS.spa_salon.enableKitchenFlow, false);
+
+    const spaLabels = getServiceSpotLabels(resolveIndustryPreset('spa_salon'));
+    assert.equal(spaLabels.spotNoun, 'Giường');
+    assert.equal(spaLabels.mapLabel, 'Sơ đồ giường');
+    assert.equal(spaLabels.emptyLabel, 'Chọn giường / Tại tiệm');
+
+    const fnbLabels = getServiceSpotLabels(resolveIndustryPreset('retail_fnb'));
+    assert.equal(fnbLabels.spotNoun, 'Bàn');
+    assert.equal(fnbLabels.mapLabel, 'Sơ đồ bàn');
+
+    const { mod: posMod, cleanup } = await loadStubbedComponent('pages/PosPage.jsx');
+    try {
+      const PosPage = posMod.default;
+      const baseProps = {
+        user: { uid: 'u1', email: 'owner@gmail.com', displayName: 'Chủ tiệm' },
+        wsId: 'u1_pos_retail_fnb',
+        products: [
+          { id: 'PRD-100001', name: 'Cà phê sữa đá', category: 'Cà phê', price: 29000, stock: 50, active: true },
+        ],
+        categories: ['Cà phê'],
+        tier: 'plus',
+        limits: PLAN_LIMITS.plus,
+        enableKitchenFlow: true,
+        onExitPos: () => {},
+        onGoKitchen: () => {},
+      };
+
+      // 1. F&B Owner: shows Bếp / Bar, Quản lý, Sơ đồ bàn, Tách / Gộp bàn; hides Gửi bếp / In bếp
+      const htmlFnbOwner = renderToStaticMarkup(
+        React.createElement(PosPage, {
+          ...baseProps,
+          industryId: 'retail_fnb',
+          preset: resolveIndustryPreset('retail_fnb'),
+          roleMode: 'owner',
+          rolePermissions: DEFAULT_ROLE_PERMISSIONS,
+        })
+      );
+      assert.match(htmlFnbOwner, />Bếp \/ Bar</);
+      assert.match(htmlFnbOwner, /data-tour="pos-manager-btn"/);
+      assert.match(htmlFnbOwner, />Sơ đồ bàn</);
+      assert.match(htmlFnbOwner, />Tách \/ Gộp bàn</);
+      assert.doesNotMatch(htmlFnbOwner, />Gửi bếp</);
+      assert.doesNotMatch(htmlFnbOwner, />In bếp</);
+
+      // Hold tabs moved into cart column (NOT inside top header)
+      const firstHeaderClose = htmlFnbOwner.indexOf('</header>');
+      assert.ok(firstHeaderClose > 0);
+      const topHeaderHtml = htmlFnbOwner.slice(0, firstHeaderClose);
+      assert.doesNotMatch(topHeaderHtml, /data-tour="pos-hold"/);
+      assert.match(htmlFnbOwner.slice(firstHeaderClose), /data-tour="pos-hold"/);
+      assert.match(topHeaderHtml, /data-tour="pos-search"/);
+      assert.match(topHeaderHtml, /max-w-\[160px\]/);
+      assert.match(topHeaderHtml, />Tất cả</);
+
+      // 2. F&B Staff (default): hides Bếp / Bar AND hides Quản lý
+      const htmlFnbStaff = renderToStaticMarkup(
+        React.createElement(PosPage, {
+          ...baseProps,
+          industryId: 'retail_fnb',
+          preset: resolveIndustryPreset('retail_fnb'),
+          roleMode: 'staff',
+          rolePermissions: DEFAULT_ROLE_PERMISSIONS,
+        })
+      );
+      assert.doesNotMatch(htmlFnbStaff, />Bếp \/ Bar</);
+      assert.doesNotMatch(htmlFnbStaff, /data-tour="pos-manager-btn"/);
+
+      // 3. Spa Owner: hides Bếp / Bar and Tách / Gộp bàn, renders Sơ đồ giường via posFeatureToggles.enableSpotMap
+      const htmlSpaOwner = renderToStaticMarkup(
+        React.createElement(PosPage, {
+          ...baseProps,
+          wsId: 'u1_pos_spa_salon',
+          industryId: 'spa_salon',
+          preset: resolveIndustryPreset('spa_salon'),
+          workspace: {
+            industryId: 'spa_salon',
+            posFeatureToggles: { enableSpotMap: true },
+          },
+          roleMode: 'owner',
+          rolePermissions: DEFAULT_ROLE_PERMISSIONS,
+        })
+      );
+      assert.doesNotMatch(htmlSpaOwner, />Bếp \/ Bar</);
+      assert.doesNotMatch(htmlSpaOwner, />Tách \/ Gộp bàn</);
+      assert.match(htmlSpaOwner, />Sơ đồ giường</);
+      assert.match(htmlSpaOwner, /Chọn giường \/ Tại tiệm/);
+    } finally {
+      cleanup();
+    }
+
+    // Source-level structural contracts for X.5 (all 3 POS modes) & X.12-POS
+    const posSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/PosPage.jsx'), 'utf8');
+    assert.equal(posSrc.includes('setViewMode'), false, 'PosPage must remove Grid/List viewMode toggle');
+    assert.equal(posSrc.includes('Đã xác thực Email'), false, 'X.12-POS must remove email verify status button');
+    assert.equal(posSrc.includes('Kiểm tra lại trạng thái xác thực'), false);
+    assert.equal(posSrc.includes('Gửi xác thực'), false);
+    const holdCalls = posSrc.match(/renderHoldOrderTabs\(\)/g) || [];
+    assert.ok(holdCalls.length >= 3, 'renderHoldOrderTabs() must be rendered in quick, standard, and delivery Cart headers');
+    assert.match(posSrc, /data-tour="pos-hold"/);
+
+    // Gate 2 regression (X.4): checkout keeps sales_receipt in lastOrder and chains kitchen ticket via queuedKitchenPrint on ReceiptModal.onClose
+    assert.match(posSrc, /const \[queuedKitchenPrint, setQueuedKitchenPrint\] = useState\(null\)/);
+    assert.match(posSrc, /setQueuedKitchenPrint\(autoTicket\)/);
+    assert.match(posSrc, /if \(queuedKitchenPrint && lastOrderDocType !== 'kitchen_ticket'\)/);
+    assert.match(posSrc, /setLastOrderDocType\('kitchen_ticket'\)/);
+  });
+
+  it('PHASE X (X.14, X.16): KitchenPage hides Quầy POS & Quản lý for kitchen role and speaks Vietnamese TTS on new tickets', async () => {
+    const { mod: kitMod, cleanup } = await loadStubbedComponent('pages/KitchenPage.jsx');
+    try {
+      const KitchenPage = kitMod.default;
+      const htmlKitchenRole = renderToStaticMarkup(
+        React.createElement(KitchenPage, {
+          roleMode: 'kitchen',
+          canEnterManagement: false,
+          onGoPos: () => {},
+          onExitKitchenToManagement: () => {},
+          kitchenTickets: [],
+        })
+      );
+      assert.doesNotMatch(htmlKitchenRole, />Quầy POS</);
+      assert.doesNotMatch(htmlKitchenRole, />Quản lý</);
+
+      const htmlOwnerRole = renderToStaticMarkup(
+        React.createElement(KitchenPage, {
+          roleMode: 'owner',
+          canEnterManagement: true,
+          onGoPos: () => {},
+          onExitKitchenToManagement: () => {},
+          kitchenTickets: [],
+        })
+      );
+      assert.match(htmlOwnerRole, />Quầy POS</);
+      assert.match(htmlOwnerRole, />Quản lý</);
+    } finally {
+      cleanup();
+    }
+
+    const kitSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/KitchenPage.jsx'), 'utf8');
+    assert.match(kitSrc, /window\.speechSynthesis/);
+    assert.match(kitSrc, /SpeechSynthesisUtterance/);
+    assert.match(kitSrc, /vi-VN/);
+    assert.match(kitSrc, /Có đơn mới/);
+
+    // SidebarNav X.14 mapping & guards
+    const { mod: sideMod, cleanup: sideCleanup } = await loadStubbedComponent('components/SidebarNav.jsx');
+    try {
+      const { PERM_BY_TAB, canAccessNavTab } = sideMod;
+      assert.equal(PERM_BY_TAB.dashboard, 'view_dashboard');
+      assert.equal(PERM_BY_TAB.report_finance, 'view_finance_reports');
+      assert.equal(PERM_BY_TAB.hr_payroll, 'manage_payroll');
+      assert.equal(canAccessNavTab('kitchen', { roleMode: 'kitchen' }), true);
+      assert.equal(canAccessNavTab('pos', { roleMode: 'kitchen' }), false);
+      assert.equal(canAccessNavTab('dashboard', { roleMode: 'kitchen' }), false);
+      assert.equal(canAccessNavTab('report_revenue', { roleMode: 'staff', rolePermissions: { staff: { view_reports: true } } }), false);
+      assert.equal(hasPermission('manager', 'view_dashboard'), true);
+      assert.equal(hasPermission('manager', 'view_finance_reports'), false);
+      assert.equal(hasPermission('manager', 'manage_payroll'), false);
+      assert.equal(hasPermission('manager', 'view_cashbook'), false);
+      assert.ok(MANAGEMENT_PORTAL_PERMS.includes('view_dashboard'));
+    } finally {
+      sideCleanup();
+    }
+  });
+
+  it('PHASE X (X.7, X.8, X.9, X.10, X.11): PricingSection 49k Plus, sticky comparison, clean checkout & thin scrollbars', async () => {
+    assert.equal(PLAN_PRICING.plus, 49000);
+    assert.equal(PLAN_PRICING.go, 29000);
+    assert.equal(PLAN_PRICING.pro, 99000);
+
+    const { mod: pricingMod, cleanup } = await loadStubbedComponent('components/PricingSection.jsx');
+    try {
+      const PricingSection = pricingMod.default;
+      const html = renderToStaticMarkup(
+        React.createElement(PricingSection, {
+          currentTier: 'free',
+          user: { uid: 'u1', email: 'shop@gmail.com' },
+          workspace: { shopName: 'Tiệm Cà Phê Test' },
+        })
+      );
+      assert.match(html, /49\.000đ/);
+      assert.doesNotMatch(html, /69\.000đ/);
+      assert.match(html, /Bắt đầu gọn nhẹ cho tiệm mới mở/);
+      assert.match(html, /Bán hàng &amp; kiểm kho ổn định mỗi ngày/);
+      assert.match(html, /Bán đa kênh, giao hàng &amp; phân quyền nhân viên/);
+      assert.match(html, /Dành cho Chuỗi hệ thống &amp; Đội ngũ vận hành lớn/);
+      assert.doesNotMatch(html, /Mở đủ 8 phân hệ lõi ở mọi gói/);
+      assert.match(html, /max-h-\[72vh\] overflow-auto/);
+    } finally {
+      cleanup();
+    }
+
+    const pricingSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/PricingSection.jsx'), 'utf8');
+    assert.equal(pricingSrc.includes("label: 'Chỉ mua thêm'"), false);
+    assert.equal(pricingSrc.includes('Khám phá kho mẫu /ecom'), false);
+    assert.equal(pricingSrc.includes('Gửi email xác thực'), false);
+    assert.equal(pricingSrc.includes('Chưa xác thực Email'), false);
+    assert.match(pricingSrc, /Mở rộng Chi nhánh &(?:amp;)? Kho hàng/);
+    assert.match(pricingSrc, /Cửa hàng được nâng cấp/);
+    assert.match(pricingSrc, /Email nhận hóa đơn &(?:amp;)? bảo hành gói/);
+    assert.match(pricingSrc, /Tự động mở khóa sau 3–10 giây khi thanh toán/);
+
+    const cssSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/index.css'), 'utf8');
+    assert.match(cssSrc, /\.fdl-thin-scroll[\s\S]*?scrollbar-width:\s*thin/);
+    assert.doesNotMatch(cssSrc, /@supports\s*\(-moz-appearance:\s*none\)/);
+
+    const adminJs = fs.readFileSync(path.join(REPO_ROOT, 'admin.js'), 'utf8');
+    assert.match(adminJs, /Number\(baseItem\.plusPrice \|\| 0\) === 69000/);
+    const agentsMd = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8');
+    assert.match(agentsMd, /Plus \(`49k\/tháng`/);
+  });
+
+  it('PHASE X Wave 2 (X.8, X.10, X.12-FE, X.13, X.14-Shell, X.15-FE, X.17-Settings): ExtraPages, IndustryPicker, App shell, Auth UI, Passcode OTP & index.html', async () => {
+    // 1. X.17-Settings: IndustryPicker disabled=true renders read-only summary without interactive search/switching
+    const { mod: ipMod, cleanup: ipCleanup } = await loadStubbedComponent('components/IndustryPicker.jsx');
+    try {
+      const IndustryPicker = ipMod.default;
+      const disabledHtml = renderToStaticMarkup(
+        React.createElement(IndustryPicker, {
+          value: 'retail_fnb',
+          disabled: true,
+        })
+      );
+      assert.doesNotMatch(disabledHtml, /<input[^>]+placeholder=/i);
+      assert.match(disabledHtml, /Cà phê|F&amp;B|Đồ uống|Ngành nghề/i);
+    } finally {
+      ipCleanup();
+    }
+
+    // 2. X.8-ExtraPages & X.17-Settings: Subscription layout (no subView tabs), Settings Hub account copy, Spa Bếp/Bar hiding, isIndustryLocked
+    const { mod: extraMod, cleanup: extraCleanup } = await loadStubbedComponent('pages/ExtraPages.jsx');
+    try {
+      const SimpleSettingsPage = extraMod.SimpleSettingsPage;
+      assert.equal(typeof SimpleSettingsPage, 'function');
+      const subHtml = renderToStaticMarkup(
+        React.createElement(SimpleSettingsPage, {
+          initialTab: 'subscription',
+          tier: 'plus',
+          limits: PLAN_LIMITS.plus,
+          user: { uid: 'u1', email: 'owner@gmail.com', displayName: 'Chủ tiệm' },
+          workspace: { shopName: 'Tiệm Trà Sữa Test', industryId: 'retail_fnb' },
+          industryId: 'retail_fnb',
+          preset: resolveIndustryPreset('retail_fnb'),
+        })
+      );
+      assert.doesNotMatch(subHtml, /Điều hướng nhanh gói dịch vụ/);
+      assert.match(subHtml, /49\.000đ/);
+      assert.match(subHtml, />Gói hiện tại</);
+      assert.match(subHtml, />Chi nhánh \/ Kho</);
+      assert.match(subHtml, />Ngành hàng</);
+      assert.match(subHtml, />Hạn sử dụng</);
+      assert.match(subHtml, />Lịch sử mua hàng</);
+    } finally {
+      extraCleanup();
+    }
+
+    const extraSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/ExtraPages.jsx'), 'utf8');
+    assert.equal(extraSrc.includes('Điều hướng nhanh gói dịch vụ'), false);
+    assert.match(extraSrc, /Hồ sơ cá nhân, đổi mật khẩu và quản lý thiết bị/);
+    assert.match(extraSrc, /isIndustryLocked/);
+    assert.match(extraSrc, /posLockEnabled/);
+    assert.match(extraSrc, /\/api\/webapp\/send-passcode-otp/);
+
+    // 3. X.15-FE: ManagerPasscodeModal 2-step Gmail OTP flow & App.jsx opt-in Passcode + role shell guards
+    const passcodeSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/ManagerPasscodeModal.jsx'), 'utf8');
+    assert.match(passcodeSrc, /\/api\/webapp\/send-passcode-otp/);
+    assert.match(passcodeSrc, /\/api\/webapp\/verify-passcode-otp/);
+    assert.match(passcodeSrc, /otpConfirmEmail/);
+    assert.match(passcodeSrc, /otpMaskedEmail/);
+
+    const appSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/App.jsx'), 'utf8');
+    assert.equal(/setPosPasscodeHintOpen\s*\(\s*true\s*\)/.test(appSrc), false, 'X.15 must not auto-open Passcode hint modal');
+    assert.equal(appSrc.includes('Xác thực Gmail'), false, 'X.12 must remove Xác thực Gmail from App.jsx');
+    assert.match(appSrc, /Đăng nhập để quản lý Hồ sơ cá nhân/);
+    assert.match(appSrc, /effectiveSecurityConfig\?\.posLockEnabled === true/);
+    assert.match(appSrc, /if\s*\(persistedRole === 'kitchen'\)\s*\{\s*return 'kitchen';/);
+    assert.match(appSrc, /if\s*\(persistedRole === 'staff'\)\s*\{\s*return 'pos';/);
+    assert.match(appSrc, /MANAGEMENT_PORTAL_PERMS\.some/);
+    assert.match(appSrc, /canEnterManagement=\{canEnterManagement\}/);
+    // Gate 2 regression (X.15): postLoginRedirectedRef prevents re-redirecting Owner to POS on Passcode settings change
+    assert.match(appSrc, /const postLoginRedirectedRef = useRef\(''\)/);
+    assert.match(appSrc, /if \(postLoginRedirectedRef\.current === hydrationKey\) return;/);
+
+    // Gate 2 regression (X.15): DashboardPage must not render unsolicited Passcode setup prompt
+    const dashSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/DashboardPage.jsx'), 'utf8');
+    assert.equal(dashSrc.includes('Bảo mật Quầy POS: Thiết lập Mật khẩu 6 số'), false);
+
+    // 4. X.12-FE: Email-first Auth & Verification UI removal across LoginPage, TopNavBar, AccountPage, HrPages
+    const loginSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/LoginPage.jsx'), 'utf8');
+    assert.equal(loginSrc.includes('unverifiedEmailNotice'), false);
+    assert.equal(loginSrc.includes('emailVerified === false'), false);
+
+    const topNavSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/TopNavBar.jsx'), 'utf8');
+    assert.equal(topNavSrc.includes('Chưa xác thực Email'), false);
+    assert.equal(topNavSrc.includes('Đã xác thực Email'), false);
+
+    const accountSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/AccountPage.jsx'), 'utf8');
+    assert.equal(accountSrc.includes('Gửi xác thực'), false);
+    assert.equal(accountSrc.includes('devVerifyLink'), false);
+    assert.match(accountSrc, /Liên kết đăng nhập Google|Liên kết Google/);
+
+    const hrSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/HrPages.jsx'), 'utf8');
+    assert.match(hrSrc, /cleanLoginEmailInput/);
+    assert.match(hrSrc, /isLegacyPhoneStaffLogin/);
+
+    // 5. X.10-index, X.12-FE, X.13: index.html 49k Plus, pure value-first meta description & email-first Trial Step 1
+    const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+    assert.match(indexHtml, /price:\s*'49\.000đ'/);
+    assert.doesNotMatch(indexHtml, /price:\s*'69\.000đ'/);
+    assert.equal(indexHtml.includes('nâng cấp chỉ từ 29.000đ/tháng'), false);
+    assert.match(indexHtml, /id="fdlTrialEmail"/);
+    assert.match(indexHtml, /id="fdlTrialGoogleBtn"/);
   });
 });

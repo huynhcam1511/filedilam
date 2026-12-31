@@ -28,7 +28,7 @@ export function getTierDisplayName(tier = 'free') {
 export const PLAN_PRICING = {
   free: 0,
   go: 29000,
-  plus: 69000,
+  plus: 49000,
   pro: 99000,
 };
 export const USAGE_WARNING_THRESHOLD_PCT = 80;
@@ -141,7 +141,7 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   plus: {
-    label: 'Plus (69k/tháng • 2 Quản lý & 8 NV)',
+    label: 'Plus (49k/tháng • 2 Quản lý & 8 NV)',
     maxProducts: 2000,
     monthlyOrders: 8000,
     weeklyOrders: -1,
@@ -162,7 +162,7 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   starter: {
-    label: 'Plus (69k/tháng • 2 Quản lý & 8 NV)',
+    label: 'Plus (49k/tháng • 2 Quản lý & 8 NV)',
     maxProducts: 2000,
     monthlyOrders: 8000,
     weeklyOrders: -1,
@@ -1382,7 +1382,22 @@ export function syncStaffToSecurityMembers(staffList = [], existingMembers = [])
   return Array.from(byEmail.values());
 }
 
+export const MANAGEMENT_PORTAL_PERMS = [
+  'view_dashboard',
+  'edit_orders',
+  'manage_promotions',
+  'manage_inventory',
+  'view_cost',
+  'view_cashbook',
+  'view_reports',
+  'view_finance_reports',
+  'manage_hr',
+  'manage_payroll',
+  'manage_roles',
+];
+
 export const PERMISSION_DEFINITIONS = [
+  { key: 'view_dashboard', label: 'Xem Trang chủ Tổng quan' },
   { key: 'manage_pos', label: 'Bán hàng tại quầy (POS) & Thu tiền' },
   { key: 'edit_orders', label: 'Sửa / Hủy đơn đã chốt & Giảm giá trên POS' },
   { key: 'manage_bookings', label: 'Quản lý Đặt lịch, Lịch hẹn & Tiền cọc' },
@@ -1391,14 +1406,17 @@ export const PERMISSION_DEFINITIONS = [
   { key: 'manage_inventory', label: 'Quản lý Hàng hóa, Kho hàng, Nhập – Xuất & Sản xuất' },
   { key: 'view_cost', label: 'Xem Giá vốn & Định lượng nguyên liệu' },
   { key: 'view_cashbook', label: 'Xem & Ghi Sổ Thu – Chi, Chi phí định kỳ' },
-  { key: 'view_reports', label: 'Xem 6 Báo cáo phân tích (Quản lý ẩn P&L)' },
-  { key: 'manage_hr', label: 'Quản lý Nhân sự, Lịch ca, Ca làm, Chấm công & Lương' },
+  { key: 'view_reports', label: 'Xem Báo cáo vận hành (Doanh thu, Mặt hàng, Kho, KM, NV)' },
+  { key: 'view_finance_reports', label: 'Xem Báo cáo Tài chính & Lãi / Lỗ' },
+  { key: 'manage_hr', label: 'Quản lý Nhân sự, Lịch ca, Ca làm & Chấm công' },
+  { key: 'manage_payroll', label: 'Xem & Chốt Bảng lương nhân viên' },
   { key: 'manage_roles', label: 'Quản lý Vai trò & Phân quyền nhân sự' },
   { key: 'view_kitchen', label: 'Xem màn hình Bếp / Bar' },
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS = {
   manager: {
+    view_dashboard: true,
     manage_pos: true,
     edit_orders: true,
     manage_bookings: true,
@@ -1406,13 +1424,16 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     manage_promotions: true,
     manage_inventory: true,
     view_cost: false,
-    view_cashbook: true,
+    view_cashbook: false,
     view_reports: true,
+    view_finance_reports: false,
     manage_hr: true,
+    manage_payroll: false,
     manage_roles: false,
     view_kitchen: true,
   },
   staff: {
+    view_dashboard: false,
     manage_pos: true,
     edit_orders: false,
     manage_bookings: true,
@@ -1422,11 +1443,14 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     view_cost: false,
     view_cashbook: false,
     view_reports: false,
+    view_finance_reports: false,
     manage_hr: false,
+    manage_payroll: false,
     manage_roles: false,
     view_kitchen: false,
   },
   kitchen: {
+    view_dashboard: false,
     manage_pos: false,
     edit_orders: false,
     manage_bookings: false,
@@ -1436,7 +1460,9 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     view_cost: false,
     view_cashbook: false,
     view_reports: false,
+    view_finance_reports: false,
     manage_hr: false,
+    manage_payroll: false,
     manage_roles: false,
     view_kitchen: true,
   },

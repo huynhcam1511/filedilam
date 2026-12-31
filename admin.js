@@ -13268,7 +13268,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     };
     const filterOpts = catalogIndustries.map((ind) => `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)}</option>`).join('');
     const modalOpts = catalogIndustries.map((ind) => {
-      const pMo = Number(ind.plusPrice) || 69000;
+      const pMo = Number(ind.plusPrice) || 49000;
       const rMo = Number(ind.proPrice) || 99000;
       return `<option value="${escapeHtml(ind.id)}">${escapeHtml(ind.name)} — Nâng cao ${fmtKShort(pMo)}/th • Chuyên nghiệp ${fmtKShort(rMo)}/th</option>`;
     }).join('');
@@ -13280,7 +13280,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
     if (modalEl) {
       const curM = modalEl.value || 'all_industries';
-      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full) — Cơ bản 29k • Nâng cao 69k • Chuyên nghiệp 99k</option>${modalOpts}`;
+      modalEl.innerHTML = `<option value="all_industries">Tất cả ngành (Full) — Cơ bản 29k • Nâng cao 49k • Chuyên nghiệp 99k</option>${modalOpts}`;
       modalEl.value = curM;
       syncSaasSelect(modalEl);
     }
@@ -13306,7 +13306,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       ? (catalogIndustries.find(c => c.id === industryId) || catalogIndustries[0] || {})
       : null;
     const goMo = 29000;
-    const plusMo = 69000;
+    const plusMo = 49000;
     const proMo = 99000;
     return {
       name: ind ? (ind.name || 'Mặc định') : 'Tất cả ngành (Full)',
@@ -13429,7 +13429,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const baseLoc = ['lifetime', 'lifetime_pro'].includes(parsed.baseTier) ? 5 : 1;
       const effB = baseLoc + Math.max(0, Number(extraBranches || 0) || 0);
       const effW = baseLoc + Math.max(0, Number(extraWarehouses || 0) || 0);
-      hintEl.innerHTML = `Cách 2 (<b>${escapeHtml(p.name)}</b>): Cơ bản <b>29k</b>/th &bull; Nâng cao <b>69k</b>/th &bull; Pro <b>99k</b>/th.<br/>Add-on: <b>+1 CN = 49k/th</b> &bull; <b>+1 Kho = 29k/th</b> &bull; Hạn mức sau lưu: <b>${effB} Chi nhánh</b> &bull; <b>${effW} Kho hàng</b>.`;
+      hintEl.innerHTML = `Cách 2 (<b>${escapeHtml(p.name)}</b>): Cơ bản <b>29k</b>/th &bull; Nâng cao <b>49k</b>/th &bull; Pro <b>99k</b>/th.<br/>Add-on: <b>+1 CN = 49k/th</b> &bull; <b>+1 Kho = 29k/th</b> &bull; Hạn mức sau lưu: <b>${effB} Chi nhánh</b> &bull; <b>${effW} Kho hàng</b>.`;
     }
   }
 
@@ -13775,7 +13775,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         normalized.push(baseItem);
         return;
       }
-      const isLegacyPricing = Number(baseItem.plusPrice || 0) < 69000 || Number(baseItem.proPrice || 0) < 99000;
+      const isLegacyPricing = Number(baseItem.plusPrice || 0) === 69000 || Number(baseItem.plusPrice || 0) < 49000 || Number(baseItem.proPrice || 0) < 99000;
       normalized.push(isLegacyPricing
         ? { ...baseItem, plusPrice: def.plusPrice, proPrice: def.proPrice, fullPrice: def.fullPrice }
         : baseItem);
@@ -15159,7 +15159,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         disabledModules: [],
         version: ind.version || 'v2.2.0',
         fullPrice: Number(ind.fullPrice) || 1188000,
-        plusPrice: Number(ind.plusPrice) || 69000,
+        plusPrice: Number(ind.plusPrice) || 49000,
         proPrice: Number(ind.proPrice) || 99000,
       }));
       catalogModules = updatedMods;
@@ -15383,7 +15383,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         name,
         version: 'v2.2.0',
         fullPrice,
-        plusPrice: 69000,
+        plusPrice: 49000,
         proPrice: 99000,
         active: true,
         businessTypes: ['commerce', 'production', 'service'],
@@ -15622,7 +15622,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         suffix: '/ 3 tháng',
         shortSuffix: '/3T',
         goPrice: '87k',
-        plusPrice: '207k',
+        plusPrice: '147k',
         proPrice: '297k',
         branchAddonPrice: '147k',
         warehouseAddonPrice: '87k',
@@ -15634,7 +15634,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         suffix: '/ 7 tháng',
         shortSuffix: '/6T+1',
         goPrice: '174k',
-        plusPrice: '414k',
+        plusPrice: '294k',
         proPrice: '594k',
         branchAddonPrice: '294k',
         warehouseAddonPrice: '174k',
@@ -15646,7 +15646,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         suffix: '/ 14 tháng',
         shortSuffix: '/12T+2',
         goPrice: '348k',
-        plusPrice: '828k',
+        plusPrice: '588k',
         proPrice: '1.188k',
         branchAddonPrice: '588k',
         warehouseAddonPrice: '348k',
@@ -15705,7 +15705,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         <div style="border:1px solid #e2e8f0; border-radius:10px; padding:16px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between;">
-              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">Nâng cao (69k/th)</span>
+              <span style="font-size:0.72rem; font-weight:700; color:#0f172a; text-transform:uppercase;">Nâng cao (49k/th)</span>
               <span style="font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:4px; background:#ecfdf5; color:#065f46;">${escapeHtml(cm.badge)}</span>
             </div>
             <div style="margin-top:8px;"><span style="font-size:1.45rem; font-weight:800; color:#0f172a;">${cm.plusPrice}</span> <span style="font-size:0.74rem; color:#64748b;">${cm.suffix}</span></div>
@@ -15744,7 +15744,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               <th style="width:36%; padding:12px 16px; text-align:left; font-size:0.74rem; color:#64748b;">Chi tiết Quy mô, Kho hàng, Phân quyền &amp; Add-on</th>
               <th style="width:16%; padding:12px 10px; text-align:center;">Miễn phí <span style="display:block; font-weight:500; font-size:0.72rem; color:#64748b;">0đ</span></th>
               <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">Cơ bản <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.goPrice}${cm.shortSuffix} (29k/th)</span></th>
-              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">Nâng cao <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.plusPrice}${cm.shortSuffix} (69k/th)</span></th>
+              <th style="width:16%; padding:12px 10px; text-align:center; color:#0f172a;">Nâng cao <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.plusPrice}${cm.shortSuffix} (49k/th)</span></th>
               <th style="width:16%; padding:12px 10px; text-align:center; color:#059669;">Chuyên nghiệp <span style="display:block; font-weight:500; font-size:0.72rem;">${cm.proPrice}${cm.shortSuffix} (99k/th)</span></th>
             </tr>
           </thead>
@@ -15782,7 +15782,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         ecom: 'Nhiều nhân viên chốt đơn & đồng bộ đa kênh realtime',
       };
       const goUnit = 29000;
-      const plusUnit = 69000;
+      const plusUnit = 49000;
       const proUnit = 99000;
       bodyEl.innerHTML = catalogIndustries.map((ind) => `
         <tr>
@@ -15796,7 +15796,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           </td>
           <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
             <div style="font-weight:700; color:#0f172a;">${fmt(plusUnit * cm.paidMonths)}${cm.shortSuffix}</div>
-            <div style="font-size:0.72rem; color:#64748b;">3T: 207k • 6T+1: 414k • 12T+2: 828k</div>
+            <div style="font-size:0.72rem; color:#64748b;">3T: 147k • 6T+1: 294k • 12T+2: 588k</div>
           </td>
           <td style="padding: 10px 14px; text-align:right; font-variant-numeric:tabular-nums;">
             <div style="font-weight:700; color:#059669;">${fmt(proUnit * cm.paidMonths)}${cm.shortSuffix}</div>

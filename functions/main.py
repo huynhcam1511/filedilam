@@ -2300,6 +2300,127 @@ def _mask_phone(phone_str: str) -> str:
         return f"{digits[:2]}***"
     return f"{digits[:3]}***{digits[-3:]}"
 
+_LEGACY_MIGRATION_UID = "08vk1oxvEEgjVdbI9UKblFsHVTV2"
+_LEGACY_MIGRATION_PHONE = "0933963984"
+_LEGACY_MIGRATION_SYNTH_EMAIL = "0933963984@phone.filedilam.vn"
+_LEGACY_MIGRATION_TARGET_EMAIL = "buithihuong04062000@gmail.com"
+_LEGACY_MIGRATION_WS_ID = "08vk1oxvEEgjVdbI9UKblFsHVTV2_pos_ecom"
+
+def _ensure_legacy_phone_email_migration(db_conn, auth_client, identifier_or_uid: str) -> bool:
+    raw = str(identifier_or_uid or "").strip()
+    if not raw:
+        return False
+    norm = raw.lower()
+    norm_phone = normalize_vietnam_phone(raw)
+    if not (
+        raw == _LEGACY_MIGRATION_UID
+        or norm == _LEGACY_MIGRATION_SYNTH_EMAIL
+        or norm == _LEGACY_MIGRATION_TARGET_EMAIL
+        or norm_phone == _LEGACY_MIGRATION_PHONE
+    ):
+        return False
+
+    try:
+        u_rec = auth_client.get_user(_LEGACY_MIGRATION_UID)
+    except Exception:
+        return False
+
+    cur_email = str(getattr(u_rec, "email", "") or "").strip().lower()
+    if cur_email != _LEGACY_MIGRATION_SYNTH_EMAIL:
+        return False
+
+    other_user = None
+    try:
+        other_user = auth_client.get_user_by_email(_LEGACY_MIGRATION_TARGET_EMAIL)
+    except Exception:
+        other_user = None
+    if other_user is not None and str(getattr(other_user, "uid", "") or "").strip() != _LEGACY_MIGRATION_UID:
+        return False
+
+    try:
+        auth_client.update_user(
+            _LEGACY_MIGRATION_UID,
+            email=_LEGACY_MIGRATION_TARGET_EMAIL,
+            email_verified=True,
+        )
+    except Exception as exc:
+        print(f"[Legacy Migration] update_user failed for {_LEGACY_MIGRATION_UID}: {exc}")
+        return False
+
+    now = datetime.now(timezone.utc)
+    try:
+        db_conn.collection("accountAliases").document(_alias_key_phone(_LEGACY_MIGRATION_PHONE)).set({
+            "uid": _LEGACY_MIGRATION_UID,
+            "authEmail": _LEGACY_MIGRATION_TARGET_EMAIL,
+            "linkedEmail": _LEGACY_MIGRATION_TARGET_EMAIL,
+            "hasRealEmail": True,
+            "linkedEmailVerified": True,
+            "aliasType": "phone",
+            "aliasValue": _LEGACY_MIGRATION_PHONE,
+            "phone": _LEGACY_MIGRATION_PHONE,
+            "active": True,
+            "updatedAt": now,
+        }, merge=True)
+        db_conn.collection("accountAliases").document(_alias_key_email(_LEGACY_MIGRATION_TARGET_EMAIL)).set({
+            "uid": _LEGACY_MIGRATION_UID,
+            "authEmail": _LEGACY_MIGRATION_TARGET_EMAIL,
+            "linkedEmail": _LEGACY_MIGRATION_TARGET_EMAIL,
+            "hasRealEmail": True,
+            "linkedEmailVerified": True,
+            "aliasType": "email",
+            "aliasValue": _LEGACY_MIGRATION_TARGET_EMAIL,
+            "active": True,
+            "updatedAt": now,
+        }, merge=True)
+        db_conn.collection("webapp_workspaces").document(_LEGACY_MIGRATION_WS_ID).set({
+            "securityConfig": {
+                "ownerEmail": _LEGACY_MIGRATION_TARGET_EMAIL,
+            },
+            "ownerProfile": {
+                "linkedEmail": _LEGACY_MIGRATION_TARGET_EMAIL,
+                "linkedEmailVerified": True,
+                "linkedEmailVerifiedFor": _LEGACY_MIGRATION_TARGET_EMAIL,
+            },
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+        db_conn.collection("webapp_entitlements").document(_LEGACY_MIGRATION_UID).set({
+            "uid": _LEGACY_MIGRATION_UID,
+            "email": _LEGACY_MIGRATION_TARGET_EMAIL,
+            "linkedEmail": _LEGACY_MIGRATION_TARGET_EMAIL,
+            "linkedEmailVerified": True,
+            "linkedEmailVerifiedFor": _LEGACY_MIGRATION_TARGET_EMAIL,
+            "updatedAt": now,
+        }, merge=True)
+    except Exception as exc:
+        print(f"[Legacy Migration] Firestore sync warning for {_LEGACY_MIGRATION_UID}: {exc}")
+
+    return True
+
+def _resolve_owner_real_email(db_conn, auth_client, owner_uid: str, ws_data: dict, caller=None) -> str:
+    candidates = []
+    try:
+        auth_user = auth_client.get_user(owner_uid)
+        candidates.append(getattr(auth_user, "email", ""))
+    except Exception:
+        pass
+    if caller and str(caller.get("uid") or "").strip() == owner_uid:
+        candidates.append(caller.get("email"))
+    op = ws_data.get("ownerProfile") if isinstance(ws_data.get("ownerProfile"), dict) else {}
+    candidates.append(op.get("linkedEmail"))
+    try:
+        ent_snap = db_conn.collection("webapp_entitlements").document(owner_uid).get()
+        if ent_snap.exists:
+            ed = ent_snap.to_dict() or {}
+            candidates.append(ed.get("linkedEmail"))
+            candidates.append(ed.get("email"))
+    except Exception:
+        pass
+    for cand in candidates:
+        c_str = str(cand or "").strip().lower()
+        if _is_valid_real_email(c_str):
+            return c_str
+    return ""
+
 def _send_password_reset_email(to_email: str, reset_link: str, display_name: str = "") -> bool:
     if not _is_valid_real_email(to_email) or not reset_link:
         return False
@@ -4795,8 +4916,11 @@ def api(req: https_fn.Request) -> https_fn.Response:
             return json_response({"error": "AUTH_REQUIRED"}, 401)
         data = req.get_json(silent=True) or {}
         uid = str(user["uid"]).strip()
+        migrated_legacy = _ensure_legacy_phone_email_migration(db, auth, uid)
         token_email = str(user.get("email") or "").strip().lower()
         email = str(token_email or data.get("email") or "").strip().lower()
+        if migrated_legacy and (not email or email.endswith("@phone.filedilam.vn")):
+            email = _LEGACY_MIGRATION_TARGET_EMAIL
         is_token_email_verified = bool(
             user.get("email_verified") is True
             and _is_valid_real_email(token_email)
@@ -4810,6 +4934,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
         ent_ref = db.collection("webapp_entitlements").document(uid)
         ent_doc = ent_ref.get()
         existing = ent_doc.to_dict() if ent_doc.exists else {}
+        if uid == _LEGACY_MIGRATION_UID and email.endswith("@phone.filedilam.vn") and _is_valid_real_email(str(existing.get("email") or "")):
+            email = str(existing.get("email")).strip().lower()
         apps_map = dict(existing.get("apps") or {})
 
         if is_token_email_verified:
@@ -5881,6 +6007,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
         identifier = str(data.get("identifier") or "").strip()
         if not identifier:
             return json_response({"ok": False})
+        _ensure_legacy_phone_email_migration(db, auth, identifier)
         if "@" in identifier:
             norm_email = identifier.lower()
             alias_doc = db.collection("accountAliases").document(_alias_key_email(norm_email)).get()
@@ -6085,6 +6212,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
         if not identifier:
             return json_response({"ok": False, "error": "MISSING_IDENTIFIER"}, 400)
 
+        _ensure_legacy_phone_email_migration(db, auth, identifier)
         user_record = None
         alias_data = {}
         if "@" in identifier:
@@ -6704,9 +6832,19 @@ def api(req: https_fn.Request) -> https_fn.Response:
             name = str(data.get("name") or "").strip()[:100]
             if not name:
                 return json_response({"error": "MISSING_NAME"}, 400)
-            digits = normalize_vietnam_phone(str(data.get("phone") or ""))
-            if not digits:
-                return json_response({"error": "INVALID_PHONE"}, 400)
+            raw_email = str(data.get("email") or data.get("loginEmail") or "").strip().lower()[:150]
+            raw_phone = str(data.get("phone") or data.get("loginPhone") or "").strip()[:30]
+            digits = normalize_vietnam_phone(raw_phone) if raw_phone else ""
+            is_email_login = bool(raw_email)
+            if is_email_login:
+                if not _is_valid_real_email(raw_email):
+                    return json_response({"error": "INVALID_EMAIL"}, 400)
+                auth_email = raw_email
+            else:
+                if not digits:
+                    return json_response({"error": "INVALID_PHONE"}, 400)
+                auth_email = f"{digits}@phone.filedilam.vn"
+
             access_role = "manager" if str(data.get("accessRole") or "").strip().lower() == "manager" else "staff"
             raw_sys_role = str(data.get("systemRoleId") or "").strip()[:64]
             system_role_id = raw_sys_role or access_role
@@ -6717,7 +6855,6 @@ def api(req: https_fn.Request) -> https_fn.Response:
             if not branch_ids:
                 branch_ids = ["BR-001"]
             password = str(data.get("password") or "")
-            synth_email = f"{digits}@phone.filedilam.vn"
 
             existing_staff_docs = list(ws_ref.collection("staff").stream())
             active_logins = [
@@ -6744,7 +6881,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
             existing_user = None
             try:
-                existing_user = auth.get_user_by_email(synth_email)
+                existing_user = auth.get_user_by_email(auth_email)
             except Exception:
                 existing_user = None
 
@@ -6752,7 +6889,10 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 if len(password) < 6:
                     return json_response({"error": "WEAK_PASSWORD"}, 400)
                 try:
-                    user_rec = auth.create_user(email=synth_email, password=password, display_name=name)
+                    create_kwargs = {"email": auth_email, "password": password, "display_name": name}
+                    if is_email_login:
+                        create_kwargs["email_verified"] = True
+                    user_rec = auth.create_user(**create_kwargs)
                     staff_uid = user_rec.uid
                 except Exception as exc:
                     print(f"[Staff Account] create_user failed: {exc}")
@@ -6765,14 +6905,25 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 if owned_ws:
                     return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "OWNS_WORKSPACE"}, 409)
                 ex_map = db.collection("staffWorkspaceMap").document(staff_uid).get()
-                if ex_map.exists:
-                    emd = ex_map.to_dict() or {}
-                    if emd.get("active") is True and emd.get("wsId") != ws_id:
-                        return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "ACTIVE_IN_OTHER_WORKSPACE"}, 409)
+                emd = ex_map.to_dict() if ex_map.exists else {}
+                if ex_map.exists and emd.get("active") is True and emd.get("wsId") != ws_id:
+                    return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "ACTIVE_IN_OTHER_WORKSPACE"}, 409)
+
+                has_google_provider = any(
+                    str(getattr(prov, "provider_id", "") or "").strip().lower() == "google.com"
+                    for prov in (getattr(existing_user, "provider_data", None) or [])
+                )
+                is_mapped_to_this_ws = bool(ex_map.exists and emd.get("wsId") == ws_id)
+                if has_google_provider:
+                    return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "GOOGLE_ACCOUNT_EXISTS"}, 409)
+                if not is_mapped_to_this_ws:
+                    return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "EXISTING_ACCOUNT_PROTECTED"}, 409)
 
                 if password and len(password) < 6:
                     return json_response({"error": "WEAK_PASSWORD"}, 400)
                 update_kwargs = {"display_name": name, "disabled": False}
+                if is_email_login:
+                    update_kwargs["email_verified"] = True
                 if password:
                     update_kwargs["password"] = password
                 try:
@@ -6791,7 +6942,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 if prev_map_doc.exists and (prev_map_doc.to_dict() or {}).get("wsId") == ws_id:
                     prev_map_ref.set({"active": False, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
 
-            db.collection("staffWorkspaceMap").document(staff_uid).set({
+            smap_payload = {
                 "uid": staff_uid,
                 "wsId": ws_id,
                 "ownerUid": owner_uid,
@@ -6803,22 +6954,41 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "phone": digits,
                 "active": True,
                 "updatedAt": firestore.SERVER_TIMESTAMP,
-            }, merge=True)
+            }
+            if is_email_login:
+                smap_payload["loginEmail"] = auth_email
+                smap_payload["linkedEmail"] = auth_email
+                smap_payload["linkedEmailVerified"] = True
+                smap_payload["linkedEmailVerifiedFor"] = auth_email
+            db.collection("staffWorkspaceMap").document(staff_uid).set(smap_payload, merge=True)
 
-            db.collection("accountAliases").document(_alias_key_phone(digits)).set({
-                "uid": staff_uid,
-                "authEmail": synth_email,
-                "hasRealEmail": False,
-                "linkedEmail": str(prev_staff_data.get("linkedEmail") or "").strip().lower(),
-                "aliasType": "phone",
-                "aliasValue": digits,
-                "phone": digits,
-                "active": True,
-                "updatedAt": firestore.SERVER_TIMESTAMP,
-            }, merge=True)
+            if is_email_login:
+                db.collection("accountAliases").document(_alias_key_email(auth_email)).set({
+                    "uid": staff_uid,
+                    "authEmail": auth_email,
+                    "hasRealEmail": True,
+                    "linkedEmail": auth_email,
+                    "linkedEmailVerified": True,
+                    "aliasType": "email",
+                    "aliasValue": auth_email,
+                    "active": True,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                }, merge=True)
+            else:
+                db.collection("accountAliases").document(_alias_key_phone(digits)).set({
+                    "uid": staff_uid,
+                    "authEmail": auth_email,
+                    "hasRealEmail": False,
+                    "linkedEmail": str(prev_staff_data.get("linkedEmail") or "").strip().lower(),
+                    "aliasType": "phone",
+                    "aliasValue": digits,
+                    "phone": digits,
+                    "active": True,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                }, merge=True)
 
             ws_ref.set({
-                "staffEmails": firestore.ArrayUnion([synth_email]),
+                "staffEmails": firestore.ArrayUnion([auth_email]),
                 "staffUids": firestore.ArrayUnion([staff_uid]),
                 "staffRoles": {staff_uid: access_role},
                 "staffPortals": {staff_uid: default_portal},
@@ -6831,8 +7001,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "phone": digits,
                 "loginEnabled": True,
                 "authUid": staff_uid,
-                "loginPhone": digits,
-                "loginEmail": synth_email,
+                "loginPhone": "" if is_email_login else digits,
+                "loginEmail": auth_email,
                 "accessRole": access_role,
                 "systemRoleId": system_role_id,
                 "defaultPortal": default_portal,
@@ -6841,6 +7011,10 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "provisionedBy": "admin_api",
                 "updatedAt": firestore.SERVER_TIMESTAMP,
             }
+            if is_email_login:
+                staff_payload["linkedEmail"] = auth_email
+                staff_payload["linkedEmailVerified"] = True
+                staff_payload["linkedEmailVerifiedFor"] = auth_email
             if not prev_staff_doc.exists:
                 staff_payload["createdAt"] = firestore.SERVER_TIMESTAMP
             staff_ref.set(staff_payload, merge=True)
@@ -6849,8 +7023,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "ok": True,
                 "staffUid": staff_uid,
                 "staffId": staff_id,
-                "loginPhone": digits,
-                "loginEmail": synth_email,
+                "loginPhone": "" if is_email_login else digits,
+                "loginEmail": auth_email,
                 "accessRole": access_role,
                 "systemRoleId": system_role_id,
                 "defaultPortal": default_portal,
@@ -6998,6 +7172,219 @@ def api(req: https_fn.Request) -> https_fn.Response:
             ws_remove["staffEmails"] = firestore.ArrayRemove([staff_login_email])
         ws_ref.update(ws_remove)
         return json_response({"ok": True, "action": "revoke", "staffId": staff_id, "staffUid": staff_uid})
+
+    elif path == "/webapp/send-passcode-otp" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        data = req.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            data = {}
+        ws_id = str(data.get("wsId") or "").strip()
+        if not ws_id:
+            return json_response({"ok": False, "error": "MISSING_WORKSPACE_ID"}, 400)
+
+        ws_ref = db.collection("webapp_workspaces").document(ws_id)
+        ws_snap = ws_ref.get()
+        if not ws_snap.exists:
+            return json_response({"ok": False, "error": "WORKSPACE_NOT_FOUND"}, 404)
+        ws_data = ws_snap.to_dict() or {}
+        owner_uid = str(ws_data.get("ownerUid") or "").strip()
+        if not owner_uid or caller_uid != owner_uid:
+            return json_response({"ok": False, "error": "FORBIDDEN"}, 403)
+
+        owner_real_email = _resolve_owner_real_email(db, auth, owner_uid, ws_data, caller=caller)
+        if not owner_real_email:
+            return json_response({
+                "ok": False,
+                "error": "OWNER_EMAIL_REQUIRED",
+                "message": "Tài khoản Chủ cửa hàng chưa có Email/Gmail thật để nhận mã OTP.",
+            }, 400)
+
+        action = str(data.get("action") or "").strip().lower()
+        masked_email = _mask_email(owner_real_email)
+        if action == "preview":
+            return json_response({
+                "ok": True,
+                "maskedEmail": masked_email,
+            })
+
+        confirm_email = str(data.get("confirmEmail") or "").strip().lower()
+        if not confirm_email or confirm_email != owner_real_email:
+            return json_response({
+                "ok": False,
+                "error": "EMAIL_MISMATCH",
+                "message": "Email xác nhận không khớp với Email Chủ cửa hàng.",
+            }, 400)
+
+        now = datetime.now(timezone.utc)
+        otp_ref = db.collection("webapp_passcode_otps").document(ws_id)
+        existing_otp_snap = otp_ref.get()
+        if existing_otp_snap.exists:
+            existing_otp = existing_otp_snap.to_dict() or {}
+            created_dt = parse_to_utc_datetime(existing_otp.get("createdAt"))
+            if created_dt and (now - created_dt).total_seconds() < 60:
+                return json_response({
+                    "ok": False,
+                    "error": "RATE_LIMITED",
+                    "message": "Vui lòng đợi 60 giây trước khi gửi lại mã OTP.",
+                }, 429)
+
+        if not SMTP_USER or not SMTP_PASS:
+            return json_response({
+                "ok": False,
+                "error": "SMTP_NOT_CONFIGURED",
+                "message": "Máy chủ chưa cấu hình gửi email OTP.",
+            }, 503)
+
+        otp_code = f"{secrets.randbelow(1000000):06d}"
+        otp_hash = hashlib.sha256(otp_code.encode("utf-8")).hexdigest()
+        expires_at = now + timedelta(minutes=10)
+        shop_name = escape(str(ws_data.get("shopName") or ws_data.get("name") or "Cửa hàng của bạn"))
+        subject = "[File Đi Làm] Mã OTP đặt lại Passcode Quản lý"
+        html_body = f"""<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:16px 8px;background-color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;line-height:1.6;">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+    <div style="padding:20px 24px;border-bottom:1px solid #f1f5f9;">
+      <div style="font-size:17px;font-weight:700;color:#0f172a;">File Đi Làm</div>
+      <div style="font-size:13px;color:#64748b;margin-top:2px;">Khôi phục Passcode Quản lý • {shop_name}</div>
+    </div>
+    <div style="padding:24px;">
+      <p style="font-size:14px;margin:0 0 14px 0;color:#334155;">
+        Mã xác nhận OTP 6 chữ số để đặt lại hoặc tắt Passcode Quản lý cho cửa hàng <strong>{shop_name}</strong>:
+      </p>
+      <div style="text-align:center;margin:20px 0;">
+        <span style="display:inline-block;padding:12px 24px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:28px;font-weight:700;letter-spacing:6px;color:#0f172a;">{otp_code}</span>
+      </div>
+      <p style="font-size:13px;margin:0 0 14px 0;color:#475569;">
+        Mã OTP có hiệu lực trong <strong>10 phút</strong>. Tuyệt đối không chia sẻ mã này cho nhân viên hoặc người khác.
+      </p>
+      <div style="padding-top:12px;border-top:1px solid #f1f5f9;font-size:12px;color:#64748b;">
+        Hỗ trợ Zalo / Hotline: <strong style="color:#0f172a;">0938 134 576</strong>.
+      </div>
+    </div>
+  </div>
+</body>
+</html>"""
+        plain_body = (
+            f"Ma OTP dat lai Passcode Quan ly File Di Lam: {otp_code}\n"
+            "Ma co hieu luc trong 10 phut. Khong chia se ma nay cho nguoi khac."
+        )
+        sent = _send_smtp_html_email(owner_real_email, subject, html_body, plain_body)
+        if not sent:
+            return json_response({
+                "ok": False,
+                "error": "FAILED_TO_SEND_EMAIL",
+                "message": "Không thể gửi email OTP lúc này. Vui lòng thử lại sau.",
+            }, 500)
+
+        otp_ref.set({
+            "wsId": ws_id,
+            "ownerUid": owner_uid,
+            "email": owner_real_email,
+            "otpHash": otp_hash,
+            "expiresAt": expires_at,
+            "attempts": 0,
+            "used": False,
+            "createdAt": now,
+            "updatedAt": now,
+        })
+        return json_response({
+            "ok": True,
+            "maskedEmail": masked_email,
+            "expiresInSeconds": 600,
+        })
+
+    elif path == "/webapp/verify-passcode-otp" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        data = req.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            data = {}
+        ws_id = str(data.get("wsId") or "").strip()
+        if not ws_id:
+            return json_response({"ok": False, "error": "MISSING_WORKSPACE_ID"}, 400)
+
+        ws_ref = db.collection("webapp_workspaces").document(ws_id)
+        ws_snap = ws_ref.get()
+        if not ws_snap.exists:
+            return json_response({"ok": False, "error": "WORKSPACE_NOT_FOUND"}, 404)
+        ws_data = ws_snap.to_dict() or {}
+        owner_uid = str(ws_data.get("ownerUid") or "").strip()
+        if not owner_uid or caller_uid != owner_uid:
+            return json_response({"ok": False, "error": "FORBIDDEN"}, 403)
+
+        otp_ref = db.collection("webapp_passcode_otps").document(ws_id)
+        otp_snap = otp_ref.get()
+        if not otp_snap.exists:
+            return json_response({"ok": False, "error": "OTP_NOT_FOUND"}, 404)
+        otp_doc = otp_snap.to_dict() or {}
+        if otp_doc.get("used") is True:
+            return json_response({"ok": False, "error": "OTP_ALREADY_USED"}, 410)
+        now = datetime.now(timezone.utc)
+        expires_at = parse_to_utc_datetime(otp_doc.get("expiresAt"))
+        if not expires_at or expires_at < now:
+            return json_response({"ok": False, "error": "OTP_EXPIRED"}, 410)
+        attempts = int(otp_doc.get("attempts") or 0)
+        if attempts >= 5:
+            return json_response({"ok": False, "error": "OTP_TOO_MANY_ATTEMPTS"}, 429)
+
+        raw_otp = str(data.get("otp") or "").strip()
+        if not re.match(r"^\d{6}$", raw_otp):
+            otp_ref.set({"attempts": attempts + 1, "updatedAt": now}, merge=True)
+            return json_response({
+                "ok": False,
+                "error": "INVALID_OTP",
+                "remainingAttempts": max(0, 4 - attempts),
+            }, 400)
+        candidate_hash = hashlib.sha256(raw_otp.encode("utf-8")).hexdigest()
+        expected_hash = str(otp_doc.get("otpHash") or "")
+        if not expected_hash or not hmac.compare_digest(candidate_hash, expected_hash):
+            otp_ref.set({"attempts": attempts + 1, "updatedAt": now}, merge=True)
+            return json_response({
+                "ok": False,
+                "error": "INVALID_OTP",
+                "remainingAttempts": max(0, 4 - attempts),
+            }, 400)
+
+        action = str(data.get("action") or "reset").strip().lower()
+        if action == "disable":
+            otp_ref.set({"used": True, "usedAt": now, "updatedAt": now}, merge=True)
+            ws_ref.set({
+                "securityConfig": {
+                    "managerPasscodeHash": "",
+                    "posLockEnabled": False,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                },
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+            return json_response({
+                "ok": True,
+                "action": "disable",
+                "posLockEnabled": False,
+            })
+
+        new_hash = str(data.get("newPasscodeHash") or "").strip().lower()
+        if not re.match(r"^[a-f0-9]{64}$", new_hash):
+            return json_response({"ok": False, "error": "INVALID_PASSCODE_HASH"}, 400)
+
+        otp_ref.set({"used": True, "usedAt": now, "updatedAt": now}, merge=True)
+        ws_ref.set({
+            "securityConfig": {
+                "managerPasscodeHash": new_hash,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            },
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+        return json_response({
+            "ok": True,
+            "action": "reset",
+        })
 
     elif path == "/webapp/public-booking" and method == "GET":
         shop_code = str(req.args.get("s") or req.args.get("shopCode") or "").strip()

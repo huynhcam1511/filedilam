@@ -393,6 +393,20 @@ const COD_BADGE_MAP = {
   failed: 'bg-rose-50 text-rose-700',
 };
 
+const formatDateVN = (val) => {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${m[3].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[1]}`;
+  return s;
+};
+const toIsoDate = (val) => {
+  const s = String(val || '').trim();
+  const vn = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (vn) return `${vn[3]}-${vn[2].padStart(2, '0')}-${vn[1].padStart(2, '0')}`;
+  return s;
+};
+
 export default function OrdersPage({
   user = null,
   orders,
@@ -750,20 +764,6 @@ export default function OrdersPage({
     if (detailDraft?.channel) add(detailDraft.channel);
     return out;
   }, [internalChannels, showShipping, showChannel, orders, detailDraft?.channel]);
-
-  const formatDateVN = (val) => {
-    const s = String(val || '').trim();
-    if (!s) return '';
-    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (m) return `${m[3].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[1]}`;
-    return s;
-  };
-  const toIsoDate = (val) => {
-    const s = String(val || '').trim();
-    const vn = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if (vn) return `${vn[3]}-${vn[2].padStart(2, '0')}-${vn[1].padStart(2, '0')}`;
-    return s;
-  };
 
   const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 

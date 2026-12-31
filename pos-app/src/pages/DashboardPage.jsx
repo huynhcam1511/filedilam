@@ -1812,23 +1812,6 @@ export default function DashboardPage({
                           )}
                         </button>
                       ))}
-                      {roleMode === 'owner' && !isPasscodeConfigured && (
-                        <button
-                          type="button"
-                          onClick={handleOpenPosPasscodeSettings}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 transition border-t border-slate-100 mt-1 pt-2"
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                            <span className="text-xs font-medium text-slate-900 truncate">
-                              Bảo mật Quầy POS: Thiết lập Mật khẩu 6 số
-                            </span>
-                          </span>
-                          <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
-                            Thiết lập
-                          </span>
-                        </button>
-                      )}
                     </div>
                   </div>
                 </section>
@@ -1843,12 +1826,14 @@ export default function DashboardPage({
                         Hạn mức sử dụng
                       </h2>
                       <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)] truncate">
-                        {resolvedTierLabel}
+                        Gói: {resolvedTierLabel}
                       </span>
                     </div>
 
                     <div className="space-y-2">
-                      {usageMeters.map((m) => {
+                      {usageMeters
+                        .filter((m) => m.key !== 'devices')
+                        .map((m) => {
                         const isUnlimited = m.max === -1;
                         const barColor =
                           !isUnlimited && m.isExhausted
@@ -1868,7 +1853,7 @@ export default function DashboardPage({
                               <span className="text-xs text-slate-900 truncate">{m.label}</span>
                               <span className={`text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${valTone}`}>
                                 {m.used.toLocaleString('vi-VN')} /{' '}
-                                {isUnlimited ? '∞' : `${m.max.toLocaleString('vi-VN')} (${m.pct}%)`}
+                                {isUnlimited ? '∞' : m.max.toLocaleString('vi-VN')}
                               </span>
                             </div>
                             <div className="h-1.5 w-full rounded-sm bg-slate-100 overflow-hidden">
@@ -1883,29 +1868,13 @@ export default function DashboardPage({
                     </div>
                   </div>
 
-                  {roleMode === 'owner' && !isPasscodeConfigured && (
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 min-w-0 text-[11px] font-medium text-slate-900">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                        <span className="truncate">Bảo mật Quầy POS: Thiết lập Mật khẩu 6 số</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleOpenPosPasscodeSettings}
-                        className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline whitespace-nowrap shrink-0"
-                      >
-                        Thiết lập
-                      </button>
-                    </div>
-                  )}
-
                   <div className="pt-1 border-t border-slate-100 flex items-center justify-end">
                     <button
                       type="button"
                       onClick={() => (onGoSettings ? onGoSettings('subscription') : onOpenPricing?.())}
                       className="text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline"
                     >
-                      Xem chi tiết &amp; Nâng cấp gói
+                      Nâng cấp gói
                     </button>
                   </div>
                 </section>

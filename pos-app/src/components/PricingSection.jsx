@@ -19,7 +19,6 @@ import {
   Warehouse,
   X,
 } from 'lucide-react';
-import { sendEmailVerification } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { getIndustryPreset } from '../services/industryPresets';
@@ -40,7 +39,7 @@ const BANK_OWNER = 'HUYNH KIEN CAM';
 
 const MONTHLY_UNIT_PRICES = {
   go: 29000,
-  plus: 69000,
+  plus: 49000,
   pro: 99000,
   addon_branch: 49000,
   addon_warehouse: 29000,
@@ -48,7 +47,7 @@ const MONTHLY_UNIT_PRICES = {
 
 const PLAN_PRICES = {
   go: { '3month': 87000, '6month': 174000, yearly: 348000 },
-  plus: { '3month': 207000, '6month': 414000, yearly: 828000 },
+  plus: { '3month': 147000, '6month': 294000, yearly: 588000 },
   pro: { '3month': 297000, '6month': 594000, yearly: 1188000 },
   addon_branch: { '3month': 147000, '6month': 294000, yearly: 588000 },
   addon_warehouse: { '3month': 87000, '6month': 174000, yearly: 348000 },
@@ -108,23 +107,17 @@ const TIER_CATALOG = [
     tierKey: 'free',
     name: 'Miễn phí',
     badge: '',
-    desc: 'Khởi đầu trọn quy trình bán hàng hằng ngày',
+    desc: 'Bắt đầu gọn nhẹ cho tiệm mới mở',
     monthlyPrice: '0đ',
     unit: '/ tháng',
     lead: 'Gói Miễn phí bao gồm:',
     bullets: [
-      '1.500 đơn hàng / tháng • Không giới hạn tuần',
-      'Tối đa 200 sản phẩm & nguyên liệu',
-      '1 Chủ tiệm + 1 Nhân viên đăng nhập',
+      '1.500 đơn hàng / tháng • 200 sản phẩm & nguyên liệu',
+      '1 Chủ tiệm + 1 Nhân viên đăng nhập • 1 CN & 1 Kho',
       'Chủ tối đa 3 thiết bị • NV 1 thiết bị/tài khoản',
-      '1 chi nhánh bán hàng • 1 kho hàng',
-      'Đủ 8 phân hệ quản lý bán hàng lõi',
-      'Mở Ca làm, Tự trừ kho BOM & Combo',
-      'Quầy POS 0 giây & tìm nhanh viết tắt',
-      'Tạo mã VietQR tự động theo từng đơn',
-      'In hóa đơn K58, K80, A5, A4 & RawBT',
-      'Quản lý tồn kho, nhập hàng & nhà cung cấp',
-      'Sổ Thu – Chi & báo cáo Lãi / Lỗ thực tế',
+      'Bán hàng POS 0 giây, giữ đơn & tạo mã VietQR tự động',
+      'In hóa đơn K58, K80, A5, A4 & RawBT trên điện thoại/PC',
+      'Mở Ca làm, tự trừ kho BOM/Combo & Sổ Thu – Chi Lãi/Lỗ',
       '30 lượt / tháng xuất Excel & báo cáo',
     ],
     cta: 'Tiếp tục dùng 0đ',
@@ -135,25 +128,18 @@ const TIER_CATALOG = [
     tierKey: 'go',
     name: 'Cơ bản',
     badge: '',
-    desc: 'Mở rộng cho tiệm bán đều & có nhân viên phụ ca',
+    desc: 'Bán hàng & kiểm kho ổn định mỗi ngày',
     monthlyPrice: '29.000đ',
     unit: '/tháng',
     lead: 'Mọi quyền lợi gói Miễn phí, cộng thêm:',
     bullets: [
-      '4.000 đơn hàng / tháng • Không giới hạn tuần',
-      'Tối đa 600 sản phẩm & nguyên liệu',
-      '1 Chủ + 3 Nhân viên đăng nhập riêng',
+      '4.000 đơn hàng / tháng • 600 sản phẩm & nguyên liệu',
+      '1 Chủ + 3 Nhân viên đăng nhập riêng • 1 CN & 1 Kho',
       'Chủ tối đa 4 thiết bị • NV 1 thiết bị/tài khoản',
-      '1 chi nhánh bán hàng • 1 kho hàng',
-      'Mở đủ 8 phân hệ lõi & toàn bộ báo cáo',
-      'Quầy POS 0 giây, giữ đơn & tạo VietQR',
-      'In hóa đơn K58 / K80 / A5 / A4 & RawBT',
-      'Mở ca, chốt ca & bàn giao két tiền mặt',
-      'Xếp lịch ca tuần, chấm công & bảng lương',
-      'Quản lý khuyến mãi & bảng giá / thực đơn',
-      'Theo dõi công nợ khách quen & nhà cung cấp',
-      'Tùy chỉnh màu thương hiệu & mẫu phiếu in',
-      '80 lượt / tháng xuất Excel & báo cáo',
+      'Mở ca, chốt ca & bàn giao két tiền mặt minh bạch',
+      'Xếp lịch ca tuần, chấm công & tính bảng lương tự động',
+      'Quản lý khuyến mãi, bảng giá & công nợ khách quen, NCC',
+      '80 lượt / tháng xuất Excel & tùy chỉnh màu, mẫu phiếu in',
     ],
     cta: 'Chọn gói Cơ bản',
     highlight: false,
@@ -163,27 +149,18 @@ const TIER_CATALOG = [
     tierKey: 'plus',
     name: 'Nâng cao',
     badge: 'Phổ biến nhất',
-    desc: 'Cho cửa hàng nhiều mã hàng & bán đa kênh',
-    monthlyPrice: '69.000đ',
+    desc: 'Bán đa kênh, giao hàng & phân quyền nhân viên',
+    monthlyPrice: '49.000đ',
     unit: '/tháng',
     lead: 'Mọi quyền lợi gói Cơ bản, cộng thêm:',
     bullets: [
-      '8.000 đơn hàng / tháng • Không giới hạn tuần',
-      'Tối đa 2.000 sản phẩm & nguyên liệu',
-      '2 Quản lý & 8 Nhân viên (10 tài khoản)',
+      '8.000 đơn hàng / tháng • 2.000 sản phẩm & nguyên liệu',
+      '2 Quản lý & 8 Nhân viên (10 tài khoản) • 1 CN & 1 Kho',
       'Chủ tối đa 4 thiết bị • NV 1 thiết bị/tài khoản',
-      '1 chi nhánh bán hàng • 1 kho hàng',
-      'Đẩy đơn ĐVVC 2 chiều (GHTK, VTP, GHN)',
-      'Đối soát tiền thu hộ COD đa đơn vị',
-      'Ma trận phân quyền chi tiết theo vai trò',
-      'Tự trừ kho nguyên liệu theo định lượng BOM',
-      'Lệnh sản xuất, lắp ráp & đóng gói Combo',
-      'Nhóm lựa chọn, Topping & biến thể món',
-      'Quản lý đặt lịch, lịch hẹn & tiền cọc',
-      'Thẻ thành viên, tích điểm & chiết khấu nhóm',
-      '6 báo cáo phân tích chuyên sâu & dòng tiền',
-      '200 lượt / tháng xuất Excel & báo cáo',
-      'Ưu tiên hỗ trợ cài đặt danh mục 1-1',
+      'Đẩy đơn ĐVVC 2 chiều (GHTK, VTP, GHN) & đối soát COD',
+      'Ma trận phân quyền chi tiết: khóa báo cáo Lãi/Lỗ & Sổ quỹ',
+      'Lệnh sản xuất BOM, Combo, Topping, lịch hẹn & tích điểm',
+      '200 lượt / tháng xuất Excel & 6 báo cáo phân tích chuyên sâu',
     ],
     cta: 'Chọn gói Nâng cao',
     highlight: true,
@@ -193,27 +170,18 @@ const TIER_CATALOG = [
     tierKey: 'pro',
     name: 'Chuyên nghiệp',
     badge: '',
-    desc: 'Tối đa kiểm soát cho đội ngũ & vận hành chuẩn',
+    desc: 'Dành cho Chuỗi hệ thống & Đội ngũ vận hành lớn',
     monthlyPrice: '99.000đ',
     unit: '/tháng',
     lead: 'Mọi quyền lợi gói Nâng cao, cộng thêm:',
     bullets: [
-      '20.000 đơn hàng / tháng • Không giới hạn tuần',
-      'Tối đa 5.000 sản phẩm & nguyên liệu',
-      '5 Quản lý & 35 Nhân viên (40 tài khoản)',
-      'Chủ tối đa 4 thiết bị • NV 1 thiết bị/tài khoản',
-      '1 chi nhánh • 1 kho (mở thêm qua Add-on)',
-      'Khóa tọa độ GPS chấm công & bán tại tiệm',
-      'Nhật ký thao tác chống sửa, xóa đơn ngầm',
-      'Đăng xuất thiết bị nhân viên từ xa 1 chạm',
-      'Khóa sổ kế toán chống chỉnh lùi ngày',
-      'Xác thực mật khẩu khi xuất dữ liệu Excel',
-      'Tự trừ kho định lượng BOM & lệnh sản xuất',
-      'Đối soát COD, công nợ & sổ quỹ chi tiết',
-      '6 báo cáo phân tích chuyên sâu & P&L',
-      'Tích điểm thành viên & phân hạng nhóm khách',
-      'Không giới hạn xuất Excel & báo cáo',
-      'Hỗ trợ kỹ thuật ưu tiên qua Zalo 1-1',
+      '20.000 đơn hàng / tháng • 5.000 sản phẩm & nguyên liệu',
+      '5 Quản lý & 35 Nhân viên (40 tài khoản) • Chủ 4 TB, NV 1 TB',
+      '1 CN & 1 Kho mặc định — mở thêm Chi nhánh/Kho cho chuỗi',
+      'Khóa định vị GPS chấm công & chặn bán hàng ngoài tiệm',
+      'Nhật ký thao tác & khóa sổ kế toán chống sửa, xóa đơn ngầm',
+      'Đăng xuất thiết bị nhân viên từ xa 1 chạm & bảo mật xuất Excel',
+      'Không giới hạn xuất Excel & ưu tiên hỗ trợ kỹ thuật Zalo 1-1',
     ],
     cta: 'Nâng cấp Chuyên nghiệp',
     highlight: false,
@@ -278,7 +246,15 @@ function isSafeHttpUrl(url) {
   return /^https?:\/\//i.test(String(url || '').trim());
 }
 
-function parseInitialPlanSelection(rawPlanId) {
+function resolveAddonBaseTier(currentTier = '') {
+  const norm = String(currentTier || '').trim().toLowerCase();
+  if (norm === 'go') return 'go';
+  if (norm === 'pro' || norm === 'lifetime' || norm === 'lifetime_pro') return 'pro';
+  if (norm === 'plus' || norm === 'starter' || norm === 'lifetime_plus') return 'plus';
+  return 'plus';
+}
+
+function parseInitialPlanSelection(rawPlanId, currentTier = '') {
   const rawClean = String(rawPlanId || '').trim().toLowerCase();
   const clean = rawClean.startsWith('renew_') ? rawClean.slice(6) : rawClean;
   if (!clean) {
@@ -293,10 +269,10 @@ function parseInitialPlanSelection(rawPlanId) {
   };
   const cyc = parseCycle(clean);
   if (clean.startsWith('addon_branch') || clean.startsWith('webapp_addon_branch')) {
-    return { active: true, isRenew: false, tierKey: '', cycle: cyc, addonBranch: 1, addonWarehouse: 0 };
+    return { active: true, isRenew: false, tierKey: resolveAddonBaseTier(currentTier), cycle: cyc, addonBranch: 1, addonWarehouse: 0 };
   }
   if (clean.startsWith('addon_warehouse') || clean.startsWith('webapp_addon_warehouse')) {
-    return { active: true, isRenew: false, tierKey: '', cycle: cyc, addonBranch: 0, addonWarehouse: 1 };
+    return { active: true, isRenew: false, tierKey: resolveAddonBaseTier(currentTier), cycle: cyc, addonBranch: 0, addonWarehouse: 1 };
   }
   const m = clean.match(/^(?:webapp_plan_)?(go|plus|pro)(?:_3month|_6month|_yearly|_2year)?$/);
   if (m) {
@@ -447,7 +423,7 @@ export default function PricingSection({
   onRequireLogin,
   onUpgradeSuccess,
 }) {
-  const initialParsed = useMemo(() => parseInitialPlanSelection(initialPlanId), [initialPlanId]);
+  const initialParsed = useMemo(() => parseInitialPlanSelection(initialPlanId, currentTier), [initialPlanId, currentTier]);
 
   const [inCheckoutStep, setInCheckoutStep] = useState(initialParsed.active);
   const [selectedTierKey, setSelectedTierKey] = useState(initialParsed.tierKey);
@@ -459,7 +435,7 @@ export default function PricingSection({
 
   useEffect(() => {
     if (!initialPlanId) return;
-    const parsed = parseInitialPlanSelection(initialPlanId);
+    const parsed = parseInitialPlanSelection(initialPlanId, currentTier);
     if (!parsed.active) return;
     setInCheckoutStep(true);
     setSelectedTierKey(parsed.tierKey);
@@ -469,7 +445,7 @@ export default function PricingSection({
     setActiveOrder(null);
     setPaidSuccess(false);
     setOrderError('');
-  }, [initialPlanId, initialPlanSeq]);
+  }, [initialPlanId, initialPlanSeq, currentTier]);
 
   const resolvedEmail = (() => {
     const candidates = [
@@ -488,9 +464,6 @@ export default function PricingSection({
   const [phoneInput, setPhoneInput] = useState('');
   const [emailInput, setEmailInput] = useState(resolvedEmail);
   const [savedEmail, setSavedEmail] = useState('');
-  const [sendingVerify, setSendingVerify] = useState(false);
-  const [emailNotice, setEmailNotice] = useState('');
-  const [verifyLink, setVerifyLink] = useState('');
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [orderError, setOrderError] = useState('');
   const [activeOrder, setActiveOrder] = useState(null);
@@ -563,18 +536,6 @@ export default function PricingSection({
 
   const resolvedWsId = String(wsId || workspace?.id || '').trim();
   const activeRealEmail = isValidRealEmail(savedEmail) ? savedEmail : resolvedEmail;
-  const isSyntheticAuth = String(user?.email || '').trim().toLowerCase().endsWith('@phone.filedilam.vn');
-  const isEmailVerified = Boolean(
-    activeRealEmail &&
-      ((savedEmail && savedEmail !== resolvedEmail ? false : linkedEmailStatus?.verified === true) ||
-        (!isSyntheticAuth &&
-          user?.emailVerified &&
-          String(user?.email || '').trim().toLowerCase() === activeRealEmail) ||
-        (workspace?.ownerProfile?.linkedEmailVerified &&
-          String(workspace?.ownerProfile?.linkedEmailVerifiedFor || '').trim().toLowerCase() === activeRealEmail) ||
-        (entitlement?.linkedEmailVerified &&
-          String(entitlement?.linkedEmailVerifiedFor || '').trim().toLowerCase() === activeRealEmail))
-  );
 
   const normCur = String(currentTier || '').toLowerCase();
   const industryLabel = getIndustryPreset(industryId || 'retail_fnb')?.name || 'Đa ngành';
@@ -617,7 +578,7 @@ export default function PricingSection({
   };
 
   const handleOpenAddonCheckout = (addonKind) => {
-    setSelectedTierKey('');
+    setSelectedTierKey(resolveAddonBaseTier(currentTier));
     setAddonBranchQty(addonKind === 'addon_branch' ? 1 : 0);
     setAddonWarehouseQty(addonKind === 'addon_warehouse' ? 1 : 0);
     setBillingCycle((prev) => (CYCLE_MAP[prev] ? prev : '6month'));
@@ -625,72 +586,6 @@ export default function PricingSection({
     setActiveOrder(null);
     setPaidSuccess(false);
     setOrderError('');
-  };
-
-  const handleSendVerification = async () => {
-    if (!isValidRealEmail(activeRealEmail)) {
-      setOrderError('Vui lòng nhập địa chỉ Email thật hợp lệ trước khi xác thực.');
-      return;
-    }
-    setSendingVerify(true);
-    setOrderError('');
-    setEmailNotice('');
-    setVerifyLink('');
-    try {
-      if (typeof onSendEmailVerification === 'function' && activeRealEmail === resolvedEmail) {
-        const res = await onSendEmailVerification(activeRealEmail);
-        if (res && res.ok === true) {
-          if (res.verificationLink) setVerifyLink(res.verificationLink);
-          setEmailNotice(
-            res.message ||
-              (res.mode === 'dev_link'
-                ? 'Máy chủ chưa cấu hình SMTP, vui lòng mở liên kết xác thực trực tiếp.'
-                : `Đã gửi email xác thực tới ${res.maskedEmail || activeRealEmail}. Vui lòng kiểm tra hộp thư.`)
-          );
-          return;
-        }
-        if (res && res.ok === false && !isSyntheticAuth) {
-          const e = new Error(res.message || res.error || 'Không thể gửi email xác thực lúc này.');
-          e.code = res.error || '';
-          throw e;
-        }
-      }
-      if (!isSyntheticAuth && auth.currentUser && String(auth.currentUser.email || '').trim().toLowerCase() === activeRealEmail) {
-        await sendEmailVerification(auth.currentUser);
-        setEmailNotice(`Đã gửi email xác thực tới ${activeRealEmail}. Vui lòng kiểm tra hộp thư đến hoặc thư rác.`);
-        return;
-      }
-      const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : '';
-      const resp = await fetch('/api/webapp/send-email-verification', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-        },
-        body: JSON.stringify({
-          email: activeRealEmail,
-          ...(resolvedWsId ? { workspaceId: resolvedWsId } : {}),
-        }),
-      });
-      const json = await resp.json().catch(() => ({}));
-      if (!resp.ok || json.ok === false) {
-        const e = new Error(json.message || json.error || `HTTP_${resp.status}`);
-        e.status = resp.status;
-        e.code = json.error || '';
-        throw e;
-      }
-      if (json.verificationLink) setVerifyLink(json.verificationLink);
-      setEmailNotice(
-        json.message ||
-          (json.mode === 'dev_link'
-            ? 'Máy chủ chưa cấu hình SMTP, vui lòng mở liên kết xác thực trực tiếp.'
-            : `Đã gửi email xác thực tới ${json.maskedEmail || activeRealEmail}.`)
-      );
-    } catch (err) {
-      setOrderError(translateAppError(err, 'Không thể gửi email xác thực lúc này.'));
-    } finally {
-      setSendingVerify(false);
-    }
   };
 
   const activeCycleMeta = CYCLE_MAP[billingCycle] || CYCLE_MAP['6month'];
@@ -1118,34 +1013,27 @@ export default function PricingSection({
             {/* Cột trái: Cấu hình gói, chu kỳ & mua thêm Chi nhánh / Kho */}
             <div className="lg:col-span-7 space-y-4">
               <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-5">
-                {/* Chọn gói cơ bản hoặc chỉ mua thêm */}
+                {/* Chọn gói cơ bản */}
                 <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-bold font-heading text-slate-900">
-                        {selectedTierObj ? `Gói ${selectedTierObj.name}` : 'Mua thêm chi nhánh & kho hàng'}
-                      </h3>
-                      <p className="text-xs font-light text-slate-900 mt-0.5">
-                        Chọn gói dịch vụ, chu kỳ sử dụng và số lượng mở rộng thêm nếu cần.
-                      </p>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                      {activeBonusSummary.totalMonths} tháng ({activeBonusSummary.durationDays} ngày)
-                    </span>
+                  <div>
+                    <h3 className="text-sm font-bold font-heading text-slate-900">
+                      {selectedTierObj ? `Gói ${selectedTierObj.name}` : 'Chọn gói dịch vụ'}
+                    </h3>
+                    <p className="text-xs font-light text-slate-900 mt-0.5">
+                      Chọn gói dịch vụ, chu kỳ sử dụng và số lượng mở rộng thêm nếu cần.
+                    </p>
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {[
-                      { id: '', label: 'Chỉ mua thêm' },
                       { id: 'go', label: 'Cơ bản (29k/th)' },
-                      { id: 'plus', label: 'Nâng cao (69k/th)' },
+                      { id: 'plus', label: 'Nâng cao (49k/th)' },
                       { id: 'pro', label: 'Chuyên nghiệp (99k/th)' },
                     ].map((opt) => {
                       const active = selectedTierKey === opt.id;
                       return (
                         <button
-                          key={opt.id || 'addon-only'}
+                          key={opt.id}
                           type="button"
                           onClick={() => {
                             setSelectedTierKey(opt.id);
@@ -1179,6 +1067,15 @@ export default function PricingSection({
                         isFirstPaidOrder: Boolean(selectedTierKey) && !hasPriorPaidBaseOrder,
                         firstTimeBonusMonths,
                       });
+                      const totalBonusMonths = cycBonus.cycleBonusMonths + cycBonus.firstTimeBonusMonths;
+                      const bonusBadgeText =
+                        cyc.id === 'yearly'
+                          ? `Tặng ${totalBonusMonths} tháng • Lời nhất`
+                          : cyc.id === '6month'
+                          ? `Tặng ${totalBonusMonths} tháng`
+                          : cycBonus.firstTimeBonusMonths > 0
+                          ? `+${cycBonus.firstTimeBonusMonths} tháng đầu tiên`
+                          : '';
                       return (
                         <button
                           key={cyc.id}
@@ -1207,24 +1104,19 @@ export default function PricingSection({
                               {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                             </span>
                           </div>
-                          <div>
+                          <div className="space-y-1.5">
                             <div className="text-base font-bold font-heading tracking-tight tabular-nums text-slate-900">
                               {previewAmt > 0 ? formatVnd(previewAmt) : `${cyc.paidMonths} tháng`}
                             </div>
-                            <div className="text-[11px] font-light text-slate-900 mt-1 space-y-0.5">
-                              {cycBonus.cycleBonusMonths > 0 && (
-                                <div className="font-medium text-[var(--fdl-primary-text)]">
-                                  Ưu đãi chu kỳ ({cycBonus.paidMonths}T): +{cycBonus.cycleBonusMonths} tháng
-                                </div>
-                              )}
-                              {cycBonus.firstTimeBonusMonths > 0 && (
-                                <div className="font-medium text-[var(--fdl-primary-text)]">
-                                  Tặng kích hoạt lần đầu: +{cycBonus.firstTimeBonusMonths} tháng
-                                </div>
-                              )}
+                            {bonusBadgeText && (
                               <div>
-                                Tổng thời hạn: <strong className="font-semibold text-slate-900">{cycBonus.totalMonths} tháng ({cycBonus.durationDays} ngày)</strong>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold">
+                                  {bonusBadgeText}
+                                </span>
                               </div>
+                            )}
+                            <div className="text-[11px] font-light text-slate-900">
+                              Tổng {cycBonus.totalMonths} tháng
                             </div>
                           </div>
                         </button>
@@ -1235,7 +1127,7 @@ export default function PricingSection({
 
                 {/* 2 dòng checkbox stepper mua thêm Chi nhánh & Kho */}
                 <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                  <div className="text-xs font-semibold text-slate-900">Mua thêm tài nguyên mở rộng</div>
+                  <div className="text-xs font-semibold text-slate-900">Mở rộng Chi nhánh &amp; Kho hàng</div>
                   <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white">
                     {[
                       {
@@ -1347,36 +1239,6 @@ export default function PricingSection({
                   <span>Tự động kích hoạt sau 3–10 giây khi quét VietQR thành công.</span>
                 </div>
               </div>
-
-              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-[var(--fdl-primary)] flex items-center justify-center shrink-0">
-                    <FileSpreadsheet className="w-4 h-4" />
-                  </div>
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold font-heading text-slate-900">
-                        Mẫu Google Sheets Sổ Quỹ, Kho &amp; Nhân sự
-                      </span>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold">
-                        Dùng trọn đời
-                      </span>
-                    </div>
-                    <p className="text-xs font-light text-slate-900 leading-relaxed">
-                      Cần file quản lý độc lập để đối chiếu sổ sách, KPI hoặc báo cáo? Mua 1 lần dùng trọn đời, không cần cài đặt phức tạp.
-                    </p>
-                  </div>
-                </div>
-                <a
-                  href="/ecom"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0 h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
-                >
-                  <span>Khám phá kho mẫu /ecom</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
             </div>
 
             {/* Cột phải: Chi tiết hóa đơn sticky */}
@@ -1384,7 +1246,7 @@ export default function PricingSection({
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
                 <div>
                   <h3 className="text-sm font-bold font-heading text-slate-900">Chi tiết hóa đơn</h3>
-                  <p className="text-[11px] font-light text-slate-900 mt-0.5">Kích hoạt tự động trên tài khoản của bạn</p>
+                  <p className="text-[11px] font-light text-slate-900 mt-0.5">Tự động mở khóa sau 3–10 giây khi thanh toán</p>
                 </div>
                 {activeOrder && (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 shrink-0">
@@ -1437,7 +1299,7 @@ export default function PricingSection({
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-light text-slate-900">Tổng thời hạn nhận được</span>
                   <span className="font-semibold text-slate-900">
-                    {activeBonusSummary.totalMonths} tháng ({activeBonusSummary.durationDays} ngày)
+                    {activeBonusSummary.totalMonths} tháng
                   </span>
                 </div>
                 {remainingDays > 0 && (
@@ -1475,7 +1337,7 @@ export default function PricingSection({
                 <div className="pt-3 border-t border-slate-100 space-y-3.5">
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-medium text-slate-900 mb-1">Tài khoản nhận quyền sử dụng</label>
+                      <label className="block text-xs font-medium text-slate-900 mb-1">Cửa hàng được nâng cấp</label>
                       <input
                         type="text"
                         readOnly
@@ -1487,7 +1349,7 @@ export default function PricingSection({
                     {!isValidRealEmail(activeRealEmail) ? (
                       <div className="space-y-1.5">
                         <label className="block text-xs font-medium text-slate-900">
-                          Email thật nhận hóa đơn &amp; kích hoạt gói <span className="text-rose-600">*</span>
+                          Email nhận hóa đơn &amp; bảo hành gói <span className="text-rose-600">*</span>
                         </label>
                         <input
                           type="email"
@@ -1497,58 +1359,18 @@ export default function PricingSection({
                           className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
                         <p className="text-[11px] font-light text-slate-900">
-                          Hệ thống sẽ tự động lưu Email thật khi bạn tiếp tục tạo mã VietQR.
+                          Hệ thống sẽ tự động lưu Email khi bạn tiếp tục tạo mã VietQR.
                         </p>
                       </div>
                     ) : (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-medium text-slate-900">Email nhận hóa đơn</span>
-                          {isEmailVerified ? (
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--fdl-primary-text)]">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                              Đã xác thực Email
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-700">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                              Chưa xác thực Email
-                            </span>
-                          )}
-                        </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-slate-900">Email nhận hóa đơn &amp; bảo hành gói</label>
                         <input
                           type="email"
                           readOnly
                           value={activeRealEmail}
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900"
                         />
-                        {!isEmailVerified && (
-                          <div className="border-l-2 border-amber-500 pl-2.5 py-1 space-y-1.5 text-[11px] text-slate-900">
-                            <div className="font-light leading-snug">
-                              Hãy xác thực Email để đảm bảo quyền sở hữu gói cước và khôi phục tài khoản.
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={sendingVerify}
-                                onClick={handleSendVerification}
-                                className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline disabled:opacity-60"
-                              >
-                                {sendingVerify ? 'Đang gửi...' : 'Gửi email xác thực'}
-                              </button>
-                              {verifyLink && (
-                                <a
-                                  href={verifyLink}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-[11px] font-semibold text-[var(--fdl-primary-text)] underline"
-                                >
-                                  Mở liên kết xác thực
-                                </a>
-                              )}
-                            </div>
-                          </div>
-                        )}
                       </div>
                     )}
 
@@ -1563,11 +1385,6 @@ export default function PricingSection({
                       />
                     </div>
                   </div>
-                  {emailNotice && (
-                    <div className="border-l-2 border-[var(--fdl-primary)] pl-2.5 py-1 text-xs text-slate-900">
-                      {emailNotice}
-                    </div>
-                  )}
                   {orderError && (
                     <div className="border-l-2 border-rose-600 pl-2.5 py-1 text-xs text-rose-700">
                       {orderError}
@@ -1688,11 +1505,8 @@ export default function PricingSection({
     <div className="w-full space-y-8">
       {/* 1. 4 CỘT BẢNG GIÁ (CHỈ HIỆN GIÁ THÁNG SẠCH) */}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs font-light text-slate-900">
-            Mở đủ 8 phân hệ lõi ở mọi gói • Đổi gói giữ nguyên 100% dữ liệu cửa hàng
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+        {(normCur || isRenewablePaidBase) && (
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
             {normCur && (
               <div className="text-xs font-light text-slate-900">
                 Gói hiện tại:{' '}
@@ -1710,7 +1524,7 @@ export default function PricingSection({
               </button>
             )}
           </div>
-        </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           {TIER_CATALOG.map((t) => {
@@ -1918,7 +1732,7 @@ export default function PricingSection({
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+        <div className="rounded-xl border border-slate-200 bg-white max-h-[72vh] overflow-auto">
           <table className="w-full min-w-[680px] text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-white">

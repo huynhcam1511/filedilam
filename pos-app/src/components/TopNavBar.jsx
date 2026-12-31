@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronDown,
@@ -152,36 +152,6 @@ export default function TopNavBar({
 
   const cleanIdentity = formatUserIdentity(user?.email);
   const displayName = user?.displayName || cleanIdentity || roleLabel;
-
-  const resolvedEmailStatus = useMemo(() => {
-    if (linkedEmailStatus && typeof linkedEmailStatus === 'object') {
-      return linkedEmailStatus;
-    }
-    const rawEmail = String(user?.email || '').trim();
-    const isSyntheticPhone = /@phone\.filedilam\.vn$/i.test(rawEmail);
-    if (!isSyntheticPhone && rawEmail) {
-      return {
-        email: rawEmail,
-        verified: Boolean(user?.emailVerified),
-        isSyntheticPhone: false,
-        source: 'firebase',
-      };
-    }
-    const linked = String(
-      workspace?.ownerProfile?.linkedEmail || staffSession?.linkedEmail || ''
-    ).trim();
-    const verified = Boolean(
-      linked &&
-        workspace?.ownerProfile?.linkedEmailVerified &&
-        workspace?.ownerProfile?.linkedEmailVerifiedFor === linked
-    );
-    return {
-      email: linked,
-      verified,
-      isSyntheticPhone,
-      source: linked ? 'linked' : 'none',
-    };
-  }, [linkedEmailStatus, user, workspace, staffSession]);
 
   const canGoPos =
     !isPosMode &&
@@ -492,29 +462,6 @@ export default function TopNavBar({
                         <span>{roleLabel}</span>
                       </span>
                     </div>
-                    {resolvedEmailStatus.verified ? (
-                      <div className="w-full flex items-center gap-1.5 pt-0.5 text-left">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium min-w-0">
-                          <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-[var(--fdl-primary)]" />
-                          <span className="truncate text-[var(--fdl-primary-text)]">Đã xác thực Email</span>
-                        </span>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProfileOpen(false);
-                          if (onOpenAccount) onOpenAccount();
-                          else handleNavigate('account');
-                        }}
-                        className="w-full flex items-center gap-1.5 pt-0.5 text-left hover:opacity-80 transition cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium min-w-0">
-                          <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-amber-500" />
-                          <span className="truncate text-amber-700">Chưa xác thực Email • Nhấn để xác thực</span>
-                        </span>
-                      </button>
-                    )}
                   </div>
 
                   <div className="border-t border-slate-100 pt-1 space-y-0.5">

@@ -45,21 +45,21 @@ import { isGenericOrOtherPresetShopName } from '../services/shopTheme';
 
 export const PERM_BY_TAB = {
   chat_center: 'always',
-  dashboard: 'view_cashbook',
+  dashboard: 'view_dashboard',
   report: 'view_reports',
   report_list: 'view_reports',
   reports: 'view_reports',
   report_revenue: 'view_reports',
   report_products: 'view_reports',
   report_inventory: 'view_reports',
-  report_finance: 'view_reports',
+  report_finance: 'view_finance_reports',
   report_promotions: 'view_reports',
   report_staff: 'view_reports',
   pos: 'always',
   orders: 'always',
   orders_cod: 'always',
   orders_returns: 'always',
-  kitchen: 'always',
+  kitchen: 'view_kitchen',
   bookings: 'manage_bookings',
   customers: 'manage_customers',
   customer_groups: 'manage_customers',
@@ -85,7 +85,7 @@ export const PERM_BY_TAB = {
   shifts_checklist: 'manage_hr',
   shifts_eod: 'manage_hr',
   hr_attendance: 'manage_hr',
-  hr_payroll: 'manage_hr',
+  hr_payroll: 'manage_payroll',
   cashbook: 'view_cashbook',
   cashbook_categories: 'view_cashbook',
   expenses: 'view_cashbook',
@@ -137,6 +137,7 @@ export function canAccessNavTab(
     enableKitchenFlow,
   } = {}
 ) {
+  if (roleMode === 'kitchen') return tabId === 'kitchen';
   if (tabId !== 'dashboard' && hiddenNavSet?.has?.(tabId)) return false;
   if (tabId === 'settings') return roleMode === 'owner';
   if (roleMode === 'staff' && (tabId === 'report' || tabId === 'report_list' || tabId === 'reports' || tabId.startsWith('report_'))) {

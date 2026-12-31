@@ -441,16 +441,16 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
           /data-tour="usage-quota"/,
           'Hạn mức sử dụng must not render before 5/5 completion'
         );
-        // VII.3: 5 setup steps + 1 optional 6-digit POS passcode setup row when owner & !passcodeConfigured
-        assert.match(quickSetupCard, /Bảo mật Quầy POS: Thiết lập Mật khẩu 6 số/);
+        // X.15 opt-in rule: Khởi tạo nhanh must NOT render the unsolicited 6-digit POS passcode setup prompt (5 checklist rows only)
+        assert.doesNotMatch(quickSetupCard, /Bảo mật Quầy POS: Thiết lập Mật khẩu 6 số/);
         const buttonMatches = quickSetupCard.match(/<button\b/g) || [];
         assert.equal(
           buttonMatches.length,
-          6,
-          'Khởi tạo nhanh should have 5 interactive step rows + 1 POS passcode setup row when unconfigured for owner'
+          5,
+          'Khởi tạo nhanh should have only the 5 interactive checklist step buttons'
         );
 
-        // When 6-digit passcode is configured, Khởi tạo nhanh hides the extra passcode row (5 step rows only)
+        // When 6-digit passcode is configured, Khởi tạo nhanh still renders the 5 step rows cleanly
         const htmlConfigured = renderToStaticMarkup(
           React.createElement(DashboardPage, {
             tier: 'free',
@@ -516,13 +516,15 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
 
         const quotaCard = html.slice(idxQuota, idxSupport);
         assert.match(quotaCard, />Hạn mức sử dụng</);
-        assert.ok(quotaCard.includes(getTierDisplayName('plus')), 'Plan tier display name must appear in Hạn mức sử dụng header');
+        assert.ok(
+          quotaCard.includes(`Gói: ${getTierDisplayName('plus')}`),
+          'Plan tier display name must render as "Gói: ..." in Hạn mức sử dụng header'
+        );
 
         const expectedMeterLabels = [
           'Sản phẩm &amp; NVL',
           'Đơn hàng / tháng',
           'Nhân sự đăng nhập',
-          'Thiết bị đồng thời',
           'Chi nhánh',
           'Kho hàng',
           'Xuất Excel / tháng',
@@ -530,9 +532,12 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
         for (const label of expectedMeterLabels) {
           assert.ok(quotaCard.includes(label), `Missing usage meter label "${label}" in Hạn mức sử dụng card`);
         }
+        assert.doesNotMatch(quotaCard, /Thiết bị đồng thời/, 'Hạn mức sử dụng must exclude Thiết bị đồng thời');
+        assert.doesNotMatch(quotaCard, /\(\d+%\)/, 'Hạn mức sử dụng must not show (pct%) next to meter values');
         assert.match(quotaCard, /bg-amber-500/, '80% usage meter should render amber warning bar');
         assert.match(quotaCard, /bg-rose-500/, '100% usage meter should render rose exhausted bar');
-        assert.match(quotaCard, /Xem chi tiết &amp; Nâng cấp gói/, 'Must include footer upgrade/detail button');
+        assert.match(quotaCard, />Nâng cấp gói</, 'Must include concise Nâng cấp gói footer link');
+        assert.doesNotMatch(quotaCard, /Xem chi tiết &amp; Nâng cấp gói/);
         assert.doesNotMatch(quotaCard, /[\u2190\u2192]/, 'Footer link must not contain Unicode arrows');
       } finally {
         cleanup();

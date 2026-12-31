@@ -155,8 +155,14 @@ function normalizeVnPhoneInput(raw) {
   return digits.replace(/\D/g, '');
 }
 
+function isValidRealStaffEmail(raw) {
+  const email = String(raw || '').trim().toLowerCase();
+  if (!email || /@phone\.filedilam\.vn$/i.test(email)) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 function hasStaffLogin(emp) {
-  return Boolean(emp?.loginEnabled && (emp?.loginPhone || emp?.loginEmail || emp?.authUid));
+  return Boolean(emp?.loginEnabled && (emp?.loginEmail || emp?.loginPhone || emp?.authUid));
 }
 
 function resolveEmpSystemRole(emp) {
@@ -577,6 +583,7 @@ export function HrStaffPage({
   const [form, setForm] = useState({
     name: '',
     phone: '',
+    loginEmail: '',
     role: 'Thu ngân',
     salaryType: 'shift',
     payPerShift: '200000',
@@ -620,6 +627,7 @@ export function HrStaffPage({
     setForm({
       name: '',
       phone: '',
+      loginEmail: '',
       role: 'Thu ngân',
       salaryType: 'shift',
       payPerShift: '200000',
@@ -668,9 +676,13 @@ export function HrStaffPage({
     const resolvedSalaryType = emp.salaryType === 'hourly' || emp.salaryType === 'monthly' ? emp.salaryType : 'shift';
     const fallbackRate = emp.payPerShift ?? emp.shiftRate ?? 200000;
     const empBranches = Array.isArray(emp.branchIds) && emp.branchIds.length > 0 ? emp.branchIds : [defaultBranchId];
+    const rawLoginEmail = String(emp.loginEmail || '').trim().toLowerCase();
+    const realLoginEmail =
+      rawLoginEmail && !/@phone\.filedilam\.vn$/i.test(rawLoginEmail) ? rawLoginEmail : '';
     setForm({
       name: emp.name || '',
-      phone: emp.phone || formatUserIdentity(emp.loginPhone || emp.loginEmail) || '',
+      phone: emp.phone || formatUserIdentity(emp.loginPhone || '') || '',
+      loginEmail: realLoginEmail,
       role: emp.role || 'Nhân viên',
       salaryType: resolvedSalaryType,
       payPerShift: String(fallbackRate),
@@ -708,7 +720,7 @@ export function HrStaffPage({
       if (loginFilter === 'has_login' && !empHasLogin) return false;
       if (loginFilter === 'no_login' && empHasLogin) return false;
       if (!q) return true;
-      const cleanId = formatUserIdentity(emp.loginPhone || emp.loginEmail).toLowerCase();
+      const cleanId = formatUserIdentity(emp.loginEmail || emp.loginPhone).toLowerCase();
       return (
         String(emp.id || '').toLowerCase().includes(q) ||
         String(emp.name || '').toLowerCase().includes(q) ||
@@ -751,7 +763,14 @@ export function HrStaffPage({
   );
   const loginBlocked = Boolean(form.loginEnabled && !loginQuotaCheck.ok && !isKeepingExistingLogin);
 
-  const isLoginPhoneLocked = Boolean(editingEmp && hasStaffLogin(editingEmp) && form.loginEnabled);
+  const isLegacyPhoneStaffLogin = Boolean(
+    editingEmp &&
+      hasStaffLogin(editingEmp) &&
+      (!editingEmp.loginEmail || /@phone\.filedilam\.vn$/i.test(editingEmp.loginEmail))
+  );
+  const isLoginCredentialLocked = Boolean(
+    editingEmp && hasStaffLogin(editingEmp) && form.loginEnabled
+  );
   const needsInitialPassword = Boolean(
     form.loginEnabled && (!editingEmp || !hasStaffLogin(editingEmp) || !editingEmp.authUid)
   );
@@ -771,6 +790,7 @@ export function HrStaffPage({
       const err = new Error(json?.message || json?.error || `HTTP_${resp.status}`);
       err.status = resp.status;
       err.code = json?.error || '';
+      err.reason = json?.reason || '';
       throw err;
     }
     return json;
@@ -785,16 +805,21 @@ export function HrStaffPage({
       return;
     }
 
-    const lockedLoginPhone = isLoginPhoneLocked
-      ? normalizeVnPhoneInput(editingEmp?.loginPhone || editingEmp?.phone || form.phone)
+    const cleanLoginEmailInput = String(form.loginEmail || '').trim().toLowerCase();
+    const lockedLegacyPhone = isLoginCredentialLocked && isLegacyPhoneStaffLogin
+      ? normalizeVnPhoneInput(editingEmp?.loginPhone || editingEmp?.loginEmail || form.phone)
       : '';
-    const cleanPhone = lockedLoginPhone || normalizeVnPhoneInput(form.phone);
+    const cleanPhone = lockedLegacyPhone || normalizeVnPhoneInput(form.phone);
     const targetBranches = Array.isArray(form.branchIds) && form.branchIds.length > 0 ? form.branchIds : [defaultBranchId];
     const targetStaffId = editingId || `EMP-${Date.now().toString().slice(-6)}`;
 
+    const useLegacyPhoneLogin = Boolean(
+      isLegacyPhoneStaffLogin && !cleanLoginEmailInput && cleanPhone.length >= 9 && cleanPhone.length <= 11
+    );
+
     if (form.loginEnabled) {
-      if (cleanPhone.length < 9 || cleanPhone.length > 11) {
-        setDrawerError('Vui lòng nhập số điện thoại hợp lệ (9–11 chữ số) để cấp tài khoản đăng nhập.');
+      if (!useLegacyPhoneLogin && !isValidRealStaffEmail(cleanLoginEmailInput)) {
+        setDrawerError('Vui lòng nhập Email / Gmail hợp lệ để cấp tài khoản đăng nhập cho nhân viên.');
         return;
       }
       if (needsInitialPassword && String(form.password || '').length < 6) {
@@ -821,7 +846,9 @@ export function HrStaffPage({
               wsId,
               staffId: targetStaffId,
               name: form.name.trim(),
-              phone: cleanPhone,
+              ...(useLegacyPhoneLogin
+                ? { phone: cleanPhone }
+                : { email: cleanLoginEmailInput, ...(cleanPhone ? { phone: cleanPhone } : {}) }),
               accessRole: targetAccessRole,
               systemRoleId: targetSystemRoleId,
               defaultPortal: targetDefaultPortal,
@@ -830,8 +857,8 @@ export function HrStaffPage({
             });
             apiAccountFields = {
               loginEnabled: true,
-              loginPhone: res.phone || cleanPhone,
-              loginEmail: res.loginEmail || `${cleanPhone}@phone.filedilam.vn`,
+              loginPhone: useLegacyPhoneLogin ? (res.loginPhone || cleanPhone) : '',
+              loginEmail: res.loginEmail || (useLegacyPhoneLogin ? `${cleanPhone}@phone.filedilam.vn` : cleanLoginEmailInput),
               authUid: res.staffUid || res.uid || editingEmp?.authUid || '',
               provisionedBy: 'admin_api',
               accountLocked: false,
@@ -850,8 +877,10 @@ export function HrStaffPage({
             });
             apiAccountFields = {
               loginEnabled: true,
-              loginPhone: cleanPhone,
-              loginEmail: editingEmp?.loginEmail || `${cleanPhone}@phone.filedilam.vn`,
+              loginPhone: useLegacyPhoneLogin ? cleanPhone : '',
+              loginEmail:
+                editingEmp?.loginEmail ||
+                (useLegacyPhoneLogin ? `${cleanPhone}@phone.filedilam.vn` : cleanLoginEmailInput),
               authUid: editingEmp?.authUid || '',
               provisionedBy: 'admin_api',
             };
@@ -869,14 +898,19 @@ export function HrStaffPage({
         }
       } catch (err) {
         if (err.status === 409 || err.code === 'STAFF_ACCOUNT_CONFLICT') {
-          setDrawerError(
-            err.message && err.message !== 'STAFF_ACCOUNT_CONFLICT'
-              ? translateAppError(
-                  err,
-                  'Số điện thoại này đang thuộc một cửa hàng khác hoặc tài khoản Chủ cửa hàng.'
-                )
-              : 'Số điện thoại này đang thuộc một cửa hàng khác hoặc tài khoản Chủ cửa hàng.'
-          );
+          const reason = String(err.reason || '').toUpperCase();
+          if (reason === 'GOOGLE_ACCOUNT_EXISTS' || reason === 'EXISTING_ACCOUNT_PROTECTED') {
+            setDrawerError('Email này đã có tài khoản riêng trên hệ thống — không thể ghi đè mật khẩu. Vui lòng dùng Email khác.');
+          } else {
+            setDrawerError(
+              err.message && err.message !== 'STAFF_ACCOUNT_CONFLICT'
+                ? translateAppError(
+                    err,
+                    'Email hoặc tài khoản này đang thuộc một cửa hàng khác hoặc tài khoản Chủ cửa hàng.'
+                  )
+                : 'Email hoặc tài khoản này đang thuộc một cửa hàng khác hoặc tài khoản Chủ cửa hàng.'
+            );
+          }
         } else if (err.status === 403 && /QUOTA/i.test(String(err.code || err.message))) {
           setDrawerError(
             translateAppError(err, loginQuotaCheck.reason || 'Đã đạt giới hạn nhân viên của gói hiện tại.')
@@ -893,8 +927,8 @@ export function HrStaffPage({
     } else if (form.loginEnabled) {
       apiAccountFields = {
         loginEnabled: true,
-        loginPhone: cleanPhone,
-        loginEmail: `${cleanPhone}@phone.filedilam.vn`,
+        loginPhone: useLegacyPhoneLogin ? cleanPhone : '',
+        loginEmail: useLegacyPhoneLogin ? `${cleanPhone}@phone.filedilam.vn` : cleanLoginEmailInput,
         accountLocked: false,
       };
     } else {
@@ -903,6 +937,19 @@ export function HrStaffPage({
         accountLocked: false,
       };
     }
+
+    const resolvedLoginEmail =
+      (isLoginCredentialLocked ? editingEmp?.loginEmail : '') ||
+      apiAccountFields.loginEmail ||
+      editingEmp?.loginEmail ||
+      (useLegacyPhoneLogin ? `${cleanPhone}@phone.filedilam.vn` : cleanLoginEmailInput);
+    const resolvedLoginPhone = useLegacyPhoneLogin
+      ? ((isLoginCredentialLocked ? editingEmp?.loginPhone : '') ||
+          apiAccountFields.loginPhone ||
+          cleanPhone ||
+          editingEmp?.loginPhone ||
+          '')
+      : '';
 
     const payload = {
       isDemo: editingEmp?.isDemo !== undefined ? editingEmp.isDemo : false,
@@ -930,17 +977,8 @@ export function HrStaffPage({
       loginEnabled: Boolean(form.loginEnabled),
       ...(form.loginEnabled
         ? {
-            loginPhone:
-              (isLoginPhoneLocked ? editingEmp?.loginPhone : '') ||
-              apiAccountFields.loginPhone ||
-              cleanPhone ||
-              editingEmp?.loginPhone ||
-              '',
-            loginEmail:
-              (isLoginPhoneLocked ? editingEmp?.loginEmail : '') ||
-              apiAccountFields.loginEmail ||
-              editingEmp?.loginEmail ||
-              (cleanPhone ? `${cleanPhone}@phone.filedilam.vn` : ''),
+            loginPhone: resolvedLoginPhone,
+            loginEmail: resolvedLoginEmail,
           }
         : {}),
       ...apiAccountFields,
@@ -990,8 +1028,11 @@ export function HrStaffPage({
         });
       } catch (err) {
         if (err.status === 404 || err.code === 'STAFF_ACCOUNT_NOT_FOUND') {
+          const staffRealEmail = isValidRealStaffEmail(resetPwdEmp.loginEmail)
+            ? String(resetPwdEmp.loginEmail).trim().toLowerCase()
+            : '';
           const cleanPhone = normalizeVnPhoneInput(resetPwdEmp.phone || resetPwdEmp.loginPhone || '');
-          if (cleanPhone.length >= 9 && cleanPhone.length <= 11) {
+          if (staffRealEmail || (cleanPhone.length >= 9 && cleanPhone.length <= 11)) {
             try {
               const targetBranches =
                 Array.isArray(resetPwdEmp.branchIds) && resetPwdEmp.branchIds.length > 0
@@ -1001,7 +1042,9 @@ export function HrStaffPage({
                 wsId,
                 staffId: resetPwdEmp.id,
                 name: String(resetPwdEmp.name || '').trim() || 'Nhân viên',
-                phone: cleanPhone,
+                ...(staffRealEmail
+                  ? { email: staffRealEmail, ...(cleanPhone ? { phone: cleanPhone } : {}) }
+                  : { phone: cleanPhone }),
                 accessRole: resetPwdEmp.accessRole === 'manager' ? 'manager' : 'staff',
                 systemRoleId: resolveEmpSystemRole(resetPwdEmp),
                 defaultPortal: resolveEmpSystemRole(resetPwdEmp) === 'kitchen' ? 'kitchen' : 'pos',
@@ -1011,8 +1054,8 @@ export function HrStaffPage({
               onLocalStaffUpdate?.(resetPwdEmp.id, {
                 loginEnabled: true,
                 authUid: res.staffUid || res.uid || resetPwdEmp.authUid || '',
-                loginEmail: res.loginEmail || `${cleanPhone}@phone.filedilam.vn`,
-                loginPhone: res.loginPhone || res.phone || cleanPhone,
+                loginEmail: res.loginEmail || (staffRealEmail || `${cleanPhone}@phone.filedilam.vn`),
+                loginPhone: staffRealEmail ? '' : (res.loginPhone || res.phone || cleanPhone),
                 provisionedBy: 'admin_api',
                 accountLocked: false,
               });
@@ -1024,7 +1067,7 @@ export function HrStaffPage({
               return;
             }
           } else {
-            setResetPwdError('Nhân viên chưa có số điện thoại hợp lệ (9–11 chữ số) để cấp lại tài khoản.');
+            setResetPwdError('Nhân viên chưa có Email hoặc SĐT hợp lệ để cấp lại tài khoản.');
             setResetPwdBusy(false);
             return;
           }
@@ -1320,7 +1363,7 @@ export function HrStaffPage({
               const empLocked = Boolean(emp.accountLocked);
               const empSysRole = resolveEmpSystemRole(emp);
               const empSysRoleLabel = resolveEmpRoleLabel(empSysRole, effectiveCustomRoles);
-              const cleanLoginId = empHasLogin ? formatUserIdentity(emp.loginPhone || emp.loginEmail) : '';
+              const cleanLoginId = empHasLogin ? formatUserIdentity(emp.loginEmail || emp.loginPhone) : '';
               const isCancelled =
                 emp.status === 'cancelled' ||
                 emp.active === false ||
@@ -1381,7 +1424,7 @@ export function HrStaffPage({
                 const weekSlots = Object.values(activeWeekRoster || {}).filter((n) => n === emp.name).length;
                 const empHasLogin = hasStaffLogin(emp);
                 const empLocked = Boolean(emp.accountLocked);
-                const cleanIdentity = empHasLogin ? formatUserIdentity(emp.loginPhone || emp.loginEmail) : '';
+                const cleanIdentity = empHasLogin ? formatUserIdentity(emp.loginEmail || emp.loginPhone) : '';
                 const empSalaryType = emp.salaryType === 'hourly' || emp.salaryType === 'monthly' ? emp.salaryType : 'shift';
                 const primaryRate =
                   empSalaryType === 'hourly'
@@ -1959,7 +2002,7 @@ export function HrStaffPage({
               const empLocked = Boolean(emp.accountLocked);
               const empSysRole = resolveEmpSystemRole(emp);
               const empSysRoleLabel = resolveEmpRoleLabel(empSysRole, effectiveCustomRoles);
-              const cleanLoginId = empHasLogin ? formatUserIdentity(emp.loginPhone || emp.loginEmail) : '';
+              const cleanLoginId = empHasLogin ? formatUserIdentity(emp.loginEmail || emp.loginPhone) : '';
               const isCancelled =
                 emp.status === 'cancelled' ||
                 emp.active === false ||
@@ -2205,7 +2248,7 @@ export function HrStaffPage({
           if (!savingStaff) setDrawerOpen(false);
         }}
         title={editingId ? `Cập nhật nhân sự ${editingId}` : 'Thêm nhân viên mới'}
-        subtitle="Khai báo hồ sơ, chi nhánh & cấp tài khoản đăng nhập bằng SĐT"
+        subtitle="Khai báo hồ sơ, chi nhánh & cấp tài khoản đăng nhập bằng Email / Gmail"
         onSubmit={handleSaveStaff}
         footer={
           <>
@@ -2280,26 +2323,25 @@ export function HrStaffPage({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Số điện thoại (+84){form.loginEnabled ? ' *' : ''}
+                Số điện thoại liên hệ
               </label>
               <input
                 type="tel"
-                required={form.loginEnabled}
-                readOnly={isLoginPhoneLocked}
-                disabled={isLoginPhoneLocked}
+                readOnly={isLoginCredentialLocked && isLegacyPhoneStaffLogin}
+                disabled={isLoginCredentialLocked && isLegacyPhoneStaffLogin}
                 value={form.phone}
                 onChange={(e) => {
-                  if (isLoginPhoneLocked) return;
+                  if (isLoginCredentialLocked && isLegacyPhoneStaffLogin) return;
                   setForm((f) => ({ ...f, phone: e.target.value }));
                 }}
                 placeholder="0909123456"
                 className={`w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono focus:outline-none focus:border-[var(--fdl-primary)] ${
-                  isLoginPhoneLocked ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''
+                  isLoginCredentialLocked && isLegacyPhoneStaffLogin ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''
                 }`}
               />
-              {isLoginPhoneLocked && (
+              {isLoginCredentialLocked && isLegacyPhoneStaffLogin && (
                 <p className="mt-1 text-[11px] font-light text-slate-900">
-                  Thu hồi quyền đăng nhập nếu cần đổi SĐT đăng nhập
+                  Tài khoản SĐT cũ — thu hồi quyền đăng nhập nếu cần đổi
                 </p>
               )}
             </div>
@@ -2431,6 +2473,33 @@ export function HrStaffPage({
 
             {form.loginEnabled && (
               <div className="space-y-3">
+                {!(isLoginCredentialLocked && isLegacyPhoneStaffLogin) && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Email / Gmail đăng nhập *
+                    </label>
+                    <input
+                      type="email"
+                      required={!isLegacyPhoneStaffLogin}
+                      readOnly={isLoginCredentialLocked}
+                      disabled={isLoginCredentialLocked}
+                      value={form.loginEmail}
+                      onChange={(e) => {
+                        if (isLoginCredentialLocked) return;
+                        setForm((f) => ({ ...f, loginEmail: e.target.value }));
+                      }}
+                      placeholder="nhanvien@gmail.com"
+                      className={`w-full h-9 px-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)] ${
+                        isLoginCredentialLocked ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''
+                      }`}
+                    />
+                    {isLoginCredentialLocked && (
+                      <p className="mt-1 text-[11px] font-light text-slate-900">
+                        Thu hồi quyền đăng nhập nếu cần đổi Email đăng nhập
+                      </p>
+                    )}
+                  </div>
+                )}
                 {needsInitialPassword ? (
                   <div>
                     <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -2466,7 +2535,7 @@ export function HrStaffPage({
                         }`}
                       />
                       <span>
-                        TK: <strong className="font-mono text-slate-900">{formatUserIdentity(editingEmp?.loginPhone || editingEmp?.loginEmail || form.phone)}</strong>
+                        TK: <strong className="font-mono text-slate-900">{formatUserIdentity(editingEmp?.loginEmail || editingEmp?.loginPhone || form.phone)}</strong>
                         {editingEmp?.accountLocked ? ' (Đã khóa)' : ' (Đang hoạt động)'}
                       </span>
                     </span>
@@ -2704,7 +2773,7 @@ export function HrStaffPage({
           if (!resetPwdBusy) setResetPwdEmp(null);
         }}
         title={resetPwdEmp ? `Đổi / Cấp lại mật khẩu — ${resetPwdEmp.name}` : 'Đổi / Cấp lại mật khẩu'}
-        subtitle={resetPwdEmp ? `Tài khoản: ${formatUserIdentity(resetPwdEmp.loginPhone || resetPwdEmp.loginEmail)}` : ''}
+        subtitle={resetPwdEmp ? `Tài khoản: ${formatUserIdentity(resetPwdEmp.loginEmail || resetPwdEmp.loginPhone)}` : ''}
         onSubmit={handleResetPasswordSubmit}
         footer={
           <>
@@ -2768,8 +2837,8 @@ export function HrStaffPage({
         description={
           confirmLockEmp
             ? confirmLockEmp.accountLocked
-              ? `Cho phép ${confirmLockEmp.name} (${formatUserIdentity(confirmLockEmp.loginPhone || confirmLockEmp.loginEmail)}) đăng nhập trở lại cửa hàng?`
-              : `Khóa quyền đăng nhập của ${confirmLockEmp.name} (${formatUserIdentity(confirmLockEmp.loginPhone || confirmLockEmp.loginEmail)})? Nhân viên sẽ bị đăng xuất khỏi mọi thiết bị ngay lập tức.`
+              ? `Cho phép ${confirmLockEmp.name} (${formatUserIdentity(confirmLockEmp.loginEmail || confirmLockEmp.loginPhone)}) đăng nhập trở lại cửa hàng?`
+              : `Khóa quyền đăng nhập của ${confirmLockEmp.name} (${formatUserIdentity(confirmLockEmp.loginEmail || confirmLockEmp.loginPhone)})? Nhân viên sẽ bị đăng xuất khỏi mọi thiết bị ngay lập tức.`
             : ''
         }
         confirmLabel={confirmLockEmp?.accountLocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
@@ -2953,7 +3022,7 @@ export function HrStaffPage({
           confirmDeleteEmp
             ? `Hồ sơ ${confirmDeleteEmp.name} (${confirmDeleteEmp.id}) sẽ chuyển sang trạng thái Đã hủy và ẩn khỏi danh sách nhân sự đang hoạt động (giữ nguyên lịch sử chấm công & lương).${
                 hasStaffLogin(confirmDeleteEmp)
-                  ? ` Tài khoản ${formatUserIdentity(confirmDeleteEmp.loginPhone || confirmDeleteEmp.loginEmail)} sẽ đồng thời bị thu hồi quyền truy cập cửa hàng.`
+                  ? ` Tài khoản ${formatUserIdentity(confirmDeleteEmp.loginEmail || confirmDeleteEmp.loginPhone)} sẽ đồng thời bị thu hồi quyền truy cập cửa hàng.`
                   : ''
               }`
             : ''

@@ -583,9 +583,6 @@ video {
 .bottom-1 {
   bottom: 0.25rem;
 }
-.bottom-16 {
-  bottom: 4rem;
-}
 .bottom-4 {
   bottom: 1rem;
 }
@@ -1000,6 +997,9 @@ video {
 .max-h-\[65vh\] {
   max-height: 65vh;
 }
+.max-h-\[72vh\] {
+  max-height: 72vh;
+}
 .max-h-\[85vh\] {
   max-height: 85vh;
 }
@@ -1156,9 +1156,6 @@ video {
 .w-\[76px\] {
   width: 76px;
 }
-.w-\[calc\(100vw-2rem\)\] {
-  width: calc(100vw - 2rem);
-}
 .w-auto {
   width: auto;
 }
@@ -1178,6 +1175,9 @@ video {
 }
 .min-w-0 {
   min-width: 0px;
+}
+.min-w-\[128px\] {
+  min-width: 128px;
 }
 .min-w-\[130px\] {
   min-width: 130px;
@@ -1301,6 +1301,9 @@ video {
 }
 .max-w-\[85vw\] {
   max-width: 85vw;
+}
+.max-w-\[90px\] {
+  max-width: 90px;
 }
 .max-w-\[92\%\] {
   max-width: 92%;
@@ -2877,22 +2880,20 @@ body.fdl-app-locked,
   scrollbar-width: none;
 }
 
-@supports (-moz-appearance: none) {
-  .fdl-thin-scroll,
-  #root *,
-  html.fdl-app-locked,
-  body.fdl-app-locked {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
-  }
+.fdl-thin-scroll,
+#root *,
+html.fdl-app-locked,
+body.fdl-app-locked {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
 }
 
 .fdl-thin-scroll::-webkit-scrollbar,
 #root *::-webkit-scrollbar,
 html.fdl-app-locked::-webkit-scrollbar,
 body.fdl-app-locked::-webkit-scrollbar {
-  width: 3px;
-  height: 3px;
+  width: 4px;
+  height: 4px;
 }
 .fdl-thin-scroll::-webkit-scrollbar-button,
 #root *::-webkit-scrollbar-button,
@@ -2919,7 +2920,7 @@ body.fdl-app-locked::-webkit-scrollbar-thumb {
 #root *::-webkit-scrollbar-thumb:hover,
 html.fdl-app-locked::-webkit-scrollbar-thumb:hover,
 body.fdl-app-locked::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 23, 42, 0.28);
+  background: rgba(15, 23, 42, 0.30);
 }
 
 html.fdl-app-locked,
@@ -3432,6 +3433,10 @@ body.fdl-app-locked {
     width: 13rem;
   }
 
+  .sm\:w-56 {
+    width: 14rem;
+  }
+
   .sm\:w-72 {
     width: 18rem;
   }
@@ -3526,10 +3531,6 @@ body.fdl-app-locked {
 
   .sm\:self-center {
     align-self: center;
-  }
-
-  .sm\:overflow-x-auto {
-    overflow-x: auto;
   }
 
   .sm\:whitespace-nowrap {
@@ -3778,6 +3779,10 @@ body.fdl-app-locked {
     display: none;
   }
 
+  .lg\:w-64 {
+    width: 16rem;
+  }
+
   .lg\:w-72 {
     width: 18rem;
   }
@@ -3940,10 +3945,6 @@ body.fdl-app-locked {
 
   .xl\:inline {
     display: inline;
-  }
-
-  .xl\:flex {
-    display: flex;
   }
 
   .xl\:inline-flex {

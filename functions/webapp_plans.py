@@ -58,7 +58,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus": {
         "name": "Gói Nâng cao — Web App File Đi Làm (1 Tháng)",
-        "price": 69000,
+        "price": 49000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "monthly",
@@ -67,7 +67,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus_3month": {
         "name": "Gói Nâng cao — Web App File Đi Làm (3 Tháng)",
-        "price": 207000,
+        "price": 147000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "3month",
@@ -76,7 +76,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus_6month": {
         "name": "Gói Nâng cao — Web App File Đi Làm (6 Tháng • Tặng +1 tháng)",
-        "price": 414000,
+        "price": 294000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "6month",
@@ -85,7 +85,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus_yearly": {
         "name": "Gói Nâng cao — Web App File Đi Làm (12 Tháng • Tặng +2 tháng)",
-        "price": 828000,
+        "price": 588000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "yearly",
@@ -94,7 +94,7 @@ WEBAPP_PLAN_SKUS = {
     },
     "webapp_plan_plus_2year": {
         "name": "Gói Nâng cao — Web App File Đi Làm (2 Năm • Tiết kiệm 5 tháng)",
-        "price": 1290000,
+        "price": 890000,
         "appId": "pos",
         "tier": "plus",
         "billing_cycle": "biennial",
@@ -284,7 +284,7 @@ _STANDARD_TIERS = {
         "auditLog": False,
     },
     "plus": {
-        "label": "Plus (69k/tháng • 2 Quản lý & 8 NV)",
+        "label": "Plus (49k/tháng • 2 Quản lý & 8 NV)",
         "maxProducts": 2000,
         "monthlyOrders": 8000,
         "weeklyOrders": -1,
@@ -305,7 +305,7 @@ _STANDARD_TIERS = {
         "auditLog": False,
     },
     "starter": {
-        "label": "Plus (69k/tháng • 2 Quản lý & 8 NV)",
+        "label": "Plus (49k/tháng • 2 Quản lý & 8 NV)",
         "maxProducts": 2000,
         "monthlyOrders": 8000,
         "weeklyOrders": -1,

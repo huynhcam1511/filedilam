@@ -4,14 +4,12 @@ import {
   linkWithCredential,
   linkWithPopup,
   reauthenticateWithCredential,
-  sendEmailVerification,
   updatePassword,
 } from 'firebase/auth';
 import {
   Check,
   ChevronLeft,
   Copy,
-  ExternalLink,
   Eye,
   EyeOff,
   HelpCircle,
@@ -191,19 +189,6 @@ export default function AccountPage({
   const realAuthEmail =
     user?.email && !/@phone\.filedilam\.vn$/i.test(user.email) ? user.email : '';
 
-  const [firebaseVerified, setFirebaseVerified] = useState(() =>
-    Boolean(user?.emailVerified)
-  );
-  useEffect(() => {
-    setFirebaseVerified(Boolean(user?.emailVerified));
-  }, [user?.emailVerified, user?.uid]);
-
-  const [emailVerifyBusy, setEmailVerifyBusy] = useState(false);
-  const [emailCheckBusy, setEmailCheckBusy] = useState(false);
-  const [emailVerifyMsg, setEmailVerifyMsg] = useState('');
-  const [emailVerifyErr, setEmailVerifyErr] = useState('');
-  const [devVerifyLink, setDevVerifyLink] = useState('');
-
   const [displayName, setDisplayName] = useState('');
   const [linkedEmail, setLinkedEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -342,7 +327,6 @@ export default function AccountPage({
     'staff_record',
     'staff_session',
   ]);
-  const FIREBASE_EMAIL_SOURCES = new Set(['firebase', 'auth']);
 
   const savedLinkedEmail = useMemo(() => {
     if (!isPhoneAuthAccount) return realAuthEmail.toLowerCase();
@@ -369,286 +353,9 @@ export default function AccountPage({
     workspace?.ownerProfile?.linkedEmail,
   ]);
 
-  const isEmailVerified = useMemo(() => {
-    if (!user) return false;
-    if (!isPhoneAuthAccount) {
-      return Boolean(
-        FIREBASE_EMAIL_SOURCES.has(linkedEmailStatus?.source)
-          ? linkedEmailStatus.verified
-          : firebaseVerified
-      );
-    }
-    if (!savedLinkedEmail) return false;
-    if (
-      LINKED_EMAIL_SOURCES.has(linkedEmailStatus?.source) &&
-      String(linkedEmailStatus.email || '').trim().toLowerCase() === savedLinkedEmail
-    ) {
-      return Boolean(linkedEmailStatus.verified);
-    }
-    const verifiedForProfile = String(
-      sourceProfile?.linkedEmailVerifiedFor || ''
-    )
-      .trim()
-      .toLowerCase();
-    const verifiedForOwner = String(
-      workspace?.ownerProfile?.linkedEmailVerifiedFor || ''
-    )
-      .trim()
-      .toLowerCase();
-    return Boolean(
-      (sourceProfile?.linkedEmailVerified &&
-        verifiedForProfile === savedLinkedEmail) ||
-        (workspace?.ownerProfile?.linkedEmailVerified &&
-          verifiedForOwner === savedLinkedEmail)
-    );
-  }, [
-    user,
-    isPhoneAuthAccount,
-    linkedEmailStatus,
-    firebaseVerified,
-    savedLinkedEmail,
-    sourceProfile?.linkedEmailVerified,
-    sourceProfile?.linkedEmailVerifiedFor,
-    workspace?.ownerProfile?.linkedEmailVerified,
-    workspace?.ownerProfile?.linkedEmailVerifiedFor,
-  ]);
-
-  const effectiveVerifyEmail = isPhoneAuthAccount
+  const effectiveEmailDisplay = isPhoneAuthAccount
     ? savedLinkedEmail
     : realAuthEmail;
-  const emailStatusLabel = !effectiveVerifyEmail
-    ? 'Chưa liên kết'
-    : isEmailVerified
-    ? 'Đã xác thực'
-    : 'Chưa xác thực';
-
-  const inlineEmailValue = isPhoneAuthAccount
-    ? linkedEmail.trim().toLowerCase()
-    : realAuthEmail.toLowerCase();
-  const inlineEmailVerified = isPhoneAuthAccount
-    ? Boolean(isEmailVerified && inlineEmailValue && inlineEmailValue === savedLinkedEmail)
-    : isEmailVerified;
-  const inlineEmailStatusLabel = !inlineEmailValue
-    ? 'Chưa liên kết'
-    : inlineEmailVerified
-    ? 'Đã xác thực'
-    : 'Chưa xác thực';
-
-  const handleSendEmailVerification = async () => {
-    setEmailVerifyErr('');
-    setEmailVerifyMsg('');
-    setDevVerifyLink('');
-
-    if (!user || !auth.currentUser) {
-      const msg = 'Vui lòng đăng nhập tài khoản để xác thực Email.';
-      setEmailVerifyErr(msg);
-      onToast?.(msg, 'error');
-      return;
-    }
-
-    if (!isPhoneAuthAccount) {
-      setEmailVerifyBusy(true);
-      try {
-        await sendEmailVerification(auth.currentUser);
-        const msg = `Đã gửi email xác thực tới ${user.email}. Vui lòng mở hộp thư (kể cả Spam) và bấm vào liên kết xác nhận.`;
-        setEmailVerifyMsg(msg);
-        onToast?.('Đã gửi email xác thực.', 'success');
-      } catch (err) {
-        const code = String(err?.code || '').toLowerCase();
-        const msg =
-          code === 'auth/too-many-requests'
-            ? 'Bạn vừa yêu cầu gửi quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.'
-            : translateAppError(err, 'Không thể gửi email xác thực lúc này.');
-        setEmailVerifyErr(msg);
-        onToast?.(msg, 'error');
-      } finally {
-        setEmailVerifyBusy(false);
-      }
-      return;
-    }
-
-    const targetEmail = (linkedEmail.trim() || savedLinkedEmail).toLowerCase();
-    const emailOk =
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail) &&
-      !/@phone\.filedilam\.vn$/i.test(targetEmail);
-    if (!emailOk) {
-      setEmailVerifyErr(
-        'Vui lòng nhập địa chỉ Gmail thật hợp lệ trước khi gửi xác thực.'
-      );
-      return;
-    }
-
-    setEmailVerifyBusy(true);
-    try {
-      const token = await auth.currentUser.getIdToken();
-      if (targetEmail !== savedLinkedEmail) {
-        const savePayload = {
-          wsId,
-          displayName:
-            displayName.trim() ||
-            user.displayName ||
-            workspace?.ownerName ||
-            'Chủ tiệm',
-          linkedEmail: targetEmail,
-          birthday: birthday.trim(),
-          address: composeFullAddress(address, addressWard, addressProvince) || address.trim(),
-          province: addressProvince,
-          ward: addressWard,
-          notes: notes.trim(),
-          phone: phone.trim(),
-        };
-        const saveResp = await fetch('/api/webapp/account-profile', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(savePayload),
-        });
-        const saveData = await saveResp.json().catch(() => ({}));
-        if (!saveResp.ok || saveData.ok === false) {
-          const msg =
-            mapAccountApiError(saveData?.error) ||
-            translateAppError(
-              { code: saveData?.error, message: saveData?.message, status: saveResp.status },
-              'Không thể lưu Gmail liên kết. Vui lòng thử lại.'
-            );
-          setEmailVerifyErr(msg);
-          onToast?.(msg, 'error');
-          return;
-        }
-        onProfileUpdated?.({
-          ...savePayload,
-          ...(saveData?.profile && typeof saveData.profile === 'object'
-            ? saveData.profile
-            : {}),
-        });
-      }
-
-      const resp = await fetch('/api/webapp/send-email-verification', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ email: targetEmail, workspaceId: wsId }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || data.ok === false) {
-        const msg =
-          mapAccountApiError(data?.error) ||
-          translateAppError(
-            { code: data?.error, message: data?.message, status: resp.status },
-            'Không thể gửi email xác thực lúc này.'
-          );
-        setEmailVerifyErr(msg);
-        onToast?.(msg, 'error');
-        return;
-      }
-
-      if (data.mode === 'dev_link' && data.verificationLink) {
-        setDevVerifyLink(String(data.verificationLink));
-        const msg =
-          data.message ||
-          'Đã tạo liên kết xác thực Email. Bấm vào liên kết bên dưới để hoàn tất.';
-        setEmailVerifyMsg(msg);
-        onToast?.('Đã tạo liên kết xác thực Email.', 'success');
-      } else {
-        const msg = `Đã gửi email xác thực tới ${
-          data.maskedEmail || targetEmail
-        }. Vui lòng mở hộp thư (kể cả Spam) và bấm vào liên kết xác nhận.`;
-        setEmailVerifyMsg(msg);
-        onToast?.('Đã gửi email xác thực.', 'success');
-      }
-    } catch {
-      const msg = 'Lỗi kết nối máy chủ. Không thể gửi email xác thực lúc này.';
-      setEmailVerifyErr(msg);
-      onToast?.(msg, 'error');
-    } finally {
-      setEmailVerifyBusy(false);
-    }
-  };
-
-  const handleCheckEmailVerified = async () => {
-    setEmailVerifyErr('');
-    setEmailVerifyMsg('');
-    if (!user || !auth.currentUser) return;
-
-    setEmailCheckBusy(true);
-    try {
-      if (!isPhoneAuthAccount) {
-        await auth.currentUser.reload();
-        const nowVerified = Boolean(auth.currentUser.emailVerified);
-        setFirebaseVerified(nowVerified);
-        if (typeof onRefreshEmailStatus === 'function') {
-          await onRefreshEmailStatus();
-        }
-        if (nowVerified) {
-          const msg = 'Email của bạn đã được xác thực thành công.';
-          setEmailVerifyMsg(msg);
-          onToast?.(msg, 'success');
-        } else {
-          const msg =
-            'Email chưa được xác thực. Vui lòng kiểm tra hộp thư và bấm vào liên kết xác thực.';
-          setEmailVerifyErr(msg);
-          onToast?.(msg, 'error');
-        }
-        return;
-      }
-
-      if (typeof onRefreshEmailStatus === 'function') {
-        await onRefreshEmailStatus();
-      }
-      const token = await auth.currentUser.getIdToken();
-      const resp = await fetch('/api/webapp/sync-profile', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          email: user.email || '',
-          displayName: user.displayName || '',
-        }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      const nextEmail = String(data?.linkedEmail || savedLinkedEmail || '')
-        .trim()
-        .toLowerCase();
-      const nextVerifiedFor = String(data?.linkedEmailVerifiedFor || '')
-        .trim()
-        .toLowerCase();
-      const nowVerified = Boolean(
-        nextEmail &&
-          data?.linkedEmailVerified &&
-          nextVerifiedFor === nextEmail
-      );
-      if (resp.ok && data?.ok !== false) {
-        onProfileUpdated?.({
-          linkedEmail: nextEmail,
-          linkedEmailVerified: nowVerified,
-          linkedEmailVerifiedFor: nextVerifiedFor,
-        });
-      }
-      if (nowVerified) {
-        setDevVerifyLink('');
-        const msg = 'Email liên kết đã được xác thực thành công.';
-        setEmailVerifyMsg(msg);
-        onToast?.(msg, 'success');
-      } else {
-        const msg =
-          'Email liên kết chưa được xác thực. Vui lòng mở hộp thư và bấm vào liên kết xác nhận.';
-        setEmailVerifyErr(msg);
-        onToast?.(msg, 'error');
-      }
-    } catch {
-      const msg = 'Không thể kiểm tra trạng thái xác thực lúc này.';
-      setEmailVerifyErr(msg);
-      onToast?.(msg, 'error');
-    } finally {
-      setEmailCheckBusy(false);
-    }
-  };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -720,7 +427,6 @@ export default function AccountPage({
         await auth.currentUser.reload().catch(() => {});
       }
 
-      setDevVerifyLink('');
       const updatedPayload = {
         ...payload,
         ...(cleanLinkedEmail !== savedLinkedEmail
@@ -1095,35 +801,11 @@ export default function AccountPage({
                     )}
                   </div>
                 </div>
-                <div className="py-2.5 flex items-center justify-between gap-3 text-xs flex-wrap">
-                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                    <span className="text-slate-900 font-light">Email hiện tại:</span>
-                    <span className="font-mono font-semibold text-slate-900 truncate">
-                      {effectiveVerifyEmail || 'Chưa liên kết'}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 font-semibold">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          isEmailVerified
-                            ? 'bg-[var(--fdl-primary)]'
-                            : effectiveVerifyEmail
-                            ? 'bg-amber-500'
-                            : 'bg-slate-400'
-                        }`}
-                      />
-                      <span
-                        className={
-                          isEmailVerified
-                            ? 'text-[var(--fdl-primary-text)]'
-                            : effectiveVerifyEmail
-                            ? 'text-amber-700'
-                            : 'text-slate-700'
-                        }
-                      >
-                        {emailStatusLabel}
-                      </span>
-                    </span>
-                  </div>
+                <div className="py-2.5 flex items-center justify-between gap-4 text-xs flex-wrap">
+                  <span className="text-slate-900 font-light">Email liên kết</span>
+                  <span className="font-mono font-semibold text-slate-900 truncate">
+                    {effectiveEmailDisplay || 'Chưa liên kết'}
+                  </span>
                 </div>
               </div>
 
@@ -1198,73 +880,27 @@ export default function AccountPage({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <label
-                          htmlFor="acc-linked-email"
-                          className="block text-xs font-medium text-slate-700"
-                        >
-                          {isPhoneAuthAccount
-                            ? 'Email nhận thông báo & khôi phục'
-                            : 'Email đăng nhập chính'}
-                        </label>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              inlineEmailVerified
-                                ? 'bg-[var(--fdl-primary)]'
-                                : inlineEmailValue
-                                ? 'bg-amber-500'
-                                : 'bg-slate-400'
-                            }`}
-                          />
-                          <span
-                            className={
-                              inlineEmailVerified
-                                ? 'text-[var(--fdl-primary-text)]'
-                                : inlineEmailValue
-                                ? 'text-amber-700'
-                                : 'text-slate-700'
-                            }
-                          >
-                            {inlineEmailStatusLabel}
-                          </span>
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                        <input
-                          id="acc-linked-email"
-                          type="email"
-                          value={linkedEmail}
-                          disabled={!isPhoneAuthAccount && Boolean(realAuthEmail)}
-                          onChange={(e) => setLinkedEmail(e.target.value)}
-                          placeholder="ten@gmail.com"
-                          className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 disabled:text-slate-500"
-                        />
-                        {roleMode === 'owner' && user && !inlineEmailVerified && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={emailVerifyBusy || emailCheckBusy}
-                              onClick={handleSendEmailVerification}
-                              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 text-xs font-semibold transition whitespace-nowrap shrink-0"
-                            >
-                              {emailVerifyBusy ? 'Đang gửi...' : 'Gửi xác thực'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={emailVerifyBusy || emailCheckBusy}
-                              onClick={handleCheckEmailVerified}
-                              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 transition whitespace-nowrap shrink-0"
-                            >
-                              {emailCheckBusy ? 'Đang kiểm...' : 'Kiểm tra lại'}
-                            </button>
-                          </>
-                        )}
-                      </div>
+                      <label
+                        htmlFor="acc-linked-email"
+                        className="block text-xs font-medium text-slate-700"
+                      >
+                        {isPhoneAuthAccount
+                          ? 'Email nhận thông báo & khôi phục'
+                          : 'Email đăng nhập chính'}
+                      </label>
+                      <input
+                        id="acc-linked-email"
+                        type="email"
+                        value={linkedEmail}
+                        disabled={!isPhoneAuthAccount && Boolean(realAuthEmail)}
+                        onChange={(e) => setLinkedEmail(e.target.value)}
+                        placeholder="ten@gmail.com"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 disabled:text-slate-500"
+                      />
                       <p className="text-[11px] font-light text-slate-900">
                         {isPhoneAuthAccount
-                          ? 'Chỉ dùng để nhận thông báo và khôi phục mật khẩu khi quên — chưa gắn đăng nhập bằng nút Google.'
-                          : 'Email đăng nhập chính của tài khoản Google.'}
+                          ? 'Dùng để nhận thông báo, mã OTP khôi phục Passcode hoặc quên mật khẩu.'
+                          : 'Email đăng nhập chính của tài khoản.'}
                       </p>
                       {isPhoneAuthAccount && roleMode === 'owner' && user && (
                         <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
@@ -1295,7 +931,7 @@ export default function AccountPage({
                           </div>
                           {!hasGoogleProvider && (
                             <p className="text-[11px] font-light text-slate-900 leading-relaxed">
-                              Tự động xác thực Gmail và gắn Google vào đúng tài khoản SĐT này trong 1 bước.
+                              Gắn Google vào đúng tài khoản SĐT này để đăng nhập nhanh bằng Google.
                             </p>
                           )}
                         </div>
@@ -1314,45 +950,6 @@ export default function AccountPage({
                           className="border-l-2 border-[var(--fdl-primary)] pl-3 py-0.5 text-xs font-medium text-[var(--fdl-primary-text)]"
                         >
                           {googleLinkSuccess}
-                        </div>
-                      )}
-                      {(roleMode === 'staff' || roleMode === 'manager') && (
-                        <div className="border-l-2 border-slate-300 pl-3 py-0.5 text-[11px] font-light text-slate-900">
-                          Không bắt buộc xác thực Gmail — tài khoản nhân viên đăng nhập bằng SĐT + Mật khẩu do Chủ tiệm cấp.
-                        </div>
-                      )}
-                      {(emailVerifyErr || emailVerifyMsg || devVerifyLink) && (
-                        <div className="space-y-1.5 pt-1">
-                          {emailVerifyErr && (
-                            <div
-                              role="alert"
-                              className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600"
-                            >
-                              {emailVerifyErr}
-                            </div>
-                          )}
-                          {emailVerifyMsg && (
-                            <div
-                              role="status"
-                              className="border-l-2 border-[var(--fdl-primary)] pl-3 py-0.5 text-xs font-medium text-[var(--fdl-primary-text)]"
-                            >
-                              {emailVerifyMsg}
-                            </div>
-                          )}
-                          {devVerifyLink && (
-                            <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900 flex items-center gap-2 flex-wrap">
-                              <span>Liên kết xác thực nhanh:</span>
-                              <a
-                                href={devVerifyLink}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-semibold text-[var(--fdl-primary-text)] hover:underline inline-flex items-center gap-1"
-                              >
-                                <span>Mở liên kết xác thực</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            </div>
-                          )}
                         </div>
                       )}
                     </div>

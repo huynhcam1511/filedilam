@@ -350,6 +350,14 @@ def _import_main_with_stubs(mock_db, auth_users_by_uid, token_map):
             raise KeyError("USER_NOT_FOUND")
         if "display_name" in kwargs:
             u.display_name = kwargs["display_name"]
+        if "email" in kwargs:
+            u.email = str(kwargs["email"] or "").strip().lower()
+        if "email_verified" in kwargs:
+            u.email_verified = bool(kwargs["email_verified"])
+        if "password" in kwargs:
+            u.password = kwargs["password"]
+        if "disabled" in kwargs:
+            u.disabled = bool(kwargs["disabled"])
         return u
 
     def create_user(**kwargs):
@@ -899,6 +907,339 @@ class TestAccountUnificationXI3(unittest.TestCase):
             self.db.store["webapp_workspaces"]["uid_phone_pos"]["staffPortals"][staff_uid],
             "pos",
         )
+
+    def test_x12_sister_huong_legacy_auto_migration_idempotent_and_conflict_safe(self):
+        huong_uid = "08vk1oxvEEgjVdbI9UKblFsHVTV2"
+        huong_synth = "0933963984@phone.filedilam.vn"
+        huong_real = "buithihuong04062000@gmail.com"
+        huong_ws = f"{huong_uid}_pos_ecom"
+
+        self.auth_users[huong_uid] = _FakeAuthUser(huong_uid, huong_synth, "Chị Hương", email_verified=False)
+        self.tokens["huong-token"] = {
+            "uid": huong_uid,
+            "email": huong_synth,
+            "email_verified": False,
+            "name": "Chị Hương",
+        }
+        self.db.store["webapp_workspaces"][huong_ws] = {
+            "ownerUid": huong_uid,
+            "shopName": "Kho Sỉ Kẽm Nhung",
+            "ownerProfile": {"displayName": "Chị Hương", "phone": "0933963984"},
+            "securityConfig": {"ownerEmail": huong_synth},
+        }
+        self.db.store.setdefault("webapp_entitlements", {})[huong_uid] = {
+            "uid": huong_uid,
+            "email": huong_synth,
+        }
+
+        # 1) Conflict guard: if another UID already owns target Gmail, migration must abort cleanly
+        self.auth_users["uid_conflict"] = _FakeAuthUser("uid_conflict", huong_real, "Other")
+        resp_conflict = self.main.api(_FakeHttpReq(
+            path="/webapp/resolve-login",
+            method="POST",
+            body={"identifier": "0933963984"},
+        ))
+        self.assertEqual(resp_conflict.status, 200)
+        self.assertEqual(self.auth_users[huong_uid].email, huong_synth)
+        del self.auth_users["uid_conflict"]
+
+        # 2) Trigger via /webapp/resolve-login by phone -> migrates UID Auth email + aliases + workspace + entitlements
+        resp_resolve = self.main.api(_FakeHttpReq(
+            path="/webapp/resolve-login",
+            method="POST",
+            body={"identifier": "0933963984"},
+        ))
+        self.assertEqual(resp_resolve.status, 200)
+        resolved_body = json.loads(resp_resolve.get_data())
+        self.assertTrue(resolved_body["ok"])
+        self.assertEqual(resolved_body["authEmail"], huong_real)
+        self.assertEqual(self.auth_users[huong_uid].email, huong_real)
+        self.assertTrue(self.auth_users[huong_uid].email_verified)
+
+        p_alias = self.db.store["accountAliases"]["phone:0933963984"]
+        e_alias = self.db.store["accountAliases"][_email_alias_id(huong_real)]
+        self.assertEqual(p_alias["uid"], huong_uid)
+        self.assertEqual(p_alias["authEmail"], huong_real)
+        self.assertTrue(p_alias["linkedEmailVerified"])
+        self.assertEqual(e_alias["uid"], huong_uid)
+        self.assertEqual(e_alias["authEmail"], huong_real)
+
+        ws_after = self.db.store["webapp_workspaces"][huong_ws]
+        self.assertEqual(ws_after["securityConfig"]["ownerEmail"], huong_real)
+        self.assertEqual(ws_after["ownerProfile"]["linkedEmail"], huong_real)
+        self.assertTrue(ws_after["ownerProfile"]["linkedEmailVerified"])
+        self.assertEqual(self.db.store["webapp_entitlements"][huong_uid]["email"], huong_real)
+
+        # 3) Repeat calls via sync-profile & resolve-login remain idempotent
+        resp_sync = self.main.api(_FakeHttpReq(
+            path="/webapp/sync-profile",
+            method="POST",
+            headers={"Authorization": "Bearer huong-token"},
+            body={"email": huong_synth, "industry": "ecom"},
+        ))
+        self.assertEqual(resp_sync.status, 200)
+        self.assertEqual(self.auth_users[huong_uid].email, huong_real)
+
+    def test_x12_email_first_staff_provisioning_and_conflict_guards(self):
+        self.db.store.setdefault("webapp_entitlements", {})["uid_google"] = {
+            "uid": "uid_google",
+            "apps": {"pos": {"tier": "plus"}},
+        }
+        # 1) Create staff using real email + optional contact phone
+        req_email_staff = _FakeHttpReq(
+            path="/webapp/staff-account",
+            method="POST",
+            headers={"Authorization": "Bearer google-token"},
+            body={
+                "wsId": "uid_google_pos",
+                "staffId": "EMP-MAIL01",
+                "name": "Thu Ngân Mail",
+                "email": "thungan1@gmail.com",
+                "phone": "0977111222",
+                "accessRole": "staff",
+                "password": "Password123",
+            },
+        )
+        resp_ok = self.main.api(req_email_staff)
+        self.assertEqual(resp_ok.status, 200)
+        body_ok = json.loads(resp_ok.get_data())
+        self.assertTrue(body_ok["ok"])
+        self.assertEqual(body_ok["loginEmail"], "thungan1@gmail.com")
+        self.assertEqual(body_ok["loginPhone"], "")
+
+        staff_uid = body_ok["staffUid"]
+        self.assertTrue(self.auth_users[staff_uid].email_verified)
+        self.assertIn(_email_alias_id("thungan1@gmail.com"), self.db.store["accountAliases"])
+        # Contact phone must NOT be written as a login alias for email-first staff
+        self.assertNotIn("phone:0977111222", self.db.store["accountAliases"])
+        staff_doc = self.db.store["webapp_workspaces/uid_google_pos/staff"]["EMP-MAIL01"]
+        self.assertEqual(staff_doc["phone"], "0977111222")
+        self.assertEqual(staff_doc["loginPhone"], "")
+        self.assertEqual(staff_doc["loginEmail"], "thungan1@gmail.com")
+
+        # 2) Conflict guard: existing Google account cannot be overwritten as staff (409 GOOGLE_ACCOUNT_EXISTS)
+        self.auth_users["uid_google_existing"] = _FakeAuthUser(
+            "uid_google_existing",
+            "existing.google@gmail.com",
+            "Existing Google",
+            provider_data=[_FakeProviderEntry("google.com", "existing.google@gmail.com")],
+            email_verified=True,
+        )
+        resp_google_conflict = self.main.api(_FakeHttpReq(
+            path="/webapp/staff-account",
+            method="POST",
+            headers={"Authorization": "Bearer google-token"},
+            body={
+                "wsId": "uid_google_pos",
+                "staffId": "EMP-GCONFLICT",
+                "name": "Google User",
+                "email": "existing.google@gmail.com",
+                "accessRole": "staff",
+                "password": "NewPassword999",
+            },
+        ))
+        self.assertEqual(resp_google_conflict.status, 409)
+        err_g = json.loads(resp_google_conflict.get_data())
+        self.assertEqual(err_g["error"], "STAFF_ACCOUNT_CONFLICT")
+        self.assertEqual(err_g["reason"], "GOOGLE_ACCOUNT_EXISTS")
+
+        # 3) Conflict guard: existing unmapped Auth account cannot have its password overwritten (409 EXISTING_ACCOUNT_PROTECTED)
+        self.auth_users["uid_unmapped_auth"] = _FakeAuthUser(
+            "uid_unmapped_auth",
+            "existing.pwd@gmail.com",
+            "Existing Pwd",
+            provider_data=[_FakeProviderEntry("password", "existing.pwd@gmail.com")],
+            email_verified=True,
+        )
+        resp_unmapped_conflict = self.main.api(_FakeHttpReq(
+            path="/webapp/staff-account",
+            method="POST",
+            headers={"Authorization": "Bearer google-token"},
+            body={
+                "wsId": "uid_google_pos",
+                "staffId": "EMP-UCONFLICT",
+                "name": "Unmapped User",
+                "email": "existing.pwd@gmail.com",
+                "accessRole": "staff",
+                "password": "OverwriteAttempt123",
+            },
+        ))
+        self.assertEqual(resp_unmapped_conflict.status, 409)
+        err_u = json.loads(resp_unmapped_conflict.get_data())
+        self.assertEqual(err_u["error"], "STAFF_ACCOUNT_CONFLICT")
+        self.assertEqual(err_u["reason"], "EXISTING_ACCOUNT_PROTECTED")
+
+    def test_x15_passcode_otp_preview_confirm_smtp_rate_limit_verify_attempts_and_disable(self):
+        import re
+
+        # 1) Preview returns maskedEmail without sending email
+        resp_prev = self.main.api(_FakeHttpReq(
+            path="/webapp/send-passcode-otp",
+            method="POST",
+            headers={"Authorization": "Bearer google-token"},
+            body={"wsId": "uid_google_pos", "action": "preview"},
+        ))
+        self.assertEqual(resp_prev.status, 200)
+        prev_data = json.loads(resp_prev.get_data())
+        self.assertTrue(prev_data["ok"])
+        self.assertIn("@gmail.com", prev_data["maskedEmail"])
+        self.assertNotIn("minhanh@gmail.com", prev_data["maskedEmail"])
+
+        # 2) Missing or mismatched confirmEmail -> 400 EMAIL_MISMATCH
+        resp_mismatch = self.main.api(_FakeHttpReq(
+            path="/webapp/send-passcode-otp",
+            method="POST",
+            headers={"Authorization": "Bearer google-token"},
+            body={"wsId": "uid_google_pos", "confirmEmail": "wrong@gmail.com"},
+        ))
+        self.assertEqual(resp_mismatch.status, 400)
+        self.assertEqual(json.loads(resp_mismatch.get_data())["error"], "EMAIL_MISMATCH")
+
+        # 3) Legacy phone owner with no real email -> 400 OWNER_EMAIL_REQUIRED
+        self.db.store["webapp_workspaces"]["uid_other_pos"] = {
+            "ownerUid": "uid_other_phone",
+            "shopName": "Tiệm SĐT Chưa Email",
+        }
+        self.tokens["other-phone-token"] = {
+            "uid": "uid_other_phone",
+            "email": "0909111222@phone.filedilam.vn",
+            "email_verified": False,
+        }
+        resp_no_email = self.main.api(_FakeHttpReq(
+            path="/webapp/send-passcode-otp",
+            method="POST",
+            headers={"Authorization": "Bearer other-phone-token"},
+            body={"wsId": "uid_other_pos", "action": "preview"},
+        ))
+        self.assertEqual(resp_no_email.status, 400)
+        self.assertEqual(json.loads(resp_no_email.get_data())["error"], "OWNER_EMAIL_REQUIRED")
+
+        orig_user = self.main.SMTP_USER
+        orig_pass = self.main.SMTP_PASS
+        orig_html_sender = self.main._send_smtp_html_email
+        try:
+            # 4) SMTP missing -> 503 SMTP_NOT_CONFIGURED and zero OTP leak
+            self.main.SMTP_USER = ""
+            self.main.SMTP_PASS = ""
+            resp_no_smtp = self.main.api(_FakeHttpReq(
+                path="/webapp/send-passcode-otp",
+                method="POST",
+                headers={"Authorization": "Bearer google-token"},
+                body={"wsId": "uid_google_pos", "confirmEmail": "MinhAnh@gmail.com"},
+            ))
+            self.assertEqual(resp_no_smtp.status, 503)
+            no_smtp_body = json.loads(resp_no_smtp.get_data())
+            self.assertEqual(no_smtp_body["error"], "SMTP_NOT_CONFIGURED")
+            self.assertNotIn("otp", no_smtp_body)
+
+            # 5) SMTP configured -> sends 6-digit OTP & stores SHA-256 hash
+            captured_otps = []
+            self.main.SMTP_USER = "noreply@filedilam.vn"
+            self.main.SMTP_PASS = "secret"
+
+            def _fake_send_html(to_email, subject, html_body, plain_body=""):
+                m = re.search(r"(\d{6})", plain_body)
+                if m:
+                    captured_otps.append((to_email, m.group(1)))
+                return True
+
+            self.main._send_smtp_html_email = _fake_send_html
+            resp_sent = self.main.api(_FakeHttpReq(
+                path="/webapp/send-passcode-otp",
+                method="POST",
+                headers={"Authorization": "Bearer google-token"},
+                body={"wsId": "uid_google_pos", "confirmEmail": "minhanh@gmail.com"},
+            ))
+            self.assertEqual(resp_sent.status, 200)
+            sent_data = json.loads(resp_sent.get_data())
+            self.assertTrue(sent_data["ok"])
+            self.assertEqual(sent_data["expiresInSeconds"], 600)
+            self.assertEqual(len(captured_otps), 1)
+            otp_code = captured_otps[0][1]
+
+            # 6) Immediate resend within 60s -> 429 RATE_LIMITED
+            resp_rate = self.main.api(_FakeHttpReq(
+                path="/webapp/send-passcode-otp",
+                method="POST",
+                headers={"Authorization": "Bearer google-token"},
+                body={"wsId": "uid_google_pos", "confirmEmail": "minhanh@gmail.com"},
+            ))
+            self.assertEqual(resp_rate.status, 429)
+            self.assertEqual(json.loads(resp_rate.get_data())["error"], "RATE_LIMITED")
+
+            # 7) 5 wrong OTP attempts -> 400 INVALID_OTP then 6th call hits 429 OTP_TOO_MANY_ATTEMPTS
+            wrong_otp = "000000" if otp_code != "000000" else "999999"
+            new_hash = hashlib.sha256(b"new-passcode").hexdigest()
+            for i in range(5):
+                resp_bad = self.main.api(_FakeHttpReq(
+                    path="/webapp/verify-passcode-otp",
+                    method="POST",
+                    headers={"Authorization": "Bearer google-token"},
+                    body={"wsId": "uid_google_pos", "otp": wrong_otp, "newPasscodeHash": new_hash},
+                ))
+                self.assertEqual(resp_bad.status, 400)
+                self.assertEqual(json.loads(resp_bad.get_data())["error"], "INVALID_OTP")
+                self.assertEqual(json.loads(resp_bad.get_data())["remainingAttempts"], 4 - i)
+
+            resp_locked = self.main.api(_FakeHttpReq(
+                path="/webapp/verify-passcode-otp",
+                method="POST",
+                headers={"Authorization": "Bearer google-token"},
+                body={"wsId": "uid_google_pos", "otp": otp_code, "newPasscodeHash": new_hash},
+            ))
+            self.assertEqual(resp_locked.status, 429)
+            self.assertEqual(json.loads(resp_locked.get_data())["error"], "OTP_TOO_MANY_ATTEMPTS")
+
+            # 8) Reset OTP state, verify valid OTP with invalid hash -> 400, then valid hash -> 200 & single-use
+            self.db.store["webapp_passcode_otps"]["uid_google_pos"]["attempts"] = 0
+            resp_bad_hash = self.main.api(_FakeHttpReq(
+                path="/webapp/verify-passcode-otp",
+                method="POST",
+                headers={"Authorization": "Bearer google-token"},
+                body={"wsId": "uid_google_pos", "otp": otp_code, "newPasscodeHash": "short"},
+            ))
+            self.assertEqual(resp_bad_hash.status, 400)
+            self.assertEqual(json.loads(resp_bad_hash.get_data())["error"], "INVALID_PASSCODE_HASH")
+
+            resp_reset = self.main.api(_FakeHttpReq(
+                path="/webapp/verify-passcode-otp",
+                method="POST",
+                headers={"Authorization": "Bearer google-token"},
+                body={"wsId": "uid_google_pos", "otp": otp_code, "newPasscodeHash": new_hash},
+            ))
+            self.assertEqual(resp_reset.status, 200)
+            self.assertEqual(
+                self.db.store["webapp_workspaces"]["uid_google_pos"]["securityConfig"]["managerPasscodeHash"],
+                new_hash,
+            )
+
+            # Reuse same OTP -> 410 OTP_ALREADY_USED
+            resp_reused = self.main.api(_FakeHttpReq(
+                path="/webapp/verify-passcode-otp",
+                method="POST",
+                headers={"Authorization": "Bearer google-token"},
+                body={"wsId": "uid_google_pos", "otp": otp_code, "newPasscodeHash": new_hash},
+            ))
+            self.assertEqual(resp_reused.status, 410)
+            self.assertEqual(json.loads(resp_reused.get_data())["error"], "OTP_ALREADY_USED")
+
+            # 9) Disable action clears managerPasscodeHash and sets posLockEnabled = False
+            self.db.store["webapp_workspaces"]["uid_google_pos"]["securityConfig"]["posLockEnabled"] = True
+            self.db.store["webapp_passcode_otps"]["uid_google_pos"]["used"] = False
+            resp_disable = self.main.api(_FakeHttpReq(
+                path="/webapp/verify-passcode-otp",
+                method="POST",
+                headers={"Authorization": "Bearer google-token"},
+                body={"wsId": "uid_google_pos", "otp": otp_code, "action": "disable"},
+            ))
+            self.assertEqual(resp_disable.status, 200)
+            sec_cfg = self.db.store["webapp_workspaces"]["uid_google_pos"]["securityConfig"]
+            self.assertEqual(sec_cfg["managerPasscodeHash"], "")
+            self.assertEqual(sec_cfg["posLockEnabled"], False)
+        finally:
+            self.main.SMTP_USER = orig_user
+            self.main.SMTP_PASS = orig_pass
+            self.main._send_smtp_html_email = orig_html_sender
 
 
 if __name__ == "__main__":

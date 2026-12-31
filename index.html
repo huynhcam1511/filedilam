@@ -102,14 +102,14 @@
     <link rel="stylesheet" href="./storefront.css?v=202612260130" />
     <meta
       name="description"
-      content="Bán hàng 0 giây, tạo mã VietQR tự động, in hóa đơn K58/K80 và kiểm soát Kho – Lãi/Lỗ theo từng ngành nghề. Dùng thử miễn phí, nâng cấp chỉ từ 29.000đ/tháng."
+      content="Bán hàng 0 giây, tạo mã VietQR tự động, in hóa đơn K58/K80 và kiểm soát Kho – Lãi/Lỗ theo từng ngành nghề. Dùng thử miễn phí."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://filedilam.web.app/" />
     <meta property="og:title" content="File Đi Làm | Phần Mềm Quản Lý Bán Hàng, Kho &amp; Thu Chi Đa Ngành" />
     <meta
       property="og:description"
-      content="Bán hàng 0 giây, tạo mã VietQR tự động, in hóa đơn K58/K80 và kiểm soát Kho – Lãi/Lỗ theo từng ngành nghề. Dùng thử miễn phí, nâng cấp chỉ từ 29.000đ/tháng."
+      content="Bán hàng 0 giây, tạo mã VietQR tự động, in hóa đơn K58/K80 và kiểm soát Kho – Lãi/Lỗ theo từng ngành nghề. Dùng thử miễn phí."
     />
     <meta property="og:image" content="https://filedilam.web.app/assets/logo.jpg" />
     <script>
@@ -3184,7 +3184,7 @@
                 name: 'Nâng cao',
                 badge: 'Phổ biến nhất',
                 desc: 'Cho cửa hàng nhiều mã hàng & vận hành chuyên sâu',
-                price: '69.000đ',
+                price: '49.000đ',
                 oldPrice: '',
                 unit: '/tháng',
                 href: '/?industry=' + encodeURIComponent(cfg.defaultIndustry),
@@ -3480,9 +3480,14 @@
                   <input id="fdlTrialFullName" type="text" class="fdl-trial-input" placeholder="Nguyễn Văn A" autocomplete="name" />
                 </div>
                 <div class="fdl-trial-field">
-                  <label class="fdl-trial-label" for="fdlTrialPhone">Số điện thoại (+84) <span class="fdl-trial-req">*</span></label>
+                  <label class="fdl-trial-label" for="fdlTrialPhone">Số điện thoại (+84)</label>
                   <input id="fdlTrialPhone" type="tel" class="fdl-trial-input" placeholder="0938 134 576" autocomplete="tel" />
                 </div>
+              </div>
+
+              <div class="fdl-trial-field">
+                <label class="fdl-trial-label" for="fdlTrialEmail">Email / Gmail <span class="fdl-trial-req">*</span></label>
+                <input id="fdlTrialEmail" type="email" class="fdl-trial-input" placeholder="ten@gmail.com" autocomplete="email" />
               </div>
 
               <div class="fdl-trial-field">
@@ -3514,6 +3519,22 @@
 
               <button type="button" id="fdlTrialCreateAccBtn" class="fdl-trial-btn-primary">
                 <span>Tạo tài khoản &amp; Tiếp tục</span>
+              </button>
+
+              <div style="display:flex;align-items:center;gap:10px;margin:10px 0;">
+                <div style="flex:1;height:1px;background:#e2e8f0;"></div>
+                <span style="font-size:11.5px;color:#64748b;">Hoặc</span>
+                <div style="flex:1;height:1px;background:#e2e8f0;"></div>
+              </div>
+
+              <button type="button" id="fdlTrialGoogleBtn" class="fdl-trial-btn-outline">
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24Z" />
+                  <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                </svg>
+                <span>Tiếp tục với Google</span>
               </button>
 
               <div class="fdl-trial-to-login">
@@ -3765,7 +3786,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798680503841';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798689212232';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -4559,10 +4580,11 @@
             openTrialModal(ind);
           });
 
-          // Step 1: Tạo tài khoản Số điện thoại + Mật khẩu
+          // Step 1: Tạo tài khoản Email / Gmail + Mật khẩu
           function handleCreateAccount() {
             showBoxError(errBox1, '');
             var fullName = (fullNameInput && fullNameInput.value || '').trim();
+            var emailRaw = (emailInput && emailInput.value || '').trim().toLowerCase();
             var phoneRaw = (phoneInput && phoneInput.value || '').trim();
             var phoneClean = phoneRaw.replace(/[\s.\-()]/g, '');
             var password = (passInput && passInput.value) || '';
@@ -4573,8 +4595,13 @@
               if (fullNameInput) fullNameInput.focus();
               return;
             }
-            if (!/^(?:0\d{8,10}|\+84\d{8,10})$/.test(phoneClean)) {
-              showBoxError(errBox1, 'Số điện thoại không hợp lệ. Vui lòng nhập số Việt Nam (bắt đầu bằng 0 hoặc +84, gồm 9–11 chữ số).');
+            if (!emailRaw || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) || /@phone\.filedilam\.vn$/i.test(emailRaw)) {
+              showBoxError(errBox1, 'Vui lòng nhập địa chỉ Email / Gmail hợp lệ.');
+              if (emailInput) emailInput.focus();
+              return;
+            }
+            if (phoneClean && !/^(?:0\d{8,10}|\+84\d{8,10})$/.test(phoneClean)) {
+              showBoxError(errBox1, 'Số điện thoại không hợp lệ. Vui lòng nhập số Việt Nam (bắt đầu bằng 0 hoặc +84, gồm 9–11 chữ số) hoặc để trống.');
               if (phoneInput) phoneInput.focus();
               return;
             }
@@ -4593,8 +4620,7 @@
               return;
             }
 
-            var phoneDigits = phoneClean.replace(/^\+84/, '0').replace(/\D/g, '');
-            var authEmail = phoneDigits + '@phone.filedilam.vn';
+            var phoneDigits = phoneClean ? phoneClean.replace(/^\+84/, '0').replace(/\D/g, '') : '';
 
             ensureFbClients();
             if (!auth || typeof auth.createUserWithEmailAndPassword !== 'function') {
@@ -4604,11 +4630,11 @@
 
             window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
 
-            // Nếu user vừa tạo xong Bước 1 (đã đăng nhập đúng SĐT đó) rồi lỡ thoát ở Bước 2/3 -> đi tiếp luôn
-            if (auth.currentUser && auth.currentUser.email === authEmail) {
+            // Nếu user vừa tạo xong Bước 1 (đã đăng nhập đúng Email đó) rồi lỡ thoát ở Bước 2/3 -> đi tiếp luôn
+            if (auth.currentUser && String(auth.currentUser.email || '').toLowerCase() === emailRaw) {
               wizardState.fullName = fullName;
               wizardState.phone = phoneDigits;
-              wizardState.email = authEmail;
+              wizardState.email = emailRaw;
               wizardState.guest = false;
               goToStep(2);
               return;
@@ -4619,11 +4645,11 @@
               createAccBtn.querySelector('span').textContent = 'Đang tạo tài khoản...';
             }
 
-            auth.createUserWithEmailAndPassword(authEmail, password)
+            auth.createUserWithEmailAndPassword(emailRaw, password)
               .catch(function (err) {
-                // Nếu SĐT đã tạo ở Bước 1 trước đó (lỡ thoát ra / F5), tự động đăng nhập lại bằng đúng mật khẩu để tiếp tục Bước 2
+                // Nếu Email đã tạo ở Bước 1 trước đó (lỡ thoát ra / F5), tự động đăng nhập lại bằng đúng mật khẩu để tiếp tục Bước 2
                 if (err && err.code === 'auth/email-already-in-use') {
-                  return auth.signInWithEmailAndPassword(authEmail, password).catch(function () {
+                  return auth.signInWithEmailAndPassword(emailRaw, password).catch(function () {
                     throw err;
                   });
                 }
@@ -4632,7 +4658,7 @@
               .then(function (cred) {
                 wizardState.fullName = fullName;
                 wizardState.phone = phoneDigits;
-                wizardState.email = authEmail;
+                wizardState.email = emailRaw;
                 wizardState.guest = false;
                 if (cred && cred.user && typeof cred.user.updateProfile === 'function' && fullName) {
                   return cred.user.updateProfile({ displayName: fullName }).catch(function () {});
@@ -4645,11 +4671,11 @@
                 var code = (err && err.code) || '';
                 var msg = 'Không thể tạo tài khoản lúc này. Vui lòng thử lại.';
                 if (code === 'auth/email-already-in-use') {
-                  msg = 'Số điện thoại này đã được đăng ký trước đó. Vui lòng nhập đúng mật khẩu đã đặt để tiếp tục, hoặc dùng số khác.';
+                  msg = 'Email này đã được đăng ký trước đó. Vui lòng nhập đúng mật khẩu đã đặt để tiếp tục, hoặc dùng Email khác.';
                 } else if (code === 'auth/weak-password') {
                   msg = 'Mật khẩu quá yếu. Vui lòng đặt mật khẩu tối thiểu 6 ký tự gồm cả chữ và số.';
                 } else if (code === 'auth/invalid-email') {
-                  msg = 'Số điện thoại không hợp lệ. Vui lòng kiểm tra lại.';
+                  msg = 'Email không hợp lệ. Vui lòng kiểm tra lại.';
                 } else if (code === 'auth/network-request-failed') {
                   msg = 'Kết nối mạng gián đoạn. Vui lòng kiểm tra Internet và thử lại.';
                 } else if (err && err.message) {
@@ -4668,7 +4694,7 @@
           if (createAccBtn) {
             createAccBtn.addEventListener('click', handleCreateAccount);
           }
-          [fullNameInput, phoneInput, passInput, passConfirmInput].forEach(function (inp) {
+          [fullNameInput, emailInput, phoneInput, passInput, passConfirmInput].forEach(function (inp) {
             if (!inp) return;
             inp.addEventListener('keydown', function (e) {
               if (e.key === 'Enter') {

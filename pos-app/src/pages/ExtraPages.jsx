@@ -76,10 +76,12 @@ import {
   DEFAULT_LOYALTY_CONFIG,
   getDefaultCatalogs,
 } from '../services/masterCatalogs';
-import { evaluateStoreSetup } from '../services/setupProgress';
+import { evaluateStoreSetup, isDemoRecord, isSoftDeletedRecord } from '../services/setupProgress';
 import {
   INDUSTRY_CATEGORIES_L1,
   getDefaultBusinessTypesForIndustry,
+  getServiceSpotLabels,
+  isSpaBeautyIndustry,
   normalizeIndustryId,
   resolveIndustryPosFeatures,
   resolveIndustryPreset,
@@ -4368,6 +4370,7 @@ export function SimpleSettingsPage({
       requirePwdOnExcelExport: false,
       requirePwdOnPosToAdmin: false,
       managerPasscodeHash: '',
+      posLockEnabled: false,
       posLockIdleMinutes: 15,
       ...(securityConfig || {}),
     }),
@@ -4383,19 +4386,23 @@ export function SimpleSettingsPage({
   }, [safeSec.lockBeforeDate]);
 
   const [posLockMode, setPosLockMode] = useState(() =>
-    getPosLockModeStorage(resolvedWsId || 'demo')
+    Boolean(securityConfig?.posLockEnabled === true)
   );
   useEffect(() => {
-    setPosLockMode(getPosLockModeStorage(resolvedWsId || 'demo'));
-  }, [resolvedWsId]);
+    setPosLockMode(Boolean(securityConfig?.posLockEnabled === true));
+  }, [securityConfig?.posLockEnabled, resolvedWsId]);
   useEffect(() => {
     const handlePosLockSync = (ev) => {
       if (ev?.detail?.wsId && resolvedWsId && ev.detail.wsId !== resolvedWsId) return;
-      setPosLockMode(getPosLockModeStorage(resolvedWsId || 'demo'));
+      if (typeof ev?.detail?.enabled === 'boolean') {
+        setPosLockMode(ev.detail.enabled);
+      } else {
+        setPosLockMode(Boolean(securityConfig?.posLockEnabled === true));
+      }
     };
     window.addEventListener('fdl:pos-lock-changed', handlePosLockSync);
     return () => window.removeEventListener('fdl:pos-lock-changed', handlePosLockSync);
-  }, [resolvedWsId]);
+  }, [resolvedWsId, securityConfig?.posLockEnabled]);
 
   const [passcodeEditorOpen, setPasscodeEditorOpen] = useState(false);
   const [passcodeCurrentInput, setPasscodeCurrentInput] = useState('');
@@ -4409,6 +4416,16 @@ export function SimpleSettingsPage({
   const [passcodeOwnerReauthed, setPasscodeOwnerReauthed] = useState(false);
   const [passcodeReauthIntent, setPasscodeReauthIntent] = useState('');
   const [confirmDisablePasscode, setConfirmDisablePasscode] = useState(false);
+  const [otpStep, setOtpStep] = useState('email'); // 'email' | 'verify'
+  const [otpMaskedEmail, setOtpMaskedEmail] = useState('');
+  const [otpConfirmEmail, setOtpConfirmEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpNewPasscode, setOtpNewPasscode] = useState('');
+  const [otpConfirmPasscode, setOtpConfirmPasscode] = useState('');
+  const [otpPreviewLoading, setOtpPreviewLoading] = useState(false);
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpError, setOtpError] = useState('');
+  const [otpInfoMsg, setOtpInfoMsg] = useState('');
 
   const [newLocName, setNewLocName] = useState('');
   const [newLocLat, setNewLocLat] = useState('');
@@ -5170,7 +5187,6 @@ export function SimpleSettingsPage({
       ? 'subscription'
       : normalizeSettingsSection(initialSubTab || initialSection || initialTab)
   );
-  const [subView, setSubView] = useState('plans'); // 'plans' | 'history'
   const scrollBodyRef = useRef(null);
   const lastNavSigRef = useRef(`${initialTab}|${initialSection}|${initialSubTab}|${navSeq}`);
   const skipNextClearRef = useRef(false);
@@ -5181,7 +5197,6 @@ export function SimpleSettingsPage({
       skipNextClearRef.current = true;
       lastNavSigRef.current = navSig;
       setSettingsTab('subscription');
-      setSubView('plans');
       setUpgradeTarget((prev) => ({
         planId: initialUpgradePlan,
         seq: prev.seq + 1,
@@ -5202,9 +5217,6 @@ export function SimpleSettingsPage({
     if (raw) {
       const nextTab = normalizeSettingsSection(raw);
       setSettingsTab(nextTab);
-      if (nextTab === 'subscription') {
-        setSubView('plans');
-      }
     }
   }, [initialTab, initialSection, initialSubTab, navSeq, initialUpgradePlan]);
 
@@ -6108,11 +6120,13 @@ export function SimpleSettingsPage({
       }
       const nextHash = await hashManagerPasscode(passcodeNewInput, targetWsId);
       const nextIdle = normalizePosLockIdleMinutes(safeSec.posLockIdleMinutes, 15);
+      const nextPosLockEnabled = !hasExisting ? true : Boolean(safeSec.posLockEnabled === true);
       onUpdateSecurityConfig?.(
         {
           ...safeSec,
           managerPasscodeHash: nextHash,
           posLockIdleMinutes: nextIdle,
+          posLockEnabled: nextPosLockEnabled,
         },
         hasExisting ? 'Đổi Passcode Quản lý 6 số' : 'Thiết lập Passcode Quản lý 6 số'
       );
@@ -6145,6 +6159,190 @@ export function SimpleSettingsPage({
     }
   };
 
+  const startPasscodeOtpFlow = async (intent) => {
+    if (isDemoMode || !user?.uid) {
+      setPasscodeOwnerReauthed(true);
+      setPasscodeFeedback({ tone: '', text: '' });
+      if (intent === 'disable') {
+        setConfirmDisablePasscode(true);
+      } else {
+        setPasscodeEditorOpen(true);
+      }
+      return;
+    }
+    setOtpStep('email');
+    setOtpMaskedEmail('');
+    setOtpConfirmEmail('');
+    setOtpCode('');
+    setOtpNewPasscode('');
+    setOtpConfirmPasscode('');
+    setOtpError('');
+    setOtpInfoMsg('');
+    setPasscodeReauthIntent(intent);
+    setOtpPreviewLoading(true);
+    try {
+      const token = await user.getIdToken();
+      const resp = await fetch('/api/webapp/send-passcode-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ wsId: resolvedWsId, action: 'preview' }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data?.ok === false) {
+        const code = String(data?.error || '').toUpperCase();
+        if (code === 'OWNER_EMAIL_REQUIRED') {
+          setOtpError('Tài khoản Chủ cửa hàng chưa có Email/Gmail thật để nhận OTP. Hãy cập nhật Email tại mục Tài khoản hoặc liên hệ Zalo 0938.134.576.');
+        } else {
+          setOtpError(data?.message || 'Không thể kiểm tra Email Chủ cửa hàng lúc này.');
+        }
+        return;
+      }
+      setOtpMaskedEmail(String(data?.maskedEmail || ''));
+    } catch {
+      setOtpError('Lỗi kết nối mạng. Không thể tải thông tin Email Chủ cửa hàng.');
+    } finally {
+      setOtpPreviewLoading(false);
+    }
+  };
+
+  const handleSendSettingsPasscodeOtp = async (e) => {
+    e?.preventDefault?.();
+    if (otpBusy || !user?.uid) return;
+    const cleanEmail = String(otpConfirmEmail || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setOtpError('Vui lòng nhập đầy đủ Email / Gmail của Chủ cửa hàng để xác nhận.');
+      return;
+    }
+    setOtpBusy(true);
+    setOtpError('');
+    setOtpInfoMsg('');
+    try {
+      const token = await user.getIdToken();
+      const resp = await fetch('/api/webapp/send-passcode-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ wsId: resolvedWsId, confirmEmail: cleanEmail }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data?.ok === false) {
+        const code = String(data?.error || '').toUpperCase();
+        if (code === 'EMAIL_MISMATCH') {
+          setOtpError('Email xác nhận chưa khớp với Email Chủ cửa hàng.');
+        } else if (code === 'RATE_LIMITED') {
+          setOtpError('Bạn vừa gửi yêu cầu. Vui lòng đợi 60 giây trước khi gửi lại mã OTP.');
+        } else if (code === 'SMTP_NOT_CONFIGURED') {
+          setOtpError('Hệ thống tạm chưa gửi được email OTP tự động. Vui lòng liên hệ Zalo 0938.134.576 để được hỗ trợ.');
+        } else if (code === 'OWNER_EMAIL_REQUIRED') {
+          setOtpError('Tài khoản Chủ cửa hàng chưa có Email thật để nhận OTP.');
+        } else {
+          setOtpError(data?.message || 'Không thể gửi mã OTP lúc này.');
+        }
+        return;
+      }
+      const masked = String(data?.maskedEmail || otpMaskedEmail || cleanEmail);
+      setOtpMaskedEmail(masked);
+      setOtpInfoMsg(`Đã gửi mã OTP 6 chữ số tới ${masked} (hiệu lực 10 phút).`);
+      setOtpStep('verify');
+    } catch {
+      setOtpError('Lỗi kết nối mạng. Không thể gửi mã OTP lúc này.');
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleVerifySettingsPasscodeOtp = async (e) => {
+    e?.preventDefault?.();
+    if (otpBusy || !user?.uid) return;
+    const cleanOtp = String(otpCode || '').replace(/\D/g, '').slice(0, 6);
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setOtpError('Vui lòng nhập đủ 6 chữ số mã OTP đã gửi về Email.');
+      return;
+    }
+    const isDisableIntent = passcodeReauthIntent === 'disable';
+    if (!isDisableIntent) {
+      if (!isValidSixDigitPasscode(otpNewPasscode)) {
+        setOtpError('Passcode mới phải gồm đúng 6 chữ số (0-9).');
+        return;
+      }
+      if (otpNewPasscode !== otpConfirmPasscode) {
+        setOtpError('Hai lần nhập Passcode mới không khớp.');
+        return;
+      }
+    }
+    setOtpBusy(true);
+    setOtpError('');
+    try {
+      const token = await user.getIdToken();
+      const targetWsId = resolvedWsId || 'demo';
+      const newHash = isDisableIntent ? '' : await hashManagerPasscode(otpNewPasscode, targetWsId);
+      const resp = await fetch('/api/webapp/verify-passcode-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(
+          isDisableIntent
+            ? { wsId: targetWsId, otp: cleanOtp, action: 'disable' }
+            : { wsId: targetWsId, otp: cleanOtp, newPasscodeHash: newHash }
+        ),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data?.ok === false) {
+        const code = String(data?.error || '').toUpperCase();
+        if (code === 'INVALID_OTP') {
+          const rem = Number(data?.remainingAttempts);
+          setOtpError(
+            Number.isFinite(rem)
+              ? `Mã OTP không chính xác. Còn ${rem} lần thử.`
+              : 'Mã OTP không chính xác.'
+          );
+        } else if (code === 'OTP_EXPIRED') {
+          setOtpError('Mã OTP đã hết hạn 10 phút. Vui lòng quay lại và gửi mã mới.');
+        } else if (code === 'OTP_ALREADY_USED') {
+          setOtpError('Mã OTP này đã được sử dụng. Vui lòng gửi mã mới.');
+        } else if (code === 'OTP_TOO_MANY_ATTEMPTS') {
+          setOtpError('Đã nhập sai OTP quá 5 lần. Vui lòng quay lại và gửi mã OTP mới.');
+        } else {
+          setOtpError(data?.message || 'Không thể xác thực mã OTP. Vui lòng thử lại.');
+        }
+        return;
+      }
+      if (isDisableIntent) {
+        onUpdateSecurityConfig?.(
+          { ...safeSec, managerPasscodeHash: '', posLockEnabled: false },
+          'Tắt Passcode Quản lý 6 số qua OTP'
+        );
+        setPosLockModeStorage(targetWsId, false);
+        setPosLockMode(false);
+        onPosLockModeChange?.(false);
+        setPasscodeFeedback({ tone: 'ok', text: 'Đã tắt Passcode Quản lý 6 số.' });
+      } else {
+        onUpdateSecurityConfig?.(
+          { ...safeSec, managerPasscodeHash: newHash },
+          'Đặt lại Passcode Quản lý 6 số qua OTP'
+        );
+        setPasscodeFeedback({ tone: 'ok', text: 'Đã đặt lại Passcode Quản lý 6 số thành công.' });
+      }
+      setPasscodeReauthIntent('');
+      setPasscodeEditorOpen(false);
+      setPasscodeCurrentInput('');
+      setPasscodeNewInput('');
+      setPasscodeConfirmInput('');
+      setPasscodeOwnerReauthed(false);
+    } catch (err) {
+      setOtpError(translateAppError(err, 'Không thể xác thực mã OTP lúc này.'));
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
   const handleRequestDisablePasscode = async () => {
     if (passcodeSaving || effectiveRoleMode !== 'owner') return;
     if (passcodeOwnerReauthed) {
@@ -6168,7 +6366,7 @@ export function SimpleSettingsPage({
       });
       return;
     }
-    setPasscodeReauthIntent('disable');
+    startPasscodeOtpFlow('disable');
   };
 
   const previewQrUrl = useMemo(() => {
@@ -6259,12 +6457,23 @@ export function SimpleSettingsPage({
   const maxWarehousesLabel = maxWarehousesLimit === -1 ? 'Không giới hạn' : maxWarehousesLimit;
   const resolvedIndustryName =
     resolveIndustryPreset(selectedIndustryId || industryId, customIndustryName).name || preset?.name || industryName;
+  const isSpaIndustry = isSpaBeautyIndustry(selectedIndustryId || industryId);
+  const spotLabels = getServiceSpotLabels(
+    resolveIndustryPreset(selectedIndustryId || industryId, customIndustryName)
+  );
+  const isIndustryLocked = Boolean(
+    user &&
+      !isDemoMode &&
+      ((products || []).some((p) => p && !isSoftDeletedRecord(p) && !isDemoRecord(p, 'product')) ||
+        (orders || []).some((o) => o && !isSoftDeletedRecord(o) && !isDemoRecord(o, 'order')) ||
+        workspace?.industryLocked === true)
+  );
 
   const [billingOrders, setBillingOrders] = useState([]);
   const [loadingBillingOrders, setLoadingBillingOrders] = useState(false);
 
   useEffect(() => {
-    if (settingsTab !== 'subscription' || subView !== 'history' || !user) return undefined;
+    if (settingsTab !== 'subscription' || !user) return undefined;
     let alive = true;
     setLoadingBillingOrders(true);
     (async () => {
@@ -6288,7 +6497,7 @@ export function SimpleSettingsPage({
     return () => {
       alive = false;
     };
-  }, [settingsTab, subView, user]);
+  }, [settingsTab, user]);
 
   const expiryMeta = useMemo(
     () => getPlanExpiryMeta(normTier, activeEntitlement),
@@ -6378,7 +6587,7 @@ export function SimpleSettingsPage({
           {
             id: 'account_jump',
             title: 'Thiết lập tài khoản',
-            desc: 'Hồ sơ cá nhân, xác thực Email, đổi mật khẩu và quản lý thiết bị',
+            desc: 'Hồ sơ cá nhân, đổi mật khẩu và quản lý thiết bị',
             icon: UserCheck,
             action: 'account',
           },
@@ -7800,6 +8009,7 @@ export function SimpleSettingsPage({
                     <IndustryPicker
                       value={selectedIndustryId}
                       customName={draftCustomIndustryName}
+                      disabled={isIndustryLocked}
                       onChange={handleIndustryPickerChange}
                       onCustomNameChange={(val) => {
                         setDraftCustomIndustryName(val);
@@ -7965,7 +8175,6 @@ export function SimpleSettingsPage({
                               autoCheckout: true,
                               renewMode: true,
                             }));
-                            setSubView('plans');
                             setSettingsTab('subscription');
                           }}
                           className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
@@ -7982,7 +8191,6 @@ export function SimpleSettingsPage({
                             autoCheckout: false,
                             renewMode: false,
                           }));
-                          setSubView('plans');
                           setSettingsTab('subscription');
                         }}
                         className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold transition"
@@ -8320,7 +8528,6 @@ export function SimpleSettingsPage({
                           type="button"
                           onClick={() => {
                             setSettingsTab('subscription');
-                            setSubView('plans');
                           }}
                           className="font-semibold text-[var(--fdl-primary-text)] hover:underline"
                         >
@@ -8637,38 +8844,40 @@ export function SimpleSettingsPage({
                     </button>
                   </div>
 
-                  <div className="py-3.5 flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-slate-900">Bật quy trình Bếp / Bar &amp; Tách gộp bàn</div>
-                      <div className="text-[11px] font-light text-slate-900">
-                        Hiển thị chọn bàn, sơ đồ bàn, tách/gộp bàn và màn hình Bếp / Bar
+                  {!isSpaIndustry && (
+                    <div className="py-3.5 flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-slate-900">Bật quy trình Bếp / Bar &amp; Tách gộp bàn</div>
+                        <div className="text-[11px] font-light text-slate-900">
+                          Hiển thị chọn bàn, sơ đồ bàn, tách/gộp bàn và màn hình Bếp / Bar
+                        </div>
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={enableKitchenFlow}
-                      aria-label="Bật quy trình Bếp / Bar và Tách gộp bàn"
-                      onClick={() =>
-                        setEnableKitchenFlow((v) => {
-                          const next = !v;
-                          setPosFeatureToggles((prev) => ({ ...prev, enableKitchenFlow: next }));
-                          return next;
-                        })
-                      }
-                      className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                        enableKitchenFlow ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                          enableKitchenFlow ? 'translate-x-5' : 'translate-x-0.5'
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={enableKitchenFlow}
+                        aria-label="Bật quy trình Bếp / Bar và Tách gộp bàn"
+                        onClick={() =>
+                          setEnableKitchenFlow((v) => {
+                            const next = !v;
+                            setPosFeatureToggles((prev) => ({ ...prev, enableKitchenFlow: next }));
+                            return next;
+                          })
+                        }
+                        className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                          enableKitchenFlow ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
                         }`}
-                      />
-                    </button>
-                  </div>
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                            enableKitchenFlow ? 'translate-x-5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  )}
 
-                  {enableKitchenFlow && (
+                  {!isSpaIndustry && enableKitchenFlow && (
                     <div className="py-3.5 flex items-center justify-between gap-4">
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-slate-900">
@@ -8739,11 +8948,15 @@ export function SimpleSettingsPage({
                 </div>
               </SpokeSection>
 
-              {enableKitchenFlow && (
+              {(isSpaIndustry ? Boolean(posFeatureToggles?.enableSpotMap) : enableKitchenFlow) && (
                 <SpokeSection
                   id="sec-orders-table-areas"
-                  title="Khu vực & Danh sách bàn"
-                  description="Khai báo khu vực và tên bàn để hiển thị trên sơ đồ bàn và chọn nhanh tại quầy POS."
+                  title={isSpaIndustry ? 'Khu vực & Danh sách giường' : 'Khu vực & Danh sách bàn'}
+                  description={
+                    isSpaIndustry
+                      ? 'Khai báo khu vực phòng và tên giường để hiển thị trên sơ đồ giường và chọn nhanh tại quầy POS.'
+                      : 'Khai báo khu vực và tên bàn để hiển thị trên sơ đồ bàn và chọn nhanh tại quầy POS.'
+                  }
                 >
                   <div className="space-y-4">
                     <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
@@ -8814,11 +9027,13 @@ export function SimpleSettingsPage({
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-xs font-semibold text-slate-900">{area.name}</span>
                                 <span className="text-[11px] font-light text-slate-900 tabular-nums">
-                                  {area.tables.length} bàn
+                                  {area.tables.length} {spotLabels.spotNoun.toLowerCase()}
                                 </span>
                               </div>
                               <div className="text-[11px] font-light text-slate-900 leading-relaxed break-words">
-                                {area.tables.length > 0 ? area.tables.join(', ') : 'Chưa có bàn nào trong khu vực này'}
+                                {area.tables.length > 0
+                                  ? area.tables.join(', ')
+                                  : `Chưa có ${spotLabels.spotNoun.toLowerCase()} nào trong khu vực này`}
                               </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
@@ -8854,7 +9069,7 @@ export function SimpleSettingsPage({
                       })}
                       {tableAreas.length === 0 && (
                         <div className="py-4 text-xs font-light text-slate-900">
-                          Chưa có khu vực bàn nào. Thêm khu vực mới bên dưới để sử dụng sơ đồ bàn tại POS.
+                          Chưa có khu vực {spotLabels.spotNoun.toLowerCase()} nào. Thêm khu vực mới bên dưới để sử dụng {spotLabels.mapLabel.toLowerCase()} tại POS.
                         </div>
                       )}
                     </div>
@@ -8868,19 +9083,19 @@ export function SimpleSettingsPage({
                           type="text"
                           value={newAreaName}
                           onChange={(e) => setNewAreaName(e.target.value)}
-                          placeholder="VD: Sân vườn, Tầng 2"
+                          placeholder={isSpaIndustry ? 'VD: Phòng VIP, Tầng 2' : 'VD: Sân vườn, Tầng 2'}
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
                       </div>
                       <div className="sm:col-span-5">
                         <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          Tên các bàn cách nhau bằng dấu phẩy
+                          Tên các {spotLabels.spotNoun.toLowerCase()} cách nhau bằng dấu phẩy
                         </label>
                         <input
                           type="text"
                           value={newAreaTablesText}
                           onChange={(e) => setNewAreaTablesText(e.target.value)}
-                          placeholder="Bàn 13, Bàn 14, VIP 01"
+                          placeholder={isSpaIndustry ? 'Giường 01, Giường 02, Phòng VIP' : 'Bàn 13, Bàn 14, VIP 01'}
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
                       </div>
@@ -8950,6 +9165,37 @@ export function SimpleSettingsPage({
                         </div>
                       );
                     })}
+                    {isSpaIndustry && (
+                      <div className="py-3.5 flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-slate-900">Sơ đồ giường &amp; Phòng dịch vụ</div>
+                          <div className="text-[11px] font-light text-slate-900">
+                            Hiển thị chọn giường, phòng dịch vụ và sơ đồ giường ngay tại quầy POS
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(posFeatureToggles?.enableSpotMap)}
+                          aria-label="Sơ đồ giường và Phòng dịch vụ"
+                          onClick={() =>
+                            setPosFeatureToggles((prev) => ({
+                              ...prev,
+                              enableSpotMap: !prev?.enableSpotMap,
+                            }))
+                          }
+                          className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                            posFeatureToggles?.enableSpotMap ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                              posFeatureToggles?.enableSpotMap ? 'translate-x-5' : 'translate-x-0.5'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className="flex justify-end">
                     <button
@@ -10993,6 +11239,7 @@ export function SimpleSettingsPage({
                         );
                         const togglePerm = (rKey, nextVal) => {
                           const base = {
+                            ...(rolePermissions || {}),
                             manager: {
                               ...DEFAULT_ROLE_PERMISSIONS.manager,
                               ...(rolePermissions?.manager || {}),
@@ -11000,6 +11247,10 @@ export function SimpleSettingsPage({
                             staff: {
                               ...DEFAULT_ROLE_PERMISSIONS.staff,
                               ...(rolePermissions?.staff || {}),
+                            },
+                            kitchen: {
+                              ...DEFAULT_ROLE_PERMISSIONS.kitchen,
+                              ...(rolePermissions?.kitchen || {}),
                             },
                           };
                           base[rKey][perm.key] = nextVal;
@@ -11299,7 +11550,7 @@ export function SimpleSettingsPage({
                                       </label>
                                       <button
                                         type="button"
-                                        onClick={() => setPasscodeReauthIntent('reset_or_change')}
+                                        onClick={() => startPasscodeOtpFlow('reset_or_change')}
                                         className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline"
                                       >
                                         Quên Passcode?
@@ -11447,7 +11698,7 @@ export function SimpleSettingsPage({
                                 Khóa máy này ở Quầy POS (Yêu cầu Passcode 6 số khi sang Quản lý)
                               </div>
                               <div className="text-[11px] font-light text-slate-900">
-                                Lưu riêng cho trình duyệt này — khi bật, thu ngân chỉ thao tác được tại quầy POS và cần Passcode 6 số để mở Quản lý
+                                Đồng bộ theo cửa hàng — khi bật, thu ngân chỉ thao tác được tại quầy POS và cần Passcode 6 số để mở Quản lý
                               </div>
                             </div>
                             <button
@@ -11469,6 +11720,12 @@ export function SimpleSettingsPage({
                                 setPosLockModeStorage(targetWsId, nextVal);
                                 setPosLockMode(nextVal);
                                 onPosLockModeChange?.(nextVal);
+                                onUpdateSecurityConfig?.(
+                                  { ...safeSec, posLockEnabled: nextVal },
+                                  nextVal
+                                    ? 'Bật khóa Quầy POS (Passcode 6 số)'
+                                    : 'Tắt khóa Quầy POS'
+                                );
                                 try {
                                   window.dispatchEvent(
                                     new CustomEvent('fdl:pos-lock-changed', {
@@ -11476,13 +11733,6 @@ export function SimpleSettingsPage({
                                     })
                                   );
                                 } catch {}
-                                onLogAudit?.(
-                                  'SECURITY',
-                                  'Bảo mật & Khóa sổ',
-                                  nextVal
-                                    ? 'Bật khóa máy này ở Quầy POS (Passcode 6 số)'
-                                    : 'Tắt khóa máy này ở Quầy POS'
-                                );
                               }}
                               className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
                                 posLockMode && hasManagerPasscode ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
@@ -12047,7 +12297,39 @@ export function SimpleSettingsPage({
           {/* ==================== SPOKE 13: GÓI DỊCH VỤ & HẠN MỨC ==================== */}
           {settingsTab === 'subscription' && (
             <div className="space-y-8">
-              <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white">
+              <PricingSection
+                currentTier={tier}
+                industryId={selectedIndustryId || industryId}
+                initialPlanId={upgradeTarget.planId}
+                initialPlanSeq={upgradeTarget.seq}
+                user={user}
+                workspace={workspace}
+                wsId={resolvedWsId}
+                linkedEmailStatus={linkedEmailStatus}
+                entitlement={activeEntitlement}
+                limits={limits}
+                usage={usage}
+                productsCount={resolvedProductsCount}
+                monthlyOrdersCount={resolvedMonthlyOrdersCount}
+                staffCount={resolvedStaffCount}
+                devicesCount={resolvedDevicesCount}
+                branchesCount={effectiveBranchesCount}
+                warehousesCount={effectiveWarehousesCount}
+                proActionsCount={resolvedProActionsCount}
+                hasPriorPaidBaseOrder={hasPriorPaidBaseOrder}
+                firstTimeBonusMonths={firstTimeBonusMonths}
+                autoCheckout={Boolean(upgradeTarget.autoCheckout)}
+                renewMode={Boolean(upgradeTarget.renewMode)}
+                coreVersion={versionInfo?.currentCoreVer || 'v2.0.0'}
+                industryVersion={versionInfo?.currentIndVer || preset?.version || 'v1.0.0'}
+                onSelectFree={() => setSettingsTab('profile')}
+                onRequireLogin={onSignInGoogle || onOpenPricing}
+                onUpgradeSuccess={() =>
+                  onLogAudit?.('UPDATE', 'Gói dịch vụ', 'Kích hoạt nâng cấp gói thành công qua VietQR')
+                }
+              />
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white">
                 <div className="px-4 py-3 space-y-1">
                   <div className="text-[11px] font-light text-slate-900">Gói hiện tại</div>
                   <div className="text-sm font-bold font-heading text-slate-900 truncate">{currentPlanLabel}</div>
@@ -12105,46 +12387,23 @@ export function SimpleSettingsPage({
                 </div>
               </div>
 
-              <nav aria-label="Điều hướng nhanh gói dịch vụ" className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-slate-200 pb-2">
-                <button
-                  type="button"
-                  onClick={() => setSubView('plans')}
-                  className={`h-8 px-3 rounded-lg text-xs whitespace-nowrap shrink-0 transition ${
-                    subView === 'plans'
-                      ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                      : 'text-slate-700 font-medium hover:bg-slate-50 hover:text-slate-900'
-                  }`}
-                >
-                  Gói dịch vụ &amp; Gia hạn
-                </button>
-                <span className="text-slate-300 select-none text-xs">&bull;</span>
-                <button
-                  type="button"
-                  onClick={() => setSubView('history')}
-                  className={`h-8 px-3 rounded-lg text-xs whitespace-nowrap shrink-0 transition ${
-                    subView === 'history'
-                      ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                      : 'text-slate-700 font-medium hover:bg-slate-50 hover:text-slate-900'
-                  }`}
-                >
-                  Lịch sử mua hàng
-                </button>
-              </nav>
-
-              {subView === 'history' ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[13px] font-semibold font-heading text-slate-900">Lịch sử mua hàng</h3>
+                </div>
                 <div className="overflow-x-auto">
                   {!user ? (
-                    <div className="py-8 text-center space-y-2">
-                      <div className="text-sm font-semibold text-slate-900">Đăng nhập để xem lịch sử giao dịch</div>
+                    <div className="py-6 text-center space-y-1.5 border-t border-slate-100">
+                      <div className="text-xs font-semibold text-slate-900">Đăng nhập để xem lịch sử giao dịch</div>
                       <p className="text-xs font-light text-slate-900">
                         Các đơn nâng cấp và gia hạn gắn với tài khoản của bạn sẽ hiển thị tại đây.
                       </p>
                     </div>
                   ) : loadingBillingOrders ? (
-                    <div className="py-6 text-xs font-light text-slate-900 text-center">Đang tải lịch sử mua hàng...</div>
+                    <div className="py-6 text-xs font-light text-slate-900 text-center border-t border-slate-100">Đang tải lịch sử mua hàng...</div>
                   ) : billingOrders.length === 0 ? (
-                    <div className="py-8 text-center space-y-2">
-                      <div className="text-sm font-semibold text-slate-900">Chưa có giao dịch nâng cấp nào</div>
+                    <div className="py-6 text-center space-y-1.5 border-t border-slate-100">
+                      <div className="text-xs font-semibold text-slate-900">Chưa có giao dịch nâng cấp nào</div>
                       <p className="text-xs font-light text-slate-900">
                         Khi thanh toán nâng cấp hoặc gia hạn, hóa đơn sẽ lưu tự động tại đây.
                       </p>
@@ -12207,39 +12466,7 @@ export function SimpleSettingsPage({
                     </table>
                   )}
                 </div>
-              ) : (
-                <PricingSection
-                  currentTier={tier}
-                  industryId={selectedIndustryId || industryId}
-                  initialPlanId={upgradeTarget.planId}
-                  initialPlanSeq={upgradeTarget.seq}
-                  user={user}
-                  workspace={workspace}
-                  wsId={resolvedWsId}
-                  linkedEmailStatus={linkedEmailStatus}
-                  entitlement={activeEntitlement}
-                  limits={limits}
-                  usage={usage}
-                  productsCount={resolvedProductsCount}
-                  monthlyOrdersCount={resolvedMonthlyOrdersCount}
-                  staffCount={resolvedStaffCount}
-                  devicesCount={resolvedDevicesCount}
-                  branchesCount={effectiveBranchesCount}
-                  warehousesCount={effectiveWarehousesCount}
-                  proActionsCount={resolvedProActionsCount}
-                  hasPriorPaidBaseOrder={hasPriorPaidBaseOrder}
-                  firstTimeBonusMonths={firstTimeBonusMonths}
-                  autoCheckout={Boolean(upgradeTarget.autoCheckout)}
-                  renewMode={Boolean(upgradeTarget.renewMode)}
-                  coreVersion={versionInfo?.currentCoreVer || 'v2.0.0'}
-                  industryVersion={versionInfo?.currentIndVer || preset?.version || 'v1.0.0'}
-                  onSelectFree={() => setSettingsTab('profile')}
-                  onRequireLogin={onSignInGoogle || onOpenPricing}
-                  onUpgradeSuccess={() =>
-                    onLogAudit?.('UPDATE', 'Gói dịch vụ', 'Kích hoạt nâng cấp gói thành công qua VietQR')
-                  }
-                />
-              )}
+              </div>
             </div>
           )}
         </div>
@@ -12379,7 +12606,6 @@ export function SimpleSettingsPage({
                     onClick={() => {
                       setCatalogDrawer((prev) => ({ ...prev, open: false }));
                       setSettingsTab('subscription');
-                      setSubView('plans');
                     }}
                     className="font-semibold text-[var(--fdl-primary-text)] hover:underline"
                   >
@@ -12589,33 +12815,166 @@ export function SimpleSettingsPage({
         onConfirm={handleExecuteDisconnectPaymentGateway}
       />
 
-      <PasswordConfirmDialog
+      <SideDrawer
         open={Boolean(passcodeReauthIntent)}
+        onClose={() => {
+          if (!otpBusy) setPasscodeReauthIntent('');
+        }}
         title={
           passcodeReauthIntent === 'disable'
-            ? 'Xác thực Chủ cửa hàng để tắt Passcode'
-            : 'Xác thực Chủ cửa hàng để đặt lại Passcode'
+            ? 'Xác nhận Email OTP để tắt Passcode'
+            : 'Quên Passcode — Xác nhận Email OTP'
         }
-        description={
-          passcodeReauthIntent === 'disable'
-            ? 'Vui lòng xác nhận mật khẩu tài khoản (hoặc Google) trước khi tắt Passcode Quản lý 6 số.'
-            : 'Vui lòng xác nhận mật khẩu tài khoản (hoặc Google) để đặt lại Passcode Quản lý 6 số mới.'
+        subtitle={
+          otpStep === 'email'
+            ? 'Bước 1/2: Nhập đúng Email Chủ cửa hàng để nhận mã OTP 6 chữ số'
+            : 'Bước 2/2: Nhập mã OTP từ Email để hoàn tất'
         }
-        user={user}
-        isDemoMode={isDemoMode || !user}
-        onCancel={() => setPasscodeReauthIntent('')}
-        onVerified={() => {
-          const intent = passcodeReauthIntent;
-          setPasscodeReauthIntent('');
-          setPasscodeOwnerReauthed(true);
-          setPasscodeFeedback({ tone: '', text: '' });
-          if (intent === 'disable') {
-            setConfirmDisablePasscode(true);
-          } else {
-            setPasscodeEditorOpen(true);
-          }
-        }}
-      />
+        onSubmit={otpStep === 'email' ? handleSendSettingsPasscodeOtp : handleVerifySettingsPasscodeOtp}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={otpBusy}
+              onClick={() => {
+                if (otpStep === 'verify') {
+                  setOtpStep('email');
+                  setOtpError('');
+                  setOtpInfoMsg('');
+                } else {
+                  setPasscodeReauthIntent('');
+                }
+              }}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            >
+              {otpStep === 'verify' ? 'Gửi lại mã' : 'Hủy'}
+            </button>
+            <button
+              type="submit"
+              disabled={otpBusy || otpPreviewLoading}
+              className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold"
+            >
+              {otpStep === 'email'
+                ? otpBusy
+                  ? 'Đang gửi OTP...'
+                  : 'Gửi mã OTP'
+                : otpBusy
+                ? 'Đang xác nhận...'
+                : passcodeReauthIntent === 'disable'
+                ? 'Xác nhận tắt Passcode'
+                : 'Lưu Passcode mới'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {otpError && (
+            <div role="alert" className="border-l-2 border-rose-600 pl-3 py-1 text-xs font-medium text-rose-600">
+              {otpError}
+            </div>
+          )}
+          {otpInfoMsg && (
+            <div role="status" className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 text-xs font-medium text-slate-900">
+              {otpInfoMsg}
+            </div>
+          )}
+
+          {otpStep === 'email' ? (
+            <div className="space-y-3">
+              <p className="text-xs font-light text-slate-900 leading-relaxed">
+                {otpPreviewLoading
+                  ? 'Đang kiểm tra Email Chủ cửa hàng...'
+                  : otpMaskedEmail
+                  ? <>Nhập đúng địa chỉ Email Chủ cửa hàng (<strong className="font-mono font-semibold">{otpMaskedEmail}</strong>) để nhận mã OTP 6 chữ số.</>
+                  : 'Nhập đúng địa chỉ Email Chủ cửa hàng để nhận mã OTP 6 chữ số.'}
+              </p>
+              <div>
+                <label htmlFor="settings-otp-confirm-email" className="block text-xs font-medium text-slate-700 mb-1">
+                  Email Chủ cửa hàng *
+                </label>
+                <input
+                  id="settings-otp-confirm-email"
+                  type="email"
+                  required
+                  disabled={otpPreviewLoading || otpBusy}
+                  value={otpConfirmEmail}
+                  onChange={(e) => {
+                    setOtpConfirmEmail(e.target.value);
+                    if (otpError) setOtpError('');
+                  }}
+                  placeholder="ten@gmail.com"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="settings-otp-code" className="block text-xs font-medium text-slate-700 mb-1">
+                  Mã OTP 6 chữ số (trong Email) *
+                </label>
+                <input
+                  id="settings-otp-code"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={6}
+                  required
+                  disabled={otpBusy}
+                  value={otpCode}
+                  onChange={(e) => {
+                    setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    if (otpError) setOtpError('');
+                  }}
+                  placeholder="000000"
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm tracking-widest text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                />
+              </div>
+
+              {passcodeReauthIntent !== 'disable' && (
+                <>
+                  <div>
+                    <label htmlFor="settings-otp-new-passcode" className="block text-xs font-medium text-slate-700 mb-1">
+                      Passcode mới (6 chữ số) *
+                    </label>
+                    <input
+                      id="settings-otp-new-passcode"
+                      type="password"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={6}
+                      required
+                      disabled={otpBusy}
+                      value={otpNewPasscode}
+                      onChange={(e) => setOtpNewPasscode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="••••••"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm tracking-widest text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="settings-otp-confirm-passcode" className="block text-xs font-medium text-slate-700 mb-1">
+                      Nhập lại Passcode mới *
+                    </label>
+                    <input
+                      id="settings-otp-confirm-passcode"
+                      type="password"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={6}
+                      required
+                      disabled={otpBusy}
+                      value={otpConfirmPasscode}
+                      onChange={(e) => setOtpConfirmPasscode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="••••••"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm tracking-widest text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </SideDrawer>
 
       <ConfirmDialog
         open={confirmDisablePasscode}
@@ -12627,7 +12986,7 @@ export function SimpleSettingsPage({
         onConfirm={() => {
           setConfirmDisablePasscode(false);
           onUpdateSecurityConfig?.(
-            { ...safeSec, managerPasscodeHash: '' },
+            { ...safeSec, managerPasscodeHash: '', posLockEnabled: false },
             'Tắt Passcode Quản lý 6 số'
           );
           const targetWsId = resolvedWsId || 'demo';

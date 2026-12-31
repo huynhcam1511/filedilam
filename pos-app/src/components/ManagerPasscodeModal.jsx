@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Delete, Eye, EyeOff, KeyRound, Lock, X } from 'lucide-react';
-import PasswordConfirmDialog from './PasswordConfirmDialog';
+import { ArrowLeft, ChevronRight, Delete, Eye, EyeOff, KeyRound, Lock, Mail, X } from 'lucide-react';
 import {
   hashManagerPasscode,
   isValidSixDigitPasscode,
@@ -157,7 +156,7 @@ export default function ManagerPasscodeModal({
   onLockoutAudit,
   onResetPasscode,
 }) {
-  const [mode, setMode] = useState(initialMode === 'setup' ? 'setup' : 'verify'); // 'verify' | 'reset' | 'setup'
+  const [mode, setMode] = useState(initialMode === 'setup' ? 'setup' : 'verify'); // 'verify' | 'reset' | 'setup' | 'otp_email' | 'otp_verify'
   const [digits, setDigits] = useState('');
   const [newCode, setNewCode] = useState('');
   const [confirmCode, setConfirmCode] = useState('');
@@ -166,7 +165,13 @@ export default function ManagerPasscodeModal({
   const [showDigits, setShowDigits] = useState(false);
   const [error, setError] = useState('');
   const [forgotNotice, setForgotNotice] = useState(false);
-  const [showOwnerReauth, setShowOwnerReauth] = useState(false);
+  const [otpMaskedEmail, setOtpMaskedEmail] = useState('');
+  const [otpConfirmEmail, setOtpConfirmEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpPreviewLoading, setOtpPreviewLoading] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpInfoMsg, setOtpInfoMsg] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [savingReset, setSavingReset] = useState(false);
   const [lockoutState, setLockoutState] = useState({ attempts: 0, cooldownUntilMs: 0 });
@@ -179,11 +184,9 @@ export default function ManagerPasscodeModal({
   const openRef = useRef(open);
   const verifyingRef = useRef(false);
   const savingResetRef = useRef(false);
-  const showOwnerReauthRef = useRef(false);
   const onCloseRef = useRef(onClose);
 
   openRef.current = open;
-  showOwnerReauthRef.current = showOwnerReauth;
   onCloseRef.current = onClose;
 
   const remainingSeconds =
@@ -205,7 +208,13 @@ export default function ManagerPasscodeModal({
     setShowDigits(false);
     setError('');
     setForgotNotice(false);
-    setShowOwnerReauth(false);
+    setOtpMaskedEmail('');
+    setOtpConfirmEmail('');
+    setOtpCode('');
+    setOtpPreviewLoading(false);
+    setOtpSending(false);
+    setOtpVerifying(false);
+    setOtpInfoMsg('');
     setVerifying(false);
     setSavingReset(false);
     verifyingRef.current = false;
@@ -223,7 +232,6 @@ export default function ManagerPasscodeModal({
     const onKey = (e) => {
       if (
         e.key === 'Escape' &&
-        !showOwnerReauthRef.current &&
         !verifyingRef.current &&
         !savingResetRef.current
       ) {
@@ -460,30 +468,200 @@ export default function ManagerPasscodeModal({
     }
   };
 
-  const handleForgotClick = () => {
-    if (verifying) return;
-    if (roleMode === 'owner') {
-      setError('');
-      setForgotNotice(false);
-      setShowOwnerReauth(true);
-    } else {
+  const handleForgotClick = async () => {
+    if (verifying || otpSending || otpVerifying) return;
+    if (roleMode !== 'owner') {
       setForgotNotice(true);
+      return;
+    }
+    setError('');
+    setForgotNotice(false);
+    setOtpInfoMsg('');
+    setOtpCode('');
+    setOtpConfirmEmail('');
+    setNewCode('');
+    setConfirmCode('');
+    if (!user?.uid) {
+      setMode('reset');
+      setActiveResetField('new');
+      setFocusedField('new');
+      setTimeout(() => newInputRef.current?.focus(), 30);
+      return;
+    }
+    setMode('otp_email');
+    setOtpMaskedEmail('');
+    setOtpPreviewLoading(true);
+    try {
+      const token = await user.getIdToken();
+      const resp = await fetch('/api/webapp/send-passcode-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ wsId, action: 'preview' }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data?.ok === false) {
+        const code = String(data?.error || '').toUpperCase();
+        if (code === 'OWNER_EMAIL_REQUIRED') {
+          setError('Tài khoản Chủ cửa hàng chưa có Email/Gmail thật để nhận OTP. Hãy cập nhật Email tại mục Tài khoản hoặc liên hệ Zalo 0938.134.576.');
+        } else {
+          setError(data?.message || 'Không thể kiểm tra Email Chủ cửa hàng lúc này.');
+        }
+        return;
+      }
+      setOtpMaskedEmail(String(data?.maskedEmail || ''));
+    } catch {
+      setError('Lỗi kết nối mạng. Không thể tải thông tin Email Chủ cửa hàng.');
+    } finally {
+      setOtpPreviewLoading(false);
+    }
+  };
+
+  const handleSendPasscodeOtp = async (e) => {
+    e?.preventDefault?.();
+    if (otpSending || !user?.uid) return;
+    const cleanEmail = String(otpConfirmEmail || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Vui lòng nhập đầy đủ Email / Gmail của Chủ cửa hàng để xác nhận.');
+      return;
+    }
+    setOtpSending(true);
+    setError('');
+    setOtpInfoMsg('');
+    try {
+      const token = await user.getIdToken();
+      const resp = await fetch('/api/webapp/send-passcode-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ wsId, confirmEmail: cleanEmail }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data?.ok === false) {
+        const code = String(data?.error || '').toUpperCase();
+        if (code === 'EMAIL_MISMATCH') {
+          setError('Email xác nhận chưa khớp với Email Chủ cửa hàng.');
+        } else if (code === 'RATE_LIMITED') {
+          setError('Bạn vừa gửi yêu cầu. Vui lòng đợi 60 giây trước khi gửi lại mã OTP.');
+        } else if (code === 'SMTP_NOT_CONFIGURED') {
+          setError('Hệ thống tạm chưa gửi được email OTP tự động. Vui lòng liên hệ Zalo 0938.134.576 để được hỗ trợ.');
+        } else if (code === 'OWNER_EMAIL_REQUIRED') {
+          setError('Tài khoản Chủ cửa hàng chưa có Email thật để nhận OTP.');
+        } else {
+          setError(data?.message || 'Không thể gửi mã OTP lúc này. Vui lòng thử lại.');
+        }
+        return;
+      }
+      const masked = String(data?.maskedEmail || otpMaskedEmail || cleanEmail);
+      setOtpMaskedEmail(masked);
+      setOtpInfoMsg(`Đã gửi mã OTP 6 chữ số tới ${masked} (hiệu lực 10 phút).`);
+      setOtpCode('');
+      setNewCode('');
+      setConfirmCode('');
+      setActiveResetField('new');
+      setFocusedField('new');
+      setMode('otp_verify');
+    } catch {
+      setError('Lỗi kết nối mạng. Không thể gửi mã OTP lúc này.');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleVerifyOtpAndSave = async (e) => {
+    e?.preventDefault?.();
+    if (otpVerifying || !user?.uid) return;
+    const cleanOtp = String(otpCode || '').replace(/\D/g, '').slice(0, 6);
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setError('Vui lòng nhập đủ 6 chữ số mã OTP đã gửi về Email.');
+      return;
+    }
+    if (!isValidSixDigitPasscode(newCode)) {
+      setError('Passcode mới phải gồm đúng 6 chữ số.');
+      return;
+    }
+    if (newCode !== confirmCode) {
+      setError('Passcode xác nhận chưa khớp. Vui lòng nhập lại.');
+      return;
+    }
+    setOtpVerifying(true);
+    setError('');
+    try {
+      const newHash = await hashManagerPasscode(newCode, wsId);
+      const token = await user.getIdToken();
+      const resp = await fetch('/api/webapp/verify-passcode-otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          wsId,
+          otp: cleanOtp,
+          newPasscodeHash: newHash,
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data?.ok === false) {
+        const code = String(data?.error || '').toUpperCase();
+        if (code === 'INVALID_OTP') {
+          const rem = Number(data?.remainingAttempts);
+          setError(
+            Number.isFinite(rem)
+              ? `Mã OTP không chính xác. Còn ${rem} lần thử.`
+              : 'Mã OTP không chính xác.'
+          );
+        } else if (code === 'OTP_EXPIRED') {
+          setError('Mã OTP đã hết hạn 10 phút. Vui lòng quay lại và gửi mã mới.');
+        } else if (code === 'OTP_ALREADY_USED') {
+          setError('Mã OTP này đã được sử dụng. Vui lòng gửi mã mới.');
+        } else if (code === 'OTP_TOO_MANY_ATTEMPTS') {
+          setError('Đã nhập sai OTP quá 5 lần. Vui lòng quay lại và gửi mã OTP mới.');
+        } else if (code === 'OTP_NOT_FOUND') {
+          setError('Chưa có mã OTP hợp lệ. Vui lòng gửi mã OTP trước.');
+        } else {
+          setError(data?.message || 'Không thể xác thực OTP. Vui lòng thử lại.');
+        }
+        return;
+      }
+      if (typeof onResetPasscode === 'function') {
+        await onResetPasscode(newHash);
+      }
+      clearPasscodeLockoutState(wsId);
+      setLockoutState({ attempts: 0, cooldownUntilMs: 0 });
+      setMode('verify');
+      setDigits('');
+      setOtpCode('');
+      setNewCode('');
+      setConfirmCode('');
+      onVerified?.();
+    } catch (err) {
+      setError(err?.message || 'Không thể cập nhật Passcode mới. Vui lòng thử lại.');
+    } finally {
+      setOtpVerifying(false);
     }
   };
 
   if (!open) return null;
 
   const isSetupMode = mode === 'setup';
+  const isOtpEmailMode = mode === 'otp_email';
+  const isOtpVerifyMode = mode === 'otp_verify';
+  const isOtpMode = isOtpEmailMode || isOtpVerifyMode;
   const isResetMode = mode === 'reset' || isSetupMode;
   const keypadDisabled = isResetMode ? savingReset : isLockedOut || verifying;
-  const busy = verifying || savingReset;
+  const busy = verifying || savingReset || otpSending || otpVerifying;
 
   return (
     <>
       <div
         className="fixed inset-0 z-[95] bg-white flex items-center justify-center p-4 animate-fade-in"
         onClick={() => {
-          if (!busy && !showOwnerReauth) onClose?.();
+          if (!busy) onClose?.();
         }}
       >
         <div
@@ -495,7 +673,9 @@ export default function ManagerPasscodeModal({
         >
           <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              {isResetMode ? (
+              {isOtpEmailMode ? (
+                <Mail className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
+              ) : isResetMode || isOtpVerifyMode ? (
                 <KeyRound className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
               ) : (
                 <Lock className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
@@ -504,18 +684,28 @@ export default function ManagerPasscodeModal({
                 id="fdl-passcode-modal-title"
                 className="text-[13px] font-semibold font-heading text-slate-900 truncate"
               >
-                {isSetupMode ? setupTitle : isResetMode ? 'Đặt lại Passcode 6 số mới' : title}
+                {isSetupMode
+                  ? setupTitle
+                  : isOtpEmailMode
+                    ? 'Quên Passcode — Xác nhận Email'
+                    : isOtpVerifyMode
+                      ? 'Nhập mã OTP & Passcode mới'
+                      : isResetMode
+                        ? 'Đặt lại Passcode 6 số mới'
+                        : title}
               </h3>
             </div>
             <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowDigits((v) => !v)}
-                aria-label={showDigits ? 'Ẩn chữ số Passcode' : 'Hiện chữ số Passcode'}
-                className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-              >
-                {showDigits ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+              {!isOtpEmailMode && (
+                <button
+                  type="button"
+                  onClick={() => setShowDigits((v) => !v)}
+                  aria-label={showDigits ? 'Ẩn chữ số Passcode' : 'Hiện chữ số Passcode'}
+                  className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                >
+                  {showDigits ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busy}
@@ -529,7 +719,122 @@ export default function ManagerPasscodeModal({
           </div>
 
           <div className="px-4 py-4 space-y-3.5">
-            {!isResetMode ? (
+            {isOtpEmailMode ? (
+              <form id="fdl-otp-email-form" onSubmit={handleSendPasscodeOtp} className="space-y-3">
+                <p className="text-xs font-light text-slate-900 leading-relaxed">
+                  {otpPreviewLoading
+                    ? 'Đang kiểm tra Email Chủ cửa hàng...'
+                    : otpMaskedEmail
+                      ? <>Nhập đúng địa chỉ Email Chủ cửa hàng (<strong className="font-mono font-semibold">{otpMaskedEmail}</strong>) để nhận mã OTP 6 số.</>
+                      : 'Nhập đúng địa chỉ Email Chủ cửa hàng để nhận mã OTP 6 số đặt lại Passcode.'}
+                </p>
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="border-l-2 border-rose-600 pl-3 py-1 text-xs text-rose-600 leading-snug"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label htmlFor="fdl-otp-confirm-email" className="block text-xs font-medium text-slate-800">
+                    Email Chủ cửa hàng
+                  </label>
+                  <input
+                    id="fdl-otp-confirm-email"
+                    type="email"
+                    autoFocus
+                    disabled={otpPreviewLoading || otpSending}
+                    value={otpConfirmEmail}
+                    onChange={(e) => {
+                      setOtpConfirmEmail(e.target.value);
+                      if (error) setError('');
+                    }}
+                    placeholder="ten@gmail.com"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
+                  />
+                </div>
+              </form>
+            ) : isOtpVerifyMode ? (
+              <form id="fdl-otp-verify-form" onSubmit={handleVerifyOtpAndSave} className="space-y-3">
+                {otpInfoMsg && (
+                  <div
+                    role="status"
+                    className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 text-xs text-slate-900 leading-snug"
+                  >
+                    {otpInfoMsg}
+                  </div>
+                )}
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="border-l-2 border-rose-600 pl-3 py-1 text-xs text-rose-600 leading-snug"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label htmlFor="fdl-otp-code-input" className="block text-xs font-medium text-slate-800">
+                    Mã OTP 6 chữ số (trong Email)
+                  </label>
+                  <input
+                    id="fdl-otp-code-input"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={6}
+                    autoFocus
+                    disabled={otpVerifying}
+                    value={otpCode}
+                    onChange={(e) => {
+                      setOtpCode(String(e.target.value || '').replace(/\D/g, '').slice(0, 6));
+                      if (error) setError('');
+                    }}
+                    placeholder="000000"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono text-base tracking-widest text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                  />
+                </div>
+
+                <PinDigitField
+                  label="Passcode mới"
+                  value={newCode}
+                  onChangeDigits={handleNewCodeChange}
+                  inputRef={newInputRef}
+                  disabled={otpVerifying}
+                  focused={focusedField === 'new' || activeResetField === 'new'}
+                  onFocus={() => {
+                    setActiveResetField('new');
+                    setFocusedField('new');
+                  }}
+                  onBlur={() => setFocusedField('')}
+                  onSelectField={() => setActiveResetField('new')}
+                  showDigits={showDigits}
+                  ariaLabel="Passcode mới 6 chữ số"
+                />
+
+                <PinDigitField
+                  label="Xác nhận Passcode mới"
+                  value={confirmCode}
+                  onChangeDigits={handleConfirmCodeChange}
+                  inputRef={confirmInputRef}
+                  disabled={otpVerifying}
+                  focused={focusedField === 'confirm' || activeResetField === 'confirm'}
+                  onFocus={() => {
+                    setActiveResetField('confirm');
+                    setFocusedField('confirm');
+                  }}
+                  onBlur={() => setFocusedField('')}
+                  onSelectField={() => setActiveResetField('confirm')}
+                  onEnter={handleVerifyOtpAndSave}
+                  showDigits={showDigits}
+                  ariaLabel="Xác nhận Passcode mới 6 chữ số"
+                />
+              </form>
+            ) : !isResetMode ? (
               <>
                 {subtitle && (
                   <p className="text-xs font-light text-slate-900 leading-relaxed">{subtitle}</p>
@@ -625,53 +930,55 @@ export default function ManagerPasscodeModal({
               </form>
             )}
 
-            <div className="grid grid-cols-3 gap-2 pt-0.5">
-              {KEYPAD_DIGITS.map((digit) => (
+            {!isOtpMode && (
+              <div className="grid grid-cols-3 gap-2 pt-0.5">
+                {KEYPAD_DIGITS.map((digit) => (
+                  <button
+                    key={digit}
+                    type="button"
+                    disabled={keypadDisabled}
+                    onClick={() => handleKeypadDigit(digit)}
+                    className="min-h-[44px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 font-mono text-base font-semibold text-slate-900 tabular-nums transition flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none"
+                  >
+                    {digit}
+                  </button>
+                ))}
                 <button
-                  key={digit}
                   type="button"
                   disabled={keypadDisabled}
-                  onClick={() => handleKeypadDigit(digit)}
+                  onClick={handleKeypadClear}
+                  className="min-h-[44px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-xs font-medium text-slate-700 transition flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none"
+                >
+                  Xóa
+                </button>
+                <button
+                  type="button"
+                  disabled={keypadDisabled}
+                  onClick={() => handleKeypadDigit('0')}
                   className="min-h-[44px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 font-mono text-base font-semibold text-slate-900 tabular-nums transition flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none"
                 >
-                  {digit}
+                  0
                 </button>
-              ))}
-              <button
-                type="button"
-                disabled={keypadDisabled}
-                onClick={handleKeypadClear}
-                className="min-h-[44px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-xs font-medium text-slate-700 transition flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none"
-              >
-                Xóa
-              </button>
-              <button
-                type="button"
-                disabled={keypadDisabled}
-                onClick={() => handleKeypadDigit('0')}
-                className="min-h-[44px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 font-mono text-base font-semibold text-slate-900 tabular-nums transition flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none"
-              >
-                0
-              </button>
-              <button
-                type="button"
-                disabled={keypadDisabled}
-                onClick={handleKeypadBackspace}
-                aria-label="Xóa một số"
-                className="min-h-[44px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 transition flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none"
-              >
-                <Delete className="w-4 h-4" />
-              </button>
-            </div>
+                <button
+                  type="button"
+                  disabled={keypadDisabled}
+                  onClick={handleKeypadBackspace}
+                  aria-label="Xóa một số"
+                  className="min-h-[44px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 transition flex items-center justify-center disabled:opacity-45 disabled:pointer-events-none"
+                >
+                  <Delete className="w-4 h-4" />
+                </button>
+              </div>
+            )}
 
-            {!isResetMode && forgotNotice && roleMode !== 'owner' && (
+            {!isResetMode && !isOtpMode && forgotNotice && roleMode !== 'owner' && (
               <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900 leading-relaxed">
                 Vui lòng nhờ Chủ cửa hàng xác thực để đặt lại Passcode.
               </div>
             )}
 
-            {!isResetMode && (
-              <p className="text-[11px] text-slate-400 text-center leading-relaxed">
+            {!isResetMode && !isOtpMode && (
+              <p className="text-[11px] font-light text-slate-900 text-center leading-relaxed">
                 Chủ quán có thể tắt Passcode tại {SECURITY_NAV_LABELS.settingsLabel}
                 <ChevronRight className="w-3 h-3 inline mx-0.5 align-text-bottom" />
                 {SECURITY_NAV_LABELS.securityLabel}
@@ -680,7 +987,55 @@ export default function ManagerPasscodeModal({
           </div>
 
           <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2">
-            {!isResetMode ? (
+            {isOtpEmailMode ? (
+              <>
+                <button
+                  type="button"
+                  disabled={otpSending}
+                  onClick={() => {
+                    setMode('verify');
+                    setError('');
+                    setTimeout(() => verifyInputRef.current?.focus(), 20);
+                  }}
+                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Quay lại</span>
+                </button>
+                <button
+                  type="submit"
+                  form="fdl-otp-email-form"
+                  disabled={otpPreviewLoading || otpSending || !otpConfirmEmail.trim()}
+                  className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition disabled:opacity-55"
+                >
+                  {otpSending ? 'Đang gửi OTP...' : 'Gửi mã OTP'}
+                </button>
+              </>
+            ) : isOtpVerifyMode ? (
+              <>
+                <button
+                  type="button"
+                  disabled={otpVerifying}
+                  onClick={() => {
+                    setMode('otp_email');
+                    setError('');
+                    setOtpInfoMsg('');
+                  }}
+                  className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Gửi lại mã</span>
+                </button>
+                <button
+                  type="submit"
+                  form="fdl-otp-verify-form"
+                  disabled={otpVerifying || otpCode.length < 6 || newCode.length < 6 || confirmCode.length < 6}
+                  className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition disabled:opacity-55"
+                >
+                  {otpVerifying ? 'Đang xác nhận...' : 'Lưu Passcode mới'}
+                </button>
+              </>
+            ) : !isResetMode ? (
               <>
                 <button
                   type="button"
@@ -733,26 +1088,6 @@ export default function ManagerPasscodeModal({
           </div>
         </div>
       </div>
-
-      {roleMode === 'owner' && (
-        <PasswordConfirmDialog
-          open={showOwnerReauth}
-          title="Xác thực Chủ cửa hàng"
-          description="Xác thực lại tài khoản Chủ cửa hàng để đặt lại Passcode Quản lý 6 số mới."
-          user={user}
-          onVerified={() => {
-            setShowOwnerReauth(false);
-            setMode('reset');
-            setNewCode('');
-            setConfirmCode('');
-            setActiveResetField('new');
-            setFocusedField('new');
-            setError('');
-            setTimeout(() => newInputRef.current?.focus(), 30);
-          }}
-          onCancel={() => setShowOwnerReauth(false)}
-        />
-      )}
     </>
   );
 }

@@ -409,9 +409,9 @@ class _FakeHttpReq:
 class TestWebAppPlansAndSkus(unittest.TestCase):
     def test_cach_2_base_skus_prices_and_durations(self):
         expected = {
-            "webapp_plan_go_3month": ("go", "3month", 57000, 90),
-            "webapp_plan_go_6month": ("go", "6month", 114000, 210),
-            "webapp_plan_go_yearly": ("go", "yearly", 228000, 420),
+            "webapp_plan_go_3month": ("go", "3month", 87000, 90),
+            "webapp_plan_go_6month": ("go", "6month", 174000, 210),
+            "webapp_plan_go_yearly": ("go", "yearly", 348000, 420),
             "webapp_plan_plus_3month": ("plus", "3month", 147000, 90),
             "webapp_plan_plus_6month": ("plus", "6month", 294000, 210),
             "webapp_plan_plus_yearly": ("plus", "yearly", 588000, 420),
@@ -461,13 +461,13 @@ class TestWebAppPlansAndSkus(unittest.TestCase):
 
     def test_legacy_skus_preserved_for_backward_compatibility(self):
         legacy_checks = {
-            "webapp_plan_go": ("go", "monthly", 19000, 30),
-            "webapp_plan_go_2year": ("go", "biennial", 360000, 730),
+            "webapp_plan_go": ("go", "monthly", 29000, 30),
+            "webapp_plan_go_2year": ("go", "biennial", 550000, 730),
             "webapp_plan_plus": ("plus", "monthly", 49000, 30),
             "webapp_plan_plus_2year": ("plus", "biennial", 890000, 730),
             "webapp_plan_pro": ("pro", "monthly", 99000, 30),
             "webapp_plan_pro_2year": ("pro", "biennial", 1890000, 730),
-            "webapp_addon_branch_monthly": ("addon_branch", "monthly", 25000, 30),
+            "webapp_addon_branch_monthly": ("addon_branch", "monthly", 49000, 30),
             "webapp_addon_staff_monthly": ("addon_staff", "monthly", 15000, 30),
             "webapp_addon_staff_yearly": ("addon_staff", "yearly", 150000, 365),
         }
@@ -481,15 +481,15 @@ class TestWebAppPlansAndSkus(unittest.TestCase):
 
     def test_build_plan_snapshot_monthly_equivalent_and_warehouse_limits(self):
         cases = [
-            ("go", "3month", 57000, 90, 19000, 1),
-            ("go", "6month", 114000, 210, 19000, 1),
-            ("go", "yearly", 228000, 420, 19000, 1),
+            ("go", "3month", 87000, 90, 29000, 1),
+            ("go", "6month", 174000, 210, 29000, 1),
+            ("go", "yearly", 348000, 420, 29000, 1),
             ("plus", "3month", 147000, 90, 49000, 1),
             ("plus", "6month", 294000, 210, 49000, 1),
             ("plus", "yearly", 588000, 420, 49000, 1),
-            ("pro", "3month", 297000, 90, 99000, 5),
-            ("pro", "6month", 594000, 210, 99000, 5),
-            ("pro", "yearly", 1188000, 420, 99000, 5),
+            ("pro", "3month", 297000, 90, 99000, 1),
+            ("pro", "6month", 594000, 210, 99000, 1),
+            ("pro", "yearly", 1188000, 420, 99000, 1),
         ]
         for tier, cycle, amt, days, equiv, expected_wh in cases:
             snap = webapp_plans.build_plan_snapshot("pos", tier, cycle, amt, days)
@@ -611,25 +611,28 @@ class TestUnlockWebAppEntitlements(unittest.TestCase):
         ent_1 = db.collection("webapp_entitlements").document("uid_shop_1").get().to_dict()
         pos_1 = ent_1["apps"]["pos"]
         self.assertEqual(pos_1["tier"], "plus")
-        self.assertEqual(pos_1["expiresAt"], now_t1 + timedelta(days=210))
+        # First paid base order receives 6 + 1 (cycle bonus) + 1 (firstTimeBonusMonths) = 8 months (240 days)
+        self.assertEqual(pos_1["expiresAt"], now_t1 + timedelta(days=240))
         self.assertEqual(pos_1["extraBranches"], 2)
         self.assertEqual(pos_1["extraWarehouses"], 1)
         self.assertEqual(ent_1["totalSpent"], 1056000)
         self.assertEqual(len(ent_1["paymentHistory"]), 1)
         self.assertEqual(ent_1["paymentHistory"][0]["orderId"], "DH-100001")
+        self.assertEqual(ent_1["paymentHistory"][0]["firstTimeBonusMonths"], 1)
+        self.assertEqual(ent_1["paymentHistory"][0]["totalMonths"], 8)
 
         # Re-calling with SAME order_id must be strictly idempotent
         now_dup = now_t1 + timedelta(minutes=5)
         unlocked_dup = webapp_plans.unlock_webapp_entitlements(db, order_1, order_id="DH-100001", now=now_dup)
         self.assertEqual(unlocked_dup, [])
         ent_after_dup = db.collection("webapp_entitlements").document("uid_shop_1").get().to_dict()
-        self.assertEqual(ent_after_dup["apps"]["pos"]["expiresAt"], now_t1 + timedelta(days=210))
+        self.assertEqual(ent_after_dup["apps"]["pos"]["expiresAt"], now_t1 + timedelta(days=240))
         self.assertEqual(ent_after_dup["apps"]["pos"]["extraBranches"], 2)
         self.assertEqual(ent_after_dup["apps"]["pos"]["extraWarehouses"], 1)
         self.assertEqual(ent_after_dup["totalSpent"], 1056000)
         self.assertEqual(len(ent_after_dup["paymentHistory"]), 1)
 
-        # Calling with SECOND order_id accumulates add-ons and extends expiresAt
+        # Calling with SECOND order_id accumulates add-ons and extends expiresAt (no second first-time bonus)
         now_t2 = now_t1 + timedelta(days=10)
         order_2 = {
             "id": "DH-100002",
@@ -649,7 +652,7 @@ class TestUnlockWebAppEntitlements(unittest.TestCase):
         ent_2 = db.collection("webapp_entitlements").document("uid_shop_1").get().to_dict()
         pos_2 = ent_2["apps"]["pos"]
         self.assertEqual(pos_2["tier"], "plus")
-        self.assertEqual(pos_2["expiresAt"], now_t1 + timedelta(days=210 + 90))
+        self.assertEqual(pos_2["expiresAt"], now_t1 + timedelta(days=240 + 90))
         self.assertEqual(pos_2["extraBranches"], 3)
         self.assertEqual(pos_2["extraWarehouses"], 3)
         self.assertEqual(ent_2["totalSpent"], 1056000 + 528000)

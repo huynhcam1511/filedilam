@@ -65,6 +65,7 @@ export default function IndustryPicker({
   onChange,
   onCustomNameChange,
   compact = false,
+  disabled = false,
 }) {
   const parsed = useMemo(() => parseIndustryValue(value, customName), [value, customName]);
 
@@ -180,6 +181,40 @@ export default function IndustryPicker({
     setCustomMode(false);
     setBrowseL1Id(null);
   };
+
+  if (disabled) {
+    const resolvedPreset = resolveIndustryPreset(
+      value === 'custom' ? 'custom' : parsed.selectedId || value || 'retail_fnb',
+      customName
+    );
+    const parentL1 = parsed.l1Id ? INDUSTRY_CATEGORIES_L1_MAP[parsed.l1Id] : null;
+    const displayTitle =
+      parsed.mode === 'custom' && String(customName || '').trim()
+        ? String(customName).trim()
+        : resolvedPreset?.name || 'Cửa hàng';
+
+    return (
+      <div className="space-y-2.5">
+        <div className="px-3 py-2.5 rounded-lg border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-slate-900 truncate">{displayTitle}</div>
+            <div className="text-[11px] font-light text-slate-900 truncate mt-0.5">
+              {parentL1 && parentL1.name !== displayTitle ? `${parentL1.name} • ` : ''}
+              Đơn vị mặc định: {resolvedPreset?.unitDefault || 'Cái'}
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 shrink-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+            <span>Đã cố định</span>
+          </span>
+        </div>
+        <div className="border-l-2 border-slate-300 pl-3 py-1 text-xs font-light text-slate-900 leading-relaxed">
+          Cửa hàng đã có sản phẩm hoặc đơn hàng thực tế nên tạm khóa đổi ngành nghề để bảo toàn dữ liệu. Liên hệ Zalo/Hotline{' '}
+          <strong className="font-semibold">0938.134.576</strong> nếu cần hỗ trợ.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-2.5">

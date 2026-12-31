@@ -141,23 +141,45 @@ export default function KitchenPage({
   }, [soundEnabled]);
 
   useEffect(() => {
-    const activePending = (kitchenTickets || [])
-      .filter((t) => t && !isSoftDeletedRecord(t) && (t.status || 'pending') === 'pending')
-      .map((t) => t.id)
-      .filter(Boolean);
+    const pendingTickets = (kitchenTickets || []).filter(
+      (t) => t && !isSoftDeletedRecord(t) && (t.status || 'pending') === 'pending' && t.id
+    );
     if (seenPendingIdsRef.current === null) {
-      seenPendingIdsRef.current = new Set(activePending);
+      seenPendingIdsRef.current = new Set(pendingTickets.map((t) => t.id));
       return;
     }
-    let hasNew = false;
-    activePending.forEach((id) => {
-      if (!seenPendingIdsRef.current.has(id)) {
-        hasNew = true;
-        seenPendingIdsRef.current.add(id);
+    const newlyArrived = [];
+    pendingTickets.forEach((t) => {
+      if (!seenPendingIdsRef.current.has(t.id)) {
+        seenPendingIdsRef.current.add(t.id);
+        newlyArrived.push(t);
       }
     });
-    if (hasNew && soundEnabled) {
+    if (newlyArrived.length > 0 && soundEnabled) {
       playPosSuccessChime();
+      try {
+        if (
+          typeof window !== 'undefined' &&
+          'speechSynthesis' in window &&
+          typeof window.SpeechSynthesisUtterance === 'function'
+        ) {
+          const synth = window.speechSynthesis;
+          const firstTable =
+            newlyArrived.length === 1 ? String(newlyArrived[0]?.tableName || '').trim() : '';
+          const speechText =
+            firstTable && firstTable.toLowerCase() !== 'tại quầy'
+              ? `Có đơn mới, ${firstTable}`
+              : 'Có đơn mới';
+          const utterance = new window.SpeechSynthesisUtterance(speechText);
+          utterance.lang = 'vi-VN';
+          utterance.rate = 1;
+          const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+          const viVoice = voices.find((v) => /^vi(-|_|$)/i.test(String(v?.lang || '')));
+          if (viVoice) utterance.voice = viVoice;
+          synth.cancel?.();
+          synth.speak(utterance);
+        }
+      } catch {}
     }
   }, [kitchenTickets, soundEnabled]);
 
@@ -680,7 +702,7 @@ export default function KitchenPage({
                 Chưa có phiếu bếp / Bar nào phù hợp
               </div>
               <div className="text-[11px] font-light text-slate-900">
-                Bấm &ldquo;Gửi bếp&rdquo; tại quầy POS hoặc thanh toán đơn để tự động đẩy phiếu xuống màn hình bếp.
+                Thanh toán đơn tại quầy POS để tự động đẩy phiếu xuống màn hình bếp.
               </div>
             </div>
           ) : (

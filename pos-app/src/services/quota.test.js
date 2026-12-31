@@ -44,6 +44,9 @@ import {
   formatOwnerCode,
   resolveMemberDisplayCode,
   PLAN_LIMITS,
+  PLAN_PRICING,
+  MANAGEMENT_PORTAL_PERMS,
+  DEFAULT_ROLE_PERMISSIONS,
   USAGE_WARNING_THRESHOLD_PCT,
   EXPIRY_WARNING_DAYS,
   buildUsageMeters,
@@ -135,7 +138,13 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(canCreateOrder(1500, free, 10), false);
   });
 
-  it('enforces safe cost-control caps on go (29k), plus (69k), lifetime & pro (99k)', () => {
+  it('enforces safe cost-control caps on go (29k), plus (49k), lifetime & pro (99k)', () => {
+    assert.equal(PLAN_PRICING.free, 0);
+    assert.equal(PLAN_PRICING.go, 29000);
+    assert.equal(PLAN_PRICING.plus, 49000);
+    assert.equal(PLAN_PRICING.pro, 99000);
+    assert.match(PLAN_LIMITS.plus.label, /49k/);
+    assert.match(PLAN_LIMITS.starter.label, /49k/);
     const go = getEffectiveLimits('go', false);
     assert.equal(canCreateProduct(599, go), true);
     assert.equal(canCreateProduct(600, go), false);
@@ -490,16 +499,31 @@ describe('quota & POS calculation helpers', () => {
     // Pro: up to 40 total, 5 managers
     assert.equal(canAssignStaffLogin(withTwoMgrs, '', 'manager', PLAN_LIMITS.pro).ok, true);
 
-    // Custom role permissions & new Item 32 keys
+    // Custom role permissions & X.14 granular RBAC defaults
     assert.equal(hasPermission('owner', 'view_reports'), true);
     assert.equal(hasPermission('owner', 'manage_roles'), true);
+    assert.equal(hasPermission('owner', 'view_finance_reports'), true);
+    assert.equal(hasPermission('owner', 'manage_payroll'), true);
+    assert.equal(hasPermission('manager', 'view_dashboard'), true);
     assert.equal(hasPermission('manager', 'view_reports'), true);
+    assert.equal(hasPermission('manager', 'manage_hr'), true);
     assert.equal(hasPermission('manager', 'manage_bookings'), true);
+    assert.equal(hasPermission('manager', 'view_cashbook'), false);
+    assert.equal(hasPermission('manager', 'view_finance_reports'), false);
+    assert.equal(hasPermission('manager', 'manage_payroll'), false);
+    assert.equal(hasPermission('manager', 'view_cost'), false);
     assert.equal(hasPermission('manager', 'manage_roles'), false);
+    assert.equal(hasPermission('staff', 'view_dashboard'), false);
     assert.equal(hasPermission('staff', 'view_reports'), false);
     assert.equal(hasPermission('staff', 'manage_bookings'), true);
     assert.equal(hasPermission('staff', 'manage_inventory'), false);
     assert.equal(hasPermission('staff', 'manage_inventory', { staff: { manage_inventory: true } }), true);
+    assert.equal(hasPermission('kitchen', 'view_kitchen'), true);
+    assert.equal(hasPermission('kitchen', 'manage_pos'), false);
+    for (const mgmtKey of MANAGEMENT_PORTAL_PERMS) {
+      assert.equal(hasPermission('staff', mgmtKey), false, `staff default ${mgmtKey} must be false`);
+      assert.equal(hasPermission('kitchen', mgmtKey), false, `kitchen default ${mgmtKey} must be false`);
+    }
 
     // Device sessions: per-account concurrency (staff/manager 1 device, owner 3 on Free / 4 on Paid)
     const staffSessions = [
@@ -1458,7 +1482,7 @@ describe('M1b Foundation: Hybrid Industry + BusinessTypes Engine, Catalogs & Zer
 });
 
 describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RBAC', () => {
-  it('enforces exact Plus (69k) and Pro (99k) order, staff, manager, addon, and grandfathering boundaries', () => {
+  it('enforces exact Plus (49k) and Pro (99k) order, staff, manager, addon, and grandfathering boundaries', () => {
     const plus = getEffectiveLimits('plus', false);
     assert.equal(canCreateOrder(7999, plus, 9999), true);
     assert.equal(canCreateOrder(8000, plus, 899), false);
@@ -1666,13 +1690,23 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
     assert.equal(fin.totalIn, 300000);
     assert.equal(fin.netCashflow, 250000);
 
-    // hasPermission: expenses -> view_cashbook, shifts -> manage_hr, report_* -> view_reports
-    assert.equal(hasPermission('manager', 'view_cashbook'), true);
+    // hasPermission (X.14): manager allows operational reports & HR, blocks sensitive cashbook/finance/payroll by default
+    assert.equal(hasPermission('manager', 'view_cashbook'), false);
+    assert.equal(hasPermission('manager', 'view_finance_reports'), false);
+    assert.equal(hasPermission('manager', 'manage_payroll'), false);
+    assert.equal(hasPermission('manager', 'view_dashboard'), true);
     assert.equal(hasPermission('manager', 'manage_hr'), true);
     assert.equal(hasPermission('manager', 'view_reports'), true);
     assert.equal(hasPermission('staff', 'view_cashbook'), false);
+    assert.equal(hasPermission('staff', 'view_finance_reports'), false);
+    assert.equal(hasPermission('staff', 'manage_payroll'), false);
+    assert.equal(hasPermission('staff', 'view_dashboard'), false);
     assert.equal(hasPermission('staff', 'manage_hr'), false);
     assert.equal(hasPermission('staff', 'view_reports'), false);
+    assert.equal(DEFAULT_ROLE_PERMISSIONS.kitchen.view_kitchen, true);
+    assert.ok(MANAGEMENT_PORTAL_PERMS.includes('view_dashboard'));
+    assert.ok(MANAGEMENT_PORTAL_PERMS.includes('view_finance_reports'));
+    assert.ok(MANAGEMENT_PORTAL_PERMS.includes('manage_payroll'));
     assert.equal(
       hasPermission('ROL-100001', 'view_cashbook', { 'ROL-100001': { view_cashbook: true, manage_hr: false } }),
       true

@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { auth, db, googleProvider } from './firebase';
 import SideDrawer from './components/SideDrawer';
-import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, filterFreshSessions, formatUserIdentity, getEffectiveLimits, getLocationKind, getMonthKey, getPlanExpiryMeta, getTierDisplayName, hasPermission, hasTierFeature, isSessionFresh, loadNavPrefs, resolveEffectiveTier, resolveIndustryEntitlement, resolvePaperSizeForDocType, resolveWeekIsoInfo, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
+import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, filterFreshSessions, formatUserIdentity, getEffectiveLimits, getLocationKind, getMonthKey, getPlanExpiryMeta, getTierDisplayName, hasPermission, hasTierFeature, isSessionFresh, loadNavPrefs, MANAGEMENT_PORTAL_PERMS, resolveEffectiveTier, resolveIndustryEntitlement, resolvePaperSizeForDocType, resolveWeekIsoInfo, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
 import { getDefaultBusinessTypesForIndustry, getIndustryPreset, INDUSTRY_PRESETS, resolveIndustryPreset, resolveWorkspaceBusinessTypes } from './services/industryPresets';
 import { DEFAULT_CASHBOOK_CATEGORIES, DEFAULT_CUSTOMER_GROUPS, DEFAULT_LOYALTY_CONFIG, loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import {
@@ -316,9 +316,7 @@ export default function App() {
   const [renewalBannerDismissed, setRenewalBannerDismissed] = useState(false);
   const [appPosExitPwdOpen, setAppPosExitPwdOpen] = useState(false);
   const pendingAppPosExitRef = useRef(null);
-  const [posLockMode, setPosLockMode] = useState(() =>
-    getPosLockModeStorage(readCachedLastWsId() || 'demo')
-  );
+  const [posLockMode, setPosLockMode] = useState(false);
   const [posUnlocked, setPosUnlocked] = useState(false);
   const [passcodeModalOpen, setPasscodeModalOpen] = useState(false);
   const [passcodeModalMode, setPasscodeModalMode] = useState('verify');
@@ -327,6 +325,10 @@ export default function App() {
   const [initialUpgradePlan, setInitialUpgradePlan] = useState(() => {
     if (typeof window === 'undefined') return '';
     try {
+      const persistedRole = localStorage.getItem('fdl_pos_role_mode') || '';
+      if (persistedRole === 'staff' || persistedRole === 'kitchen') {
+        return '';
+      }
       const up = new URLSearchParams(window.location.search).get('upgrade') || '';
       return /^(go|plus|pro|addon_branch|addon_warehouse|addon_staff)(_3month|_6month|_yearly)?$/i.test(up.trim())
         ? up.trim().toLowerCase()
@@ -338,8 +340,11 @@ export default function App() {
   const [tab, setTab] = useState(() => {
     if (typeof window !== 'undefined') {
       try {
-        const cachedWs = readCachedLastWsId();
-        if (getPosLockModeStorage(cachedWs || 'demo')) {
+        const persistedRole = localStorage.getItem('fdl_pos_role_mode') || '';
+        if (persistedRole === 'kitchen') {
+          return 'kitchen';
+        }
+        if (persistedRole === 'staff') {
           return 'pos';
         }
         if (sessionStorage.getItem('fdl_post_login_portal') === 'pos') {
@@ -392,7 +397,6 @@ export default function App() {
   const [settingsNavSeq, setSettingsNavSeq] = useState(0);
   const [chatCenterInitialTab, setChatCenterInitialTab] = useState('assistant');
   const [chatCenterNavSeq, setChatCenterNavSeq] = useState(0);
-  const [posPasscodeHintOpen, setPosPasscodeHintOpen] = useState(false);
   const [hrRouteIntent, setHrRouteIntent] = useState(null);
   const [ordersPreset, setOrdersPreset] = useState('all');
   const [bookingsPreset, setBookingsPreset] = useState('all');
@@ -671,7 +675,7 @@ export default function App() {
   }, [wsId]);
 
   useEffect(() => {
-    if (tab && !['pos', 'settings', 'account'].includes(tab)) {
+    if (tab && !['pos', 'kitchen', 'settings', 'account'].includes(tab)) {
       setLastManagementTab(tab);
     }
   }, [tab]);
@@ -2777,17 +2781,21 @@ export default function App() {
   useEffect(() => {
     if (workspace?.rolePermissions) {
       setRolePermissions({
+        ...(workspace.rolePermissions || {}),
         manager: { ...DEFAULT_ROLE_PERMISSIONS.manager, ...(workspace.rolePermissions.manager || {}) },
         staff: { ...DEFAULT_ROLE_PERMISSIONS.staff, ...(workspace.rolePermissions.staff || {}) },
+        kitchen: { ...DEFAULT_ROLE_PERMISSIONS.kitchen, ...(workspace.rolePermissions.kitchen || {}) },
       });
       return;
     }
     try {
       const saved = JSON.parse(localStorage.getItem(`fdl_role_perms_${wsId || 'demo'}`) || 'null');
-      if (saved && (saved.manager || saved.staff)) {
+      if (saved && (saved.manager || saved.staff || saved.kitchen)) {
         setRolePermissions({
+          ...(saved || {}),
           manager: { ...DEFAULT_ROLE_PERMISSIONS.manager, ...(saved.manager || {}) },
           staff: { ...DEFAULT_ROLE_PERMISSIONS.staff, ...(saved.staff || {}) },
+          kitchen: { ...DEFAULT_ROLE_PERMISSIONS.kitchen, ...(saved.kitchen || {}) },
         });
       }
     } catch {}
@@ -2809,8 +2817,12 @@ export default function App() {
           signOut(auth).catch(() => {});
           return;
         }
-        const nextRole = d.role === 'manager' ? 'manager' : 'staff';
+        const isKitchenPortal = d.systemRoleId === 'kitchen' || d.defaultPortal === 'kitchen';
+        const nextRole = isKitchenPortal ? 'kitchen' : d.role === 'manager' ? 'manager' : 'staff';
         setRoleMode(nextRole);
+        try {
+          localStorage.setItem('fdl_pos_role_mode', nextRole);
+        } catch {}
         setStaffSession((prev) => (prev ? { ...prev, ...d } : prev));
       },
       () => {}
@@ -3010,7 +3022,18 @@ export default function App() {
     []
   );
 
+  const canEnterManagement = useMemo(
+    () =>
+      roleMode === 'owner' ||
+      (roleMode !== 'kitchen' &&
+        MANAGEMENT_PORTAL_PERMS.some((k) => hasPermission(roleMode, k, rolePermissions))),
+    [roleMode, rolePermissions]
+  );
+
   const resolveManagementExitTab = (preferredTab) => {
+    if (!canEnterManagement) {
+      return roleMode === 'kitchen' ? 'kitchen' : 'pos';
+    }
     const ctx = {
       hiddenNavSet,
       preset,
@@ -3022,10 +3045,10 @@ export default function App() {
       hybridMode: true,
       enableKitchenFlow,
     };
-    if (preferredTab && !['pos', 'settings', 'account'].includes(preferredTab) && canAccessNavTab(preferredTab, ctx)) {
+    if (preferredTab && !['pos', 'kitchen', 'settings', 'account'].includes(preferredTab) && canAccessNavTab(preferredTab, ctx)) {
       return preferredTab;
     }
-    return managementPriorityTabs.find((id) => canAccessNavTab(id, ctx)) || 'pos';
+    return managementPriorityTabs.find((id) => id !== 'kitchen' && canAccessNavTab(id, ctx)) || 'pos';
   };
 
   useEffect(() => {
@@ -3035,6 +3058,10 @@ export default function App() {
       return;
     }
     if (tab === 'account' && user) return;
+    if (!canEnterManagement) {
+      if (tab !== 'pos') setTab('pos');
+      return;
+    }
     const ctx = {
       hiddenNavSet,
       preset,
@@ -3052,7 +3079,7 @@ export default function App() {
     if (firstAllowed !== tab) {
       setTab(firstAllowed);
     }
-  }, [tab, user, roleMode, rolePermissions, hiddenNavSet, preset, industryId, businessTypes, navPrefs, managementPriorityTabs]);
+  }, [tab, user, roleMode, canEnterManagement, rolePermissions, hiddenNavSet, preset, industryId, businessTypes, navPrefs, managementPriorityTabs, enableKitchenFlow]);
 
   useEffect(() => {
     if (!user?.uid) return undefined;
@@ -3403,7 +3430,18 @@ export default function App() {
 
   useEffect(() => {
     const scope = wsId || readCachedLastWsId() || 'demo';
-    setPosLockMode(getPosLockModeStorage(scope));
+    const nextLocked = Boolean(
+      managerPasscodeHash && effectiveSecurityConfig?.posLockEnabled === true
+    );
+    setPosLockMode(nextLocked);
+    setPosLockModeStorage(scope, nextLocked);
+    if (!nextLocked) {
+      setPosUnlocked(false);
+      setPasscodeModalOpen(false);
+    }
+  }, [wsId, managerPasscodeHash, effectiveSecurityConfig?.posLockEnabled]);
+
+  useEffect(() => {
     processedAutoPrintIdsRef.current.clear();
   }, [wsId]);
 
@@ -3412,17 +3450,29 @@ export default function App() {
     const onPosLockChanged = (ev) => {
       const activeScope = wsId || readCachedLastWsId() || 'demo';
       if (ev?.detail?.wsId && activeScope && ev.detail.wsId !== activeScope) return;
-      setPosLockMode(getPosLockModeStorage(activeScope));
-      if (ev?.detail?.enabled === false) {
-        setPosUnlocked(false);
+      if (typeof ev?.detail?.enabled === 'boolean') {
+        setPosLockMode(Boolean(ev.detail.enabled && managerPasscodeHash));
+        if (!ev.detail.enabled) setPosUnlocked(false);
+      } else {
+        setPosLockMode(Boolean(managerPasscodeHash && effectiveSecurityConfig?.posLockEnabled === true));
       }
     };
     window.addEventListener('fdl:pos-lock-changed', onPosLockChanged);
     return () => window.removeEventListener('fdl:pos-lock-changed', onPosLockChanged);
-  }, [wsId]);
+  }, [wsId, managerPasscodeHash, effectiveSecurityConfig?.posLockEnabled]);
 
+  const postLoginRedirectedRef = useRef('');
   useEffect(() => {
-    if (!user || isDemoMode || !wsId || !syncedFlags.workspace) return;
+    if (!user?.uid || isDemoMode || !wsId || !syncedFlags.workspace) {
+      if (!user?.uid) {
+        postLoginRedirectedRef.current = '';
+      }
+      return;
+    }
+    const hydrationKey = `${user.uid}:${wsId}`;
+    if (postLoginRedirectedRef.current === hydrationKey) return;
+    postLoginRedirectedRef.current = hydrationKey;
+
     let portalTarget = '';
     try {
       portalTarget = sessionStorage.getItem('fdl_post_login_portal') || '';
@@ -3438,19 +3488,21 @@ export default function App() {
       setTab('pos');
       return;
     }
-    if (portalTarget === 'pos' || managerPasscodeHash) {
+    const lockEnabled = Boolean(
+      managerPasscodeHash && effectiveSecurityConfig?.posLockEnabled === true
+    );
+    if (portalTarget === 'pos' || lockEnabled) {
       setTab('pos');
-      if (managerPasscodeHash) {
-        setPosLockModeStorage(wsId, true);
+      if (lockEnabled) {
         setPosLockMode(true);
         setPosUnlocked(false);
       }
     }
-  }, [user, isDemoMode, wsId, syncedFlags.workspace, roleMode, managerPasscodeHash]);
+  }, [user, isDemoMode, wsId, syncedFlags.workspace, roleMode, managerPasscodeHash, effectiveSecurityConfig?.posLockEnabled]);
 
   useEffect(() => {
     if (!isWorkspaceShellActive) return;
-    if (isPosLocked && tab !== 'pos') {
+    if (isPosLocked && tab !== 'pos' && tab !== 'kitchen' && tab !== 'account') {
       setTab('pos');
     }
   }, [isWorkspaceShellActive, isPosLocked, tab]);
@@ -3796,43 +3848,6 @@ export default function App() {
       setWeeklyFeedbackSubmitting(false);
     }
   };
-
-  useEffect(() => {
-    if (
-      !isWorkspaceShellActive ||
-      showOnboarding ||
-      !isWorkspaceHydrated ||
-      !user?.uid ||
-      isDemoMode ||
-      !wsId ||
-      roleMode !== 'owner' ||
-      staffSession ||
-      tab !== 'pos' ||
-      Boolean(managerPasscodeHash)
-    ) {
-      if (tab !== 'pos' || Boolean(managerPasscodeHash)) {
-        setPosPasscodeHintOpen(false);
-      }
-      return;
-    }
-    try {
-      if (localStorage.getItem(`fdl_pos_passcode_hint_seen_${wsId}`)) {
-        return;
-      }
-    } catch {}
-    setPosPasscodeHintOpen(true);
-  }, [
-    isWorkspaceShellActive,
-    showOnboarding,
-    isWorkspaceHydrated,
-    user?.uid,
-    isDemoMode,
-    wsId,
-    roleMode,
-    staffSession,
-    tab,
-    managerPasscodeHash,
-  ]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
@@ -4429,23 +4444,14 @@ export default function App() {
       fn();
       return;
     }
-    if (isPosLocked) {
-      if (tab !== 'pos') setTab('pos');
-      pendingPasscodeActionRef.current = fn;
-      setPasscodeModalMode('verify');
-      setPasscodeModalOpen(true);
+    if (resolvedTarget === 'account' || resolvedTarget === 'kitchen') {
+      fn();
       return;
     }
-    if (
-      tab === 'pos' &&
-      !managerPasscodeHash &&
-      roleMode === 'owner' &&
-      !staffSession &&
-      user &&
-      !isDemoMode
-    ) {
+    const currentlyOnPosOrKitchen = tab === 'pos' || tab === 'kitchen';
+    if (isPosLocked && currentlyOnPosOrKitchen) {
       pendingPasscodeActionRef.current = fn;
-      setPasscodeModalMode('setup');
+      setPasscodeModalMode('verify');
       setPasscodeModalOpen(true);
       return;
     }
@@ -4870,7 +4876,7 @@ export default function App() {
               user={user}
               resolvedShopName={resolvedShopName}
               roleMode={roleMode}
-              canEnterManagement={canAccessNavTab('dashboard', { hiddenNavSet, preset, industryId, businessTypes, navPrefs, roleMode, rolePermissions, hybridMode: true })}
+              canEnterManagement={canEnterManagement}
               onSaveSubdoc={handleSaveSubdoc}
               onDeleteSubdoc={handleDeleteSubdoc}
               onGoPos={() => {
@@ -5164,7 +5170,7 @@ export default function App() {
                   </div>
                   <div className="space-y-1.5">
                     <h2 className="text-sm font-semibold font-heading text-slate-900">
-                      Đăng nhập để quản lý Hồ sơ &amp; Xác thực Gmail
+                      Đăng nhập để quản lý Hồ sơ cá nhân
                     </h2>
                     <p className="text-xs font-light text-slate-900 leading-relaxed">
                       Bạn đang ở chế độ Dùng thử nhanh. Hãy đăng nhập hoặc tạo tài khoản để lưu dữ liệu cửa hàng lên đám mây, liên kết Gmail và quản lý thiết bị đăng nhập.
@@ -6701,7 +6707,7 @@ export default function App() {
               setSettingsInitialTab('profile');
               setSettingsNavSeq((n) => n + 1);
               setTab('settings');
-              showGlobalToast('Đăng nhập tài khoản để dùng trang Hồ sơ cá nhân & Xác thực Gmail', 'info');
+              showGlobalToast('Đăng nhập tài khoản để dùng trang Hồ sơ cá nhân', 'info');
               setAssistantOpen(false);
               return;
             }
@@ -6742,7 +6748,7 @@ export default function App() {
               setSettingsInitialTab('profile');
               setSettingsNavSeq((n) => n + 1);
               setTab('settings');
-              showGlobalToast('Đăng nhập tài khoản để dùng trang Hồ sơ cá nhân & Xác thực Gmail', 'info');
+              showGlobalToast('Đăng nhập tài khoản để dùng trang Hồ sơ cá nhân', 'info');
               return;
             }
             if (targetTab === 'settings') {
@@ -6787,11 +6793,7 @@ export default function App() {
             ...(effectiveSecurityConfig || {}),
             managerPasscodeHash: newHash,
           };
-          handleUpdateSecurityConfig(nextCfg, 'Thiết lập Passcode Quản lý 6 số');
-          if (wsId) {
-            setPosLockModeStorage(wsId, true);
-            setPosLockMode(true);
-          }
+          handleUpdateSecurityConfig(nextCfg, 'Đặt lại Passcode Quản lý 6 số');
         }}
       />
 
@@ -6843,84 +6845,6 @@ export default function App() {
           }).catch(() => {});
         }}
       />
-
-      {posPasscodeHintOpen &&
-        tab === 'pos' &&
-        !managerPasscodeHash &&
-        roleMode === 'owner' &&
-        Boolean(user?.uid) &&
-        !isDemoMode && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed bottom-16 right-4 z-40 w-[calc(100vw-2rem)] max-w-sm rounded-xl border border-slate-200 bg-white shadow-xl p-4 space-y-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="space-y-1 min-w-0">
-                <div className="text-xs font-semibold text-slate-900">
-                  Bảo mật Quầy POS: Thiết lập Mật khẩu 6 số
-                </div>
-                <p className="text-[11px] font-light text-slate-900 leading-relaxed">
-                  Đặt mã khóa 6 số để nhân viên bán hàng không bấm nhầm sang màn Quản lý &amp; Báo cáo.
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng gợi ý mật khẩu POS"
-                onClick={() => {
-                  try {
-                    if (wsId) localStorage.setItem(`fdl_pos_passcode_hint_seen_${wsId}`, '1');
-                  } catch {}
-                  setPosPasscodeHintOpen(false);
-                }}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 transition"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    if (wsId) localStorage.setItem(`fdl_pos_passcode_hint_seen_${wsId}`, '1');
-                  } catch {}
-                  setPosPasscodeHintOpen(false);
-                }}
-                className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition"
-              >
-                Để sau
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    if (wsId) localStorage.setItem(`fdl_pos_passcode_hint_seen_${wsId}`, '1');
-                  } catch {}
-                  setPosPasscodeHintOpen(false);
-                  guardNavigation(
-                    'settings',
-                    () => {
-                      setSettingsInitialTab('security');
-                      setSettingsNavSeq((n) => n + 1);
-                      setTab('settings');
-                      if (typeof window !== 'undefined') {
-                        setTimeout(() => {
-                          const el = document.getElementById('sec-sec-pos-lock');
-                          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }, 180);
-                      }
-                    },
-                    { skipLegacyPwd: true }
-                  );
-                }}
-                className="h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition"
-              >
-                Thiết lập ngay
-              </button>
-            </div>
-          </div>
-        )}
 
       {globalToast?.text && (
         <div

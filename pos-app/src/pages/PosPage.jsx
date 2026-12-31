@@ -9,7 +9,6 @@ import {
   Search,
   X,
   LayoutGrid,
-  List,
   FileText,
   Truck,
   HelpCircle,
@@ -23,7 +22,6 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronLeft,
-  ChevronRight,
   LogOut,
   User,
   PhoneCall,
@@ -46,13 +44,13 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import SpotlightTour from '../components/SpotlightTour';
 import PasswordConfirmDialog from '../components/PasswordConfirmDialog';
 import AddressPicker2Level, { composeFullAddress } from '../components/AddressPicker2Level';
-import { canAccessNavTab, PERM_BY_TAB } from '../components/SidebarNav';
 import { isDateLocked } from '../services/auditLog';
 import {
   buildKitchenTicketPayload,
   mergeOrderTables,
   splitOrderTableItems,
 } from '../services/kitchenTickets';
+import * as quotaModule from '../services/quota';
 import {
   buildVietQrUrl,
   calculateCartTotals,
@@ -67,7 +65,6 @@ import {
   loadPromotions,
   matchesInitials,
   normalizeVietQrName,
-  PERMISSION_DEFINITIONS,
 } from '../services/quota';
 import {
   CONTRACT_PROGRESS_STAGES,
@@ -94,7 +91,12 @@ import {
   validateOrderPayloadSize,
 } from '../services/posStore';
 import { resolvePosDefaultCarrierLabel } from '../services/shippingExcel';
-import { ECOM_CHANNELS, resolveIndustryPosFeatures } from '../services/industryPresets';
+import {
+  ECOM_CHANNELS,
+  getServiceSpotLabels,
+  isSpaBeautyIndustry,
+  resolveIndustryPosFeatures,
+} from '../services/industryPresets';
 import { getProductVisual, getShopTheme } from '../services/shopTheme';
 import { translateAppError } from '../services/errorMessages';
 import {
@@ -477,7 +479,7 @@ export default function PosPage({
   const [selectedCat, setSelectedCat] = useState('Tất cả');
   const [localQuery, setLocalQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
-  const [viewMode, setViewMode] = useState('grid');
+  const viewMode = 'grid';
   const isRentalStudio = useMemo(() => isRentalStudioIndustry(preset), [preset]);
   const rentalAvailability = useMemo(
     () => computeRentalAvailability(products, orders),
@@ -520,6 +522,19 @@ export default function PosPage({
     () => resolveIndustryPosFeatures(preset, workspace),
     [preset, workspace]
   );
+  const isSpa = useMemo(
+    () => isSpaBeautyIndustry(preset || workspace?.industryId || workspace?.industry),
+    [preset, workspace?.industryId, workspace?.industry]
+  );
+  const spotLabels = useMemo(() => getServiceSpotLabels(preset), [preset]);
+  const showKitchenBarUi = Boolean(enableKitchenFlow && !isSpa);
+  const showSpotMapStrip =
+    showKitchenBarUi ||
+    Boolean(
+      isSpa &&
+        (posFeatures.enableSpotMap ||
+          (Array.isArray(workspace?.tableAreas) && workspace.tableAreas.length > 0))
+    );
 
   // Inline "Tài khoản của tôi" SideDrawer (VIII.2 — stay in POS without passcode)
   const [inlineAccountOpen, setInlineAccountOpen] = useState(false);
@@ -529,10 +544,6 @@ export default function PosPage({
   const [acctProfileSaving, setAcctProfileSaving] = useState(false);
   const [acctProfileError, setAcctProfileError] = useState('');
   const [acctProfileSuccess, setAcctProfileSuccess] = useState('');
-  const [acctEmailVerifyBusy, setAcctEmailVerifyBusy] = useState(false);
-  const [acctEmailCheckBusy, setAcctEmailCheckBusy] = useState(false);
-  const [acctEmailVerifyMsg, setAcctEmailVerifyMsg] = useState('');
-  const [acctEmailVerifyErr, setAcctEmailVerifyErr] = useState('');
   const [acctCurrentPwd, setAcctCurrentPwd] = useState('');
   const [acctNewPwd, setAcctNewPwd] = useState('');
   const [acctConfirmPwd, setAcctConfirmPwd] = useState('');
@@ -557,6 +568,24 @@ export default function PosPage({
         }))
         .filter((a) => a.tables.length > 0);
     }
+    if (isSpa) {
+      return [
+        {
+          id: 'default-spa-area',
+          name: 'Khu vực phòng / giường',
+          tables: [
+            'Giường 01',
+            'Giường 02',
+            'Giường 03',
+            'Giường 04',
+            'Giường 05',
+            'Giường 06',
+            'Giường 07',
+            'Giường 08',
+          ],
+        },
+      ];
+    }
     return [
       {
         id: 'default-area',
@@ -577,15 +606,15 @@ export default function PosPage({
         ],
       },
     ];
-  }, [workspace?.tableAreas]);
+  }, [workspace?.tableAreas, isSpa]);
 
   const TABLE_PRESETS = useMemo(() => {
-    const set = new Set(['Mang về']);
+    const set = new Set([spotLabels.takeawayLabel]);
     tableAreasList.forEach((a) => {
       a.tables.forEach((t) => set.add(t));
     });
     return Array.from(set);
-  }, [tableAreasList]);
+  }, [tableAreasList, spotLabels.takeawayLabel]);
   const [customTableEditing, setCustomTableEditing] = useState(false);
   const [tableMapDrawerOpen, setTableMapDrawerOpen] = useState(false);
   const [tableDrawerOpen, setTableDrawerOpen] = useState(false);
@@ -596,7 +625,6 @@ export default function PosPage({
   const [mergeTargetId, setMergeTargetId] = useState('');
   const [mergeSourceIds, setMergeSourceIds] = useState([]);
   const [confirmMergeOpen, setConfirmMergeOpen] = useState(false);
-  const [sendingKitchen, setSendingKitchen] = useState(false);
 
   const activePendingKitchenCount = useMemo(
     () =>
@@ -718,9 +746,11 @@ export default function PosPage({
   const [lastOrder, setLastOrder] = useState(null);
   const [lastOrderDocType, setLastOrderDocType] = useState('');
   const [lastOrderAutoPrint, setLastOrderAutoPrint] = useState(false);
+  const [queuedKitchenPrint, setQueuedKitchenPrint] = useState(null);
   const handleReprint = (order, docType) => {
     if (!order) return;
     setOldOrdersOpen(false);
+    setQueuedKitchenPrint(null);
     const reprintHandler =
       typeof onReprintOrder === 'function'
         ? onReprintOrder
@@ -839,17 +869,26 @@ export default function PosPage({
 
   const canEnterManagement = useMemo(() => {
     if (roleMode === 'owner') return true;
-    const gatedTabs = Object.keys(PERM_BY_TAB).filter(
-      (t) => t !== 'pos' && PERM_BY_TAB[t] !== 'always'
-    );
-    const hasGatedTab = gatedTabs.some((t) =>
-      canAccessNavTab(t, { preset, roleMode, rolePermissions })
-    );
-    const hasAnyPerm = PERMISSION_DEFINITIONS.some((p) =>
-      hasPermission(roleMode, p.key, rolePermissions)
-    );
-    return hasGatedTab || hasAnyPerm;
-  }, [roleMode, rolePermissions, preset]);
+    if (roleMode === 'kitchen') return false;
+    const mgmtPerms =
+      Array.isArray(quotaModule?.MANAGEMENT_PORTAL_PERMS) &&
+      quotaModule.MANAGEMENT_PORTAL_PERMS.length > 0
+        ? quotaModule.MANAGEMENT_PORTAL_PERMS
+        : [
+            'view_dashboard',
+            'edit_orders',
+            'manage_promotions',
+            'manage_inventory',
+            'view_cost',
+            'view_cashbook',
+            'view_reports',
+            'view_finance_reports',
+            'manage_hr',
+            'manage_payroll',
+            'manage_roles',
+          ];
+    return mgmtPerms.some((k) => hasPermission(roleMode, k, rolePermissions));
+  }, [roleMode, rolePermissions]);
 
   const roleLabel =
     roleMode === 'owner'
@@ -907,36 +946,6 @@ export default function PosPage({
     });
     return set;
   }, [productCategories]);
-
-  const resolvedEmailStatus = useMemo(() => {
-    if (linkedEmailStatus && typeof linkedEmailStatus === 'object') {
-      return linkedEmailStatus;
-    }
-    const rawEmail = String(user?.email || '').trim();
-    const isSyntheticPhone = /@phone\.filedilam\.vn$/i.test(rawEmail);
-    if (!isSyntheticPhone && rawEmail) {
-      return {
-        email: rawEmail,
-        verified: Boolean(user?.emailVerified),
-        isSyntheticPhone: false,
-        source: 'firebase',
-      };
-    }
-    const linked = String(
-      workspace?.ownerProfile?.linkedEmail || staffSession?.linkedEmail || ''
-    ).trim();
-    const verified = Boolean(
-      linked &&
-        workspace?.ownerProfile?.linkedEmailVerified &&
-        workspace?.ownerProfile?.linkedEmailVerifiedFor === linked
-    );
-    return {
-      email: linked,
-      verified,
-      isSyntheticPhone,
-      source: linked ? 'linked' : 'none',
-    };
-  }, [linkedEmailStatus, user, workspace, staffSession]);
 
   const filteredOldOrders = useMemo(() => {
     const base = filterByPeriod(orders || [], oldOrderPeriod === 'today' ? 'today' : '7d');
@@ -2148,8 +2157,6 @@ export default function PosPage({
     setAcctLinkedEmail(String(initLinked || ''));
     setAcctProfileError('');
     setAcctProfileSuccess('');
-    setAcctEmailVerifyErr('');
-    setAcctEmailVerifyMsg('');
     setAcctCurrentPwd('');
     setAcctNewPwd('');
     setAcctConfirmPwd('');
@@ -2309,94 +2316,6 @@ export default function PosPage({
       onToast?.(msg, 'error');
     } finally {
       setAcctPwdSaving(false);
-    }
-  };
-
-  const handleInlineSendEmailVerify = async () => {
-    setAcctEmailVerifyErr('');
-    setAcctEmailVerifyMsg('');
-    if (!user || !auth.currentUser) return;
-    if (!isPhoneAuthAccount) {
-      setAcctEmailVerifyBusy(true);
-      try {
-        const fbAuth = await import('firebase/auth');
-        await fbAuth.sendEmailVerification(auth.currentUser);
-        setAcctEmailVerifyMsg(
-          `Đã gửi email xác thực tới ${auth.currentUser.email}. Vui lòng mở hộp thư và bấm vào liên kết xác nhận.`
-        );
-      } catch (err) {
-        setAcctEmailVerifyErr(translateAppError(err, 'Không thể gửi email xác thực lúc này.'));
-      } finally {
-        setAcctEmailVerifyBusy(false);
-      }
-      return;
-    }
-    const targetEmail = acctLinkedEmail.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail) || /@phone\.filedilam\.vn$/i.test(targetEmail)) {
-      setAcctEmailVerifyErr('Vui lòng nhập Gmail thật hợp lệ trước khi gửi xác thực.');
-      return;
-    }
-    setAcctEmailVerifyBusy(true);
-    try {
-      const token = await auth.currentUser.getIdToken();
-      await fetch('/api/webapp/account-profile', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          wsId,
-          displayName: acctDisplayName.trim() || displayName,
-          phone: acctPhone.trim(),
-          linkedEmail: targetEmail,
-        }),
-      });
-      const resp = await fetch('/api/webapp/send-email-verification', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ email: targetEmail, workspaceId: wsId }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || data.ok === false) {
-        setAcctEmailVerifyErr(
-          translateAppError(
-            { code: data?.error, message: data?.message, status: resp.status },
-            'Không thể gửi email xác thực lúc này.'
-          )
-        );
-        return;
-      }
-      setAcctEmailVerifyMsg(
-        `Đã gửi email xác thực tới ${data.maskedEmail || targetEmail}. Vui lòng mở hộp thư để xác nhận.`
-      );
-    } catch {
-      setAcctEmailVerifyErr('Lỗi kết nối máy chủ. Không thể gửi email xác thực.');
-    } finally {
-      setAcctEmailVerifyBusy(false);
-    }
-  };
-
-  const handleInlineCheckEmailVerify = async () => {
-    setAcctEmailVerifyErr('');
-    setAcctEmailVerifyMsg('');
-    if (!user || !auth.currentUser) return;
-    setAcctEmailCheckBusy(true);
-    try {
-      if (!isPhoneAuthAccount) {
-        await auth.currentUser.reload();
-      }
-      if (typeof onRefreshEmailStatus === 'function') {
-        await onRefreshEmailStatus();
-      }
-      setAcctEmailVerifyMsg('Đã kiểm tra trạng thái xác thực Email.');
-    } catch {
-      setAcctEmailVerifyErr('Không thể kiểm tra trạng thái xác thực lúc này.');
-    } finally {
-      setAcctEmailCheckBusy(false);
     }
   };
 
@@ -2597,45 +2516,6 @@ export default function PosPage({
           }
         : {}),
     });
-  };
-
-  const handleSendToKitchen = async ({ openPreview = true } = {}) => {
-    if (!enableKitchenFlow || !cart.length || sendingKitchen) return;
-    setSendingKitchen(true);
-    try {
-      const existingTicket = activeInvoice.kitchenTicketId
-        ? (kitchenTickets || []).find((t) => t && t.id === activeInvoice.kitchenTicketId)
-        : null;
-      const ticketPayload = buildKitchenTicketPayload({
-        invoice: activeInvoice,
-        tableName: activeInvoice.tableName || activeInvoice.label || 'Tại quầy',
-        cashierName: user?.displayName || activeShift?.staffName || 'Thu ngân',
-        ticketId: activeInvoice.kitchenTicketId || '',
-        existingItems: existingTicket?.items || [],
-        existingStatus:
-          existingTicket?.status && existingTicket.status !== 'served' && existingTicket.status !== 'cancelled'
-            ? existingTicket.status
-            : 'pending',
-      });
-      await onSaveSubdoc?.('kitchen_tickets', ticketPayload);
-      updateActiveInvoice({
-        kitchenTicketId: ticketPayload.id,
-        sentToKitchen: true,
-      });
-      if (workspace?.notificationSettings?.posPaymentSound !== false) {
-        playPosSuccessChime();
-      }
-      showPosToast(`Đã gửi phiếu bếp ${ticketPayload.id} (${ticketPayload.tableName}).`, 3200);
-      if (openPreview) {
-        setLastOrderAutoPrint(false);
-        setLastOrderDocType('kitchen_ticket');
-        setLastOrder(ticketPayload);
-      }
-    } catch (err) {
-      showPosToast(translateAppError(err, 'Không thể gửi phiếu bếp. Vui lòng thử lại.'), 4000);
-    } finally {
-      setSendingKitchen(false);
-    }
   };
 
   const openTableDrawer = (defaultMode = 'split') => {
@@ -3791,8 +3671,9 @@ export default function PosPage({
       });
 
       setVietqrPaidNotice(null);
+      setQueuedKitchenPrint(null);
 
-      if (enableKitchenFlow) {
+      if (showKitchenBarUi) {
         if (activeInvoice.kitchenTicketId) {
           const existingTicket = (kitchenTickets || []).find(
             (t) => t && t.id === activeInvoice.kitchenTicketId
@@ -3813,9 +3694,9 @@ export default function PosPage({
           });
           if (autoTicket.items.length > 0) {
             onSaveSubdoc?.('kitchen_tickets', autoTicket)?.catch?.(() => {});
-            setLastOrderDocType('kitchen_ticket');
-            setLastOrderAutoPrint(true);
-            setLastOrder(autoTicket);
+            if (workspace?.kitchenAutoPrintOnCheckout !== false) {
+              setQueuedKitchenPrint(autoTicket);
+            }
           }
         }
       }
@@ -5503,13 +5384,63 @@ export default function PosPage({
     </div>
   );
 
+  const renderHoldOrderTabs = () => (
+    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 flex-1" data-tour="pos-hold">
+      {invoices.map((inv) => {
+        const active = inv.id === activeInvoice.id;
+        const qtySum = (inv.cart || []).reduce((s, it) => s + it.qty, 0);
+        return (
+          <div
+            key={inv.id}
+            className={`h-7 rounded-md border inline-flex items-center text-xs font-medium transition shrink-0 ${
+              active
+                ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setActiveInvoiceId(inv.id)}
+              className="h-full px-2 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <span>{inv.tableName ? inv.tableName : inv.label}</span>
+              {qtySum > 0 && (
+                <span className="px-1 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] leading-none tabular-nums">
+                  {qtySum}
+                </span>
+              )}
+            </button>
+            {invoices.length > 1 && (
+              <button
+                type="button"
+                onClick={() => handleCloseInvoiceTab(inv.id)}
+                aria-label={`Đóng ${inv.label}`}
+                className="pr-1.5 text-slate-500 hover:text-rose-600"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <button
+        type="button"
+        onClick={handleAddInvoiceTab}
+        className="h-7 px-2 rounded-md border border-dashed border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+      >
+        <Plus className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
+        <span>Thêm đơn</span>
+      </button>
+    </div>
+  );
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* SINGLE POS HEADER (h-11) */}
       <header className="h-11 border-b border-slate-200 bg-white px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0">
-        {/* Left: Tìm hàng hóa (F3) + Multi-order Hold Tabs */}
-        <div className="flex items-center gap-2 min-w-0 flex-1 sm:overflow-x-auto no-scrollbar">
-          <div className="relative flex-1 min-w-0 max-w-xs sm:flex-none sm:w-68 sm:shrink-0">
+        {/* Left: Tìm hàng hóa (F3) + Danh mục + Bảng giá */}
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="relative flex-1 min-w-0 max-w-xs sm:flex-none sm:w-56 lg:w-64 sm:shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
@@ -5580,54 +5511,31 @@ export default function PosPage({
             )}
           </div>
 
-          {/* Multi-order Hold Tabs (Desktop/Tablet inline in header) */}
-          <div className="hidden sm:flex items-center gap-1 shrink-0" data-tour="pos-hold">
-            {invoices.map((inv) => {
-              const active = inv.id === activeInvoice.id;
-              const qtySum = (inv.cart || []).reduce((s, it) => s + it.qty, 0);
-              return (
-                <div
-                  key={inv.id}
-                  className={`h-8 rounded-lg border inline-flex items-center text-xs font-medium transition shrink-0 ${
-                    active
-                      ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setActiveInvoiceId(inv.id)}
-                    className="h-full px-2.5 inline-flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <span>{inv.tableName ? inv.tableName : inv.label}</span>
-                    {qtySum > 0 && (
-                      <span className="px-1 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] leading-none tabular-nums">
-                        {qtySum}
-                      </span>
-                    )}
-                  </button>
-                  {invoices.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleCloseInvoiceTab(inv.id)}
-                      aria-label={`Đóng ${inv.label}`}
-                      className="pr-1.5 text-slate-500 hover:text-rose-600"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-            <button
-              type="button"
-              onClick={handleAddInvoiceTab}
-              className="h-8 px-2.5 rounded-lg border border-dashed border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5 text-[var(--fdl-primary)]" />
-              <span className="hidden sm:inline">Thêm đơn</span>
-            </button>
-          </div>
+          {posMode === 'standard' && (
+            <div className="hidden lg:block shrink-0">
+              <FilterDropdown
+                label="Danh mục"
+                value={selectedCat}
+                onChange={setSelectedCat}
+                options={categories.map((c) => ({ value: c, label: c }))}
+                widthClass="w-36 min-w-[128px] max-w-[160px]"
+              />
+            </div>
+          )}
+          {resolvedPriceBooks.length > 0 && (
+            <div className="hidden sm:block shrink-0">
+              <FilterDropdown
+                label="Bảng giá"
+                value={activePriceBookId || 'all'}
+                onChange={(val) => updateActiveInvoice({ priceBookId: val === 'all' ? '' : val })}
+                options={[
+                  { value: 'all', label: 'Bảng giá mặc định' },
+                  ...resolvedPriceBooks.map((pb) => ({ value: pb.id, label: pb.name })),
+                ]}
+                widthClass="w-36 min-w-[128px] max-w-[160px]"
+              />
+            </div>
+          )}
         </div>
 
         {/* Right (Item 4 & 14): Fullscreen, Hóa đơn cũ, Hướng dẫn nhanh (?), Quản lý, Hỗ trợ, Avatar */}
@@ -5642,7 +5550,10 @@ export default function PosPage({
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
 
-          {enableKitchenFlow && typeof onGoKitchen === 'function' && (
+          {showKitchenBarUi &&
+            typeof onGoKitchen === 'function' &&
+            roleMode !== 'staff' &&
+            hasPermission(roleMode, 'view_kitchen', rolePermissions) && (
             <button
               type="button"
               onClick={() => requestPosExit(() => onGoKitchen())}
@@ -5894,34 +5805,6 @@ export default function PosPage({
                         <span>{roleLabel}</span>
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        openInlineAccountDrawer();
-                      }}
-                      className="w-full flex items-center justify-between gap-1.5 pt-0.5 text-left hover:opacity-80 transition"
-                    >
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium min-w-0">
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            resolvedEmailStatus.verified
-                              ? 'bg-emerald-500' // semantic-status
-                              : 'bg-amber-500'
-                          }`}
-                        />
-                        <span
-                          className={`truncate ${
-                            resolvedEmailStatus.verified
-                              ? 'text-emerald-700' // semantic-status
-                              : 'text-amber-700'
-                          }`}
-                        >
-                          {resolvedEmailStatus.verified ? 'Đã xác thực Email' : 'Chưa xác thực Email'}
-                        </span>
-                      </span>
-                      <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />
-                    </button>
                   </div>
 
                   <div className="border-t border-slate-100 pt-1">
@@ -5960,7 +5843,8 @@ export default function PosPage({
         </div>
       </header>
 
-      {/* MOBILE HOLD INVOICE TABS (< sm) */}
+      {/* MOBILE HOLD INVOICE TABS (< sm, standard mode Step 1 quick switch) */}
+      {posMode === 'standard' && (
       <div className="sm:hidden border-b border-slate-200 bg-white px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
         {invoices.map((inv) => {
           const active = inv.id === activeInvoice.id;
@@ -6008,6 +5892,7 @@ export default function PosPage({
           <span>Thêm đơn</span>
         </button>
       </div>
+      )}
 
       {/* MOBILE STEP SWITCHER (< lg) */}
       <div className="lg:hidden grid grid-cols-2 border-b border-slate-200 bg-slate-50/70 px-2 py-1.5 gap-1.5 shrink-0">
@@ -6132,21 +6017,15 @@ export default function PosPage({
               } flex-1 min-w-0 min-h-0 flex-col bg-white overflow-hidden`}
             >
               <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                  <span className="text-xs font-semibold text-slate-900">
-                    {activeInvoice.label} — Quét &amp; Bán nhanh
-                  </span>
-                  <span className="text-[11px] font-light text-slate-900 font-mono">{draftOrderCode}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
+                {renderHoldOrderTabs()}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="hidden sm:inline text-[11px] font-light text-slate-900 font-mono">{draftOrderCode}</span>
                   <button
                     type="button"
                     disabled={!cart.length}
                     onClick={handlePrintProvisional}
-                    className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1"
+                    className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-[11px] font-medium text-slate-700 inline-flex items-center"
                   >
-                    <FileText className="w-3 h-3" />
                     <span>Tạm tính</span>
                   </button>
                   {cart.length > 0 && (
@@ -6200,9 +6079,8 @@ export default function PosPage({
                   type="button"
                   disabled={!cart.length || saving}
                   onClick={() => executeCheckout()}
-                  className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                  className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center transition"
                 >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
                     {cart.length > 0 ? 'THANH TOÁN (F9)' : 'Chọn hàng để thanh toán'}
                   </span>
@@ -6215,84 +6093,12 @@ export default function PosPage({
         {/* MODE 2: BÁN THƯỜNG (Left: Product Grid, Right: Invoice Cart + Checkout) */}
         {posMode === 'standard' && (
           <>
-            {/* Left: Category Strip + Product Grid */}
+            {/* Left: Category Rail (mobile) + Product Grid */}
             <section
               className={`${
                 mobileStep === 'main' ? 'flex' : 'hidden lg:flex'
               } flex-1 min-w-0 min-h-0 flex-col bg-white overflow-hidden`}
             >
-              <div
-                className={`${
-                  resolvedPriceBooks.length > 0 ? 'flex' : 'hidden lg:flex'
-                } border-b border-slate-200 bg-white px-4 py-2 items-center justify-between gap-2 shrink-0`}
-              >
-                <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <div className="hidden lg:block">
-                      <FilterDropdown
-                        label="Danh mục"
-                        value={selectedCat}
-                        onChange={setSelectedCat}
-                        options={categories.map((c) => ({ value: c, label: c }))}
-                      />
-                    </div>
-                    {resolvedPriceBooks.length > 0 && (
-                      <FilterDropdown
-                        label="Bảng giá"
-                        value={activePriceBookId || 'all'}
-                        onChange={(val) => updateActiveInvoice({ priceBookId: val === 'all' ? '' : val })}
-                        options={[
-                          { value: 'all', label: 'Bảng giá mặc định' },
-                          ...resolvedPriceBooks.map((pb) => ({ value: pb.id, label: pb.name })),
-                        ]}
-                        widthClass="w-40 min-w-[140px] max-w-[180px]"
-                      />
-                    )}
-                  </div>
-                  <div className="hidden xl:flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
-                    {categories.slice(0, 6).map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setSelectedCat(c)}
-                        className={`h-7 px-2.5 rounded-md text-xs font-medium whitespace-nowrap transition border ${
-                          selectedCat === c
-                            ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] border-[var(--fdl-primary-border)] font-semibold'
-                            : 'border-transparent text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="hidden lg:flex items-center gap-1.5 shrink-0">
-                  <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('grid')}
-                      title="Hiển thị dạng lưới"
-                      className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition ${
-                        viewMode === 'grid' ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs' : 'text-slate-500 hover:text-slate-900'
-                      }`}
-                    >
-                      <LayoutGrid className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('list')}
-                      title="Hiển thị dạng danh sách"
-                      className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition ${
-                        viewMode === 'list' ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs' : 'text-slate-500 hover:text-slate-900'
-                      }`}
-                    >
-                      <List className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
               {/* Mobile (< lg): 2-column Left Vertical Category Rail + Right Product List */}
               <div className="flex flex-1 min-h-0 overflow-hidden lg:hidden" data-tour="pos-mobile-rail">
                 <nav
@@ -6439,13 +6245,7 @@ export default function PosPage({
               </div>
 
               <div className="hidden lg:block flex-1 min-h-0 p-3.5 sm:p-4 overflow-y-auto" data-tour="pos-grid">
-                <div
-                  className={
-                    viewMode === 'grid'
-                      ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5'
-                      : 'space-y-1.5'
-                  }
-                >
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5">
                   {filtered.map((p) => {
                     const inCart = cart.find((it) => it.id === p.id);
                     const label = p.displayName || p.name || 'SP';
@@ -6472,58 +6272,6 @@ export default function PosPage({
                     const showExpiryAlert =
                       expiryMeta &&
                       (expiryMeta.level === 'expired' || expiryMeta.level === 'expiring_soon');
-
-                    if (viewMode === 'list') {
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          disabled={!!p.isOutOfStock}
-                          onClick={() => addToCart(p)}
-                          className={`w-full text-left rounded-lg border bg-white px-3 py-2 flex items-center justify-between gap-3 transition ${
-                            p.isOutOfStock
-                              ? 'border-slate-200 opacity-50 cursor-not-allowed'
-                              : inCart
-                              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)]'
-                              : 'border-slate-200 hover:border-slate-300'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <ProductThumb item={p} sizeClass={isRentalStudio ? 'w-12 h-12 rounded-lg' : 'w-9 h-9'} />
-                            <div className="min-w-0">
-                              <div className="text-xs font-medium text-slate-900 truncate">{label}</div>
-                              <div className="text-[11px] font-light text-slate-900 flex items-center gap-1.5 flex-wrap">
-                                <span>
-                                  <span className="font-mono">{p.id}</span> • {stockText}
-                                </span>
-                                {showExpiryAlert && (
-                                  <span
-                                    title={`HSD: ${formatExpiryDmy(nearestLot.expiryDate)}`}
-                                    className={`px-1.5 py-0.5 rounded text-[11px] font-semibold ${
-                                      expiryMeta.level === 'expired'
-                                        ? 'bg-rose-100 text-rose-700'
-                                        : 'bg-amber-100 text-amber-800'
-                                    }`}
-                                  >
-                                    {expiryMeta.level === 'expired' ? 'Hết hạn' : 'Cận date'}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            {inCart && (
-                              <span className="px-2 py-0.5 rounded-md bg-[var(--fdl-primary)] text-white text-[11px] font-semibold tabular-nums">
-                                x{inCart.qty}
-                              </span>
-                            )}
-                            <span className="text-xs font-semibold text-[var(--fdl-primary-text)] tabular-nums">
-                              {formatVnd(p.effectivePrice ?? p.price)}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    }
 
                     return (
                       <button
@@ -6628,26 +6376,19 @@ export default function PosPage({
               {checkoutStep === 'cart' ? (
                 <>
                   <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                      <span className="text-xs font-semibold text-slate-900 truncate">{activeInvoice.label}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-slate-700 tabular-nums">
-                        {totalCartQty}
-                      </span>
+                    {renderHoldOrderTabs()}
+                    <div className="flex items-center gap-1 shrink-0">
                       {bookingId && (
-                        <span className="text-[11px] font-mono font-semibold text-[var(--fdl-primary-text)] truncate">
-                          • {bookingId}
+                        <span className="text-[11px] font-mono font-semibold text-[var(--fdl-primary-text)] truncate max-w-[90px]">
+                          {bookingId}
                         </span>
                       )}
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         disabled={!cart.length}
                         onClick={handlePrintProvisional}
-                        className="h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1"
+                        className="h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-[11px] font-medium text-slate-700 inline-flex items-center"
                       >
-                        <FileText className="w-3 h-3" />
                         <span>Tạm tính</span>
                       </button>
                       {cart.length > 0 && (
@@ -6663,11 +6404,11 @@ export default function PosPage({
                     </div>
                   </div>
 
-                  {/* Table & Split/Merge Strip (when enableKitchenFlow is ON) */}
-                  {enableKitchenFlow && (
+                  {/* Table / Spa Spot & Split/Merge Strip */}
+                  {showSpotMapStrip && (
                     <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/40 flex items-center justify-between gap-2 shrink-0 flex-wrap">
                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        <div className="w-32 shrink-0">
+                        <div className="w-36 shrink-0">
                           <SaasSelect
                             value={
                               TABLE_PRESETS.includes(activeInvoice.tableName)
@@ -6686,9 +6427,9 @@ export default function PosPage({
                               }
                             }}
                             options={[
-                              { value: '', label: 'Chọn bàn / Mang về' },
+                              { value: '', label: spotLabels.emptyLabel },
                               ...TABLE_PRESETS.map((t) => ({ value: t, label: t })),
-                              { value: '__custom__', label: 'Nhập tên bàn...' },
+                              { value: '__custom__', label: spotLabels.customOptionLabel },
                             ]}
                             accentColor="var(--fdl-primary, #334155)"
                           />
@@ -6699,7 +6440,7 @@ export default function PosPage({
                             type="text"
                             value={activeInvoice.tableName || ''}
                             onChange={(e) => updateActiveInvoice({ tableName: e.target.value })}
-                            placeholder="VD: Phòng VIP 2..."
+                            placeholder={spotLabels.customPlaceholder}
                             className="h-7 min-w-0 flex-1 px-2 rounded border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                         )}
@@ -6711,26 +6452,18 @@ export default function PosPage({
                           className="h-7 px-2.5 rounded-md border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] hover:bg-white text-[11px] font-semibold text-[var(--fdl-primary-text)] inline-flex items-center gap-1 shrink-0 transition"
                         >
                           <LayoutGrid className="w-3 h-3 shrink-0" />
-                          <span>Sơ đồ bàn</span>
+                          <span>{spotLabels.mapLabel}</span>
                         </button>
-                        <button
-                          type="button"
-                          disabled={!cart.length || sendingKitchen}
-                          onClick={() => handleSendToKitchen({ openPreview: true })}
-                          title="Gửi đơn xuống Bếp / Bar & In phiếu bếp"
-                          className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 transition"
-                        >
-                          <ChefHat className="w-3 h-3 text-[var(--fdl-primary-text)] shrink-0" />
-                          <span>{activeInvoice.kitchenTicketId ? 'In bếp' : 'Gửi bếp'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openTableDrawer('split')}
-                          className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 transition"
-                        >
-                          <ArrowLeftRight className="w-3 h-3 text-slate-500 shrink-0" />
-                          <span>Tách / Gộp bàn</span>
-                        </button>
+                        {showKitchenBarUi && (
+                          <button
+                            type="button"
+                            onClick={() => openTableDrawer('split')}
+                            className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 transition"
+                          >
+                            <ArrowLeftRight className="w-3 h-3 text-slate-500 shrink-0" />
+                            <span>Tách / Gộp bàn</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
@@ -6756,9 +6489,8 @@ export default function PosPage({
                       type="button"
                       disabled={!cart.length || saving}
                       onClick={() => setCheckoutStep('payment')}
-                      className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                      className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center transition"
                     >
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>
                         {cart.length > 0 ? 'Tiếp tục thanh toán (F9)' : 'Chọn hàng để thanh toán'}
                       </span>
@@ -6844,22 +6576,19 @@ export default function PosPage({
               } flex-1 min-w-0 min-h-0 flex-col bg-white overflow-hidden`}
             >
               <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                  <span className="text-xs font-semibold text-slate-900">
-                    {activeInvoice.label} — Giao hàng nội địa
-                  </span>
-                  <span className="text-[11px] font-mono font-light text-slate-900">{draftOrderCode}</span>
+                {renderHoldOrderTabs()}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="hidden sm:inline text-[11px] font-mono font-light text-slate-900">{draftOrderCode}</span>
+                  {cart.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => updateActiveInvoice({ cart: [] })}
+                      className="h-7 px-2 rounded-md text-[11px] font-medium text-rose-600 hover:bg-rose-50"
+                    >
+                      Xóa giỏ
+                    </button>
+                  )}
                 </div>
-                {cart.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => updateActiveInvoice({ cart: [] })}
-                    className="h-7 px-2 rounded-md text-[11px] font-medium text-rose-600 hover:bg-rose-50"
-                  >
-                    Xóa giỏ
-                  </button>
-                )}
               </div>
 
               <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
@@ -7903,12 +7632,16 @@ export default function PosPage({
         onClose={() => setConfirmCloseShiftOpen(false)}
       />
 
-      {/* SideDrawer: Sơ đồ bàn theo khu vực (X.1) */}
+      {/* SideDrawer: Sơ đồ bàn / giường theo khu vực (X.1 & X.17) */}
       <SideDrawer
         open={tableMapDrawerOpen}
         onClose={() => setTableMapDrawerOpen(false)}
-        title="Sơ đồ bàn & Trạng thái phục vụ"
-        subtitle="Bấm 1 chạm để chuyển sang hoặc mở hóa đơn cho bàn"
+        title={isSpa ? 'Sơ đồ giường & Trạng thái phục vụ' : 'Sơ đồ bàn & Trạng thái phục vụ'}
+        subtitle={
+          isSpa
+            ? 'Bấm 1 chạm để chuyển sang hoặc mở phiếu cho giường'
+            : 'Bấm 1 chạm để chuyển sang hoặc mở hóa đơn cho bàn'
+        }
         widthClass="max-w-xl"
         footer={
           <button
@@ -7925,7 +7658,9 @@ export default function PosPage({
             <div key={area.id} className="space-y-2">
               <div className="text-xs font-semibold text-slate-900 flex items-center justify-between">
                 <span>{area.name}</span>
-                <span className="text-[11px] font-light text-slate-500">{area.tables.length} bàn</span>
+                <span className="text-[11px] font-light text-slate-500">
+                  {area.tables.length} {isSpa ? 'giường' : 'bàn'}
+                </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {area.tables.map((tbl) => {
@@ -7959,7 +7694,7 @@ export default function PosPage({
                               return Math.max(mx, m ? Number(m[1]) : 0);
                             }, invoices.length) + 1;
                           const created = {
-                            ...createEmptyHeldInvoice(nextNum),
+                            ...createEmptyInvoice(nextNum, preset, workspace),
                             tableName: tbl,
                             label: tbl,
                           };
@@ -7985,11 +7720,15 @@ export default function PosPage({
                               : 'bg-slate-100 text-slate-600'
                           }`}
                         >
-                          {occupied ? 'Đang ngồi' : 'Trống'}
+                          {occupied ? (isSpa ? 'Đang làm' : 'Đang ngồi') : 'Trống'}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-700 mt-1 tabular-nums">
-                        {occupied ? `${qtySum} món • ${formatVnd(invTotal)}` : 'Chạm để mở bàn'}
+                        {occupied
+                          ? `${qtySum} ${preset?.itemUnit || 'món'} • ${formatVnd(invTotal)}`
+                          : isSpa
+                          ? 'Chạm để mở giường'
+                          : 'Chạm để mở bàn'}
                       </div>
                     </button>
                   );
@@ -8261,6 +8000,15 @@ export default function PosPage({
           shopBrand={shopBrand}
           preset={preset}
           onClose={() => {
+            if (queuedKitchenPrint && lastOrderDocType !== 'kitchen_ticket') {
+              const nextTicket = queuedKitchenPrint;
+              setQueuedKitchenPrint(null);
+              setLastOrderDocType('kitchen_ticket');
+              setLastOrderAutoPrint(true);
+              setLastOrder(nextTicket);
+              return;
+            }
+            setQueuedKitchenPrint(null);
             setLastOrder(null);
             setLastOrderDocType('');
             setLastOrderAutoPrint(false);
@@ -8306,31 +8054,6 @@ export default function PosPage({
               <span className="font-light text-slate-900">Tài khoản đăng nhập</span>
               <span className="font-mono font-semibold text-slate-900 truncate">
                 {cleanIdentity || 'Chưa đăng nhập'}
-              </span>
-            </div>
-            <div className="py-2 flex items-center justify-between gap-2 flex-wrap">
-              <span className="font-light text-slate-900">Trạng thái Email</span>
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    resolvedEmailStatus.verified
-                      ? 'bg-emerald-500' // semantic-status
-                      : 'bg-amber-500'
-                  }`}
-                />
-                <span
-                  className={
-                    resolvedEmailStatus.verified
-                      ? 'text-emerald-700' // semantic-status
-                      : 'text-amber-700'
-                  }
-                >
-                  {resolvedEmailStatus.verified
-                    ? 'Đã xác thực Email'
-                    : resolvedEmailStatus.email
-                    ? 'Chưa xác thực Email'
-                    : 'Chưa liên kết Email'}
-                </span>
               </span>
             </div>
           </div>
@@ -8390,57 +8113,17 @@ export default function PosPage({
                 htmlFor="pos-acct-email"
                 className="block text-xs font-semibold text-slate-800 mb-1"
               >
-                Gmail liên kết
+                Email liên kết
               </label>
-              <div className="flex items-center gap-2">
-                <input
-                  id="pos-acct-email"
-                  type="email"
-                  value={acctLinkedEmail}
-                  disabled={!isPhoneAuthAccount && Boolean(realAuthEmail)}
-                  onChange={(e) => setAcctLinkedEmail(e.target.value)}
-                  placeholder="ten@gmail.com"
-                  className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 disabled:text-slate-500"
-                />
-                {roleMode === 'owner' && !resolvedEmailStatus.verified && (
-                  <button
-                    type="button"
-                    disabled={acctEmailVerifyBusy || acctEmailCheckBusy}
-                    onClick={handleInlineSendEmailVerify}
-                    className="h-9 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
-                  >
-                    {acctEmailVerifyBusy ? 'Đang gửi...' : 'Gửi xác thực'}
-                  </button>
-                )}
-              </div>
-              {roleMode === 'owner' && !resolvedEmailStatus.verified && (
-                <div className="mt-1.5 flex items-center justify-end">
-                  <button
-                    type="button"
-                    disabled={acctEmailVerifyBusy || acctEmailCheckBusy}
-                    onClick={handleInlineCheckEmailVerify}
-                    className="text-[11px] font-medium text-[var(--fdl-primary-text)] hover:underline disabled:opacity-50"
-                  >
-                    {acctEmailCheckBusy ? 'Đang kiểm tra...' : 'Kiểm tra lại trạng thái xác thực'}
-                  </button>
-                </div>
-              )}
-              {acctEmailVerifyErr && (
-                <div
-                  role="alert"
-                  className="mt-1.5 border-l-2 border-rose-600 pl-3 py-0.5 text-xs font-medium text-rose-600"
-                >
-                  {acctEmailVerifyErr}
-                </div>
-              )}
-              {acctEmailVerifyMsg && (
-                <div
-                  role="status"
-                  className="mt-1.5 border-l-2 border-[var(--fdl-primary)] pl-3 py-0.5 text-xs font-medium text-[var(--fdl-primary-text)]"
-                >
-                  {acctEmailVerifyMsg}
-                </div>
-              )}
+              <input
+                id="pos-acct-email"
+                type="email"
+                value={acctLinkedEmail}
+                disabled={!isPhoneAuthAccount && Boolean(realAuthEmail)}
+                onChange={(e) => setAcctLinkedEmail(e.target.value)}
+                placeholder="ten@gmail.com"
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 disabled:text-slate-500"
+              />
             </div>
           </div>
 

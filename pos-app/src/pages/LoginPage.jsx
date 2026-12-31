@@ -83,8 +83,6 @@ function normalizeLoginIdentifier(rawInput) {
   };
 }
 
-const UNVERIFIED_EMAIL_STORAGE_KEY = 'fdl_unverified_email_notice';
-
 async function resolveLoginIdentifierInfo(identifier) {
   try {
     const resp = await fetch('/api/webapp/resolve-login', {
@@ -97,13 +95,12 @@ async function resolveLoginIdentifierInfo(identifier) {
       return {
         ok: true,
         authEmail: String(data.authEmail),
-        emailVerified: data.emailVerified,
         aliasType: data.aliasType || '',
       };
     }
-    return { ok: false, authEmail: '', emailVerified: undefined, aliasType: '' };
+    return { ok: false, authEmail: '', aliasType: '' };
   } catch {
-    return { ok: false, authEmail: '', emailVerified: undefined, aliasType: '' };
+    return { ok: false, authEmail: '', aliasType: '' };
   }
 }
 
@@ -116,18 +113,6 @@ export default function LoginPage({
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [unverifiedEmailNotice, setUnverifiedEmailNotice] = useState(() => {
-    try {
-      const saved = sessionStorage.getItem(UNVERIFIED_EMAIL_STORAGE_KEY) || '';
-      if (saved) sessionStorage.removeItem(UNVERIFIED_EMAIL_STORAGE_KEY);
-      return saved;
-    } catch {
-      return '';
-    }
-  });
-  const [resendLoading, setResendLoading] = useState(false);
-  const [resendFeedback, setResendFeedback] = useState('');
-  const [resendError, setResendError] = useState('');
   const [rememberMe, setRememberMe] = useState(() => {
     try {
       const stored = localStorage.getItem('fdl_remember_login');
@@ -230,11 +215,7 @@ export default function LoginPage({
   const handleGoogleLogin = async () => {
     setLoading(true);
     setError('');
-    setUnverifiedEmailNotice('');
-    setResendFeedback('');
-    setResendError('');
     try {
-      sessionStorage.removeItem(UNVERIFIED_EMAIL_STORAGE_KEY);
       localStorage.setItem('fdl_remember_login', rememberMe ? '1' : '0');
     } catch {}
     commitPostLoginPos();
@@ -295,13 +276,9 @@ export default function LoginPage({
 
     setLoading(true);
     setError('');
-    setUnverifiedEmailNotice('');
-    setResendFeedback('');
-    setResendError('');
     commitPostLoginPos();
 
     try {
-      sessionStorage.removeItem(UNVERIFIED_EMAIL_STORAGE_KEY);
       localStorage.setItem('fdl_remember_login', rememberMe ? '1' : '0');
       if (rememberMe) {
         localStorage.setItem('fdl_saved_login_id', String(identifier || '').trim());
@@ -310,45 +287,9 @@ export default function LoginPage({
       }
     } catch {}
 
-    let resolveRes = null;
-    if (parsed.kind === 'email') {
-      resolveRes = await resolveLoginIdentifierInfo(parsed.value);
-      if (resolveRes?.ok && resolveRes.emailVerified === false) {
-        setUnverifiedEmailNotice(parsed.value);
-        setLoading(false);
-        return;
-      }
-    }
-
-    const handlePostEmailSignIn = async (cred) => {
-      if (parsed.kind !== 'email' || !cred?.user) {
-        try {
-          sessionStorage.removeItem(UNVERIFIED_EMAIL_STORAGE_KEY);
-        } catch {}
-        return true;
-      }
-      const hasGoogleProvider = (cred.user.providerData || []).some(
-        (p) => String(p?.providerId || '').toLowerCase() === 'google.com'
-      );
-      if (!cred.user.emailVerified && resolveRes?.emailVerified !== true && !hasGoogleProvider) {
-        try {
-          sessionStorage.setItem(UNVERIFIED_EMAIL_STORAGE_KEY, parsed.value);
-        } catch {}
-        await signOut(auth).catch(() => {});
-        setUnverifiedEmailNotice(parsed.value);
-        setLoading(false);
-        return false;
-      }
-      try {
-        sessionStorage.removeItem(UNVERIFIED_EMAIL_STORAGE_KEY);
-      } catch {}
-      return true;
-    };
-
     try {
       await applyAuthPersistence(rememberMe);
-      const cred = await signInWithEmailAndPassword(auth, parsed.primaryAuthEmail, cleanPass);
-      await handlePostEmailSignIn(cred);
+      await signInWithEmailAndPassword(auth, parsed.primaryAuthEmail, cleanPass);
     } catch (err) {
       const code = String(err?.code || '').toLowerCase();
       if (
@@ -357,20 +298,14 @@ export default function LoginPage({
         code === 'auth/invalid-login-credentials' ||
         code === 'auth/wrong-password'
       ) {
-        const fallbackRes = resolveRes || (await resolveLoginIdentifierInfo(parsed.value));
-        if (parsed.kind === 'email' && fallbackRes?.ok && fallbackRes.emailVerified === false) {
-          setUnverifiedEmailNotice(parsed.value);
-          setLoading(false);
-          return;
-        }
+        const fallbackRes = await resolveLoginIdentifierInfo(parsed.value);
         const resolvedEmail = fallbackRes?.ok ? fallbackRes.authEmail : '';
         if (
           resolvedEmail &&
           resolvedEmail.toLowerCase() !== parsed.primaryAuthEmail.toLowerCase()
         ) {
           try {
-            const retryCred = await signInWithEmailAndPassword(auth, resolvedEmail, cleanPass);
-            await handlePostEmailSignIn(retryCred);
+            await signInWithEmailAndPassword(auth, resolvedEmail, cleanPass);
             return;
           } catch (retryErr) {
             setError(mapFirebaseAuthError(retryErr));
@@ -381,43 +316,6 @@ export default function LoginPage({
       }
       setError(mapFirebaseAuthError(err));
       setLoading(false);
-    }
-  };
-
-  const handleResendEmailVerification = async () => {
-    const targetEmail = String(unverifiedEmailNotice || '').trim().toLowerCase();
-    if (!targetEmail || resendLoading) return;
-    setResendLoading(true);
-    setResendFeedback('');
-    setResendError('');
-    try {
-      const resp = await fetch('/api/webapp/resend-email-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: targetEmail }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (resp.ok && data?.ok) {
-        setResendFeedback(
-          `Đã gửi lại email xác thực tới ${data.maskedEmail || targetEmail}. Vui lòng kiểm tra hộp thư (kể cả Spam).`
-        );
-      } else {
-        const code = String(data?.error || '').toUpperCase();
-        if (code === 'RATE_LIMITED') {
-          setResendError('Bạn vừa gửi yêu cầu xác thực. Vui lòng đợi 60 giây trước khi gửi lại.');
-        } else if (code === 'ALREADY_VERIFIED') {
-          setResendFeedback('Gmail này đã được xác thực. Bạn có thể đăng nhập lại ngay.');
-          setUnverifiedEmailNotice('');
-        } else if (code === 'SMTP_NOT_CONFIGURED') {
-          setResendError('Hệ thống tạm chưa gửi được email tự động. Bạn có thể bấm Đăng nhập với Google bên dưới để vào 1 chạm.');
-        } else {
-          setResendError(data?.message || 'Không thể gửi lại email xác thực lúc này. Vui lòng thử lại sau.');
-        }
-      }
-    } catch {
-      setResendError('Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.');
-    } finally {
-      setResendLoading(false);
     }
   };
 
@@ -812,37 +710,6 @@ export default function LoginPage({
                     className="border-l-2 border-red-600 pl-3 py-0.5 text-xs font-medium text-red-600 leading-relaxed"
                   >
                     {error}
-                  </div>
-                )}
-
-                {unverifiedEmailNotice && (
-                  <div
-                    role="status"
-                    className="border-l-2 border-amber-500 pl-3 py-1 space-y-2 text-xs text-slate-900 leading-relaxed"
-                  >
-                    <div className="font-medium text-slate-900">
-                      Gmail <strong className="font-mono">{unverifiedEmailNotice}</strong> chưa được xác thực nên chưa thể đăng nhập bằng mật khẩu. Vui lòng kiểm tra hộp thư để xác thực, hoặc bấm <strong>Đăng nhập với Google</strong> bên dưới để vào 1 chạm.
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={handleResendEmailVerification}
-                        disabled={resendLoading}
-                        className="h-8 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-60 text-xs font-semibold text-[var(--fdl-primary-text)] transition"
-                      >
-                        {resendLoading ? 'Đang gửi...' : 'Gửi lại email xác thực'}
-                      </button>
-                    </div>
-                    {resendFeedback && (
-                      <div className="text-xs font-medium text-[var(--fdl-primary-text)]">
-                        {resendFeedback}
-                      </div>
-                    )}
-                    {resendError && (
-                      <div className="text-xs font-medium text-red-600">
-                        {resendError}
-                      </div>
-                    )}
                   </div>
                 )}
 
