@@ -55,12 +55,12 @@ export default function SideDrawer({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto bg-white text-xs text-slate-700">
+        <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto fdl-thin-scroll bg-white text-xs text-slate-700">
           {children}
         </div>
 
         {footer && (
-          <div className="px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-end gap-2 shrink-0">
+          <div className="px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-3 border-t border-slate-200 bg-white flex items-center justify-end gap-2 shrink-0">
             {footer}
           </div>
         )}

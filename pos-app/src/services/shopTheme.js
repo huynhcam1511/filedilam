@@ -494,6 +494,43 @@ export function applyBrandCssVars(themeId = 'charcoal', secondaryThemeId = 'ambe
   return vars;
 }
 
+export function resolveBrandChartColors(shopBrand = null) {
+  let cssPrimary = '';
+  let cssSecondary = '';
+  let cssAccent = '';
+  if (typeof document !== 'undefined' && document.documentElement && typeof getComputedStyle === 'function') {
+    try {
+      const style = getComputedStyle(document.documentElement);
+      cssPrimary = String(style.getPropertyValue('--fdl-primary') || '').trim();
+      cssSecondary = String(style.getPropertyValue('--fdl-secondary') || '').trim();
+      cssAccent = String(style.getPropertyValue('--fdl-accent') || '').trim();
+    } catch {}
+  }
+
+  const primaryTheme = shopBrand?.themeId ? getShopTheme(shopBrand.themeId) : null;
+  const secondaryTheme = shopBrand?.secondaryThemeId
+    ? getShopTheme(shopBrand.secondaryThemeId)
+    : shopBrand
+    ? getShopTheme('amber')
+    : null;
+  const tertiaryTheme = shopBrand?.tertiaryThemeId
+    ? getShopTheme(shopBrand.tertiaryThemeId)
+    : shopBrand
+    ? getShopTheme('teal')
+    : null;
+
+  const primary = cssPrimary || primaryTheme?.primary || '#334155';
+  const secondary = cssSecondary || secondaryTheme?.primary || '#d97706';
+  const accent = cssAccent || tertiaryTheme?.primary || '#0d9488';
+
+  return {
+    primary,
+    secondary,
+    accent,
+    tertiary: accent,
+  };
+}
+
 export function initBrandThemeSync() {
   if (typeof document === 'undefined' || typeof localStorage === 'undefined') return null;
   try {

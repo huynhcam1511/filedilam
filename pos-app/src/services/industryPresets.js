@@ -316,7 +316,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     shiftsLabel: 'Chốt Ca & Hoa hồng thợ',
     inventoryLabel: 'Bảng giá Dịch vụ & Mỹ phẩm',
     stockInLabel: 'Nhập mỹ phẩm & Vật tư',
-    orderTargetLabel: 'Giường / KTV thực hiện',
+    orderTargetLabel: 'Ghi chú đơn hàng',
     orderTargetPlaceholder: 'VD: Giường 2 - KTV Vy',
     itemNoun: 'dịch vụ / sản phẩm',
     itemUnit: 'dịch vụ',
@@ -326,6 +326,9 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định lượng Vật tư tiêu hao',
     enableChannel: false,
     enableShipping: false,
+    enableKitchenFlow: false,
+    enableSpotMap: true,
+    spotType: 'bed',
     enableSessionPackages: true,
   },
   {
@@ -1461,18 +1464,27 @@ export function resolveIndustryPreset(industryId, customIndustryName = '') {
   const cleanCustom = String(customIndustryName || '').trim();
 
   const applyCustom = (preset) => {
+    const spaNormalized = isSpaBeautyIndustry(preset)
+      ? {
+          ...preset,
+          enableKitchenFlow: false,
+          enableSpotMap: true,
+          spotType: 'bed',
+          orderTargetLabel: 'Ghi chú đơn hàng',
+        }
+      : preset;
     const isCustom = clean === 'custom' || Boolean(cleanCustom);
     if (!cleanCustom) {
       return {
-        ...preset,
+        ...spaNormalized,
         isCustom,
         customIndustryName: '',
       };
     }
     return {
-      ...preset,
+      ...spaNormalized,
       name: cleanCustom,
-      defaultShopName: clean === 'custom' ? cleanCustom : preset.defaultShopName,
+      defaultShopName: clean === 'custom' ? cleanCustom : spaNormalized.defaultShopName,
       customIndustryName: cleanCustom,
       isCustom: true,
     };
@@ -1538,6 +1550,7 @@ const L1_POS_FEATURE_DEFAULTS = Object.fromEntries(
       enableContractMilestones: Boolean(l1.enableContractMilestones),
       enableUtilityMeter: Boolean(l1.enableUtilityMeter),
       enableVehicleTracking: Boolean(l1.enableVehicleTracking),
+      enableSpotMap: Boolean(l1.enableSpotMap),
     },
   ])
 );
@@ -1559,6 +1572,7 @@ export function resolveIndustryPosFeatures(preset, workspace = null) {
     enableContractMilestones: Boolean(preset?.enableContractMilestones),
     enableUtilityMeter: Boolean(preset?.enableUtilityMeter),
     enableVehicleTracking: Boolean(preset?.enableVehicleTracking),
+    enableSpotMap: Boolean(preset?.enableSpotMap),
   };
 
   const toggles =

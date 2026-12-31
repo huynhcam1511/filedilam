@@ -115,17 +115,14 @@ export default function LoginPage({
   const [error, setError] = useState('');
   const [rememberMe, setRememberMe] = useState(() => {
     try {
-      const stored = localStorage.getItem('fdl_remember_login');
-      if (stored === '0') return false;
-      if (stored === '1') return true;
-      return true;
+      return localStorage.getItem('fdl_remember_login') === '1';
     } catch {
-      return true;
+      return false;
     }
   });
   const [identifier, setIdentifier] = useState(() => {
     try {
-      if (localStorage.getItem('fdl_remember_login') === '0') return '';
+      if (localStorage.getItem('fdl_remember_login') !== '1') return '';
       return localStorage.getItem('fdl_saved_login_id') || '';
     } catch {
       return '';
@@ -449,7 +446,7 @@ export default function LoginPage({
             htmlFor="fdl-forgot-identifier"
             className="block text-xs font-medium text-slate-900"
           >
-            Số điện thoại hoặc Gmail
+            Email / Gmail
           </label>
           <input
             id="fdl-forgot-identifier"
@@ -457,9 +454,8 @@ export default function LoginPage({
             autoComplete="username"
             value={forgotIdentifier}
             onChange={(e) => setForgotIdentifier(e.target.value)}
-            placeholder="0938 134 576 hoặc ten@gmail.com"
             disabled={forgotLoading}
-            className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
+            className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
           />
         </div>
 
@@ -490,7 +486,7 @@ export default function LoginPage({
           htmlFor={`${idPrefix}-identifier`}
           className="block text-xs font-medium text-slate-900"
         >
-          Số điện thoại hoặc Gmail
+          Email / Gmail
         </label>
         <input
           id={`${idPrefix}-identifier`}
@@ -498,9 +494,8 @@ export default function LoginPage({
           autoComplete="username"
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
-          placeholder="0938 134 576 hoặc ten@gmail.com"
           disabled={loading}
-          className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
+          className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-[13px] text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
         />
       </div>
 
@@ -527,9 +522,8 @@ export default function LoginPage({
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Nhập mật khẩu"
             disabled={loading}
-            className="w-full h-10 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-base md:text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
+            className="w-full h-10 pl-3 pr-10 rounded-lg border border-slate-200 bg-white text-base md:text-[13px] text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
           />
           <button
             type="button"
@@ -594,12 +588,12 @@ export default function LoginPage({
     }
   };
 
-  const defaultEmeraldVars = !isShopScopedLogin
-    ? buildThemeCssVars('emerald')
+  const defaultMintVars = !isShopScopedLogin
+    ? buildThemeCssVars('mint')
     : undefined;
 
   return (
-    <div style={defaultEmeraldVars} className="min-h-screen bg-white flex flex-col">
+    <div style={defaultMintVars} className="min-h-screen bg-white flex flex-col">
       {/* Top Bar matching Wizard 2-column layout */}
       <header className="h-14 px-5 sm:px-8 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
         <a
@@ -656,28 +650,18 @@ export default function LoginPage({
       </header>
 
       {/* Main 2-Column Editorial Body — synced 1:1 with Trial Step 1 (.fdl-trial-grid) */}
-      <main className="flex-1 flex items-center justify-center px-4 sm:px-7 py-5 sm:py-8">
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-7 py-8 sm:py-10 md:py-12">
         <div className="max-w-[1200px] w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-11 items-center">
           {/* Left Column: Clean Narrow Form */}
           <div className="max-w-[420px] w-full mx-auto space-y-4">
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
-                <h1 className="text-2xl sm:text-[24px] font-bold font-heading text-slate-900 tracking-tight min-w-0">
-                  {isShopScopedLogin
-                    ? shopMetaLoading && !shopMeta
-                      ? 'Đang tải cửa hàng...'
-                      : resolvedShopName
-                    : 'Đăng nhập tài khoản'}
-                </h1>
-                <a
-                  href="/"
-                  onClick={handleCloseToHome}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap shrink-0 transition"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-                  <span>Về trang chủ File Đi Làm</span>
-                </a>
-              </div>
+              <h1 className="text-2xl sm:text-[24px] font-bold font-heading text-slate-900 tracking-tight min-w-0">
+                {isShopScopedLogin
+                  ? shopMetaLoading && !shopMeta
+                    ? 'Đang tải cửa hàng...'
+                    : resolvedShopName
+                  : 'Đăng nhập tài khoản'}
+              </h1>
               <p className="text-xs text-slate-600 leading-relaxed sm:whitespace-nowrap">
                 {resolvedTagline}
               </p>

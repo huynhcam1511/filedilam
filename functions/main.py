@@ -13,12 +13,14 @@ from webapp_plans import (
     calculate_subscription_months,
     get_first_time_bonus_months_from_config,
     has_prior_paid_base_order,
+    _resolve_owner_pos_limits as _resolve_owner_pos_limits_core,
     WEBAPP_PLAN_SKUS,
     BASE_PLAN_TIERS,
     ADDON_PLAN_TIERS,
 )
 from html import escape
 import json
+import math
 import re
 import smtplib
 import email.utils
@@ -2913,48 +2915,22 @@ def _send_email_verification_email(to_email: str, verify_link: str, display_name
         print(f"[Verify Email] Failed sending to {to_email}: {exc}")
         return False
 
-def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "") -> dict:
-    ent_doc = db_conn.collection("webapp_entitlements").document(owner_uid).get()
-    ent_data = ent_doc.to_dict() if ent_doc.exists else {}
-    pos_app = dict((ent_data.get("apps") or {}).get("pos") or {})
-    ind = str(industry_id or "").strip().lower()
-    ind_plans = pos_app.get("industryPlans") if isinstance(pos_app.get("industryPlans"), dict) else {}
-    active_ent = dict(pos_app)
-    if ind and ind not in ("core", "all_industries") and isinstance(ind_plans.get(ind), dict):
-        active_ent.update(ind_plans[ind])
-    tier = str(active_ent.get("tier") or "free").strip().lower()
-    if tier not in ("free", "lifetime", "lifetime_plus", "lifetime_pro"):
-        exp = parse_to_utc_datetime(active_ent.get("expiresAt"))
-        if exp and exp < datetime.now(timezone.utc):
-            tier = "free"
-    standard_base = get_plan_limits("pos", tier)
-    if tier != "free" and active_ent.get("grandfathering") is True and isinstance(active_ent.get("lockedLimits"), dict):
-        base = merge_grandfathered_limits(standard_base, active_ent["lockedLimits"])
-    else:
-        base = dict(standard_base)
-    extra_staff = max(
-        0,
-        int(active_ent.get("extraStaff") or pos_app.get("extraStaff") or ent_data.get("extraStaff") or 0),
+def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "", now=None, workspace_data=None) -> dict:
+    def _auth_creation_ms_resolver():
+        try:
+            u_rec = auth.get_user(owner_uid)
+            return getattr(getattr(u_rec, "user_metadata", None), "creation_timestamp", None)
+        except Exception:
+            return None
+
+    return _resolve_owner_pos_limits_core(
+        db_conn,
+        owner_uid,
+        industry_id=industry_id,
+        now=now,
+        workspace_data=workspace_data,
+        auth_creation_ms_resolver=_auth_creation_ms_resolver,
     )
-    extra_branches = max(
-        0,
-        int(active_ent.get("extraBranches") or pos_app.get("extraBranches") or ent_data.get("extraBranches") or 0),
-    )
-    extra_warehouses = max(
-        0,
-        int(active_ent.get("extraWarehouses") or pos_app.get("extraWarehouses") or ent_data.get("extraWarehouses") or 0),
-    )
-    if base.get("maxStaff", 0) != -1:
-        base["maxStaff"] = int(base.get("maxStaff", 0)) + extra_staff
-    if base.get("maxBranches", 1) != -1:
-        base["maxBranches"] = int(base.get("maxBranches", 1)) + extra_branches
-    if base.get("maxWarehouses", 1) != -1:
-        base["maxWarehouses"] = int(base.get("maxWarehouses", 1)) + extra_warehouses
-    base["tier"] = tier
-    base["extraStaff"] = extra_staff
-    base["extraBranches"] = extra_branches
-    base["extraWarehouses"] = extra_warehouses
-    return base
 
 def _verify_staff_admin_caller(db_conn, caller_uid: str, ws_id: str):
     if not ws_id:
@@ -3044,6 +3020,39 @@ def _build_vtp_webhook_url(req, ws_id: str, webhook_secret: str) -> str:
     return (
         f"{base_url}/api/vtp/webhook?wsId={urllib.parse.quote(str(ws_id or ''))}"
         f"&secret={urllib.parse.quote(str(webhook_secret or ''))}"
+    )
+
+
+def _parse_positive_cm(val):
+    if val is None or val == "":
+        return 0
+    try:
+        num = int(round(float(val)))
+        return num if num > 0 else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _resolve_shipping_dimensions(req_data: dict = None, order_data: dict = None, default_cm: int = 0):
+    req_d = req_data if isinstance(req_data, dict) else {}
+    ord_d = order_data if isinstance(order_data, dict) else {}
+
+    def _pick(cm_key, short_key):
+        for candidate in (
+            req_d.get(cm_key),
+            req_d.get(short_key),
+            ord_d.get(cm_key),
+            ord_d.get(short_key),
+        ):
+            parsed = _parse_positive_cm(candidate)
+            if parsed > 0:
+                return parsed
+        return int(default_cm) if default_cm > 0 else 0
+
+    return (
+        _pick("lengthCm", "length"),
+        _pick("widthCm", "width"),
+        _pick("heightCm", "height"),
     )
 
 
@@ -4887,6 +4896,14 @@ def _resolve_public_booking_shop(db, shop_code, shop_slug):
         ws_id = str(meta.get("wsId") or "").strip()
         return (ws_id or None), meta
     return None, {}
+
+
+def _is_valid_public_feedback_order_id(order_id: str) -> bool:
+    if not order_id or len(order_id) > 80:
+        return False
+    if "/" in order_id or "\\" in order_id or ".." in order_id or order_id == ".":
+        return False
+    return True
 
 
 @https_fn.on_request()
@@ -7403,7 +7420,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
         if err_resp is not None:
             return err_resp
 
-        limits = _resolve_owner_pos_limits(db, owner_uid, ws_data.get("industry") or "")
+        limits = _resolve_owner_pos_limits(db, owner_uid, ws_data.get("industry") or "", workspace_data=ws_data)
         max_staff = int(limits.get("maxStaff", 0))
         max_managers = int(limits.get("maxManagers", 0))
 
@@ -8257,6 +8274,163 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "bookingTime": clean_time,
             "estimatedTotal": estimated_total,
         }, 201)
+
+    elif path == "/webapp/public-feedback" and method == "GET":
+        shop_code = str(req.args.get("s") or req.args.get("shopCode") or "").strip()
+        shop_slug = str(req.args.get("shop") or req.args.get("shopSlug") or "").strip()
+        order_id = str(req.args.get("o") or req.args.get("orderId") or "").strip().upper()
+        if not order_id:
+            return json_response({"error": "MISSING_ORDER_ID"}, 400)
+        if not _is_valid_public_feedback_order_id(order_id):
+            return json_response({"error": "INVALID_ORDER_ID"}, 400)
+
+        ws_id, shop_meta = _resolve_public_booking_shop(db, shop_code, shop_slug)
+        if not ws_id:
+            return json_response({"error": "SHOP_NOT_FOUND"}, 404)
+
+        ws_ref = db.collection("webapp_workspaces").document(ws_id)
+        ws_snap = ws_ref.get()
+        ws_data = ws_snap.to_dict() if ws_snap.exists else {}
+        if not isinstance(ws_data, dict):
+            ws_data = {}
+
+        order_snap = ws_ref.collection("orders").document(order_id).get()
+        if not order_snap.exists:
+            return json_response({"error": "ORDER_NOT_FOUND"}, 404)
+        order_data = order_snap.to_dict() or {}
+
+        shop_name = str(
+            ws_data.get("shopName")
+            or ws_data.get("name")
+            or shop_meta.get("shopName")
+            or "Cửa hàng"
+        ).strip()[:200]
+        tagline = str(
+            ws_data.get("tagline")
+            or shop_meta.get("tagline")
+            or ""
+        ).strip()[:200]
+        logo_url = _sanitize_public_image_url(
+            ws_data.get("logoUrl") or shop_meta.get("logoUrl") or "",
+            max_len=400000,
+        )
+
+        raw_existing_rating = order_data.get("customerRating")
+        already_submitted = (
+            not isinstance(raw_existing_rating, bool)
+            and isinstance(raw_existing_rating, (int, float))
+            and math.isfinite(raw_existing_rating)
+            and 1 <= int(raw_existing_rating) <= 5
+        )
+        return json_response({
+            "ok": True,
+            "shopName": shop_name,
+            "tagline": tagline,
+            "logoUrl": logo_url,
+            "orderId": order_id,
+            "orderDateStr": str(order_data.get("dateStr") or order_data.get("date") or "").strip()[:32],
+            "alreadySubmitted": already_submitted,
+            "existingRating": int(raw_existing_rating) if already_submitted else None,
+            "existingFeedback": str(order_data.get("customerFeedback") or "").strip()[:1000] if already_submitted else "",
+        })
+
+    elif path == "/webapp/public-feedback" and method == "POST":
+        data = req.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            return json_response({"error": "INVALID_BODY"}, 400)
+
+        shop_code = str(data.get("s") or data.get("shopCode") or "").strip()
+        shop_slug = str(data.get("shop") or data.get("shopSlug") or "").strip()
+        order_id = str(data.get("o") or data.get("orderId") or "").strip().upper()
+        if not order_id:
+            return json_response({"error": "MISSING_ORDER_ID"}, 400)
+        if not _is_valid_public_feedback_order_id(order_id):
+            return json_response({"error": "INVALID_ORDER_ID"}, 400)
+
+        raw_rating = data.get("rating")
+        if isinstance(raw_rating, bool) or raw_rating is None:
+            return json_response({"error": "INVALID_RATING"}, 400)
+        try:
+            rating_float = float(raw_rating)
+            if not math.isfinite(rating_float):
+                return json_response({"error": "INVALID_RATING"}, 400)
+            rating = int(rating_float)
+            if rating_float != rating or rating < 1 or rating > 5:
+                return json_response({"error": "INVALID_RATING"}, 400)
+        except (TypeError, ValueError, OverflowError):
+            return json_response({"error": "INVALID_RATING"}, 400)
+
+        clean_comment = "" if data.get("comment") is None else str(data.get("comment")).strip()
+        if len(clean_comment) > 1000:
+            return json_response({"error": "COMMENT_TOO_LONG"}, 400)
+
+        clean_name = "" if data.get("customerName") is None else str(data.get("customerName")).strip()
+        if len(clean_name) > 120:
+            return json_response({"error": "CUSTOMER_NAME_TOO_LONG"}, 400)
+
+        clean_phone = "" if data.get("customerPhone") is None else str(data.get("customerPhone")).strip()
+        if len(clean_phone) > 30:
+            return json_response({"error": "CUSTOMER_PHONE_TOO_LONG"}, 400)
+
+        ws_id, _ = _resolve_public_booking_shop(db, shop_code, shop_slug)
+        if not ws_id:
+            return json_response({"error": "SHOP_NOT_FOUND"}, 404)
+
+        ws_ref = db.collection("webapp_workspaces").document(ws_id)
+        order_ref = ws_ref.collection("orders").document(order_id)
+        order_snap = order_ref.get()
+        if not order_snap.exists:
+            return json_response({"error": "ORDER_NOT_FOUND"}, 404)
+        order_data = order_snap.to_dict() or {}
+
+        now_utc = datetime.now(timezone.utc)
+        now_ms = int(now_utc.timestamp() * 1000)
+        order_ref.update({
+            "customerRating": rating,
+            "customerFeedback": clean_comment,
+            "customerFeedbackAtMs": now_ms,
+            "customerFeedbackName": clean_name,
+            "customerFeedbackPhone": clean_phone,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        })
+
+        customer_id = str(order_data.get("customerId") or "").strip()
+        if customer_id:
+            partner_ref = ws_ref.collection("partners").document(customer_id)
+            partner_snap = partner_ref.get()
+            if partner_snap.exists:
+                pdata = partner_snap.to_dict() or {}
+                now_vn = now_utc + timedelta(hours=7)
+                feedback_entry_id = f"FBK-{order_id}"
+                care_entry = {
+                    "id": feedback_entry_id,
+                    "type": "feedback",
+                    "orderId": order_id,
+                    "rating": rating,
+                    "comment": clean_comment,
+                    "customerName": clean_name or str(pdata.get("name") or "").strip()[:120],
+                    "dateStr": now_vn.strftime("%d/%m/%Y"),
+                    "createdAtMs": now_ms,
+                }
+                prev_care = [
+                    c for c in (pdata.get("careHistory") or [])
+                    if isinstance(c, dict) and c.get("id") != feedback_entry_id
+                ]
+                next_care = ([care_entry] + prev_care)[:30]
+                partner_ref.update({
+                    "lastRating": rating,
+                    "lastFeedback": clean_comment,
+                    "lastFeedbackAtMs": now_ms,
+                    "careHistory": next_care,
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                })
+
+        return json_response({
+            "ok": True,
+            "orderId": order_id,
+            "rating": rating,
+            "customerRating": rating,
+        }, 200)
 
     elif path == "/reviews" and method == "POST":
         user = require_user(req)
@@ -9459,6 +9633,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
         gid_raw = str(selected_store.get("groupaddressId") or "").strip()
         gid_val = int(gid_raw) if gid_raw.isdigit() else gid_raw
+        length_cm, width_cm, height_cm = _resolve_shipping_dimensions(data, cur_order, default_cm=0)
 
         vtp_payload = {
             "ORDER_NUMBER": order_id,
@@ -9479,6 +9654,12 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "ORDER_SERVICE": service_code,
             "ORDER_NOTE": str(cur_order.get("note") or data.get("note") or "").strip()[:500],
         }
+        if length_cm > 0:
+            vtp_payload["PRODUCT_LENGTH"] = length_cm
+        if width_cm > 0:
+            vtp_payload["PRODUCT_WIDTH"] = width_cm
+        if height_cm > 0:
+            vtp_payload["PRODUCT_HEIGHT"] = height_cm
 
         try:
             http_status, resp_json, err_msg = _vtp_http_json(
@@ -9515,7 +9696,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
             tracking_code = str(vtp_data["ORDER_NUMBER"]).strip()
             carrier_fee = int(round(float(vtp_data.get("MONEY_TOTAL") or 0)))
-            order_ref.update({
+            vtp_update_doc = {
                 "trackingCode": tracking_code,
                 "carrier": "Viettel Post",
                 "carrierProvider": "viettelpost",
@@ -9529,7 +9710,14 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "carrierPushError": "",
                 "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
                 "updatedAt": firestore.SERVER_TIMESTAMP,
-            })
+            }
+            if length_cm > 0:
+                vtp_update_doc["lengthCm"] = length_cm
+            if width_cm > 0:
+                vtp_update_doc["widthCm"] = width_cm
+            if height_cm > 0:
+                vtp_update_doc["heightCm"] = height_cm
+            order_ref.update(vtp_update_doc)
             return json_response({
                 "ok": True,
                 "orderId": order_id,
@@ -10035,6 +10223,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
         if not ghn_items:
             ghn_items = [{"name": "Hàng hóa", "quantity": 1, "weight": weight_gram}]
 
+        length_cm, width_cm, height_cm = _resolve_shipping_dimensions(data, cur_order, default_cm=10)
         ghn_payload = {
             "payment_type_id": payment_type_id,
             "required_note": required_note,
@@ -10046,9 +10235,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "to_district_id": int(to_district_id),
             "cod_amount": cod_amount,
             "weight": weight_gram,
-            "length": int(data.get("length") or cur_order.get("length") or 10),
-            "width": int(data.get("width") or cur_order.get("width") or 10),
-            "height": int(data.get("height") or cur_order.get("height") or 10),
+            "length": length_cm,
+            "width": width_cm,
+            "height": height_cm,
             "insurance_value": min(5000000, product_price),
             "service_type_id": service_type_id,
             "note": str(cur_order.get("note") or data.get("note") or "").strip()[:500],
@@ -10100,6 +10289,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "shippingStatus": "new",
                 "carrierFee": carrier_fee,
                 "weightGram": weight_gram,
+                "lengthCm": length_cm,
+                "widthCm": width_cm,
+                "heightCm": height_cm,
                 "carrierPushError": "",
                 "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
                 "updatedAt": firestore.SERVER_TIMESTAMP,
@@ -10672,6 +10864,13 @@ def api(req: https_fn.Request) -> https_fn.Response:
             ghtk_order_obj["pick_ward"] = pick_ward_val
         if pick_id_val:
             ghtk_order_obj["pick_address_id"] = pick_id_val
+        length_cm, width_cm, height_cm = _resolve_shipping_dimensions(data, cur_order, default_cm=0)
+        if length_cm > 0:
+            ghtk_order_obj["length"] = length_cm
+        if width_cm > 0:
+            ghtk_order_obj["width"] = width_cm
+        if height_cm > 0:
+            ghtk_order_obj["height"] = height_cm
 
         ghtk_payload = {
             "products": ghtk_products,
@@ -10719,7 +10918,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
             tracking_code = str(ghtk_order_resp["label"]).strip()
             carrier_fee = int(round(float(ghtk_order_resp.get("fee") or 0)))
-            order_ref.update({
+            ghtk_update_doc = {
                 "trackingCode": tracking_code,
                 "carrier": "GHTK",
                 "carrierProvider": "ghtk",
@@ -10733,7 +10932,14 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "carrierPushError": "",
                 "carrierSyncedAt": firestore.SERVER_TIMESTAMP,
                 "updatedAt": firestore.SERVER_TIMESTAMP,
-            })
+            }
+            if length_cm > 0:
+                ghtk_update_doc["lengthCm"] = length_cm
+            if width_cm > 0:
+                ghtk_update_doc["widthCm"] = width_cm
+            if height_cm > 0:
+                ghtk_update_doc["heightCm"] = height_cm
+            order_ref.update(ghtk_update_doc)
             return json_response({
                 "ok": True,
                 "orderId": order_id,

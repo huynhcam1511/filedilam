@@ -14,6 +14,11 @@ try {
 const rootDir = process.cwd();
 const outDir = path.resolve(rootDir, '../pos');
 const assetsDir = path.join(outDir, 'assets');
+const pkgJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+const rawPkgVersion = String(pkgJson?.version || '2.1.1').trim();
+const coreSemver = rawPkgVersion.startsWith('v') || rawPkgVersion.startsWith('V')
+  ? `v${rawPkgVersion.slice(1)}`
+  : `v${rawPkgVersion}`;
 
 fs.mkdirSync(assetsDir, { recursive: true });
 
@@ -36,6 +41,7 @@ await esbuild.build({
   outfile: path.join(assetsDir, 'app.js'),
   define: {
     'process.env.NODE_ENV': '"production"',
+    'process.env.FDL_CORE_VERSION': JSON.stringify(coreSemver),
   },
   loader: {
     '.js': 'jsx',

@@ -45,6 +45,11 @@ import {
   resolveMemberDisplayCode,
   PLAN_LIMITS,
   PLAN_PRICING,
+  TRIAL_FAIR_USE_DAYS,
+  TRIAL_FAIR_USE_LIMITS,
+  resolveTrialWindowState,
+  getProductQuotaMessage,
+  getOrderQuotaMessage,
   MANAGEMENT_PORTAL_PERMS,
   DEFAULT_ROLE_PERMISSIONS,
   USAGE_WARNING_THRESHOLD_PCT,
@@ -2053,6 +2058,8 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async (
     playPosSuccessChime,
     submitWeeklyFeedback,
     submitSupportRequest,
+    formatDailyOrderCode,
+    getNextDailyOrderCode,
     checkoutOrderTransaction,
     cancelStockInTransaction,
   } = posStoreMod;
@@ -2083,9 +2090,12 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async (
     assert.equal(samples.size, 50);
   });
 
-  it('upgrades CORE_VERSION and DEFAULT_VERSIONS to v2.1.0 and prevents stale semver downgrades', () => {
-    assert.equal(CORE_VERSION, 'v2.1.0');
-    assert.equal(DEFAULT_VERSIONS.coreVersion, 'v2.1.0');
+  it('upgrades CORE_VERSION and DEFAULT_VERSIONS to match package.json and prevents stale semver downgrades', async () => {
+    const fs = await import('node:fs');
+    const pkg = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8'));
+    const pkgCoreVersion = `v${String(pkg.version || '').replace(/^v/i, '')}`;
+    assert.equal(CORE_VERSION, pkgCoreVersion);
+    assert.equal(DEFAULT_VERSIONS.coreVersion, pkgCoreVersion);
 
     assert.equal(pickNewerSemver('v1.2.0', 'v2.1.0'), 'v2.1.0');
     assert.equal(pickNewerSemver('v2.0.0', 'v2.1.0'), 'v2.1.0');
@@ -2093,8 +2103,8 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async (
     assert.equal(pickNewerSemver('v2.1.1', 'v2.1.0'), 'v2.1.1');
     assert.equal(pickNewerSemver('v2.2.0', 'v2.1.0'), 'v2.2.0');
     assert.equal(pickNewerSemver('v10.0.0', 'v2.1.0'), 'v10.0.0');
-    assert.equal(pickNewerSemver('', 'v2.1.0'), 'v2.1.0');
-    assert.equal(pickNewerSemver(null, 'v2.1.0'), 'v2.1.0');
+    assert.equal(pickNewerSemver('', pkgCoreVersion), pkgCoreVersion);
+    assert.equal(pickNewerSemver(null, pkgCoreVersion), pkgCoreVersion);
   });
 
   it('manages shop_codes lifecycle: claim, bounds, rotation, metadata sync & resolution', async () => {
@@ -2517,6 +2527,74 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async (
       /SESSION_PACKAGE_EXHAUSTED/
     );
   });
+
+  it('XXI.5: generates sequential daily order IDs (POS-YYMMDD001), probes collisions, and persists terminal/service fields', async () => {
+    const d = new Date(2026, 11, 31, 9, 15, 0); // 2026-12-31
+    assert.equal(formatDailyOrderCode(d, 1), 'POS-261231001');
+    assert.equal(formatDailyOrderCode(d, 42, 'DH'), 'DH-261231042');
+    assert.equal(formatDailyOrderCode(d, 1005), 'POS-2612311005');
+
+    const next1 = getNextDailyOrderCode([], d);
+    assert.equal(next1, 'POS-261231001');
+
+    const next3 = getNextDailyOrderCode(
+      [
+        { id: 'POS-261230999' }, // previous day ignored
+        { id: 'POS-261231001' },
+        { id: 'POS-261231002' },
+        { id: 'DH-261231050' }, // other prefix ignored
+      ],
+      d,
+      'POS'
+    );
+    assert.equal(next3, 'POS-261231003');
+
+    // Transaction test with sequential preferredOrderId, collision probing, and terminal/service metadata
+    memDocs.clear();
+    const user = { uid: 'uid_seq_tx', displayName: 'Thu ngân Lan', email: 'lan@gmail.com' };
+    const wsId = 'uid_seq_tx_pos_retail_fnb';
+    memDocs.set(`webapp_workspaces/${wsId}/products/PRD-100001`, {
+      id: 'PRD-100001',
+      name: 'Cà phê sữa',
+      stock: 50,
+      deductMode: 'finished',
+    });
+    // Pre-populate POS-261231001 and POS-261231002 to simulate concurrent POS terminals
+    memDocs.set(`webapp_workspaces/${wsId}/orders/POS-261231001`, { id: 'POS-261231001' });
+    memDocs.set(`webapp_workspaces/${wsId}/orders/POS-261231002`, { id: 'POS-261231002' });
+
+    const securedId = await checkoutOrderTransaction({
+      user,
+      wsId,
+      cartItems: [{ id: 'PRD-100001', name: 'Cà phê sữa', price: 29000, qty: 1 }],
+      totals: { subtotal: 29000, discount: 0, surcharge: 0, total: 29000 },
+      limits: { monthlyOrders: 1500, weeklyOrders: -1 },
+      paymentMethod: 'cash',
+      preferredOrderId: 'POS-261231001',
+      terminalId: 'pos02',
+      branchCode: 'CN-01',
+      serviceMode: 'takeaway',
+      pagerNumber: '18',
+    });
+    assert.equal(securedId, 'POS-261231003');
+    const saved = memDocs.get(`webapp_workspaces/${wsId}/orders/POS-261231003`);
+    assert.equal(saved.id, 'POS-261231003');
+    assert.equal(saved.terminalId, 'POS02');
+    assert.equal(saved.branchCode, 'CN-01');
+    assert.equal(saved.serviceMode, 'takeaway');
+    assert.equal(saved.pagerNumber, '18');
+
+    // Legacy fallback when preferredOrderId is omitted stays POS-\d{6}
+    const legacyId = await checkoutOrderTransaction({
+      user,
+      wsId,
+      cartItems: [{ id: 'PRD-100001', name: 'Cà phê sữa', price: 29000, qty: 1 }],
+      totals: { subtotal: 29000, discount: 0, surcharge: 0, total: 29000 },
+      limits: { monthlyOrders: 1500, weeklyOrders: -1 },
+      paymentMethod: 'cash',
+    });
+    assert.match(legacyId, /^POS-\d{6}$/);
+  });
 });
 
 describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.1.0 defaults', async () => {
@@ -2618,15 +2696,19 @@ describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.1.0 defaul
     assert.equal(hasSidebarItem(buildSidebarGroups(spaOmitted), 'materials'), Boolean(spaPreset.hasBom));
   });
 
-  it('uses v2.1.0 version defaults in SidebarNav and PricingSection', () => {
+  it('uses current semver / v2.1.0 defaults in SidebarNav, PricingSection, and package.json', async () => {
+    const pkg = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8'));
+    const pkgCoreVersion = `v${String(pkg.version || '').replace(/^v/i, '')}`;
+    const { CORE_VERSION: appCoreVersion } = await import('./appVersion.js');
     const sidebarSrc = fs.readFileSync(sidebarPath, 'utf8');
     const pricingSrc = fs.readFileSync(pricingPath, 'utf8');
-    assert.equal(sidebarSrc.includes("'v2.1.0'"), true);
+    assert.equal(appCoreVersion, pkgCoreVersion);
+    assert.equal(sidebarSrc.includes("'v2.1.0'") || sidebarSrc.includes(`'${pkgCoreVersion}'`), true);
     assert.equal(sidebarSrc.includes("'v1.2.0'"), false);
-    assert.equal(pricingSrc.includes("coreVersion = 'v2.1.0'"), true);
-    assert.equal(pricingSrc.includes("industryVersion = 'v2.1.0'"), true);
-    assert.equal(pricingSrc.includes("coreVersion || 'v2.1.0'"), true);
-    assert.equal(pricingSrc.includes("industryVersion || 'v2.1.0'"), true);
+    assert.equal(pricingSrc.includes("coreVersion = 'v2.1.0'") || pricingSrc.includes(`coreVersion = '${pkgCoreVersion}'`), true);
+    assert.equal(pricingSrc.includes("industryVersion = 'v2.1.0'") || pricingSrc.includes(`industryVersion = '${pkgCoreVersion}'`), true);
+    assert.equal(pricingSrc.includes("coreVersion || 'v2.1.0'") || pricingSrc.includes(`coreVersion || '${pkgCoreVersion}'`), true);
+    assert.equal(pricingSrc.includes("industryVersion || 'v2.1.0'") || pricingSrc.includes(`industryVersion || '${pkgCoreVersion}'`), true);
     assert.equal(pricingSrc.includes("'v1.2.0'"), false);
   });
 
@@ -3608,5 +3690,124 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
     assert.equal(await verifyManagerPasscode('007007', 'ws_lock_2', hash), false);
     assert.equal(await verifyManagerPasscode('00700', 'ws_lock_1', hash), false);
     assert.equal(await verifyManagerPasscode('007007', 'ws_lock_1', ''), false);
+  });
+
+  it('XIX.2: enforces 14-day Fair Use trial limits, phases (1-9, 10-14, 15+), and Day 15+ product-vs-order rules', () => {
+    assert.equal(TRIAL_FAIR_USE_DAYS, 14);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxProducts, 2000);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.monthlyOrders, 5000);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.weeklyOrders, -1);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxStaff, 4);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxManagers, 1);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.monthlyProActions, 200);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.codReconcile, true);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.customRoles, true);
+    // Anti-abuse locks remain unchanged
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxBranches, 1);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxWarehouses, 1);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxOwnerDevices, 3);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxStaffDevices, 1);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.gpsLock, false);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.auditLog, false);
+
+    const day1Start = new Date('2026-12-01T00:00:00Z').getTime();
+    const day3Now = day1Start + 2 * 86400000 + 3600000;
+    const day10Now = day1Start + 9 * 86400000;
+    const day14Now = day1Start + 13 * 86400000;
+    const day15Now = day1Start + 14 * 86400000;
+
+    // Missing timestamps stay deterministic free
+    assert.deepEqual(
+      resolveTrialWindowState({ tier: 'free', nowMs: day3Now }),
+      { isTrialActive: false, phase: 'free', trialDay: null, daysLeft: 0, trialStartMs: null }
+    );
+
+    // Days 1-9 -> trial_early
+    const early = resolveTrialWindowState({
+      tier: 'free',
+      workspace: { createdAt: new Date(day1Start).toISOString() },
+      nowMs: day3Now,
+    });
+    assert.equal(early.isTrialActive, true);
+    assert.equal(early.phase, 'trial_early');
+    assert.equal(early.trialDay, 3);
+    assert.equal(early.daysLeft, 12);
+
+    const earlyLimits = getEffectiveLimits('free', false, null, {
+      workspace: { createdAt: new Date(day1Start).toISOString() },
+      nowMs: day3Now,
+    });
+    assert.equal(earlyLimits.maxProducts, 2000);
+    assert.equal(earlyLimits.monthlyOrders, 5000);
+    assert.equal(earlyLimits.maxStaff, 4);
+    assert.equal(earlyLimits.maxManagers, 1);
+    assert.equal(earlyLimits.monthlyProActions, 200);
+    assert.equal(earlyLimits.codReconcile, true);
+    assert.equal(earlyLimits.customRoles, true);
+    assert.equal(earlyLimits.maxBranches, 1);
+    assert.equal(earlyLimits.maxWarehouses, 1);
+    assert.equal(earlyLimits.maxOwnerDevices, 3);
+    assert.equal(earlyLimits.gpsLock, false);
+
+    // Days 10-14 -> trial_warning (still Fair Use active)
+    const warn10 = resolveTrialWindowState({
+      tier: 'free',
+      user: { metadata: { creationTime: new Date(day1Start).toUTCString() } },
+      nowMs: day10Now,
+    });
+    assert.equal(warn10.isTrialActive, true);
+    assert.equal(warn10.phase, 'trial_warning');
+    assert.equal(warn10.trialDay, 10);
+    assert.equal(warn10.daysLeft, 5);
+
+    const warn14 = resolveTrialWindowState({
+      tier: 'free',
+      entitlement: { tier: 'free', trialStartedAt: day1Start },
+      nowMs: day14Now,
+    });
+    assert.equal(warn14.isTrialActive, true);
+    assert.equal(warn14.phase, 'trial_warning');
+    assert.equal(warn14.trialDay, 14);
+    assert.equal(warn14.daysLeft, 1);
+
+    // Prior paid expiration NEVER re-enters trial
+    const expiredPaidState = resolveTrialWindowState({
+      tier: 'free',
+      entitlement: {
+        tier: 'pro',
+        expiresAt: new Date(day1Start + 5 * 86400000).toISOString(),
+        trialStartedAt: day1Start,
+      },
+      nowMs: day10Now,
+    });
+    assert.equal(expiredPaidState.isTrialActive, false);
+    assert.equal(expiredPaidState.phase, 'free');
+
+    // Paid tier -> phase: 'paid'
+    assert.equal(resolveTrialWindowState({ tier: 'plus', nowMs: day3Now }).phase, 'paid');
+
+    // Day 15+ -> reverts to PLAN_LIMITS.free; blocks new products >= 200 (350/200) while allowing orders < 1500
+    const day15State = resolveTrialWindowState({
+      tier: 'free',
+      workspace: { createdAt: day1Start },
+      nowMs: day15Now,
+    });
+    assert.equal(day15State.isTrialActive, false);
+    assert.equal(day15State.phase, 'free');
+
+    const day15Limits = getEffectiveLimits('free', false, null, {
+      workspace: { createdAt: day1Start },
+      nowMs: day15Now,
+    });
+    assert.equal(day15Limits.maxProducts, 200);
+    assert.equal(day15Limits.monthlyOrders, 1500);
+    assert.equal(day15Limits.maxStaff, 1);
+    assert.equal(day15Limits.maxManagers, 0);
+    assert.equal(canCreateProduct(350, day15Limits), false);
+    assert.match(getProductQuotaMessage(350, day15Limits), /Đã hết hạn mức thêm sản phẩm \(350\/200\)/);
+    assert.equal(canCreateOrder(1499, day15Limits), true);
+    assert.equal(getOrderQuotaMessage(1499, day15Limits), '');
+    assert.equal(canCreateOrder(1800, day15Limits), false);
+    assert.match(getOrderQuotaMessage(1800, day15Limits), /Hóa đơn tháng này đã đạt hạn mức \(1\.800\/1\.500\)/);
   });
 });

@@ -1,8 +1,8 @@
 /* AUTO-GENERATED FROM pos-app (SOURCE OF TRUTH) — DO NOT EDIT MANUALLY */
 window.FILEDILAM_SHARED_CATALOG = {
-  "generatedAt": "2026-12-31T07:56:37.326Z",
+  "generatedAt": "2026-12-31T17:47:10.985Z",
   "source": "pos-app",
-  "coreVersion": "v2.1.0",
+  "coreVersion": "v2.1.1",
   "pricing": {
     "free": {
       "label": "Miễn phí",

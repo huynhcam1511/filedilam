@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bluetooth, Check, Copy, ExternalLink, Printer } from 'lucide-react';
 import { TICKET_STATUSES } from '../services/industryPresets';
 import { buildVietQrUrl, expandOrderItemsToLabels, resolvePaperSizeForDocType } from '../services/quota';
+import { buildQrSvgDataUrl } from '../services/qrSvg';
 import { loadShopBrand } from '../services/shopTheme';
 import { numberToVietnameseWords } from '../services/vnNumberWords';
 import { findBankByBin } from './BankPicker';
@@ -95,11 +96,89 @@ function formatOrderTimestamp(createdAt) {
 
 function getDateParts(val) {
   const d = parseDateValue(val);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(d.getFullYear());
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
   return {
-    dd: String(d.getDate()).padStart(2, '0'),
-    mm: String(d.getMonth() + 1).padStart(2, '0'),
-    yyyy: String(d.getFullYear()),
+    dd,
+    mm,
+    yyyy,
+    dateOnly: `${dd}/${mm}/${yyyy}`,
+    timeOnly: `${hh}:${min}`,
   };
+}
+
+function resolveServiceModeLabel(doc, resolvedType) {
+  if (
+    resolvedType === 'delivery' ||
+    doc?.serviceMode === 'delivery' ||
+    doc?.orderMode === 'delivery' ||
+    doc?.shippingAddress ||
+    doc?.deliveryAddress
+  ) {
+    return 'Giao hàng';
+  }
+  const tableOrChannel = String(doc?.tableName || doc?.channel || '').trim();
+  if (
+    doc?.serviceMode === 'takeaway' ||
+    /mang\s*về|mang\s*đi|takeaway/i.test(tableOrChannel) ||
+    (doc?.orderMode === 'quick' && !doc?.tableName)
+  ) {
+    return 'Mang về';
+  }
+  return 'Tại chỗ';
+}
+
+function resolveTerminalId(doc, workspace) {
+  const fromDoc = String(doc?.terminalId || '').trim();
+  if (fromDoc) return fromDoc;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const fromLs = String(localStorage.getItem('fdl_pos_terminal_id') || '').trim();
+      if (fromLs) return fromLs;
+    }
+  } catch {}
+  return String(workspace?.defaultTerminalId || '').trim() || 'POS01';
+}
+
+function resolveBranchCode(doc, workspace) {
+  const fromDoc = String(doc?.branchCode || '').trim();
+  if (fromDoc) return fromDoc;
+  if (doc?.branchId && doc.branchId !== 'main') return String(doc.branchId).trim();
+  return (
+    String(workspace?.shopCode || workspace?.activeBranchId || '').trim() ||
+    'CN-01'
+  );
+}
+
+function resolveShowFeedbackQr(doc, workspace) {
+  if (typeof doc?.showFeedbackQr === 'boolean') return doc.showFeedbackQr;
+  if (typeof workspace?.invoiceToggles?.showFeedbackQr === 'boolean') {
+    return workspace.invoiceToggles.showFeedbackQr;
+  }
+  if (typeof workspace?.printConfig?.invoiceToggles?.showFeedbackQr === 'boolean') {
+    return workspace.printConfig.invoiceToggles.showFeedbackQr;
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem('fdl_pos_show_feedback_qr') === '1';
+    }
+  } catch {}
+  return false;
+}
+
+function buildFeedbackUrl(doc, workspace) {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://filedilam.web.app';
+  const sCode = String(
+    doc?.shopCode || workspace?.shopCode || resolveBranchCode(doc, workspace) || ''
+  ).trim();
+  const oId = String(doc?.id || '').trim();
+  return `${origin}/?feedback=1&s=${encodeURIComponent(sCode)}&o=${encodeURIComponent(oId)}`;
 }
 
 function formatVnd(n) {
@@ -595,12 +674,33 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
       ]
     : [];
 
+  const serviceModeLabel = resolveServiceModeLabel(doc, resolvedType);
+  const terminalId = resolveTerminalId(doc, workspace);
+  const branchCode = resolveBranchCode(doc, workspace);
+  const cashierDisplay =
+    doc.cashierName !== undefined
+      ? doc.cashierName
+      : doc.staffName !== undefined
+      ? doc.staffName
+      : meta.ownerTitle;
+  const rawTable = String(doc.tableName || '').trim();
+  const tableDisplay =
+    rawTable && !/^(tại quầy|mang về|mang đi|giao hàng)$/i.test(rawTable) ? rawTable : '';
+  const pagerDisplay = String(doc.pagerNumber || '').trim();
+  const showFeedbackQr =
+    resolveShowFeedbackQr(doc, workspace) &&
+    (resolvedType === 'sales_receipt' || resolvedType === 'delivery');
+  const feedbackUrl = showFeedbackQr ? buildFeedbackUrl(doc, workspace) : '';
+
   const rows = [
     displayShop.toUpperCase(),
     ...(meta.shopAddress ? [meta.shopAddress] : []),
     ...(meta.shopPhone ? [`DT: ${meta.shopPhone}`] : []),
     titleAscii,
-    `Ma: ${doc.id || '-'} | ${timeStr}`,
+    `[ ${serviceModeLabel.toUpperCase()}${tableDisplay ? ` • ${tableDisplay}` : ''}${pagerDisplay ? ` • The #${pagerDisplay}` : ''} ]`,
+    `CN/Shop: ${branchCode} • May: ${terminalId}`,
+    `Ma: ${doc.id || '-'} | Ngay: ${timeStr}`,
+    ...(cashierDisplay ? [`Thu ngan: ${cashierDisplay}`] : []),
     ...(doc.customerName
       ? [`Khach: ${doc.customerName}${doc.customerPhone ? ` (${doc.customerPhone})` : ''}`]
       : []),
@@ -667,6 +767,9 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
     line,
     ...(meta.receiptFooter ? [meta.receiptFooter] : []),
     ...(meta.receiptWifi ? [`Wi-Fi: ${meta.receiptWifi}`] : []),
+    ...(showFeedbackQr && feedbackUrl
+      ? ['Phan hoi khach hang — Quet ma QR hoac mo:', feedbackUrl]
+      : []),
   ];
   return rows.join('\n');
 }
@@ -796,11 +899,48 @@ export function DocumentPrintPreview({
     );
   };
 
+  const showFeedbackQr =
+    resolveShowFeedbackQr(srcDoc, workspace) &&
+    (resolvedType === 'sales_receipt' || resolvedType === 'delivery');
+  const feedbackQr = useMemo(() => {
+    if (!showFeedbackQr) return null;
+    const url = buildFeedbackUrl(srcDoc, workspace);
+    return {
+      url,
+      dataUrl: buildQrSvgDataUrl(url, { size: 120, margin: 2 }),
+    };
+  }, [showFeedbackQr, srcDoc?.id, srcDoc?.shopCode, srcDoc?.branchCode, srcDoc?.branchId, workspace?.shopCode, workspace?.activeBranchId]);
+
+  const serviceModeLabel = resolveServiceModeLabel(srcDoc, resolvedType);
+  const terminalId = resolveTerminalId(srcDoc, workspace);
+  const branchCode = resolveBranchCode(srcDoc, workspace);
+  const rawTableName = String(srcDoc.tableName || '').trim();
+  const tableDisplay =
+    rawTableName && !/^(tại quầy|mang về|mang đi|giao hàng)$/i.test(rawTableName)
+      ? rawTableName
+      : '';
+  const pagerDisplay = String(srcDoc.pagerNumber || '').trim();
+
   const renderFooter = () => (
-    <div className="text-center text-[11px] text-slate-700 border-t border-dashed border-slate-300 pt-2.5 mt-3 space-y-0.5">
+    <div className="text-center text-[11px] text-slate-700 border-t border-dashed border-slate-300 pt-2.5 mt-3 space-y-1">
       <div className="font-semibold text-slate-900">{meta.receiptFooter}</div>
       {meta.receiptWifi && (
         <div className="font-light text-slate-700">Wi-Fi: {meta.receiptWifi}</div>
+      )}
+      {feedbackQr && (
+        <div className="pt-2.5 mt-2 border-t border-dashed border-slate-300 flex flex-col items-center space-y-1">
+          <div className="text-[11px] font-semibold text-slate-900">
+            Phản hồi khách hàng — Quét mã QR bên dưới
+          </div>
+          <img
+            src={feedbackQr.dataUrl}
+            alt="QR Phản hồi khách hàng"
+            className="w-24 h-24 bg-white p-1 border border-slate-200 rounded"
+          />
+          <div className="text-[11px] font-mono text-slate-600 break-all">
+            {feedbackQr.url}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -1212,6 +1352,12 @@ export function DocumentPrintPreview({
   if (resolvedType === 'delivery') {
     const items = Array.isArray(srcDoc.items) ? srcDoc.items : [];
     const totalQty = items.reduce((s, it) => s + (Number(it.qty) || 0), 0);
+    const deliveryCashier =
+      srcDoc.cashierName !== undefined
+        ? srcDoc.cashierName
+        : srcDoc.staffName !== undefined
+        ? srcDoc.staffName
+        : meta.ownerTitle;
     return (
       <div className="space-y-3 text-xs">
         <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-dashed border-slate-300">
@@ -1220,7 +1366,11 @@ export function DocumentPrintPreview({
               {srcDoc.courierName || srcDoc.carrier || 'PHIẾU GIAO HÀNG'}
             </div>
             <div className="text-[11px] font-light text-slate-700 mt-0.5">
-              {srcDoc.channel || 'Bán Online'} • {formattedTime}
+              CN/Shop: {branchCode} &bull; Máy: {terminalId}
+            </div>
+            <div className="text-[11px] font-light text-slate-700 tabular-nums">
+              Ngày: {formattedTime}
+              {deliveryCashier ? ` • Thu ngân: ${deliveryCashier}` : ''}
             </div>
           </div>
           <div className="text-right">
@@ -1232,6 +1382,14 @@ export function DocumentPrintPreview({
                 Sàn: {srcDoc.platformOrderId}
               </div>
             )}
+          </div>
+        </div>
+
+        <div className="py-1.5 px-2.5 border-2 border-slate-900 text-center bg-white">
+          <div className="text-sm font-extrabold uppercase tracking-wide text-slate-900">
+            {serviceModeLabel}
+            {tableDisplay ? ` • ${tableDisplay}` : ''}
+            {pagerDisplay ? ` • Thẻ #${pagerDisplay}` : ''}
           </div>
         </div>
 
@@ -1789,16 +1947,41 @@ export function DocumentPrintPreview({
         srcDoc.id
       )}
 
-      {!isLargePaper && receiptLayout === 'ticket' && (
-        <div className="mb-2 py-1.5 px-2 border-2 border-slate-900 text-center">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-700">
-            {srcDoc.tableName || srcDoc.channel || 'Tại quầy'}
+      <div className="mb-2 py-1.5 px-2.5 border-2 border-slate-900 text-center bg-white">
+        <div className="text-sm font-extrabold uppercase tracking-wide text-slate-900">
+          {serviceModeLabel}
+          {tableDisplay ? ` • ${tableDisplay}` : ''}
+          {pagerDisplay ? ` • Thẻ #${pagerDisplay}` : ''}
+        </div>
+      </div>
+
+      {isLargePaper && (
+        <div className="mb-3 pb-2 border-b border-dashed border-slate-300 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800">
+          <div>
+            CN/Shop: <span className="font-mono font-semibold text-slate-900">{branchCode}</span> &bull; Máy:{' '}
+            <span className="font-mono font-semibold text-slate-900">{terminalId}</span>
           </div>
+          <div className="tabular-nums">
+            Ngày: <span className="font-semibold text-slate-900">{formattedTime}</span>
+            {cashierDisplay ? (
+              <>
+                {' '}&bull; Thu ngân: <span className="font-semibold text-slate-900">{cashierDisplay}</span>
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {!isLargePaper && receiptLayout === 'ticket' && (
+        <div className="mb-2 py-1.5 px-2 border border-slate-400 text-center space-y-0.5">
           <div className="text-base font-extrabold font-mono text-slate-900 leading-tight">
             #{String(srcDoc.id || '').replace(/^POS-/, '') || srcDoc.id}
           </div>
+          <div className="text-[11px] font-mono text-slate-700">
+            CN/Shop: {branchCode} &bull; Máy: {terminalId}
+          </div>
           <div className="text-[11px] text-slate-700 tabular-nums">
-            {formattedTime} {cashierDisplay ? `• ${cashierDisplay}` : ''}
+            Ngày: {formattedTime} {cashierDisplay ? `• Thu ngân: ${cashierDisplay}` : ''}
           </div>
         </div>
       )}
@@ -1810,24 +1993,26 @@ export function DocumentPrintPreview({
             <span className="font-mono font-semibold text-slate-900">{srcDoc.id}</span>
           </div>
           <div className="truncate text-right">
-            <span className="text-slate-600">TN:</span>{' '}
-            <span className="font-semibold text-slate-900">{cashierDisplay || 'Thu ngân'}</span>
+            <span className="text-slate-600">CN/Shop:</span>{' '}
+            <span className="font-mono font-semibold text-slate-900">{branchCode}</span>
           </div>
           <div className="truncate">
-            <span className="text-slate-600">Kênh/Bàn:</span>{' '}
-            <span className="font-medium text-slate-900">{srcDoc.tableName || srcDoc.channel || 'Tại quầy'}</span>
-          </div>
-          <div className="truncate text-right tabular-nums">
-            <span className="text-slate-600">Ngày:</span>{' '}
-            <span className="text-slate-900">{dateParts.dateOnly}</span>
-          </div>
-          <div className="truncate tabular-nums">
-            <span className="text-slate-600">Giờ:</span>{' '}
-            <span className="text-slate-900">{dateParts.timeOnly}</span>
+            <span className="text-slate-600">Máy:</span>{' '}
+            <span className="font-mono font-semibold text-slate-900">{terminalId}</span>
           </div>
           <div className="truncate text-right">
-            <span className="text-slate-600">KH:</span>{' '}
-            <span className="font-medium text-slate-900">{srcDoc.customerName || 'Khách lẻ'}</span>
+            <span className="text-slate-600">Thu ngân:</span>{' '}
+            <span className="font-semibold text-slate-900">{cashierDisplay || 'Thu ngân'}</span>
+          </div>
+          <div className="col-span-2 flex items-center justify-between gap-2 tabular-nums">
+            <span className="truncate">
+              <span className="text-slate-600">Ngày:</span>{' '}
+              <span className="text-slate-900">{formattedTime}</span>
+            </span>
+            <span className="truncate text-right">
+              <span className="text-slate-600">KH:</span>{' '}
+              <span className="font-medium text-slate-900">{srcDoc.customerName || 'Khách lẻ'}</span>
+            </span>
           </div>
         </div>
       )}

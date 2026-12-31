@@ -452,6 +452,12 @@ export default function SidebarNav({
     [tab, ordersPreset, customersInitialKind, settingsInitialTab]
   );
 
+  const [hoverExpanded, setHoverExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!collapsed) setHoverExpanded(false);
+  }, [collapsed]);
+
   const [openGroups, setOpenGroups] = useState(() => {
     const match = groups.find((g) => g.items.some((it) => it.id === activeRouteId));
     return match ? [match.id] : ['overview'];
@@ -517,8 +523,9 @@ export default function SidebarNav({
   const versionLabel = versionInfo?.latestCoreVer || versionInfo?.currentCoreVer || 'v2.1.0';
   const badgeSet = getNewFeatureBadgeSet(versionLabel);
   const showSettingsBtn = roleMode === 'owner';
+  const isRailCompact = Boolean(collapsed && !hoverExpanded);
 
-  const renderAccordionList = () => (
+  const renderAccordionList = (compact = false) => (
     <nav aria-label="Điều hướng phân hệ" className="space-y-1">
       {groups.map((grp) => {
         const GroupIcon = grp.icon;
@@ -530,31 +537,44 @@ export default function SidebarNav({
           <div key={grp.id} className="space-y-0.5">
             <button
               type="button"
-              aria-expanded={isSingleItem ? undefined : isGroupOpen}
+              title={compact ? grp.label : undefined}
+              aria-label={compact ? grp.label : undefined}
+              aria-expanded={isSingleItem || compact ? undefined : isGroupOpen}
               aria-current={isSingleItem && hasActiveChild ? 'page' : undefined}
-              onClick={() =>
-                isSingleItem
-                  ? handleNavigate(grp.items[0].id, grp.id)
-                  : handleToggleGroup(grp.id)
-              }
-              className={`group w-full h-9 px-2 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
-                isSingleItem && hasActiveChild
+              onClick={() => {
+                if (isSingleItem) {
+                  handleNavigate(grp.items[0].id, grp.id);
+                } else if (compact) {
+                  setHoverExpanded(true);
+                  setOpenGroups((prev) => (prev.includes(grp.id) ? prev : [...prev, grp.id]));
+                } else {
+                  handleToggleGroup(grp.id);
+                }
+              }}
+              className={`group w-full h-9 px-2.5 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
+                (isSingleItem || compact) && hasActiveChild
                   ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold'
                   : hasActiveChild
                   ? 'text-slate-900 font-semibold bg-slate-50/80'
                   : 'text-slate-800 font-semibold hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
-              <span className="flex items-center gap-2 min-w-0">
+              <span className="flex items-center gap-2.5 min-w-0 flex-1">
                 <GroupIcon
                   strokeWidth={1.6}
                   className={`w-4 h-4 shrink-0 ${
                     hasActiveChild ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
                   }`}
                 />
-                <span className="truncate">{grp.label}</span>
+                <span
+                  className={`text-left whitespace-nowrap overflow-hidden transition-all duration-200 ${
+                    compact ? 'w-0 opacity-0' : 'flex-1 opacity-100 truncate'
+                  }`}
+                >
+                  {grp.label}
+                </span>
               </span>
-              {!isSingleItem && (
+              {!isSingleItem && !compact && (
                 <span className="flex items-center gap-1.5 shrink-0">
                   {hasActiveChild && !isGroupOpen && (
                     <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
@@ -570,7 +590,7 @@ export default function SidebarNav({
               )}
             </button>
 
-            {!isSingleItem && (
+            {!isSingleItem && !compact && (
               <div
                 aria-hidden={!isGroupOpen}
                 className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
@@ -594,7 +614,7 @@ export default function SidebarNav({
                               : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-normal'
                           }`}
                         >
-                          <span className="truncate">{item.label}</span>
+                          <span className="truncate whitespace-nowrap">{item.label}</span>
                           {badgeSet.has(item.id) && (
                             <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
                               Mới
@@ -613,31 +633,39 @@ export default function SidebarNav({
     </nav>
   );
 
-  const renderBottomSettingsAndFooter = () => (
+  const renderBottomSettingsAndFooter = (compact = false) => (
     <div className="shrink-0 bg-white border-t border-slate-100">
       {(showSettingsBtn || !user) && (
         <div className="px-1.5 py-1.5 space-y-1">
           {showSettingsBtn && (
             <button
               type="button"
+              title={compact ? 'Thiết lập' : undefined}
+              aria-label={compact ? 'Thiết lập' : undefined}
               onClick={() => handleNavigate('settings')}
               aria-current={tab === 'settings' ? 'page' : undefined}
-              className={`w-full h-9 px-2 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
+              className={`w-full h-9 px-2.5 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
                 tab === 'settings'
                   ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold'
                   : 'text-slate-800 hover:bg-slate-50 hover:text-slate-900 font-semibold'
               }`}
             >
-              <span className="flex items-center gap-2 min-w-0">
+              <span className="flex items-center gap-2.5 min-w-0 flex-1">
                 <Settings
                   strokeWidth={1.6}
                   className={`w-4 h-4 shrink-0 ${
                     tab === 'settings' ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
                   }`}
                 />
-                <span className="truncate">Thiết lập</span>
+                <span
+                  className={`text-left whitespace-nowrap overflow-hidden transition-all duration-200 ${
+                    compact ? 'w-0 opacity-0' : 'flex-1 opacity-100 truncate'
+                  }`}
+                >
+                  Thiết lập
+                </span>
               </span>
-              {versionInfo?.hasUpdate && (
+              {!compact && versionInfo?.hasUpdate && (
                 <span
                   aria-label="Có bản cập nhật mới"
                   title="Có bản cập nhật mới"
@@ -646,7 +674,7 @@ export default function SidebarNav({
               )}
             </button>
           )}
-          {(() => {
+          {!compact && (() => {
             const industryName =
               String(workspace?.customIndustryName || '').trim() ||
               preset?.shortName ||
@@ -657,7 +685,7 @@ export default function SidebarNav({
             return industryName ? (
               <div
                 title={`${indCode}${industryName} • ${versionLabel}`}
-                className="px-2 pt-0.5 pb-1 flex items-center justify-between gap-2 text-[11px]"
+                className="px-2 pt-0.5 pb-1 flex items-center justify-between gap-2 text-[11px] whitespace-nowrap overflow-hidden"
               >
                 <span className="font-normal text-slate-500 truncate min-w-0">
                   {industryName}
@@ -671,6 +699,8 @@ export default function SidebarNav({
           {!user && (
             <button
               type="button"
+              title={compact ? 'Về trang chủ' : undefined}
+              aria-label={compact ? 'Về trang chủ' : undefined}
               onClick={() => {
                 onCloseMobile?.();
                 if (typeof document !== 'undefined') {
@@ -687,10 +717,16 @@ export default function SidebarNav({
                   window.location.assign('/');
                 }
               }}
-              className="w-full h-8 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-2 transition"
+              className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-2.5 transition"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              <span className="truncate">Về trang chủ</span>
+              <span
+                className={`whitespace-nowrap overflow-hidden transition-all duration-200 ${
+                  compact ? 'w-0 opacity-0' : 'truncate opacity-100'
+                }`}
+              >
+                Về trang chủ
+              </span>
             </button>
           )}
         </div>
@@ -700,21 +736,30 @@ export default function SidebarNav({
 
   return (
     <>
-      {/* Desktop Left Sidebar Accordion */}
+      {/* Desktop Left Sidebar Accordion + Icon Rail with Hover Slide-Out */}
       <aside
         aria-label="Thanh điều hướng chính"
-        aria-hidden={collapsed || undefined}
-        className={`hidden lg:flex flex-col h-full shrink-0 bg-white select-none transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          collapsed
-            ? 'w-0 overflow-hidden opacity-0 pointer-events-none border-r-0'
-            : 'w-56 opacity-100 border-r border-slate-200'
+        className={`hidden lg:block relative shrink-0 h-full bg-white select-none transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          collapsed ? 'w-14 z-40' : 'w-56 z-30'
         }`}
       >
-        <div className="w-56 min-w-[14rem] h-full flex flex-col">
+        <div
+          onMouseEnter={() => {
+            if (collapsed) setHoverExpanded(true);
+          }}
+          onMouseLeave={() => setHoverExpanded(false)}
+          className={`h-full flex flex-col bg-white border-r border-slate-200 overflow-hidden transition-[width,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            isRailCompact
+              ? 'w-14'
+              : collapsed
+              ? 'w-56 absolute left-0 top-0 bottom-0 z-40 shadow-lg'
+              : 'w-56'
+          }`}
+        >
           <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-1.5 py-2 space-y-2">
-            {renderAccordionList()}
+            {renderAccordionList(isRailCompact)}
           </div>
-          {renderBottomSettingsAndFooter()}
+          {renderBottomSettingsAndFooter(isRailCompact)}
         </div>
       </aside>
 
@@ -751,9 +796,9 @@ export default function SidebarNav({
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto fdl-thin-scroll px-2 py-3 space-y-3">
-              {renderAccordionList()}
+              {renderAccordionList(false)}
             </div>
-            {renderBottomSettingsAndFooter()}
+            {renderBottomSettingsAndFooter(false)}
           </aside>
         </div>
       )}

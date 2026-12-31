@@ -2394,7 +2394,7 @@ export default function InventoryPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Unified Sticky Toolbar */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+      <header data-tour="inv-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           <div className="relative w-44 xl:w-56 min-w-0 shrink">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -2557,17 +2557,21 @@ export default function InventoryPage({
               </button>
               <button
                 type="button"
+                title="Nhập Excel"
+                aria-label="Nhập Excel"
                 onClick={() => excelImportInputRef.current?.click()}
                 className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1 transition whitespace-nowrap"
               >
-                <Upload className="w-3.5 h-3.5 text-slate-500" /> Nhập Excel
+                <Upload className="w-3.5 h-3.5 text-slate-500" /> Nhập
               </button>
               <button
                 type="button"
+                title="Xuất Excel"
+                aria-label="Xuất Excel"
                 onClick={handleExportExcel}
                 className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1 transition whitespace-nowrap"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" /> Xuất Excel
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" /> Xuất
               </button>
               {isMaterialsMode && onGoStockIn && (
                 <button
@@ -2634,6 +2638,7 @@ export default function InventoryPage({
                     </button>
                     <button
                       type="button"
+                      title="Nhập Excel"
                       onClick={() => {
                         setActionsOpen(false);
                         excelImportInputRef.current?.click();
@@ -2641,10 +2646,11 @@ export default function InventoryPage({
                       className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                     >
                       <Upload className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span>Nhập Excel</span>
+                      <span>Nhập</span>
                     </button>
                     <button
                       type="button"
+                      title="Xuất Excel"
                       onClick={() => {
                         setActionsOpen(false);
                         handleExportExcel();
@@ -2652,7 +2658,7 @@ export default function InventoryPage({
                       className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
-                      <span>Xuất Excel</span>
+                      <span>Xuất</span>
                     </button>
                     {isMaterialsMode && onGoStockIn && (
                       <button
@@ -2686,6 +2692,7 @@ export default function InventoryPage({
             return (
               <button
                 type="button"
+                data-tour="inv-add-btn"
                 onClick={() => {
                   if (!isMaterialsMode && activeTab === 'categories') openCatDrawer(null);
                   else if (!isMaterialsMode && activeTab === 'options') openOptDrawer(null);
@@ -2772,7 +2779,7 @@ export default function InventoryPage({
           })()}
 
       {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div data-tour="inv-list" className="flex-1 min-h-0 overflow-auto">
         <MobileListView
           isEmpty={filtered.length === 0}
           emptyText="Không có sản phẩm nào phù hợp bộ lọc."
@@ -2821,12 +2828,12 @@ export default function InventoryPage({
         </MobileListView>
         <table className="hidden md:table w-full text-left border-collapse">
           <thead>
-            <tr className="text-xs font-semibold text-slate-700">
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Mã SP</th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Tên sản phẩm</th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Danh mục</th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right">Giá bán</th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right">Tồn kho</th>
+            <tr className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã SP</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Tên sản phẩm</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Danh mục</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Giá bán</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Tồn kho</th>
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-10"></th>
             </tr>
           </thead>
@@ -3119,7 +3126,7 @@ export default function InventoryPage({
               String(c.description || '').toLowerCase().includes(q))
         );
         return (
-          <div className="flex-1 min-h-0 overflow-auto">
+          <div data-tour="inv-list" className="flex-1 min-h-0 overflow-auto">
             {effectiveCategories.length === 0 && (
               <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-xs font-light text-slate-900">
@@ -3255,7 +3262,7 @@ export default function InventoryPage({
               (Array.isArray(g.options) && g.options.some((o) => String(o.name || '').toLowerCase().includes(q))))
         );
         return (
-          <div className="flex-1 min-h-0 overflow-auto">
+          <div data-tour="inv-list" className="flex-1 min-h-0 overflow-auto">
             <MobileListView
               isEmpty={rows.length === 0}
               emptyText="Chưa có nhóm lựa chọn phù hợp."
@@ -3375,7 +3382,7 @@ export default function InventoryPage({
               (Array.isArray(c.items) && c.items.some((it) => String(it.name || '').toLowerCase().includes(q))))
         );
         return (
-          <div className="flex-1 min-h-0 overflow-auto">
+          <div data-tour="inv-list" className="flex-1 min-h-0 overflow-auto">
             <MobileListView
               isEmpty={rows.length === 0}
               emptyText="Chưa có Combo phù hợp."
@@ -3498,7 +3505,7 @@ export default function InventoryPage({
           return matchChannel && matchQ;
         });
         return (
-          <div className="flex-1 min-h-0 overflow-auto">
+          <div data-tour="inv-list" className="flex-1 min-h-0 overflow-auto">
             <MobileListView
               isEmpty={rows.length === 0}
               emptyText="Chưa có bảng giá riêng phù hợp."

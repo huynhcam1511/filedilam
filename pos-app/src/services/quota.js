@@ -34,6 +34,8 @@ export const PLAN_PRICING = {
 export const USAGE_WARNING_THRESHOLD_PCT = 80;
 export const EXPIRY_WARNING_DAYS = 7;
 
+export const TRIAL_FAIR_USE_DAYS = 14;
+
 export const PLAN_LIMITS = {
   free: {
     label: 'Free (0đ • Khởi đầu)',
@@ -203,6 +205,29 @@ export const PLAN_LIMITS = {
     gpsLock: true,
     auditLog: true,
   },
+};
+
+export const TRIAL_FAIR_USE_LIMITS = {
+  ...PLAN_LIMITS.free,
+  label: 'Dùng thử 14 ngày (Fair Use)',
+  maxProducts: 2000,
+  monthlyOrders: 5000,
+  weeklyOrders: -1,
+  maxStaff: 4, // 1 Quản lý + 3 Nhân viên
+  maxManagers: 1,
+  maxBranches: 1,
+  maxWarehouses: 1,
+  maxOwnerDevices: 3,
+  maxStaffDevices: 1,
+  maxDevices: 4,
+  monthlyProActions: 200,
+  shiftsPayroll: true,
+  codReconcile: true,
+  autoBomDeduct: true,
+  comboProduction: true,
+  customRoles: true,
+  gpsLock: false,
+  auditLog: false,
 };
 
 export function getEffectiveMaxBranches(tier = 'free', extraBranches = 0) {
@@ -379,9 +404,115 @@ export function mergeGrandfatheredLimits(standardBase = PLAN_LIMITS.free, locked
   return base;
 }
 
-export function getEffectiveLimits(tier = 'free', freeBetaMode = false, entitlement = null) {
+const PAID_TIER_SET = new Set([
+  'go',
+  'plus',
+  'pro',
+  'starter',
+  'lifetime',
+  'lifetime_plus',
+  'lifetime_pro',
+]);
+
+function parseTimestampMs(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 ? raw : null;
+  }
+  if (typeof raw?.toMillis === 'function') {
+    const ms = raw.toMillis();
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  }
+  if (typeof raw?.seconds === 'number') {
+    const ms = raw.seconds * 1000;
+    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  }
+  const parsed = new Date(raw).getTime();
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function hasPriorPaidEntitlement(entitlement) {
+  if (!entitlement || typeof entitlement !== 'object') return false;
+  if (entitlement.hasPriorPaidBaseOrder === true) return true;
+  if (parseTimestampMs(entitlement.expiresAt) !== null) return true;
+  if (Array.isArray(entitlement.paymentHistory)) {
+    return entitlement.paymentHistory.some(
+      (h) => h && typeof h === 'object' && PAID_TIER_SET.has(String(h.tier || '').trim().toLowerCase())
+    );
+  }
+  return false;
+}
+
+export function resolveTrialWindowState({
+  tier = 'free',
+  entitlement = null,
+  workspace = null,
+  user = null,
+  nowMs = Date.now(),
+} = {}) {
+  const cleanTier = String(tier || 'free').trim().toLowerCase();
+  if (cleanTier !== 'free') {
+    return {
+      isTrialActive: false,
+      phase: 'paid',
+      trialDay: null,
+      daysLeft: 0,
+      trialStartMs: null,
+    };
+  }
+  if (hasPriorPaidEntitlement(entitlement)) {
+    return {
+      isTrialActive: false,
+      phase: 'free',
+      trialDay: null,
+      daysLeft: 0,
+      trialStartMs: null,
+    };
+  }
+
+  const trialStartMs =
+    parseTimestampMs(entitlement?.trialStartedAt) ??
+    parseTimestampMs(entitlement?.createdAt) ??
+    parseTimestampMs(workspace?.trialStartedAt) ??
+    parseTimestampMs(workspace?.createdAt) ??
+    parseTimestampMs(user?.metadata?.creationTime) ??
+    parseTimestampMs(user?.createdAt);
+
+  if (trialStartMs === null) {
+    return {
+      isTrialActive: false,
+      phase: 'free',
+      trialDay: null,
+      daysLeft: 0,
+      trialStartMs: null,
+    };
+  }
+
+  const safeNowMs = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+  const elapsedMs = Math.max(0, safeNowMs - trialStartMs);
+  const diffDays = Math.floor(elapsedMs / 86400000);
+  if (diffDays >= TRIAL_FAIR_USE_DAYS) {
+    return {
+      isTrialActive: false,
+      phase: 'free',
+      trialDay: null,
+      daysLeft: 0,
+      trialStartMs,
+    };
+  }
+
+  return {
+    isTrialActive: true,
+    phase: diffDays < 9 ? 'trial_early' : 'trial_warning',
+    trialDay: diffDays + 1,
+    daysLeft: TRIAL_FAIR_USE_DAYS - diffDays,
+    trialStartMs,
+  };
+}
+
+export function getEffectiveLimits(tier = 'free', freeBetaMode = false, entitlement = null, options = null) {
   const key = String(tier || 'free').trim().toLowerCase();
-  const standardBase = PLAN_LIMITS[key] || PLAN_LIMITS.free;
+  let standardBase = PLAN_LIMITS[key] || PLAN_LIMITS.free;
   const entTier = String(entitlement?.tier || '').trim().toLowerCase();
   const hasTierMismatch =
     Boolean(entTier) &&
@@ -389,6 +520,19 @@ export function getEffectiveLimits(tier = 'free', freeBetaMode = false, entitlem
     !(entTier === 'lifetime' && key === 'lifetime_pro') &&
     !(entTier === 'lifetime_pro' && key === 'lifetime') &&
     !(entTier === 'starter' && key === 'plus');
+  if (key === 'free' && !hasTierMismatch) {
+    const trialCtx = options && typeof options === 'object' ? options : {};
+    const trialState = resolveTrialWindowState({
+      tier: key,
+      entitlement,
+      workspace: trialCtx.workspace || null,
+      user: trialCtx.user || null,
+      nowMs: trialCtx.nowMs ?? Date.now(),
+    });
+    if (trialState.isTrialActive) {
+      standardBase = TRIAL_FAIR_USE_LIMITS;
+    }
+  }
   const shouldApplyGrandfathering =
     entitlement?.grandfathering === true &&
     entitlement?.lockedLimits &&
@@ -404,9 +548,22 @@ export function getEffectiveLimits(tier = 'free', freeBetaMode = false, entitlem
   return applyAddonsToLimits(baseLimits, entitlement);
 }
 
+function formatQuotaNumber(val) {
+  return Math.max(0, Math.floor(Number(val) || 0))
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
 export function canCreateProduct(currentCount, limits) {
   if (!limits || limits.maxProducts === -1) return true;
   return currentCount < limits.maxProducts;
+}
+
+export function getProductQuotaMessage(currentCount, limits) {
+  if (canCreateProduct(currentCount, limits)) return '';
+  const usedStr = formatQuotaNumber(currentCount);
+  const maxStr = formatQuotaNumber(limits?.maxProducts ?? 200);
+  return `Đã hết hạn mức thêm sản phẩm (${usedStr}/${maxStr}). Hãy nâng gói để tiếp tục thêm sản phẩm.`;
 }
 
 export function canCreateOrder(monthlyOrdersCount, limits, weeklyOrdersCount = 0) {
@@ -414,6 +571,22 @@ export function canCreateOrder(monthlyOrdersCount, limits, weeklyOrdersCount = 0
   if (limits.monthlyOrders !== -1 && monthlyOrdersCount >= limits.monthlyOrders) return false;
   if (limits.weeklyOrders && limits.weeklyOrders !== -1 && weeklyOrdersCount >= limits.weeklyOrders) return false;
   return true;
+}
+
+export function getOrderQuotaMessage(monthlyOrdersCount, limits, weeklyOrdersCount = 0) {
+  if (canCreateOrder(monthlyOrdersCount, limits, weeklyOrdersCount)) return '';
+  const hitWeekly =
+    Boolean(limits?.weeklyOrders) &&
+    limits.weeklyOrders !== -1 &&
+    weeklyOrdersCount >= limits.weeklyOrders;
+  if (hitWeekly) {
+    const usedW = formatQuotaNumber(weeklyOrdersCount);
+    const maxW = formatQuotaNumber(limits.weeklyOrders);
+    return `Hóa đơn tuần này đã đạt hạn mức (${usedW}/${maxW}). Hãy nâng gói để tiếp tục ra đơn.`;
+  }
+  const usedStr = formatQuotaNumber(monthlyOrdersCount);
+  const maxStr = formatQuotaNumber(limits?.monthlyOrders ?? 1500);
+  return `Hóa đơn tháng này đã đạt hạn mức (${usedStr}/${maxStr}). Hãy nâng gói để tiếp tục ra đơn.`;
 }
 
 export function canUseProAction(monthlyProActionsCount, limits) {

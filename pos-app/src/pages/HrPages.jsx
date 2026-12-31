@@ -47,7 +47,12 @@ import {
   hasPermission,
   PERMISSION_DEFINITIONS,
 } from '../services/quota';
-import { deleteWorkspaceSubdoc, generateRecordId, saveWorkspaceSubdoc } from '../services/posStore';
+import {
+  deleteWorkspaceSubdoc,
+  generateRecordId,
+  normalizeShiftTemplates,
+  saveWorkspaceSubdoc,
+} from '../services/posStore';
 import { loadSecurityConfig } from '../services/auditLog';
 import { translateAppError } from '../services/errorMessages';
 import FilterDropdown from '../components/FilterDropdown';
@@ -60,7 +65,16 @@ import { VIETQR_BANKS } from '../components/BankPicker';
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
 const WEEK_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-const SHIFT_SLOTS = ['Sáng', 'Chiều', 'Tối', 'Tăng ca OT'];
+
+function resolveLegacyRosterSlotKey(tpl, dayLabel) {
+  if (!tpl || !dayLabel) return '';
+  const name = String(tpl.name || '').toLowerCase();
+  if (tpl.id === 'SHF_T1' || name.includes('sáng')) return `Sáng_${dayLabel}`;
+  if (tpl.id === 'SHF_T2' || name.includes('chiều')) return `Chiều_${dayLabel}`;
+  if (name.includes('tối')) return `Tối_${dayLabel}`;
+  if (name.includes('ot') || name.includes('tăng ca')) return `Tăng ca OT_${dayLabel}`;
+  return '';
+}
 
 const SALARY_TYPE_OPTIONS = [
   { value: 'shift', label: 'Theo ca' },
@@ -1165,9 +1179,17 @@ export function HrStaffPage({
     showToastMsg(`Đã thu hồi quyền đăng nhập của ${emp.name} (lịch sử ${emp.id} được giữ nguyên).`);
   };
 
-  const handleAssignRoster = (slotKey, empName) => {
+  const shiftTemplates = useMemo(
+    () => normalizeShiftTemplates(workspace?.shiftTemplates),
+    [workspace?.shiftTemplates]
+  );
+
+  const handleAssignRoster = (slotKey, empName, legacyKey = '') => {
     const wk = currentWeek.weekKey;
     const nextWeekMap = { ...activeWeekRoster, [slotKey]: empName };
+    if (legacyKey && legacyKey !== slotKey && legacyKey in nextWeekMap) {
+      nextWeekMap[legacyKey] = '';
+    }
     if (typeof onLocalRosterWeekReplace === 'function') {
       onLocalRosterWeekReplace(wk, nextWeekMap);
     } else {
@@ -1205,7 +1227,7 @@ export function HrStaffPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Unified Sticky Toolbar */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+      <header data-tour="hr-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           {subTab === 'directory' ? (
             <>
@@ -1343,7 +1365,7 @@ export function HrStaffPage({
 
       {/* Tab 1: Danh sách Hồ sơ Nhân sự */}
       {subTab === 'directory' && (
-        <div className="flex-1 min-h-0 overflow-auto">
+        <div data-tour="hr-list" className="flex-1 min-h-0 overflow-auto">
           <div className="border-b border-slate-200 bg-slate-50/40 px-4 xl:px-5 py-2 flex items-center gap-x-6 gap-y-1.5 flex-wrap text-xs">
             <div className="inline-flex items-center gap-2">
               <span className="font-light text-slate-900">Mã cửa hàng:</span>
@@ -1992,7 +2014,7 @@ export function HrStaffPage({
 
       {/* Tab 2: Lịch Ca & OT Theo Tuần (Lưu riêng từng tuần thật lên Firestore) */}
       {subTab === 'roster' && (
-        <div className="flex-1 min-h-0 overflow-auto">
+        <div data-tour="hr-list" className="flex-1 min-h-0 overflow-auto">
           <MobileListView
             isEmpty={filteredStaff.length === 0}
             emptyText="Chưa có nhân viên nào phù hợp. Bấm + để khai báo hồ sơ."
@@ -2051,20 +2073,26 @@ export function HrStaffPage({
               </tr>
             </thead>
             <tbody>
-              {SHIFT_SLOTS.map((slot) => (
-                <tr key={slot} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
+              {shiftTemplates.map((tpl) => (
+                <tr key={tpl.id} className="group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors">
                   <td className="px-3.5 py-3 text-xs font-semibold text-slate-900 whitespace-nowrap">
-                    Ca {slot}
+                    <div>{tpl.name}</div>
+                    {tpl.startTime && tpl.endTime && (
+                      <div className="text-[11px] font-mono font-light text-slate-900">
+                        {tpl.startTime}–{tpl.endTime}
+                      </div>
+                    )}
                   </td>
                   {currentWeek.days.map((d) => {
-                    const key = `${slot}_${d.label}`;
-                    const val = activeWeekRoster[key] || '';
+                    const key = `${tpl.id}_${d.label}`;
+                    const legacyKey = resolveLegacyRosterSlotKey(tpl, d.label);
+                    const val = activeWeekRoster[key] || (legacyKey ? activeWeekRoster[legacyKey] : '') || '';
                     return (
                       <td key={key} className="px-2 py-2.5">
                         <SaaSSelect
                           value={val}
                           size="xs"
-                          onChange={(next) => handleAssignRoster(key, next)}
+                          onChange={(next) => handleAssignRoster(key, next, legacyKey)}
                           placeholder="-- Trống --"
                           options={[
                             { value: '', label: '-- Trống --' },
@@ -2092,7 +2120,7 @@ export function HrStaffPage({
 
       {/* Tab 3: Vai trò & Phân quyền (Bố cục 2 cột sạch — Item 32.2) */}
       {subTab === 'roles' && (
-        <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
+        <div data-tour="hr-list" className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
           {/* Cột trái: Danh sách vai trò */}
           <div className="lg:col-span-4 lg:border-r lg:border-slate-200 divide-y divide-slate-100 bg-white">
             <div className="px-5 py-3 border-b border-slate-100">
@@ -3407,7 +3435,7 @@ export function HrPayrollPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng chuẩn SaaS */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+      <header data-tour="hr-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           <FilterDropdown
             label="Kỳ tháng"
@@ -3487,7 +3515,7 @@ export function HrPayrollPage({
 
       {/* Tab 1: Chấm công Thực tế */}
       {subTab === 'attendance' && (
-        <div className="flex-1 min-h-0 overflow-auto">
+        <div data-tour="hr-list" className="flex-1 min-h-0 overflow-auto">
           <MobileListView
             isEmpty={filteredAttendance.length === 0}
             emptyText="Chưa có lượt chấm công nào trong kỳ này."
@@ -3654,7 +3682,7 @@ export function HrPayrollPage({
 
       {/* Tab 2: Bảng Lương Tháng (Tính từ Chấm công Thực tế) */}
       {subTab === 'payroll' && (
-        <div className="flex-1 min-h-0 overflow-auto">
+        <div data-tour="hr-list" className="flex-1 min-h-0 overflow-auto">
           <MobileListView
             isEmpty={payrollRows.length === 0}
             emptyText="Chưa có nhân viên nào phù hợp để tính lương."

@@ -652,6 +652,35 @@
         gap: 9px;
         flex-shrink: 0;
       }
+      .fdl-trial-nav-links {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        flex-shrink: 0;
+      }
+      .fdl-trial-nav-links a {
+        font-size: 13px;
+        font-weight: 500;
+        color: #475569;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: color 0.15s ease;
+      }
+      .fdl-trial-nav-links a:hover {
+        color: #059669;
+      }
+      @media (max-width: 767px) {
+        .fdl-trial-nav-links {
+          display: none;
+        }
+      }
+      .fdl-trial-stepper-wrap {
+        width: 100%;
+        padding: 12px 28px 4px;
+        display: flex;
+        justify-content: center;
+        box-sizing: border-box;
+      }
       .fdl-trial-stepper {
         display: flex;
         align-items: center;
@@ -1071,10 +1100,10 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 6px;
+        gap: 8px;
         flex-wrap: nowrap;
         white-space: nowrap;
-        margin-bottom: 8px;
+        margin-bottom: 0;
         font-size: 12px;
         color: #0f172a;
         font-weight: 500;
@@ -1542,6 +1571,9 @@
         .fdl-trial-topbar-inner {
           padding: 10px 16px;
         }
+        .fdl-trial-stepper-wrap {
+          padding: 10px 16px 2px;
+        }
         .fdl-trial-grid {
           grid-template-columns: 1fr;
           padding: 20px 20px 32px;
@@ -1557,9 +1589,6 @@
         .fdl-trial-step-name {
           display: none;
         }
-        .fdl-trial-step-counter {
-          display: inline-block;
-        }
         .fdl-trial-step-seg:not(:last-child)::after {
           width: 18px;
           margin: 0 6px;
@@ -1567,7 +1596,11 @@
       }
       @media (max-width: 600px) {
         .fdl-trial-step-bars {
-          display: none;
+          display: inline-flex;
+        }
+        .fdl-trial-step-seg:not(:last-child)::after {
+          width: 14px;
+          margin: 0 6px;
         }
         .fdl-trial-grid,
         .fdl-trial-step-container {
@@ -2119,6 +2152,81 @@
         transform: none;
       }
 
+      @keyframes fdlMaskReveal {
+        from {
+          opacity: 0;
+          transform: translateY(105%);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .fdl-reveal-line {
+        display: block;
+        overflow: hidden;
+      }
+      .fdl-reveal-line > span {
+        display: inline-block;
+        transform: translateY(105%);
+        animation: fdlMaskReveal 620ms cubic-bezier(0.22, 1, 0.36, 1) var(--fdl-d, 0ms) both;
+      }
+      .fdl-hairline-draw {
+        height: 1px;
+        width: 120px;
+        margin: 16px auto 0;
+        background: linear-gradient(90deg, rgba(5, 150, 105, 0.55), rgba(203, 213, 225, 0.7));
+        transform-origin: center center;
+        transform: scaleX(0);
+        transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
+      }
+      .fdl-reveal.is-visible .fdl-hairline-draw,
+      .fdl-hairline-draw.is-visible {
+        transform: scaleX(1);
+      }
+      .sol-section .portal-card {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+      .sol-section.is-visible .portal-card {
+        opacity: 1;
+        transform: translateY(0);
+        transition:
+          opacity 480ms cubic-bezier(0.22, 1, 0.36, 1) var(--fdl-stagger, 0ms),
+          transform 480ms cubic-bezier(0.22, 1, 0.36, 1) var(--fdl-stagger, 0ms),
+          box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+          border-color 0.25s ease;
+      }
+      .sol-section.is-visible .portal-card:hover {
+        transform: translateY(-6px);
+        transition-delay: 0ms;
+      }
+      .sol-section .portal-card:nth-child(1) { --fdl-stagger: 0ms; }
+      .sol-section .portal-card:nth-child(2) { --fdl-stagger: 70ms; }
+      .sol-section .portal-card:nth-child(3) { --fdl-stagger: 140ms; }
+      .sol-section .portal-card:nth-child(4) { --fdl-stagger: 210ms; }
+      .sol-section .portal-card:nth-child(5) { --fdl-stagger: 280ms; }
+      @media (prefers-reduced-motion: reduce) {
+        .fdl-reveal-line > span {
+          animation: none !important;
+          transform: none !important;
+          opacity: 1 !important;
+        }
+        .fdl-reveal,
+        .sol-section .portal-card {
+          opacity: 1 !important;
+          transform: none !important;
+          transition: none !important;
+        }
+        .fdl-hairline-draw {
+          transform: scaleX(1) !important;
+          transition: none !important;
+        }
+        .hero-float-card {
+          animation: none !important;
+        }
+      }
+
       @keyframes fdlFloatSlow {
         0%, 100% { transform: translateY(0px); }
         50% { transform: translateY(-6px); }
@@ -2392,52 +2500,45 @@
       .ind-spec-cols {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 14px;
-        margin-top: 32px;
+        gap: 6px 24px;
+        margin-top: 28px;
+        padding-top: 24px;
+        border-top: 1px solid #f1f5f9;
       }
-      .ind-spec-card {
+      .ind-spec-link {
+        appearance: none;
+        border: none;
+        background: transparent;
         width: 100%;
         text-align: left;
-        padding: 16px 18px;
-        border-radius: 12px;
-        border: 1px solid #e2e8f0;
-        background: #ffffff;
+        padding: 9px 10px;
+        border-radius: 8px;
         cursor: pointer;
         display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 10px;
-        transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
-      }
-      .ind-spec-card:hover {
-        border-color: #059669;
-        background: rgba(5, 150, 105, 0.03);
-        transform: translateY(-1px);
-      }
-      .ind-spec-card-title {
-        font-size: 15px;
-        font-weight: 600;
-        color: #0a0a0a;
-        line-height: 1.35;
-      }
-      .ind-spec-card-desc {
-        font-size: 13px;
-        font-weight: 400;
-        color: #475569;
-        line-height: 1.5;
-        margin-top: 4px;
-      }
-      .ind-spec-card-cta {
-        display: inline-flex;
         align-items: center;
-        gap: 5px;
-        font-size: 12.5px;
-        font-weight: 600;
+        gap: 10px;
+        font-size: 14px;
+        font-weight: 500;
+        color: #1e293b;
+        line-height: 1.4;
+        transition: color 0.15s ease, background-color 0.15s ease;
+      }
+      .ind-spec-link:hover {
+        background: #f8fafc;
         color: #059669;
+      }
+      .ind-spec-link-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #10b981;
+        flex-shrink: 0;
       }
 
       @media (max-width: 900px) {
         .hero-stage { grid-template-columns: 1fr; gap: 28px; padding: 16px 0 32px; min-height: auto; }
+        .hero-copy-col { text-align: center; align-items: center; }
+        .hero-cta-wrap { justify-content: center; }
         .hero-visual-stage { height: 320px; }
         .hero-visual-box { height: 240px; }
         .trust-strip { grid-template-columns: 1fr; gap: 16px; }
@@ -2618,12 +2719,14 @@
         <div class="hero-copy-col">
           <span class="hero-eyebrow">Phần mềm quản lý bán hàng đa ngành</span>
           <h1 class="hero-title">
-            Bán hàng 0 giây, tự trừ kho &amp; kiểm soát Lãi / Lỗ thực tế
+            <span class="fdl-reveal-line"><span style="--fdl-d:0ms">Bán hàng 0 giây,</span></span>
+            <span class="fdl-reveal-line"><span style="--fdl-d:75ms">tự trừ kho &amp; kiểm soát</span></span>
+            <span class="fdl-reveal-line"><span style="--fdl-d:150ms">Lãi / Lỗ thực tế</span></span>
           </h1>
           <p class="hero-desc">
             Quản lý trọn gói Quầy thu ngân, đơn Online đa kênh, đối soát COD, kho nguyên liệu và sổ thu chi ngay trên trình duyệt bằng 1 tài khoản Gmail.
           </p>
-          <div style="display:flex; flex-wrap:wrap; gap:12px;">
+          <div class="hero-cta-wrap" style="display:flex; flex-wrap:wrap; gap:12px;">
             <a href="/?industry=retail_fnb" data-open-trial="1" data-trial-industry="retail_fnb" class="fdl-btn fdl-btn-primary" style="height:46px; padding:0 24px; font-size:14.5px; border-radius:12px;">Dùng thử miễn phí</a>
           </div>
         </div>
@@ -2690,36 +2793,34 @@
         <div class="sol-head">
           <h2>Giải pháp ngành Thương mại</h2>
           <p>Tối ưu bán lẻ tại quầy, bán hàng Online đa sàn và kiểm soát tồn kho chính xác</p>
+          <div class="fdl-hairline-draw" aria-hidden="true"></div>
         </div>
         <div class="portal-grid-3" style="gap:20px;">
           <a href="/?industry=ecom" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/ecom-merchant-vn.jpg" alt="Bán hàng Online & Sàn TMĐT" style="width:100%; height:100%; object-fit:cover; object-position:center 20%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Bán hàng Online &amp; Sàn TMĐT</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Gom đơn Shopee, TikTok, Zalo về 1 màn hình, đối soát COD hàng loạt và in phiếu gửi hàng A6.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Bán hàng Online &amp; Sàn TMĐT</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Gom đơn Shopee, TikTok, Zalo về 1 màn hình, đối soát COD hàng loạt và in phiếu gửi hàng A6.</p>
             </div>
           </a>
           <a href="/?industry=fashion" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/fashion-merchant-vn.jpg" alt="Thời trang & Mỹ phẩm" style="width:100%; height:100%; object-fit:cover; object-position:center 20%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Thời trang &amp; Mỹ phẩm</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Quản lý hàng trăm mã size, màu sắc, set combo, giá sỉ/lẻ và chương trình chiết khấu khách VIP.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Thời trang &amp; Mỹ phẩm</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Quản lý hàng trăm mã size, màu sắc, set combo, giá sỉ/lẻ và chương trình chiết khấu khách VIP.</p>
             </div>
           </a>
           <a href="/?industry=grocery" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/grocery-merchant-vn.jpg" alt="Tạp hóa & Siêu thị mini" style="width:100%; height:100%; object-fit:cover; object-position:center 22%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Tạp hóa &amp; Siêu thị mini</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Tìm hàng viết tắt 0 giây, quản lý đơn vị lẻ/thùng, cảnh báo sắp hết hàng và công nợ khách quen.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Tạp hóa &amp; Siêu thị mini</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Tìm hàng viết tắt 0 giây, quản lý đơn vị lẻ/thùng, cảnh báo sắp hết hàng và công nợ khách quen.</p>
             </div>
           </a>
         </div>
@@ -2730,56 +2831,52 @@
         <div class="sol-head">
           <h2>Giải pháp ngành Dịch vụ</h2>
           <p>Vận hành mượt mà cho quán ăn uống, làm đẹp, lưu trú, sửa chữa và studio sự kiện</p>
+          <div class="fdl-hairline-draw" aria-hidden="true"></div>
         </div>
         <div class="portal-grid-3" style="gap:20px;">
           <a href="/?industry=retail_fnb" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/hero-merchant-vn.jpg" alt="Bán lẻ & F&B" style="width:100%; height:100%; object-fit:cover; object-position:center 22%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Bán lẻ &amp; F&amp;B</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Order nhanh tại quầy, tự trừ định lượng nguyên liệu, in bill K58/K80 và kết ca kiểm két.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Bán lẻ &amp; F&amp;B</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Order nhanh tại quầy, tự trừ định lượng nguyên liệu, in bill K58/K80 và kết ca kiểm két.</p>
             </div>
           </a>
           <a href="/?industry=spa_salon" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/spa-merchant-vn.jpg" alt="Spa / Tiệm tóc / Nail" style="width:100%; height:100%; object-fit:cover; object-position:center 20%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Spa / Tiệm tóc / Nail</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Quản lý gói liệu trình, vật tư tiêu hao, doanh thu mỹ phẩm và tính hoa hồng kỹ thuật viên.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Spa / Tiệm tóc / Nail</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Quản lý gói liệu trình, vật tư tiêu hao, doanh thu mỹ phẩm và tính hoa hồng kỹ thuật viên.</p>
             </div>
           </a>
           <a href="/?industry=rental" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/rental-merchant-vn.jpg" alt="Nhà trọ & Phòng cho thuê" style="width:100%; height:100%; object-fit:cover; object-position:center 25%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Nhà trọ &amp; Phòng cho thuê</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Chốt điện nước hàng tháng, quản lý tiền cọc, chi phí bảo trì và gửi VietQR thu phòng tự động.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Nhà trọ &amp; Phòng cho thuê</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Chốt điện nước hàng tháng, quản lý tiền cọc, chi phí bảo trì và gửi VietQR thu phòng tự động.</p>
             </div>
           </a>
           <a href="/?industry=garage" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/garage-merchant-vn.jpg" alt="Gara & Sửa xe" style="width:100%; height:100%; object-fit:cover; object-position:center 25%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Gara &amp; Sửa xe</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Lập phiếu sửa chữa theo biển số, quản lý phụ tùng thay thế, công thợ và lịch sử bảo dưỡng.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Gara &amp; Sửa xe</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Lập phiếu sửa chữa theo biển số, quản lý phụ tùng thay thế, công thợ và lịch sử bảo dưỡng.</p>
             </div>
           </a>
           <a href="/?industry=wedding" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/wedding-merchant-vn.jpg" alt="Cưới hỏi & Studio" style="width:100%; height:100%; object-fit:cover; object-position:center 22%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Cưới hỏi &amp; Studio</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Quản lý hợp đồng cưới trọn gói, thu cọc theo đợt, chi phí ekip và lịch bàn giao trang phục.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Cưới hỏi &amp; Studio</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Quản lý hợp đồng cưới trọn gói, thu cọc theo đợt, chi phí ekip và lịch bàn giao trang phục.</p>
             </div>
           </a>
         </div>
@@ -2790,36 +2887,34 @@
         <div class="sol-head">
           <h2>Giải pháp Sản xuất &amp; Vận hành</h2>
           <p>Kiểm soát chặt vật tư công trình, định mức thi công, chuyến xe vận tải và công nợ thầu</p>
+          <div class="fdl-hairline-draw" aria-hidden="true"></div>
         </div>
         <div class="portal-grid-3" style="gap:20px;">
           <a href="/?industry=construction" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/construction-merchant-vn.jpg" alt="Xây dựng & Vật tư" style="width:100%; height:100%; object-fit:cover; object-position:center 20%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Xây dựng &amp; Vật tư</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Xuất bán theo Bao, Cây, m³, lập phiếu xuất công trình và theo dõi công nợ chủ thầu rõ ràng.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Xây dựng &amp; Vật tư</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Xuất bán theo Bao, Cây, m³, lập phiếu xuất công trình và theo dõi công nợ chủ thầu rõ ràng.</p>
             </div>
           </a>
           <a href="/?industry=interior" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/interior-merchant-vn.jpg" alt="Nội thất & Thi công" style="width:100%; height:100%; object-fit:cover; object-position:center 22%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Nội thất &amp; Thi công</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Lập báo giá theo bộ hoặc m², quản lý định mức gỗ phụ kiện, tạm ứng và thu tiền theo đợt nghiệm thu.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Nội thất &amp; Thi công</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Lập báo giá theo bộ hoặc m², quản lý định mức gỗ phụ kiện, tạm ứng và thu tiền theo đợt nghiệm thu.</p>
             </div>
           </a>
           <a href="/?industry=transport" class="portal-card" style="padding:0; overflow:hidden; text-decoration:none; border-radius:18px; display:flex; flex-direction:column;">
             <div style="aspect-ratio:4/3; overflow:hidden; background:#f1f5f9;">
               <img src="./assets/transport-merchant-vn.jpg" alt="Vận tải & Chành xe" style="width:100%; height:100%; object-fit:cover; object-position:center 22%; display:block;" />
             </div>
-            <div style="padding:20px 22px 22px; display:flex; flex-direction:column; flex:1;">
-              <h3 style="margin:0 0 8px; font-size:20px; font-weight:600; color:#0a0a0a;">Vận tải &amp; Chành xe</h3>
-              <p style="margin:0 0 14px; font-size:15px; font-weight:500; color:#404040; line-height:1.55; flex:1;">Lập phiếu vận đơn theo tuyến &amp; biển số, quản lý thu hộ COD, chi phí dầu và chốt ca điều phối.</p>
-              <span class="portal-try-cta"><span>Tìm hiểu thêm</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+            <div style="padding:16px; display:flex; flex-direction:column; flex:1;">
+              <h3 style="margin:0 0 6px; font-size:17px; font-weight:600; color:#0a0a0a; line-height:1.35;">Vận tải &amp; Chành xe</h3>
+              <p style="margin:0; font-size:13.5px; font-weight:400; color:#475569; line-height:1.55; flex:1;">Lập phiếu vận đơn theo tuyến &amp; biển số, quản lý thu hộ COD, chi phí dầu và chốt ca điều phối.</p>
             </div>
           </a>
         </div>
@@ -2875,7 +2970,10 @@
         <p style="font-size:15px; font-weight:500; color:#404040; max-width:740px; margin:0 auto; line-height:1.6;">
           Vận hành trên hạ tầng Google Cloud &amp; Firebase với cơ chế cô lập dữ liệu riêng biệt từng tài khoản Gmail, kết nối mã hóa SSL/TLS 256-bit, thanh toán VietQR chuẩn NAPAS về thẳng tài khoản chủ và lưu vết Nhật ký Hệ thống minh bạch.
         </p>
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:36px; margin-top:24px; padding-top:22px; border-top:1px solid #f1f5f9;">
+        <div style="margin-top:20px; display:flex; justify-content:center;">
+          <a href="/?industry=retail_fnb" data-open-trial="1" data-trial-industry="retail_fnb" class="fdl-btn fdl-btn-primary" style="height:42px; padding:0 24px; font-size:14px; border-radius:10px;">Dùng thử miễn phí</a>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:36px; margin-top:22px; padding-top:20px; border-top:1px solid #f1f5f9;">
           <div style="display:inline-flex; align-items:center; gap:10px; color:#0a0a0a; font-size:14.5px; font-weight:600;">
             <svg width="28" height="22" viewBox="0 0 36 28" fill="none" aria-hidden="true">
               <path d="M22.6 8.3h1.5l4.3-4.3.2-1.8A13.4 13.4 0 0 0 6.1 9.5c.4-.3 1.4-.1 1.4-.1l8.6-1.4s.4-.7.7-.7a7.5 7.5 0 0 1 5.8 1Z" fill="#EA4335"/>
@@ -2929,15 +3027,9 @@
               return x && x.id && x.active !== false && x.readyForOnboarding === true;
             });
             wrap.innerHTML = readyList.map(function (ind) {
-              return '<button type="button" class="ind-spec-card" data-landing-ind="' + esc(ind.id) + '" data-landing-ind-name="' + esc(ind.name) + '">' +
-                '<div>' +
-                  '<div class="ind-spec-card-title">' + esc(ind.name) + '</div>' +
-                  '<div class="ind-spec-card-desc">' + esc(ind.shortDesc || '') + '</div>' +
-                '</div>' +
-                '<span class="ind-spec-card-cta">' +
-                  '<span>Dùng thử ngành này</span>' +
-                  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>' +
-                '</span>' +
+              return '<button type="button" class="ind-spec-link" data-landing-ind="' + esc(ind.id) + '" data-landing-ind-name="' + esc(ind.name) + '">' +
+                '<span class="ind-spec-link-dot" aria-hidden="true"></span>' +
+                '<span class="ind-spec-link-name">' + esc(ind.name) + '</span>' +
               '</button>';
             }).join('');
             wrap.querySelectorAll('[data-landing-ind]').forEach(function (btn) {
@@ -3417,19 +3509,21 @@
             <strong style="font-family:'Inter',sans-serif;font-size:16px;font-weight:700;color:#059669;letter-spacing:-0.02em;">File Đi Làm</strong>
           </div>
 
-          <nav class="nav-links" style="margin:0 12px; gap:20px; flex-shrink:0;" aria-label="Điều hướng chính">
-            <a href="/" style="font-size:13px;">Trang chủ</a>
-            <a href="/ecom" style="font-size:13px;">Mẫu File Đi Làm</a>
-            <a href="/custom.html" class="nav-link-custom" style="font-size:13px;">Thiết kế riêng</a>
+          <nav class="fdl-trial-nav-links" aria-label="Điều hướng chính">
+            <a href="/">Trang chủ</a>
+            <a href="/ecom">Mẫu File Đi Làm</a>
+            <a href="/custom.html" class="nav-link-custom">Thiết kế riêng</a>
           </nav>
 
           <button type="button" id="fdlTrialCloseBtn" class="fdl-trial-close" aria-label="Đóng cửa sổ dùng thử">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
           </button>
         </div>
-        <div style="border-top:1px solid #f1f5f9; padding:8px 28px; display:flex; justify-content:center; background:#ffffff;">
+      </div>
+
+      <div class="fdl-trial-body">
+        <div class="fdl-trial-stepper-wrap">
           <div class="fdl-trial-stepper" aria-label="Tiến trình thiết lập dùng thử">
-            <span id="fdlTrialStepCounter" class="fdl-trial-step-counter">Bước 1/4</span>
             <div class="fdl-trial-step-bars">
               <div class="fdl-trial-step-seg is-active" data-step-ind="1">
                 <span class="fdl-trial-step-dot">
@@ -3462,38 +3556,35 @@
             </div>
           </div>
         </div>
-      </div>
 
-      <div class="fdl-trial-body">
         <!-- STEP 1: ĐĂNG KÝ TÀI KHOẢN DÙNG THỬ -->
         <section id="fdlTrialStep1" class="fdl-trial-step is-active">
           <div class="fdl-trial-grid">
             <div class="fdl-trial-form-col">
               <h2 id="fdlTrialTitle" class="fdl-trial-title">Đăng ký tài khoản dùng thử</h2>
-              <p class="fdl-trial-sub">Dùng thử miễn phí — tạo gian hàng riêng trong 60 giây với dữ liệu mẫu theo đúng ngành của bạn.</p>
 
               <div id="fdlTrialError" class="fdl-trial-error" role="alert"></div>
 
               <div class="fdl-trial-field-row">
                 <div class="fdl-trial-field">
                   <label class="fdl-trial-label" for="fdlTrialFullName">Họ tên <span class="fdl-trial-req">*</span></label>
-                  <input id="fdlTrialFullName" type="text" class="fdl-trial-input" placeholder="Nguyễn Văn A" autocomplete="name" />
+                  <input id="fdlTrialFullName" type="text" class="fdl-trial-input" autocomplete="name" />
                 </div>
                 <div class="fdl-trial-field">
                   <label class="fdl-trial-label" for="fdlTrialPhone">Số điện thoại (+84)</label>
-                  <input id="fdlTrialPhone" type="tel" class="fdl-trial-input" placeholder="0938 134 576" autocomplete="tel" />
+                  <input id="fdlTrialPhone" type="tel" class="fdl-trial-input" autocomplete="tel" />
                 </div>
               </div>
 
               <div class="fdl-trial-field">
                 <label class="fdl-trial-label" for="fdlTrialEmail">Email / Gmail <span class="fdl-trial-req">*</span></label>
-                <input id="fdlTrialEmail" type="email" class="fdl-trial-input" placeholder="ten@gmail.com" autocomplete="email" />
+                <input id="fdlTrialEmail" type="email" class="fdl-trial-input" autocomplete="email" />
               </div>
 
               <div class="fdl-trial-field">
                 <label class="fdl-trial-label" for="fdlTrialPassword">Mật khẩu <span class="fdl-trial-req">*</span></label>
                 <div class="fdl-trial-pass-wrap">
-                  <input id="fdlTrialPassword" type="password" class="fdl-trial-input" placeholder="Tối thiểu 6 ký tự, gồm chữ và số" autocomplete="new-password" />
+                  <input id="fdlTrialPassword" type="password" class="fdl-trial-input" autocomplete="new-password" />
                   <button type="button" id="fdlTrialTogglePass" class="fdl-trial-pass-toggle" aria-label="Hiện mật khẩu" aria-pressed="false">
                     <svg class="icon-eye" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
                     <svg class="icon-eye-off" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
@@ -3504,7 +3595,7 @@
               <div class="fdl-trial-field">
                 <label class="fdl-trial-label" for="fdlTrialPasswordConfirm">Xác nhận lại mật khẩu <span class="fdl-trial-req">*</span></label>
                 <div class="fdl-trial-pass-wrap">
-                  <input id="fdlTrialPasswordConfirm" type="password" class="fdl-trial-input" placeholder="Nhập lại mật khẩu vừa tạo" autocomplete="new-password" />
+                  <input id="fdlTrialPasswordConfirm" type="password" class="fdl-trial-input" autocomplete="new-password" />
                   <button type="button" id="fdlTrialTogglePassConfirm" class="fdl-trial-pass-toggle" aria-label="Hiện mật khẩu" aria-pressed="false">
                     <svg class="icon-eye" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
                     <svg class="icon-eye-off" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
@@ -3544,7 +3635,7 @@
 
               <div class="fdl-support-box">
                 <div class="fdl-support-head">
-                  <span>Cần hỗ trợ? Nhắn</span>
+                  <span>Cần hỗ trợ?</span>
                   <a href="https://zalo.me/0938134576" target="_blank" rel="noopener noreferrer" class="fdl-support-zalo">Zalo 0938.134.576</a>
                 </div>
               </div>
@@ -3573,9 +3664,12 @@
             <div style="margin-bottom:10px;">
               <div class="fdl-trial-ind-group-title" style="margin-bottom:10px;">1. Ngành hàng kinh doanh (2 cấp)</div>
 
-              <div class="fdl-ind-search-wrap">
-                <svg class="fdl-ind-search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                <input id="fdlTrialIndSearch" type="text" class="fdl-trial-input" placeholder="Tìm nhanh ngành hàng (VD: trà sữa, studio, spa, sách...)" autocomplete="off" />
+              <div class="fdl-trial-field" style="margin-bottom:0;">
+                <label class="fdl-trial-label" for="fdlTrialIndSearch">Tìm nhanh ngành hàng</label>
+                <div class="fdl-ind-search-wrap">
+                  <svg class="fdl-ind-search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input id="fdlTrialIndSearch" type="text" class="fdl-trial-input" autocomplete="off" />
+                </div>
               </div>
 
               <div id="fdlTrialSearchResults" class="fdl-ind-search-results" style="display:none;"></div>
@@ -3593,7 +3687,7 @@
 
               <div id="fdlTrialCustomIndWrap" class="fdl-trial-field" style="display:none; margin-top:12px; margin-bottom:0;">
                 <label class="fdl-trial-label" for="fdlTrialCustomIndInput">Tên ngành nghề riêng của bạn</label>
-                <input id="fdlTrialCustomIndInput" type="text" class="fdl-trial-input" placeholder="VD: Tiệm sửa đồng hồ, Cửa hàng nhạc cụ..." />
+                <input id="fdlTrialCustomIndInput" type="text" class="fdl-trial-input" />
               </div>
 
               <div id="fdlTrialIndHint" style="margin-top:8px; font-size:12px; color:#475569;"></div>
@@ -3648,7 +3742,7 @@
 
               <div class="fdl-trial-field">
                 <label class="fdl-trial-label" for="fdlTrialShopInput">Tên cửa hàng <span class="fdl-trial-req">*</span></label>
-                <input id="fdlTrialShopInput" type="text" class="fdl-trial-input" placeholder="Tiệm Cà Phê Mộc" />
+                <input id="fdlTrialShopInput" type="text" class="fdl-trial-input" />
                 <div class="fdl-trial-slug-box">
                   <span>Mã link cửa hàng riêng (<span class="fdl-trial-slug-url">/?s=...</span>) sẽ được cấp ngẫu nhiên khi khởi tạo, không lo trùng tên quán khác.</span>
                 </div>
@@ -3786,7 +3880,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798703799295';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798739233496';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {

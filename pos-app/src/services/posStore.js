@@ -75,12 +75,53 @@ import {
   sumVariantStocks,
 } from './inventoryLots';
 
-export const CORE_VERSION = 'v2.1.0';
+import { CORE_VERSION } from './appVersion.js';
+
+export { CORE_VERSION };
 export const DEFAULT_VERSIONS = {
   coreVersion: CORE_VERSION,
   industryVersions: {},
   releaseHistory: [],
 };
+
+export const DEFAULT_SHIFT_TEMPLATES = [
+  { id: 'SHF_T1', name: 'Ca Sáng', startTime: '08:00', endTime: '14:00', label: 'Ca Sáng (08:00–14:00)' },
+  { id: 'SHF_T2', name: 'Ca Chiều', startTime: '14:00', endTime: '22:00', label: 'Ca Chiều (14:00–22:00)' },
+  { id: 'SHF_T3', name: 'Ca Cả ngày', startTime: '08:00', endTime: '22:00', label: 'Ca Cả ngày (08:00–22:00)' },
+];
+
+export function normalizeShiftTemplates(rawList) {
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    return DEFAULT_SHIFT_TEMPLATES.map((t) => ({ ...t }));
+  }
+  const seen = new Set();
+  const out = [];
+  rawList.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const name = String(item.name || item.label || '').trim().slice(0, 60);
+    if (!name) return;
+    const startTime = String(item.startTime || '').trim().slice(0, 10);
+    const endTime = String(item.endTime || '').trim().slice(0, 10);
+    const id = String(item.id || `SHF_T${idx + 1}`).trim().slice(0, 40) || `SHF_T${idx + 1}`;
+    if (seen.has(id)) return;
+    seen.add(id);
+    const label = startTime && endTime ? `${name} (${startTime}–${endTime})` : name;
+    out.push({ id, name, startTime, endTime, label });
+  });
+  return out.length > 0 ? out : DEFAULT_SHIFT_TEMPLATES.map((t) => ({ ...t }));
+}
+
+export function normalizeWorkspaceSettings(wsData = {}) {
+  const raw = wsData && typeof wsData === 'object' ? wsData : {};
+  const out = { ...raw };
+  if ('shiftTemplates' in raw) {
+    out.shiftTemplates = normalizeShiftTemplates(raw.shiftTemplates);
+  }
+  if ('requireOpenShiftBeforePos' in raw) {
+    out.requireOpenShiftBeforePos = Boolean(raw.requireOpenShiftBeforePos);
+  }
+  return out;
+}
 
 function parseSemverParts(ver) {
   const s = String(ver || '').trim();
@@ -552,6 +593,12 @@ export function readLocalWorkspaceFallback(scopeKey = '') {
       themeId: brand.themeId || guestWs.themeId || 'charcoal',
       secondaryThemeId: brand.secondaryThemeId || guestWs.secondaryThemeId || 'amber',
       tertiaryThemeId: brand.tertiaryThemeId || guestWs.tertiaryThemeId || 'teal',
+      ...(Array.isArray(guestWs.shiftTemplates)
+        ? { shiftTemplates: normalizeShiftTemplates(guestWs.shiftTemplates) }
+        : {}),
+      ...(typeof guestWs.requireOpenShiftBeforePos === 'boolean'
+        ? { requireOpenShiftBeforePos: guestWs.requireOpenShiftBeforePos }
+        : {}),
     };
   } catch {
     return {};
@@ -752,6 +799,12 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb', op
       accountNo: '',
       accountName: '',
       privacyLockEnabled: false,
+      ...(Array.isArray(options?.shiftTemplates)
+        ? { shiftTemplates: normalizeShiftTemplates(options.shiftTemplates) }
+        : {}),
+      ...(typeof options?.requireOpenShiftBeforePos === 'boolean'
+        ? { requireOpenShiftBeforePos: options.requireOpenShiftBeforePos }
+        : {}),
       ...(hasTrialMeta
         ? {
             trialSetup: {
@@ -1022,7 +1075,7 @@ export async function trackSignInTelemetry(user) {
     appId: APP_ID,
     event: 'sign_in',
     platform: 'web',
-    version: '2.1.0',
+    version: CORE_VERSION.replace(/^v/i, ''),
     sessionsCount: increment(1),
     lastSeenAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -1511,6 +1564,38 @@ export async function submitSupportRequest({ phone, name = '', note = '', source
   return data;
 }
 
+export function formatDailyOrderCode(date = new Date(), seq = 1, prefix = 'POS') {
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date(date || Date.now());
+  const safeDate = Number.isNaN(d.getTime()) ? new Date() : d;
+  const yy = String(safeDate.getFullYear()).slice(-2);
+  const mm = String(safeDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(safeDate.getDate()).padStart(2, '0');
+  const safeSeq = Math.max(1, Math.floor(Number(seq) || 1));
+  const cleanPrefix = String(prefix || 'POS').trim().toUpperCase() || 'POS';
+  return `${cleanPrefix}-${yy}${mm}${dd}${String(safeSeq).padStart(3, '0')}`;
+}
+
+export function getNextDailyOrderCode(orders = [], date = new Date(), prefix = 'POS') {
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date(date || Date.now());
+  const safeDate = Number.isNaN(d.getTime()) ? new Date() : d;
+  const yy = String(safeDate.getFullYear()).slice(-2);
+  const mm = String(safeDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(safeDate.getDate()).padStart(2, '0');
+  const dateStamp = `${yy}${mm}${dd}`;
+  const cleanPrefix = String(prefix || 'POS').trim().toUpperCase() || 'POS';
+  const pattern = new RegExp(`^${cleanPrefix}-${dateStamp}(\\d+)$`, 'i');
+  let maxSeq = 0;
+  for (const ord of Array.isArray(orders) ? orders : []) {
+    const oid = String(ord?.id || '').trim().toUpperCase();
+    const m = oid.match(pattern);
+    if (m) {
+      const n = Number.parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return formatDailyOrderCode(safeDate, maxSeq + 1, cleanPrefix);
+}
+
 export async function checkoutOrderTransaction({
   user,
   wsId,
@@ -1524,6 +1609,10 @@ export async function checkoutOrderTransaction({
   customerId = '',
   shiftId = '',
   branchId = '',
+  terminalId = '',
+  branchCode = '',
+  serviceMode = '',
+  pagerNumber = '',
   cashierId = '',
   cashierName = '',
   accountLabel = '',
@@ -1576,8 +1665,16 @@ export async function checkoutOrderTransaction({
   const prefix = isDeliveryMode || channel || carrier || trackingCode ? (isDeliveryMode ? 'POS' : 'DH') : 'POS';
   const cleanPreferredId = String(preferredOrderId || '').trim().toUpperCase();
   const fallbackOrderId = `${prefix}-${Date.now().toString().slice(-6)}`;
-  const candidateOrderId = /^(POS|DH)-\d{6}$/.test(cleanPreferredId) ? cleanPreferredId : fallbackOrderId;
+  const candidateOrderId = /^(POS|DH)-(\d{6}|\d{9,})$/.test(cleanPreferredId)
+    ? cleanPreferredId
+    : fallbackOrderId;
   let orderId = candidateOrderId;
+  const cleanTerminalId = String(terminalId || '').trim().toUpperCase().slice(0, 16);
+  const cleanBranchCode = String(branchCode || '').trim().slice(0, 32);
+  const cleanServiceMode = ['dine_in', 'takeaway', 'delivery'].includes(String(serviceMode || '').trim())
+    ? String(serviceMode).trim()
+    : '';
+  const cleanPagerNumber = String(pagerNumber || '').trim().slice(0, 16);
   const cleanAutoQrRef = String(autoQrRef || '').trim().slice(0, 128);
   const cleanVietqrStatus = String(vietqrStatus || '').trim().slice(0, 32);
   const now = new Date();
@@ -1692,12 +1789,31 @@ export async function checkoutOrderTransaction({
     const candidateOrderRef = doc(db, 'webapp_workspaces', wsId, 'orders', candidateOrderId);
     const candidateOrderSnap = await tx.get(candidateOrderRef);
     if (candidateOrderSnap.exists()) {
-      let freshSeq = (Date.now() + 1) % 1000000;
-      let freshId = `${prefix}-${String(freshSeq).padStart(6, '0')}`;
-      if (freshId === candidateOrderId) {
-        freshId = `${prefix}-${String((freshSeq + 7) % 1000000).padStart(6, '0')}`;
+      let resolvedCollisionId = '';
+      const dailyMatch = candidateOrderId.match(/^(POS|DH)-(\d{6})(\d{3,})$/);
+      if (dailyMatch) {
+        const [, dailyPrefix, dailyYmd, dailySeqStr] = dailyMatch;
+        const baseSeq = Number.parseInt(dailySeqStr, 10) || 1;
+        const padWidth = Math.max(3, dailySeqStr.length);
+        for (let step = 1; step <= 8; step += 1) {
+          const probeId = `${dailyPrefix}-${dailyYmd}${String(baseSeq + step).padStart(padWidth, '0')}`;
+          const probeRef = doc(db, 'webapp_workspaces', wsId, 'orders', probeId);
+          const probeSnap = await tx.get(probeRef);
+          if (!probeSnap.exists()) {
+            resolvedCollisionId = probeId;
+            break;
+          }
+        }
       }
-      orderId = freshId;
+      if (!resolvedCollisionId) {
+        let freshSeq = (Date.now() + 1) % 1000000;
+        let freshId = `${prefix}-${String(freshSeq).padStart(6, '0')}`;
+        if (freshId === candidateOrderId) {
+          freshId = `${prefix}-${String((freshSeq + 7) % 1000000).padStart(6, '0')}`;
+        }
+        resolvedCollisionId = freshId;
+      }
+      orderId = resolvedCollisionId;
     } else {
       orderId = candidateOrderId;
     }
@@ -2037,6 +2153,10 @@ export async function checkoutOrderTransaction({
       ...(cleanLaundryWeightKg > 0 ? { laundryWeightKg: cleanLaundryWeightKg } : {}),
       shiftId: shiftId || '',
       branchId: branchId || '',
+      ...(cleanTerminalId ? { terminalId: cleanTerminalId } : {}),
+      ...(cleanBranchCode ? { branchCode: cleanBranchCode } : {}),
+      ...(cleanServiceMode ? { serviceMode: cleanServiceMode } : {}),
+      ...(cleanPagerNumber ? { pagerNumber: cleanPagerNumber } : {}),
       cashierId: cashierId || user.uid || '',
       cashierName: cashierName || user.displayName || '',
       date: todayIso,
@@ -5846,7 +5966,7 @@ export async function createSupportErrorTicket({
     typeof window !== 'undefined' && window.location
       ? String(window.location.host || '').slice(0, 120)
       : String(effectiveErr?.currentHost || '').slice(0, 120);
-  const resolvedAppVersion = String(effectiveErr?.appVersion || CORE_VERSION || 'v2.1.0').slice(
+  const resolvedAppVersion = String(effectiveErr?.appVersion || CORE_VERSION || 'v2.1.1').slice(
     0,
     32
   );

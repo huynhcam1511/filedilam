@@ -644,7 +644,7 @@ export default function CashbookPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Unified Sticky Toolbar */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+      <header data-tour="cashbook-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           {subTab === 'list' ? (
             <>
@@ -774,7 +774,7 @@ export default function CashbookPage({
       </header>
 
       {subTab === 'categories' ? (
-        <div className="flex-1 min-h-0 overflow-auto">
+        <div data-tour="cashbook-list" className="flex-1 min-h-0 overflow-auto">
           <MobileListView
             isEmpty={filteredCategories.length === 0}
             emptyText="Không tìm thấy loại phiếu Thu – Chi phù hợp."
@@ -801,12 +801,12 @@ export default function CashbookPage({
           </MobileListView>
           <table className="hidden md:table w-full text-left border-collapse">
             <thead>
-              <tr className="text-xs font-semibold text-slate-700">
-                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-32">Mã</th>
-                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Tên loại phiếu Thu – Chi</th>
-                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-28">Phân loại</th>
-                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Nhóm báo cáo P&amp;L</th>
-                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-44">Tính vào Lãi / Lỗ (P&amp;L)</th>
+              <tr className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-32 whitespace-nowrap">Mã</th>
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Tên loại phiếu Thu – Chi</th>
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-28 whitespace-nowrap">Phân loại</th>
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Nhóm báo cáo P&amp;L</th>
+                <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-44 whitespace-nowrap">Tính vào Lãi / Lỗ (P&amp;L)</th>
                 <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-10"></th>
               </tr>
             </thead>
@@ -941,7 +941,7 @@ export default function CashbookPage({
       </div>
 
       {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div data-tour="cashbook-list" className="flex-1 min-h-0 overflow-auto">
         <MobileListView
           isEmpty={filtered.length === 0}
           emptyText="Không có phiếu thu – chi nào phù hợp bộ lọc."
@@ -975,13 +975,13 @@ export default function CashbookPage({
         </MobileListView>
         <table className="hidden md:table w-full text-left border-collapse">
           <thead>
-            <tr className="text-xs font-semibold text-slate-700">
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Mã phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Ngày</th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Phân loại</th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Nội dung</th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">Đối tượng</th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right">Số tiền</th>
+            <tr className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Mã phiếu</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Ngày</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Phân loại</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Nội dung</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">Đối tượng</th>
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">Số tiền</th>
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-10"></th>
             </tr>
           </thead>

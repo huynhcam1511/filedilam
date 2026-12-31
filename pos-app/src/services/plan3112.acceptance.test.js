@@ -26,8 +26,19 @@ import {
   MANAGEMENT_PORTAL_PERMS,
   PLAN_LIMITS,
   PLAN_PRICING,
+  TRIAL_FAIR_USE_DAYS,
+  TRIAL_FAIR_USE_LIMITS,
+  canCreateOrder,
+  canCreateProduct,
+  getEffectiveLimits,
   hasPermission,
+  resolveTrialWindowState,
 } from './quota.js';
+import {
+  buildQrSvgDataUrl,
+  buildQrSvgString,
+  generateQrMatrix,
+} from './qrSvg.js';
 import {
   hashManagerPasscode,
   verifyManagerPasscode,
@@ -751,10 +762,11 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
       'WeeklyFeedbackModal auto-trigger must be decoupled from rawAckCoreVer'
     );
 
-    // VIII.1 - VIII.3: PosPage.jsx has data-tour="pos-manager-btn", inline account SideDrawer, shiftLeadId & cashierStaffId
+    // VIII.1 - VIII.3: PosPage.jsx has data-tour="pos-manager-btn", inline account SideDrawer, shiftLeadId & cashierStaffId (tour steps centralized in SpotlightTour per XVIII.2)
     const posSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/PosPage.jsx'), 'utf8');
+    const tourSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/SpotlightTour.jsx'), 'utf8');
     assert.ok(posSrc.includes('data-tour="pos-manager-btn"'));
-    assert.ok(posSrc.includes("selector: '[data-tour=\"pos-manager-btn\"]'"));
+    assert.ok(tourSrc.includes('[data-tour="pos-manager-btn"]'));
     assert.ok(posSrc.includes('openInlineAccountDrawer()'));
     assert.ok(posSrc.includes('id="pos-acct-name"'));
     assert.ok(posSrc.includes('id="pos-acct-phone"'));
@@ -796,7 +808,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
         onGoKitchen: () => {},
       };
 
-      // 1. F&B Owner: shows Bếp / Bar, Quản lý, Sơ đồ bàn, Tách / Gộp bàn; hides Gửi bếp / In bếp
+      // 1. F&B Owner: shows Quản lý, unified Chọn bàn trigger (XI.1 merged Sơ đồ bàn into Chọn bàn), Tách / Gộp bàn; hides Gửi bếp / In bếp; standalone Bếp / Bar header button removed per XXII.7 (moved to Avatar 3-portal switcher)
       const htmlFnbOwner = renderToStaticMarkup(
         React.createElement(PosPage, {
           ...baseProps,
@@ -806,22 +818,23 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
           rolePermissions: DEFAULT_ROLE_PERMISSIONS,
         })
       );
-      assert.match(htmlFnbOwner, />Bếp \/ Bar</);
       assert.match(htmlFnbOwner, /data-tour="pos-manager-btn"/);
-      assert.match(htmlFnbOwner, />Sơ đồ bàn</);
+      assert.doesNotMatch(htmlFnbOwner, />Sơ đồ bàn</);
+      assert.match(htmlFnbOwner, />Chọn bàn \/ Mang về</);
       assert.match(htmlFnbOwner, />Tách \/ Gộp bàn</);
       assert.doesNotMatch(htmlFnbOwner, />Gửi bếp</);
       assert.doesNotMatch(htmlFnbOwner, />In bếp</);
 
-      // Hold tabs moved into cart column (NOT inside top header)
+      // Hold tabs moved into cart column (NOT inside top header); XI.1 removed FilterDropdowns from top header; XXII.7 removed standalone Bếp / Bar button from top header
       const firstHeaderClose = htmlFnbOwner.indexOf('</header>');
       assert.ok(firstHeaderClose > 0);
       const topHeaderHtml = htmlFnbOwner.slice(0, firstHeaderClose);
+      assert.doesNotMatch(topHeaderHtml, />Bếp \/ Bar</);
       assert.doesNotMatch(topHeaderHtml, /data-tour="pos-hold"/);
       assert.match(htmlFnbOwner.slice(firstHeaderClose), /data-tour="pos-hold"/);
       assert.match(topHeaderHtml, /data-tour="pos-search"/);
-      assert.match(topHeaderHtml, /max-w-\[160px\]/);
-      assert.match(topHeaderHtml, />Tất cả</);
+      assert.doesNotMatch(topHeaderHtml, />Tất cả</);
+      assert.doesNotMatch(topHeaderHtml, />Bảng giá mặc định</);
 
       // 2. F&B Staff (default): hides Bếp / Bar AND hides Quản lý
       const htmlFnbStaff = renderToStaticMarkup(
@@ -836,7 +849,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
       assert.doesNotMatch(htmlFnbStaff, />Bếp \/ Bar</);
       assert.doesNotMatch(htmlFnbStaff, /data-tour="pos-manager-btn"/);
 
-      // 3. Spa Owner: hides Bếp / Bar and Tách / Gộp bàn, renders Sơ đồ giường via posFeatureToggles.enableSpotMap
+      // 3. Spa Owner: hides Bếp / Bar and Tách / Gộp bàn, renders Chọn giường + KTV thực hiện & Sơ đồ giường
       const htmlSpaOwner = renderToStaticMarkup(
         React.createElement(PosPage, {
           ...baseProps,
@@ -853,6 +866,8 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
       );
       assert.doesNotMatch(htmlSpaOwner, />Bếp \/ Bar</);
       assert.doesNotMatch(htmlSpaOwner, />Tách \/ Gộp bàn</);
+      assert.match(htmlSpaOwner, />Chọn giường</);
+      assert.match(htmlSpaOwner, />KTV thực hiện</);
       assert.match(htmlSpaOwner, />Sơ đồ giường</);
       assert.match(htmlSpaOwner, /Chọn giường \/ Tại tiệm/);
     } finally {
@@ -1081,5 +1096,641 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
     assert.equal(indexHtml.includes('nâng cấp chỉ từ 29.000đ/tháng'), false);
     assert.match(indexHtml, /id="fdlTrialEmail"/);
     assert.match(indexHtml, /id="fdlTrialGoogleBtn"/);
+  });
+});
+
+describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => {
+  it('XIV.8 & XXII.3: PricingSection checkout hides 3-plan switcher, zero input placeholders, mobile swipe hint & ExtraPages single back + no duplicate ? on mobile', async () => {
+    const { mod: pricingMod, cleanup: pricingCleanup } = await loadStubbedComponent('components/PricingSection.jsx');
+    try {
+      const PricingSection = pricingMod.default;
+      const htmlStep1 = renderToStaticMarkup(
+        React.createElement(PricingSection, {
+          currentTier: 'free',
+          user: { uid: 'u1', email: '0938134576@phone.filedilam.vn' },
+          workspace: { shopName: 'Tiệm Pricing Test' },
+        })
+      );
+      assert.match(htmlStep1, /Vuốt ngang để xem 4 gói/);
+      assert.match(htmlStep1, /w-\[150px\] sm:w-\[36%\]/);
+      assert.match(htmlStep1, /justify-start sm:justify-end[^>]*min-w-0/);
+
+      const htmlCheckout = renderToStaticMarkup(
+        React.createElement(PricingSection, {
+          currentTier: 'free',
+          initialPlanId: 'plus_6month',
+          user: { uid: 'u1', email: '0938134576@phone.filedilam.vn' },
+          workspace: { shopName: 'Tiệm Checkout Test' },
+        })
+      );
+      assert.match(htmlCheckout, /Gói Nâng cao/);
+      assert.match(htmlCheckout, /Quay lại bảng giá/);
+      // Focused checkout hides 3-plan switcher when selectedTierObj is set
+      assert.doesNotMatch(htmlCheckout, />Chọn gói dịch vụ</);
+      assert.doesNotMatch(htmlCheckout, />29k\/th</);
+      // Zero placeholder on email/phone inputs
+      assert.doesNotMatch(htmlCheckout, /<input[^>]+placeholder=/i);
+    } finally {
+      pricingCleanup();
+    }
+
+    const { mod: extraMod, cleanup: extraCleanup } = await loadStubbedComponent('pages/ExtraPages.jsx');
+    try {
+      const SimpleSettingsPage = extraMod.SimpleSettingsPage;
+      const htmlSubCheckout = renderToStaticMarkup(
+        React.createElement(SimpleSettingsPage, {
+          initialTab: 'subscription',
+          initialUpgradePlan: 'plus_6month',
+          tier: 'free',
+          limits: PLAN_LIMITS.free,
+          user: { uid: 'u1', email: 'owner@gmail.com', displayName: 'Chủ tiệm' },
+          workspace: { shopName: 'Tiệm Checkout Test', industryId: 'retail_fnb' },
+          industryId: 'retail_fnb',
+          preset: resolveIndustryPreset('retail_fnb'),
+        })
+      );
+      assert.doesNotMatch(htmlSubCheckout, />Quay lại thiết lập cửa hàng</);
+      assert.match(htmlSubCheckout, />Quay lại bảng giá</);
+      // No duplicate ? button on mobile when in subscription tab
+      assert.match(htmlSubCheckout, /aria-label="Hướng dẫn nhanh"[^>]*class="hidden lg:inline-flex/);
+    } finally {
+      extraCleanup();
+    }
+  });
+
+  it('XVII.4: admin.js Core 6 uses balanced 3-column sub-grid (wa-core6-subgrid / wa-core6-subcol)', () => {
+    const adminJs = fs.readFileSync(path.join(REPO_ROOT, 'admin.js'), 'utf8');
+    assert.match(adminJs, /minmax\(540px,\s*3fr\)/);
+    assert.match(adminJs, /class="wa-core6-subgrid"/);
+    assert.match(adminJs, /class="wa-core6-subcol"/);
+    assert.match(adminJs, /const colCount = 3;/);
+  });
+
+  it('XVIII.1–9: SpotlightTour covers all 9 areas with real selectors, clean completion UI, zero forbidden legacy terms, and PosPage integration', async () => {
+    const { mod: tourMod, cleanup } = await loadStubbedComponent('components/SpotlightTour.jsx');
+    try {
+      const SpotlightTour = tourMod.default;
+      const { getTourStepsForContext } = tourMod;
+
+      const htmlSingle = renderToStaticMarkup(
+        React.createElement(SpotlightTour, {
+          open: true,
+          steps: [{ selector: 'main', title: 'Tổng quan nhanh', desc: 'Bấm vào từng mục để xử lý.' }],
+        })
+      );
+      assert.doesNotMatch(htmlSingle, /Bước 1\/1/);
+      assert.doesNotMatch(htmlSingle, /data-icon="Check"/);
+      assert.match(htmlSingle, />Hoàn tất</);
+
+      const contexts = [
+        ['welcome', 'owner'],
+        ['welcome', 'manager'],
+        ['welcome', 'staff'],
+        ['pos', 'owner'],
+        ['pos', 'staff'],
+        ['kitchen', 'owner'],
+        ['orders', 'owner'],
+        ['inventory', 'owner'],
+        ['product_categories', 'owner'],
+        ['product_options', 'owner'],
+        ['product_combos', 'owner'],
+        ['product_price_books', 'owner'],
+        ['materials', 'owner'],
+        ['lowstock', 'owner'],
+        ['stock_in', 'owner'],
+        ['suppliers', 'owner'],
+        ['customers', 'owner'],
+        ['promotions', 'owner'],
+        ['bookings', 'owner'],
+        ['hr_staff', 'owner'],
+        ['hr_roles', 'owner'],
+        ['hr_roster', 'owner'],
+        ['shifts', 'owner'],
+        ['hr_attendance', 'owner'],
+        ['hr_payroll', 'owner'],
+        ['cashbook', 'owner'],
+        ['report_revenue', 'owner'],
+        ['report_finance', 'manager'],
+        ['settings_hub', 'owner'],
+        ['settings_profile', 'owner'],
+        ['settings_brand', 'owner'],
+        ['settings_orders_shifts', 'owner'],
+        ['settings_payment', 'owner'],
+        ['settings_print', 'owner'],
+        ['settings_security', 'owner'],
+        ['settings_shipping', 'owner'],
+      ];
+
+      for (const [ctx, role] of contexts) {
+        const steps = getTourStepsForContext(ctx, role);
+        assert.ok(Array.isArray(steps) && steps.length >= 1, `Context ${ctx}/${role} must have >= 1 step`);
+        for (const st of steps) {
+          assert.ok(String(st.selector || '').trim().length > 0, `Step in ${ctx} must have concrete selector`);
+          assert.ok(String(st.title || '').trim().length > 0);
+          assert.ok(String(st.desc || '').trim().length > 0);
+        }
+        const blob = JSON.stringify(steps);
+        assert.equal(blob.includes('TM/SX/DV'), false, `${ctx} must not mention TM/SX/DV`);
+        assert.equal(blob.includes('xác thực Gmail'), false, `${ctx} must not mention xác thực Gmail`);
+        assert.equal(blob.includes('lưu tự động hoặc qua nút Lưu'), false, `${ctx} must not mention legacy auto-save phrase`);
+        assert.equal(/bắt buộc Passcode/i.test(blob), false, `${ctx} must not claim Passcode is mandatory`);
+      }
+
+      // Verify PosPage imports & invokes getTourStepsForContext('pos', roleMode)
+      const posSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/PosPage.jsx'), 'utf8');
+      assert.match(posSrc, /getTourStepsForContext/);
+      assert.match(posSrc, /getTourStepsForContext\('pos',\s*roleMode\)/);
+
+      // Verify concrete data-tour anchors exist across target pages
+      const pageAnchors = [
+        ['pages/DashboardPage.jsx', ['data-tour="dash-kpis"', 'data-tour="dash-charts"', 'data-tour="dash-activity"']],
+        ['pages/PosPage.jsx', ['data-tour="pos-search"', 'data-tour="pos-grid"', 'data-tour="pos-hold"', 'data-tour="pos-modes"', 'data-tour="pos-shift-btn"', 'data-tour="pos-checkout-btn"']],
+        ['pages/KitchenPage.jsx', ['data-tour="kitchen-shift"', 'data-tour="kitchen-view-toggle"', 'data-tour="kitchen-board"', 'data-tour="kitchen-sound"']],
+        ['pages/OrdersPage.jsx', ['data-tour="orders-toolbar"', 'data-tour="orders-list"']],
+        ['pages/InventoryPage.jsx', ['data-tour="inv-toolbar"', 'data-tour="inv-add-btn"', 'data-tour="inv-list"']],
+        ['pages/CoreOperationsPages.jsx', ['data-tour="stock-toolbar"', 'data-tour="stock-list"']],
+        ['pages/PromotionsPage.jsx', ['data-tour="promo-toolbar"', 'data-tour="promo-add-btn"', 'data-tour="promo-list"']],
+        ['pages/BookingsPage.jsx', ['data-tour="bookings-toolbar"', 'data-tour="bookings-list"']],
+        ['pages/HrPages.jsx', ['data-tour="hr-toolbar"', 'data-tour="hr-list"']],
+        ['pages/CashbookPage.jsx', ['data-tour="cashbook-toolbar"', 'data-tour="cashbook-list"']],
+        ['pages/ExtraPages.jsx', ['data-tour="customers-toolbar"', 'data-tour="customers-list"', 'data-tour="settings-hub"', 'id="sec-print-paper"', 'id="sec-sec-pos-lock"']],
+      ];
+      for (const [rel, needles] of pageAnchors) {
+        const src = fs.readFileSync(path.join(POS_APP_ROOT, 'src', rel), 'utf8');
+        for (const needle of needles) {
+          assert.ok(src.includes(needle), `${rel} must contain anchor ${needle}`);
+        }
+      }
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('XIX.1–2: Fair Use 14-day trial quota & DashboardPage 3-phase quota card visibility', async () => {
+    assert.equal(TRIAL_FAIR_USE_DAYS, 14);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxProducts, 2000);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.monthlyOrders, 5000);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxStaff, 4);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxManagers, 1);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.monthlyProActions, 200);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.codReconcile, true);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.customRoles, true);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxBranches, 1);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.maxWarehouses, 1);
+
+    const dayMs = 86400000;
+    const startMs = Date.UTC(2026, 11, 1, 0, 0, 0);
+    const ent = { tier: 'free', trialStartedAt: startMs };
+
+    const stDay3 = resolveTrialWindowState({ tier: 'free', entitlement: ent, nowMs: startMs + 2 * dayMs });
+    assert.equal(stDay3.isTrialActive, true);
+    assert.equal(stDay3.phase, 'trial_early');
+    assert.equal(stDay3.trialDay, 3);
+    assert.equal(stDay3.daysLeft, 12);
+
+    const stDay11 = resolveTrialWindowState({ tier: 'free', entitlement: ent, nowMs: startMs + 10 * dayMs });
+    assert.equal(stDay11.isTrialActive, true);
+    assert.equal(stDay11.phase, 'trial_warning');
+    assert.equal(stDay11.trialDay, 11);
+    assert.equal(stDay11.daysLeft, 4);
+
+    const stDay15 = resolveTrialWindowState({ tier: 'free', entitlement: ent, nowMs: startMs + 14 * dayMs });
+    assert.equal(stDay15.isTrialActive, false);
+    assert.equal(stDay15.phase, 'free');
+
+    const fairLimits = getEffectiveLimits('free', false, ent, { nowMs: startMs + 2 * dayMs });
+    assert.equal(fairLimits.maxProducts, 2000);
+    assert.equal(fairLimits.monthlyOrders, 5000);
+
+    const postLimits = getEffectiveLimits('free', false, ent, { nowMs: startMs + 14 * dayMs });
+    assert.equal(postLimits.maxProducts, 200);
+    assert.equal(postLimits.monthlyOrders, 1500);
+    // Day 15+: adding new product blocked at 350/200, while sales orders still allowed below 1500
+    assert.equal(canCreateProduct(350, postLimits), false);
+    assert.equal(canCreateOrder(120, postLimits), true);
+
+    const { mod: dashMod, cleanup: dashCleanup } = await loadStubbedComponent('pages/DashboardPage.jsx');
+    try {
+      const DashboardPage = dashMod.default;
+      const now = Date.now();
+      const baseProps = {
+        tier: 'free',
+        limits: TRIAL_FAIR_USE_LIMITS,
+        roleMode: 'owner',
+        products: [{ id: 'PRD-1', name: 'Trà sữa', price: 30000, cost: 10000, stock: 20 }],
+        orders: [{ id: 'POS-1', total: 30000, dateStr: '31/12/2026', items: [{ id: 'PRD-1', qty: 1, price: 30000 }] }],
+        cashbook: [],
+        workspace: { shopName: 'Tiệm Trial Test', bankBin: '970423', accountNo: '123456', accountName: 'TEST' },
+        preset: resolveIndustryPreset('retail_fnb'),
+        onOpenPricing: () => {},
+        productsCount: 50,
+        monthlyOrdersCount: 100,
+        staffCount: 1,
+        branchesCount: 1,
+        warehousesCount: 1,
+      };
+
+      // Days 1-9 (<80% Fair Use): quota card hidden
+      const htmlEarlyLow = renderToStaticMarkup(
+        React.createElement(DashboardPage, {
+          ...baseProps,
+          activeEntitlement: { tier: 'free', trialStartedAt: now - 2 * dayMs },
+        })
+      );
+      assert.doesNotMatch(htmlEarlyLow, /Hạn mức sử dụng/);
+      assert.doesNotMatch(htmlEarlyLow, /Thời hạn dùng thử &amp; Hạn mức/);
+
+      // Days 1-9 (>=80% Fair Use): quota card shown
+      const htmlEarlyHigh = renderToStaticMarkup(
+        React.createElement(DashboardPage, {
+          ...baseProps,
+          productsCount: 1700,
+          activeEntitlement: { tier: 'free', trialStartedAt: now - 2 * dayMs },
+        })
+      );
+      assert.match(htmlEarlyHigh, /Hạn mức sử dụng/);
+      assert.match(htmlEarlyHigh, /Dùng thử 14 ngày/);
+
+      // Days 10-14 (trial_warning): shows countdown + post-trial Free 0đ comparison + upgrade CTA
+      const htmlWarning = renderToStaticMarkup(
+        React.createElement(DashboardPage, {
+          ...baseProps,
+          productsCount: 450,
+          staffCount: 4,
+          activeEntitlement: { tier: 'free', trialStartedAt: now - 10 * dayMs },
+        })
+      );
+      assert.match(htmlWarning, /Thời hạn dùng thử &amp; Hạn mức/);
+      assert.match(htmlWarning, /Còn 4 ngày dùng thử/);
+      assert.match(htmlWarning, /Miễn phí 0đ/);
+      assert.match(htmlWarning, /Nâng cấp gói \(từ 29k\/tháng\)/);
+    } finally {
+      dashCleanup();
+    }
+  });
+
+  it('XX.1–2: ReceiptModal service mode, Branch/POS01/Cashier, offline qrSvg & PublicFeedbackView', async () => {
+    const qrMatrix = generateQrMatrix('https://filedilam.vn/?feedback=1&s=TEST&o=POS-261231001');
+    assert.ok(qrMatrix.size >= 21);
+    const n = qrMatrix.size;
+    const readFormatBits = (coords) =>
+      coords.reduce((acc, [r, c]) => (acc << 1) | (qrMatrix.modules[r][c] ? 1 : 0), 0);
+    const copy1Bits = readFormatBits([
+      [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+      [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8],
+    ]);
+    const copy2Bits = readFormatBits([
+      [n - 1, 8], [n - 2, 8], [n - 3, 8], [n - 4, 8], [n - 5, 8], [n - 6, 8], [n - 7, 8],
+      [8, n - 8], [8, n - 7], [8, n - 6], [8, n - 5], [8, n - 4], [8, n - 3], [8, n - 2], [8, n - 1],
+    ]);
+    assert.equal(copy1Bits, copy2Bits, 'ISO 18004 format strips (top-left vs split TR/BL) must be identical');
+    const unmaskedFmt = copy1Bits ^ 0x5412;
+    assert.equal((unmaskedFmt >> 13) & 0b11, 0b00, 'Format info EC level must be M (00)');
+    assert.equal((unmaskedFmt >> 10) & 0b111, qrMatrix.mask, 'Format info mask ID must match selected mask');
+    const svgStr = buildQrSvgString('https://filedilam.vn/?feedback=1&s=TEST&o=POS-261231001');
+    assert.match(svgStr, /^<svg[^>]+role="img"/);
+    const dataUrl = buildQrSvgDataUrl('https://filedilam.vn/?feedback=1&s=TEST&o=POS-261231001');
+    assert.match(dataUrl, /^data:image\/svg\+xml;utf8,/);
+
+    const { mod: rmMod, cleanup: rmCleanup } = await loadStubbedComponent('components/ReceiptModal.jsx');
+    try {
+      const { DocumentPrintPreview, buildEscPosText } = rmMod;
+      const orderWithFeedback = {
+        id: 'POS-261231001',
+        serviceMode: 'dine_in',
+        tableName: 'Bàn 05',
+        pagerNumber: '12',
+        branchCode: 'CN-01',
+        terminalId: 'POS02',
+        cashierName: 'Thu ngân Lan',
+        customerName: 'Anh Minh',
+        items: [{ id: 'PRD-1', name: 'Trà đào', qty: 1, price: 35000 }],
+        total: 35000,
+        paymentMethod: 'cash',
+      };
+
+      const htmlWithQr = renderToStaticMarkup(
+        React.createElement(DocumentPrintPreview, {
+          docType: 'sales_receipt',
+          order: orderWithFeedback,
+          paperSize: 'K80',
+          shopBrand: { shopName: 'Tiệm QR Test' },
+          workspace: {
+            shopName: 'Tiệm QR Test',
+            shopCode: 'SHOPTEST',
+            printConfig: { invoiceToggles: { showFeedbackQr: true } },
+          },
+        })
+      );
+      assert.match(htmlWithQr, /Tại chỗ/);
+      assert.match(htmlWithQr, /Bàn 05/);
+      assert.match(htmlWithQr, /Thẻ #12/);
+      assert.match(htmlWithQr, /CN\/Shop:<\/span>\s*<span[^>]*>CN-01/);
+      assert.match(htmlWithQr, /Máy:<\/span>\s*<span[^>]*>POS02/);
+      assert.match(htmlWithQr, /Thu ngân:<\/span>\s*<span[^>]*>Thu ngân Lan/);
+      assert.match(htmlWithQr, /Phản hồi khách hàng — Quét mã QR bên dưới/);
+      assert.match(htmlWithQr, /data:image\/svg\+xml;utf8,/);
+      assert.match(htmlWithQr, /\?feedback=1&amp;s=SHOPTEST&amp;o=POS-261231001/);
+
+      const htmlNoQr = renderToStaticMarkup(
+        React.createElement(DocumentPrintPreview, {
+          docType: 'sales_receipt',
+          order: { ...orderWithFeedback, serviceMode: 'takeaway', tableName: 'Mang về', pagerNumber: '' },
+          paperSize: 'K58',
+          shopBrand: { shopName: 'Tiệm QR Test' },
+          workspace: {
+            shopName: 'Tiệm QR Test',
+            shopCode: 'SHOPTEST',
+            printConfig: { invoiceToggles: { showFeedbackQr: false } },
+          },
+        })
+      );
+      assert.match(htmlNoQr, /Mang về/);
+      assert.doesNotMatch(htmlNoQr, /Phản hồi khách hàng — Quét mã QR bên dưới/);
+
+      const esc = buildEscPosText(orderWithFeedback, { shopName: 'Tiệm QR Test', shopCode: 'SHOPTEST' }, 'Tiệm QR Test', 32, {
+        docType: 'sales_receipt',
+      });
+      assert.match(esc, /CN\/Shop: CN-01 .* May: POS02/);
+      assert.match(esc, /Thu ngan: Thu ngân Lan/);
+    } finally {
+      rmCleanup();
+    }
+
+    const { mod: extraMod, cleanup: extraCleanup } = await loadStubbedComponent('pages/ExtraPages.jsx');
+    try {
+      const PublicFeedbackView = extraMod.PublicFeedbackView;
+      assert.equal(typeof PublicFeedbackView, 'function');
+      const htmlFb = renderToStaticMarkup(
+        React.createElement(PublicFeedbackView, {
+          shopCode: 'SHOPTEST',
+          orderId: 'POS-261231001',
+          onBackToHome: () => {},
+        })
+      );
+      assert.match(htmlFb, /Đánh giá trải nghiệm mua hàng/);
+      assert.doesNotMatch(htmlFb, /<input[^>]+placeholder=/i);
+    } finally {
+      extraCleanup();
+    }
+  });
+
+  it('XXI.1–6: Sequential POS-YYMMDD001 + collision probe, pagerNumber, ReportsCatalogPage order_distribution & KitchenPage Kanban/OOS/Overdue/Bell', async () => {
+    // XXI.5 Data: sequential daily order code & collision probe in checkoutOrderTransaction
+    const docsState = new Map([
+      ['webapp_workspaces/ws-seq/orders/POS-261231001', { id: 'POS-261231001', total: 20000 }],
+      ['webapp_workspaces/ws-seq/products/PRD-1', { id: 'PRD-1', name: 'Cà phê', price: 29000, stock: 20 }],
+    ]);
+    const { mod: storeMod, cleanup: storeCleanup } = await loadStubbedPosStore(docsState);
+    try {
+      const fixedDate = new Date(2026, 11, 31, 9, 30, 0);
+      assert.equal(storeMod.formatDailyOrderCode(fixedDate, 1, 'POS'), 'POS-261231001');
+      assert.equal(
+        storeMod.getNextDailyOrderCode(
+          [{ id: 'POS-261231001' }, { id: 'POS-261231004' }, { id: 'POS-261230009' }],
+          fixedDate,
+          'POS'
+        ),
+        'POS-261231005'
+      );
+
+      // Concurrent collision test: preferredOrderId POS-261231001 already exists -> probes POS-261231002
+      const txOrderId = await storeMod.checkoutOrderTransaction({
+        user: { uid: 'u1', displayName: 'Chủ tiệm' },
+        wsId: 'ws-seq',
+        cartItems: [{ id: 'PRD-1', name: 'Cà phê', price: 29000, qty: 1 }],
+        totals: { subtotal: 29000, discount: 0, surcharge: 0, total: 29000 },
+        paymentMethod: 'cash',
+        limits: PLAN_LIMITS.plus,
+        preferredOrderId: 'POS-261231001',
+        terminalId: 'POS02',
+        branchCode: 'CN-01',
+        serviceMode: 'takeaway',
+        pagerNumber: '09',
+      });
+      assert.equal(txOrderId, 'POS-261231002');
+      const saved = docsState.get('webapp_workspaces/ws-seq/orders/POS-261231002');
+      assert.equal(saved.terminalId, 'POS02');
+      assert.equal(saved.branchCode, 'CN-01');
+      assert.equal(saved.serviceMode, 'takeaway');
+      assert.equal(saved.pagerNumber, '09');
+    } finally {
+      storeCleanup();
+    }
+
+    // XXI.1, XXI.2, XXI.3, XXI.5 POS UI: centered search, pagerNumber, hold tab re-numbering, quick/delivery hold tabs on right
+    const posSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/PosPage.jsx'), 'utf8');
+    assert.match(posSrc, /getNextDailyOrderCode/);
+    assert.match(posSrc, /pagerNumber/);
+    assert.match(posSrc, /Hóa đơn \$\{idx \+ 1\}/);
+    assert.match(posSrc, /xl:grid-cols-3/);
+
+    // XXI.4 ReportsCatalogPage: order_distribution plain Vietnamese 4 charts & zero academic jargon
+    const repSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/ReportsCatalogPage.jsx'), 'utf8');
+    assert.match(repSrc, /value:\s*'order_distribution',\s*label:\s*'Phân tích Sức mua & Độ ổn định đơn'/);
+    assert.match(repSrc, /Sức mua mỗi ngày/);
+    assert.match(repSrc, /Độ ổn định đơn hàng/);
+    assert.match(repSrc, /Khách hay mua tầm giá nào\?/);
+    assert.match(repSrc, /Tệp khách đều hay có đơn đột biến\?/);
+    assert.equal(repSrc.includes('UCL'), false);
+    assert.equal(repSrc.includes('LCL'), false);
+    assert.equal(repSrc.includes('Cpk'), false);
+    assert.equal(repSrc.includes('Giấy xác suất chuẩn'), false);
+    assert.equal(repSrc.includes('x̄'), false);
+
+    // XXI.6 KitchenPage: 2-col Kanban + Xong món strip + Báo hết món + Quá 15p + Bell
+    const { mod: kitMod, cleanup: kitCleanup } = await loadStubbedComponent('pages/KitchenPage.jsx');
+    try {
+      const KitchenPage = kitMod.default;
+      const nowMs = Date.now();
+      const htmlKanban = renderToStaticMarkup(
+        React.createElement(KitchenPage, {
+          roleMode: 'owner',
+          canEnterManagement: true,
+          products: [{ id: 'PRD-1', name: 'Phở bò', price: 45000, isOutOfStock: true }],
+          kitchenTickets: [
+            {
+              id: 'KTK-100001',
+              tableName: 'Bàn 01',
+              status: 'pending',
+              createdAtMs: nowMs - 20 * 60000, // overdue > 15m
+              updatedAtMs: nowMs - 20 * 60000,
+              items: [{ id: 'PRD-1', name: 'Phở bò', qty: 1, itemStatus: 'pending' }],
+            },
+            {
+              id: 'KTK-100002',
+              tableName: 'Bàn 02',
+              status: 'preparing',
+              createdAtMs: nowMs - 3 * 60000,
+              updatedAtMs: nowMs - 3 * 60000,
+              items: [{ id: 'PRD-2', name: 'Trà đào', qty: 2, itemStatus: 'pending' }],
+            },
+            {
+              id: 'KTK-100003',
+              tableName: 'Bàn 03',
+              status: 'ready',
+              createdAtMs: nowMs - 2 * 60000,
+              updatedAtMs: nowMs - 2 * 60000,
+              items: [{ id: 'PRD-3', name: 'Cà phê', qty: 1, itemStatus: 'ready' }],
+            },
+          ],
+        })
+      );
+      assert.match(htmlKanban, />Chờ làm</);
+      assert.match(htmlKanban, />Đang làm</);
+      assert.match(htmlKanban, /Xong món — Chờ ra bàn \(1\)/);
+      assert.match(htmlKanban, /Báo hết món/);
+      assert.match(htmlKanban, /Quá 15p/);
+      assert.match(htmlKanban, /aria-label="Gọi bưng món"/);
+    } finally {
+      kitCleanup();
+    }
+  });
+
+  it('XXII.1–7 & R2: Mobile 3-screen POS, symmetric Avatar, TopNavBar [☰ MENU], SidebarNav w-14 Icon-Rail, shortened labels, MobileBottomBar fix, App role landing & pb-20', async () => {
+    // XXII.1 & XXII.2 & XXII.4 PosPage mobile 3-screen & symmetric avatar
+    const { mod: posMod, cleanup: posCleanup } = await loadStubbedComponent('pages/PosPage.jsx');
+    try {
+      const PosPage = posMod.default;
+      const htmlPos = renderToStaticMarkup(
+        React.createElement(PosPage, {
+          user: { uid: 'u1', email: 'owner@gmail.com', displayName: 'Kiến Cẩm' },
+          wsId: 'u1_pos_retail_fnb',
+          products: [{ id: 'PRD-1', name: 'Bạc xỉu', category: 'Cà phê', price: 32000, stock: 10, active: true }],
+          categories: ['Cà phê'],
+          tier: 'plus',
+          limits: PLAN_LIMITS.plus,
+          roleMode: 'owner',
+          rolePermissions: DEFAULT_ROLE_PERMISSIONS,
+          enableKitchenFlow: true,
+        })
+      );
+      assert.match(htmlPos, /aria-label="Tìm hàng hóa"/);
+      assert.match(htmlPos, /Xem đơn \(0\)/);
+      // Symmetric Avatar initials circle (w-8 h-8 rounded-full) visible on all viewports
+      assert.match(htmlPos, /w-8 h-8 rounded-full[^>]*>KC</);
+    } finally {
+      posCleanup();
+    }
+    const posSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/PosPage.jsx'), 'utf8');
+    assert.match(posSrc, /const \[mobileStep, setMobileStep\] = useState\('main'\)/);
+    assert.match(posSrc, /setMobileStep\('cart'\)/);
+    assert.match(posSrc, /setMobileStep\('pay'\)/);
+    assert.match(posSrc, /Chuyển cổng làm việc/);
+
+    // XXII.4, XXII.6, XXII.7 TopNavBar [☰ MENU], symmetric Avatar, 3-portal switcher
+    const { mod: topMod, cleanup: topCleanup } = await loadStubbedComponent('components/TopNavBar.jsx');
+    try {
+      const TopNavBar = topMod.default;
+      const htmlTop = renderToStaticMarkup(
+        React.createElement(TopNavBar, {
+          user: { uid: 'u1', email: 'owner@gmail.com', displayName: 'Minh Anh' },
+          preset: resolveIndustryPreset('retail_fnb'),
+          tab: 'dashboard',
+          roleMode: 'owner',
+          enableKitchenFlow: true,
+          sidebarCollapsed: true,
+        })
+      );
+      assert.match(htmlTop, />MENU</);
+      assert.match(htmlTop, /w-8 h-8 rounded-full[^>]*>MA</);
+    } finally {
+      topCleanup();
+    }
+    const topSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/TopNavBar.jsx'), 'utf8');
+    assert.match(topSrc, /Chuyển cổng làm việc/);
+    assert.match(topSrc, /Cổng Quản lý/);
+    assert.match(topSrc, /Cổng POS Bán hàng/);
+    assert.match(topSrc, /Cổng Bếp \/ Bar/);
+
+    // XXII.6 SidebarNav w-14 Icon-Rail + floating hover slide-out
+    const { mod: sideMod, cleanup: sideCleanup } = await loadStubbedComponent('components/SidebarNav.jsx');
+    try {
+      const SidebarNav = sideMod.default;
+      const htmlCollapsed = renderToStaticMarkup(
+        React.createElement(SidebarNav, {
+          tab: 'dashboard',
+          collapsed: true,
+          roleMode: 'owner',
+          preset: resolveIndustryPreset('retail_fnb'),
+        })
+      );
+      assert.match(htmlCollapsed, /w-14 z-40/);
+    } finally {
+      sideCleanup();
+    }
+    const sideSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/SidebarNav.jsx'), 'utf8');
+    assert.match(sideSrc, /w-56 absolute left-0 top-0 bottom-0 z-40 shadow-lg/);
+
+    // XXII.5 Shortened toolbar labels (Bảng kê, Nhập, Xuất while keeping Xuất hủy)
+    const ordersSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/OrdersPage.jsx'), 'utf8');
+    const invSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/InventoryPage.jsx'), 'utf8');
+    const repSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/ReportsCatalogPage.jsx'), 'utf8');
+    const extraSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/ExtraPages.jsx'), 'utf8');
+    assert.match(ordersSrc, /<span>Bảng kê<\/span>/);
+    assert.match(ordersSrc, /<span>Nhập<\/span>/);
+    assert.match(ordersSrc, /<span>Xuất<\/span>/);
+    assert.match(invSrc, /<span>Nhập<\/span>/);
+    assert.match(invSrc, /<span>Xuất<\/span>/);
+    assert.match(invSrc, /Xuất hủy/);
+    assert.match(repSrc, /<span>Xuất<\/span>/);
+    assert.match(extraSrc, /<span>Xuất<\/span>/);
+
+    // R2 MobileBottomBar canAccessNavTab arg fix (staff without view_reports/inventory vs manager with orders/inventory)
+    const { mod: mobMod, cleanup: mobCleanup } = await loadStubbedComponent('components/MobileBottomBar.jsx');
+    try {
+      const MobileBottomBar = mobMod.default;
+      const htmlStaffBar = renderToStaticMarkup(
+        React.createElement(MobileBottomBar, {
+          tab: 'dashboard',
+          roleMode: 'staff',
+          rolePermissions: DEFAULT_ROLE_PERMISSIONS,
+          preset: resolveIndustryPreset('retail_fnb'),
+        })
+      );
+      assert.match(htmlStaffBar, />Đơn hàng</);
+      assert.doesNotMatch(htmlStaffBar, />Hàng hóa</);
+
+      const htmlMgrBar = renderToStaticMarkup(
+        React.createElement(MobileBottomBar, {
+          tab: 'dashboard',
+          roleMode: 'manager',
+          rolePermissions: DEFAULT_ROLE_PERMISSIONS,
+          preset: resolveIndustryPreset('retail_fnb'),
+        })
+      );
+      assert.match(htmlMgrBar, />Đơn hàng</);
+      assert.match(htmlMgrBar, />Hàng hóa</);
+    } finally {
+      mobCleanup();
+    }
+
+    // XXII.7 & R2 App.jsx role-based default landing (manager -> dashboard, staff -> pos, kitchen -> kitchen), MobileBottomBar hidden on kitchen, pb-20 lg:pb-0
+    const appSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/App.jsx'), 'utf8');
+    assert.match(appSrc, /pb-20 lg:pb-0/);
+    assert.match(appSrc, /pb-20 lg:pb-3/);
+    assert.match(appSrc, /PublicFeedbackView/);
+    assert.match(appSrc, /tab !== 'pos' && tab !== 'kitchen'/);
+    assert.match(appSrc, /if \(persistedRole === 'kitchen'\)\s*\{\s*return 'kitchen';/);
+    assert.match(appSrc, /if \(persistedRole === 'staff'\)\s*\{\s*return 'pos';/);
+    assert.doesNotMatch(appSrc, /persistedRole === 'manager'[\s\S]{0,60}return 'pos'/);
+
+    // R2 SideDrawer safe-area padding & sm:sticky sm:top-0 on list pages + AccountPage
+    const drawerSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/SideDrawer.jsx'), 'utf8');
+    assert.match(drawerSrc, /pb-\[calc\(0\.75rem\+env\(safe-area-inset-bottom\)\)\] sm:pb-3/);
+    for (const rel of [
+      'pages/OrdersPage.jsx',
+      'pages/InventoryPage.jsx',
+      'pages/CoreOperationsPages.jsx',
+      'pages/CashbookPage.jsx',
+      'pages/HrPages.jsx',
+      'pages/BookingsPage.jsx',
+      'pages/PromotionsPage.jsx',
+      'pages/KitchenPage.jsx',
+      'pages/AccountPage.jsx',
+    ]) {
+      const src = fs.readFileSync(path.join(POS_APP_ROOT, 'src', rel), 'utf8');
+      assert.match(src, /sm:sticky sm:top-0/, `${rel} must use sm:sticky sm:top-0 on mobile toolbars`);
+    }
   });
 });

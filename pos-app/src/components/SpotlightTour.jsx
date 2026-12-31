@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
 function parseHighlightRadius(el, rectWidth, vw) {
   if (!el || rectWidth >= vw - 4) return '0px';
@@ -40,26 +40,27 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
   const role = roleMode === 'staff' ? 'staff' : roleMode === 'manager' ? 'manager' : 'owner';
   const ctx = String(context || 'welcome').trim().toLowerCase();
 
-  if (ctx === 'welcome') {
+  // XVIII.1 — Trang chủ (DashboardPage)
+  if (ctx === 'welcome' || ctx === 'dashboard') {
     if (role === 'manager') {
       return [
         {
-          selector: 'aside[aria-label="Thanh điều hướng chính"]',
-          placement: 'right',
-          title: 'Thanh điều hướng Quản lý',
-          desc: 'Chuyển nhanh giữa Trang chủ, Báo cáo vận hành, Đơn hàng, Kho hàng, Nhân sự và Tài chính theo quyền được Chủ tiệm cấp.',
-        },
-        {
-          selector: 'header',
+          selector: '[data-tour="dash-kpis"], aside[aria-label="Thanh điều hướng chính"], #fdl-workspace-main, main',
           placement: 'bottom',
-          title: 'Mở Quầy Bán hàng & Hỗ trợ 1-1',
-          desc: 'Nút Bán hàng góc phải giúp vào quầy thu ngân trong 1 chạm. Mục Hỗ trợ luôn sẵn sàng Hotline 0938.134.576 và Zalo trực tiếp.',
+          title: '2 hàng KPI doanh thu & Đơn chờ xử lý',
+          desc: 'Xem nhanh doanh thu trong kỳ, đơn chờ giao và việc cần xử lý hôm nay; bấm vào từng ô hoặc nhóm bên thanh menu trái để mở Báo cáo, Đơn hàng, Kho và Nhân sự.',
         },
         {
-          selector: 'main',
+          selector: '[data-tour="dash-charts"], header, #fdl-workspace-main, main',
           placement: 'top',
-          title: 'Theo dõi việc cần xử lý mỗi ngày',
-          desc: 'Dữ liệu bán hàng, tồn kho và đối soát sổ quỹ đồng bộ tức thì. Khi cần xem hướng dẫn chi tiết từng màn hình, hãy bấm biểu tượng (?) trên thanh công cụ.',
+          title: 'Chọn khoảng ngày & Biểu đồ Doanh thu',
+          desc: 'Bấm bộ lọc khoảng ngày (Hôm nay / 7 ngày / Tháng / Tất cả) để xem biểu đồ Doanh thu và Top 10 bán chạy; bấm nút Bán hàng trên thanh đầu trang để mở Quầy POS.',
+        },
+        {
+          selector: '[data-tour="dash-activity"], [data-tour="quick-setup"], #fdl-workspace-main, main',
+          placement: 'left',
+          title: 'Hoạt động gần đây & Hỗ trợ trực tiếp',
+          desc: 'Theo dõi mọi hóa đơn, ca làm và biến động mới nhất ở cột phải; bấm biểu tượng (?) trên từng trang để xem hướng dẫn thao tác.',
         },
       ];
     }
@@ -68,119 +69,146 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
         {
           selector: 'header',
           placement: 'bottom',
-          title: 'Không gian làm việc Thu ngân',
-          desc: 'Bạn có thể vào Quầy Thu ngân để tạo đơn, thu tiền VietQR, mở/chốt ca két hoặc kiểm tra đơn hàng trong ca.',
+          title: 'Mở Quầy Thu ngân (POS)',
+          desc: 'Bấm nút Bán hàng ở góc phải thanh đầu trang để vào Quầy POS tạo đơn, sinh mã VietQR, in hóa đơn và mở/chốt ca làm việc.',
         },
         {
-          selector: 'main',
+          selector: '[data-tour="dash-kpis"], [data-tour="dash-activity"], #fdl-workspace-main, main',
           placement: 'top',
-          title: 'Thao tác nhanh & chính xác',
-          desc: 'Mọi đơn bán và phiếu thu tiền tự động ghi nhận theo ca của bạn. Bấm (?) bất cứ lúc nào để xem hướng dẫn màn hình hiện tại.',
+          title: 'Theo dõi đơn hàng & Ca làm trong ngày',
+          desc: 'Mọi hóa đơn và phiếu thu chi phát sinh trong ca tự động đồng bộ về hệ thống; bấm biểu tượng (?) trên thanh công cụ bất cứ lúc nào để xem hướng dẫn.',
         },
       ];
     }
     return [
       {
-        selector: 'aside[aria-label="Thanh điều hướng chính"]',
-        placement: 'right',
-        title: '8 nhóm nghiệp vụ & Thiết lập cửa hàng',
-        desc: 'Quản lý trọn vẹn từ Tổng quan, 6 Báo cáo chuyên sâu, Bán hàng, Khách hàng, Hàng hóa, Kho hàng, Nhân sự đến Tài chính và Thiết lập ở cuối thanh menu.',
-      },
-      {
-        selector: 'header',
+        selector: '[data-tour="dash-kpis"], #fdl-workspace-main, main',
         placement: 'bottom',
-        title: 'Vào Quầy POS & Đổi ngành nhanh',
-        desc: 'Bấm Bán hàng để mở quầy thu ngân 0 giây. Cụm tài khoản góc phải hỗ trợ xem hồ sơ, xác thực Email và chuyển ngành đang quản lý.',
+        title: '2 hàng KPI doanh thu & Đơn chờ xử lý',
+        desc: 'Theo dõi ngay doanh thu, lãi ròng ước tính, đơn chờ giao, hàng sắp hết và lịch hẹn tới hạn; bấm trực tiếp vào từng thẻ KPI để mở danh sách xử lý.',
       },
       {
-        selector: '[data-tour="quick-setup"], #fdl-workspace-main, main',
+        selector: '[data-tour="dash-charts"], #fdl-workspace-main, main',
+        placement: 'top',
+        title: 'Chọn khoảng ngày & Biểu đồ Lãi/Lỗ Waterfall',
+        desc: 'Bấm bộ lọc thời gian (Hôm nay / 7 ngày / Tháng / Tất cả) để đối chiếu biểu đồ Doanh thu – Chi phí – Lãi ròng và biểu đồ Thác nước Lãi/Lỗ (Waterfall).',
+      },
+      {
+        selector: '[data-tour="dash-quota"], [data-tour="quick-setup"], [data-tour="dash-activity"], #fdl-workspace-main, main',
         placement: 'left',
-        title: 'Bắt đầu với Khởi tạo nhanh & nút (?)',
-        desc: 'Hoàn thành 5 bước Khởi tạo nhanh để sẵn sàng bán thật. Tại mỗi phân hệ, bấm nút (?) ở thanh công cụ để xem hướng dẫn thao tác.',
+        title: 'Hạn mức gói, Khởi tạo nhanh & Hoạt động gần đây',
+        desc: 'Bấm từng bước trong Khởi tạo nhanh để cài đặt tiệm; theo dõi Hạn mức gói (tự hiện từ ngày 10/14 hoặc khi gần chạm ngưỡng) và dòng Hoạt động gần đây ở cột phải.',
       },
     ];
   }
 
+  // XVIII.2 — Quầy Thu tiền (PosPage)
   if (ctx === 'pos') {
+    const posSteps = [
+      {
+        selector: '[data-tour="pos-shift-btn"], [data-tour="pos-modes"], header',
+        placement: 'top',
+        title: 'Mở ca & Khai báo tiền đầu két',
+        desc: 'Bấm nút Mở ca (hoặc Ca mở: SHF-) ở thanh đáy để chọn Trưởng ca, Thu ngân đứng ca và khai báo tiền mặt đầu két trước khi bán.',
+      },
+      {
+        selector: '[data-tour="pos-search"], [data-tour="pos-grid"], [data-tour="pos-mobile-rail"]',
+        placement: 'bottom',
+        title: 'Tìm món (F3), lọc danh mục trái & Chỉnh [- SL +]',
+        desc: 'Gõ tên viết tắt, mã SP hoặc quét mã vạch vào ô Tìm hàng hóa (F3); bấm nhóm hàng ở thanh danh mục bên trái và chạm thẻ hoặc bấm [- SL +] để tăng giảm số lượng.',
+      },
+      {
+        selector: '[data-tour="pos-hold"], [data-tour="pos-modes"]',
+        placement: 'bottom',
+        title: 'Giữ nhiều đơn (1, 2, 3...), Chọn bàn & Khuyến mãi',
+        desc: 'Bấm nút dấu (+) để mở nhiều hóa đơn giữ song song (1, 2, 3...); chọn chế độ Bán nhanh / Bán thường / Bán giao hàng, bấm Chọn bàn hoặc Sơ đồ bàn và chọn Khuyến mãi ngay trên đơn.',
+      },
+      {
+        selector: '[data-tour="pos-checkout-btn"], [data-tour="pos-grid"]',
+        placement: 'top',
+        title: 'Chuyển Bước 2 (F9) thu Tiền mặt / VietQR / In tạm tính',
+        desc: 'Bấm Tiếp tục thanh toán (F9) để sang Bước 2 chọn Tiền mặt, VietQR, Thẻ hoặc Ghi nợ, bấm In tạm tính hoặc Xác nhận thanh toán.',
+      },
+    ];
+    if (role !== 'staff') {
+      posSteps.push({
+        selector: '[data-tour="pos-manager-btn"], header',
+        placement: 'bottom',
+        title: 'Chuyển cổng Quản lý & Bếp / Bar',
+        desc: 'Bấm nút Quản lý trên thanh đầu trang (hoặc mở mục Chuyển cổng làm việc trong menu Avatar) để sang Báo cáo, Kho, Nhân sự và Cổng Bếp / Bar. Chủ tiệm có thể bật Passcode 6 số trong Thiết lập / Bảo mật.',
+      });
+    }
+    return posSteps;
+  }
+
+  // XVIII.3 — Cổng Bếp / Bar (KitchenPage)
+  if (ctx === 'kitchen') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="kitchen-shift"], header',
+        placement: 'bottom',
+        title: 'Bấm Vào ca Bếp',
+        desc: 'Bấm nút Vào ca ở góc phải thanh đầu trang để chọn khung giờ và nhân sự trực bếp trước khi nhận món (ca Bếp không cần kiểm đếm tiền két).',
+      },
+      {
+        selector: '[data-tour="kitchen-view-toggle"], header',
+        placement: 'bottom',
+        title: 'Chuyển chế độ Theo phiếu vs Theo món',
+        desc: 'Bấm Theo phiếu để xem bảng Kanban 2 cột (Chờ làm | Đang làm), hoặc bấm Theo món để gom tổng số lượng cùng món từ nhiều bàn và bấm Xong hết hoặc tick từng bàn.',
+      },
+      {
+        selector: '[data-tour="kitchen-board"], [data-tour="kitchen-sound"], main',
         placement: 'top',
-        title: 'Bán hàng 0 giây & 3 chế độ',
-        desc: 'Chạm sản phẩm bên trái để thêm vào giỏ. Ở chế độ Bán thường, bấm "Tiếp tục thanh toán" (F9) để chuyển sang bước chọn Tiền mặt, VietQR, Thẻ hoặc Ghi nợ.',
-      },
-      {
-        selector: 'header',
-        placement: 'bottom',
-        title: 'Hóa đơn cũ & Ca làm việc',
-        desc: 'Mở nhanh Hóa đơn cũ để in lại bill K58/K80, hoặc bấm thanh Ca ở chân quầy để Mở/Chốt ca két trực tiếp.',
-      },
-      {
-        selector: '[data-tour="pos-manager-btn"]',
-        placement: 'bottom',
-        title: 'Mở Quản lý & Passcode 6 số bảo vệ quầy',
-        desc: 'Bấm nút Quản lý để mở Báo cáo, Kho hàng, Nhân sự và Thiết lập. Chủ tiệm có thể cài Passcode 6 số để khóa lối sang Quản lý khi giao quầy cho nhân viên.',
+        title: 'Đổi trạng thái, Chuông gọi bưng món, Báo hết món & Loa báo',
+        desc: 'Bấm Bắt đầu làm, Xong món rồi Đã ra bàn theo tiến trình (phiếu chờ quá 15 phút tự cảnh báo đỏ); bấm Chuông để gọi bưng món về POS, bấm Báo hết món để khóa món ngay trên POS và bật/tắt Loa đọc "Có đơn mới".',
       },
     ];
   }
 
-  if (ctx === 'inventory' || ['product_categories', 'product_options', 'product_combos', 'product_price_books'].includes(ctx)) {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: '5 Tab quản lý Hàng hóa đồng bộ',
-        desc: 'Quản lý Toàn bộ mặt hàng, Danh mục, Nhóm lựa chọn, Topping, Combo và Bảng giá / Thực đơn ngay trong cùng một màn hình.',
-      },
-      {
-        selector: 'main',
-        placement: 'top',
-        title: 'Nhập / Xuất Excel & Định lượng nguyên liệu',
-        desc: 'Dùng nút Nhập Excel / Xuất Excel để nạp menu hàng loạt, hoặc bấm vào từng dòng sản phẩm để sửa giá, tồn kho và công thức nguyên liệu.',
-      },
-    ];
-  }
-
+  // XVIII.4 — Đơn hàng & Vận đơn (OrdersPage)
   if (ctx === 'orders') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="orders-toolbar"], header',
         placement: 'bottom',
-        title: 'Tra cứu Hóa đơn & Đối soát COD',
-        desc: 'Lọc nhanh theo trạng thái thanh toán, kênh bán hoặc trạng thái vận đơn. Bấm vào từng đơn để xem chi tiết, in lại phiếu hoặc cập nhật hoàn/hủy.',
+        title: 'Tìm & Lọc đơn theo ngày, kênh bán, trạng thái',
+        desc: 'Nhập mã đơn (POS-), SĐT khách hoặc IMEI/Serial vào ô tìm kiếm; bấm các bộ lọc Kênh bán, Trạng thái thanh toán và ĐVVC để lọc nhanh danh sách.',
+      },
+      {
+        selector: '[data-tour="orders-list"], main table, main',
+        placement: 'top',
+        title: 'Bấm dòng đơn xem chi tiết, In lại bill & Trả hàng',
+        desc: 'Bấm trực tiếp vào 1 dòng đơn hàng để xem mặt hàng, đánh giá phản hồi khách, in lại hóa đơn K58/K80/A5/A4, thu thêm đợt hoặc xử lý trả hàng/hoàn tiền.',
+      },
+      {
+        selector: '[data-tour="orders-actions"], [data-tour="orders-toolbar"], header',
+        placement: 'bottom',
+        title: 'Đẩy đơn GHTK/GHN/VTP, Đối soát COD & Bảng kê',
+        desc: 'Bấm Xuất hoặc mở chi tiết đơn để đẩy đơn sang GHTK/GHN/VTP, đồng bộ trạng thái & đối soát COD, và bấm Bảng kê để lập bảng kê chuyến xe hoặc giao nhiều đợt.',
       },
     ];
   }
 
-  if (ctx === 'bookings') {
+  // XVIII.5 — Hàng hóa & Định lượng (InventoryPage)
+  if (ctx === 'inventory') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="inv-add-btn"], [data-tour="inv-toolbar"], header',
         placement: 'bottom',
-        title: 'Đặt lịch, Tiền cọc & Chuyển sang POS',
-        desc: 'Theo dõi lịch hẹn theo trạng thái (Chờ xác nhận, Chưa đến, Đã đến, Đã hủy). Tiền cọc tự động hạch toán vào Sổ quỹ và được trừ thẳng khi chuyển sang đơn POS.',
+        title: 'Thêm sản phẩm / dịch vụ mới',
+        desc: 'Bấm nút dấu (+) ở góc phải để thêm sản phẩm hoặc dịch vụ mới kèm giá bán, giá vốn, trọng lượng, lô HSD, IMEI/Serial và ảnh món.',
       },
-    ];
-  }
-
-  if (['customers', 'customer_groups', 'customer_loyalty', 'suppliers'].includes(ctx)) {
-    return [
       {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Khách hàng, Nhóm VIP & Thẻ thành viên',
-        desc: 'Quản lý công nợ Khách hàng / Nhà cung cấp, phân nhóm khách hàng (% chiết khấu tự động tại POS) và cấu hình quy tắc tích điểm — đổi điểm.',
+        selector: '[data-tour="inv-list"], main table, main',
+        placement: 'top',
+        title: 'Gắn định lượng (BOM) / Combo tự trừ nguyên liệu',
+        desc: 'Bấm vào 1 sản phẩm để cài công thức định lượng (BOM), hoặc chuyển sang tab Combo để gộp nhiều món thành gói ưu đãi tự trừ nguyên liệu thành phần khi bán.',
       },
-    ];
-  }
-
-  if (ctx === 'promotions') {
-    return [
       {
-        selector: 'main',
+        selector: '[data-tour="inv-toolbar"], header',
         placement: 'bottom',
-        title: 'Chương trình Khuyến mãi & Giảm giá',
-        desc: 'Tạo mã giảm theo % hoặc số tiền cố định. Các chương trình đang bật sẽ hiển thị trực tiếp để thu ngân chọn nhanh tại Quầy POS.',
+        title: 'Nhóm lựa chọn (Topping/Size), Bảng giá & Nhập/Xuất',
+        desc: 'Bấm chuyển giữa các tab Danh mục, Nhóm lựa chọn (Topping/Size), Combo và Bảng giá trên thanh đầu trang; bấm Nhập hoặc Xuất để xử lý dữ liệu hàng loạt.',
       },
     ];
   }
@@ -188,16 +216,16 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
   if (ctx === 'product_categories') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="inv-add-btn"], [data-tour="inv-toolbar"], header',
         placement: 'bottom',
-        title: 'Danh mục Hàng hóa',
-        desc: 'Tạo và sắp xếp các nhóm hàng / dịch vụ để màn POS hiển thị nút lọc nhanh gọn và báo cáo doanh thu theo nhóm chính xác.',
+        title: 'Tạo & Sắp xếp Danh mục Hàng hóa',
+        desc: 'Bấm nút dấu (+) ở góc phải để tạo nhóm món mới; các danh mục này hiển thị ngay trên dải danh mục bên trái quầy POS và bộ lọc Kho.',
       },
       {
-        selector: 'main table, main .grid',
+        selector: '[data-tour="inv-list"], main table, main',
         placement: 'top',
-        title: 'Gắn danh mục cho từng sản phẩm',
-        desc: 'Nhấn Thêm danh mục ở góc phải để tạo mới, hoặc sửa tên nhóm để đồng bộ ngay sang quầy Thu ngân và bộ lọc Kho.',
+        title: 'Chỉnh sửa tên & Thứ tự hiển thị danh mục',
+        desc: 'Bấm vào từng dòng danh mục để đổi tên, sắp xếp thứ tự hoặc tạm ẩn nhóm hàng không còn kinh doanh.',
       },
     ];
   }
@@ -205,10 +233,16 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
   if (ctx === 'product_options') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="inv-add-btn"], [data-tour="inv-toolbar"], header',
         placement: 'bottom',
-        title: 'Nhóm lựa chọn / Biến thể & Phụ trội',
-        desc: 'Khai báo Size, Màu sắc, Topping hoặc Quy cách đóng gói kèm phụ thu. Khi bán trên POS, thu ngân chọn nhanh không cần tạo nhiều mã hàng rời rạc.',
+        title: 'Khai báo Nhóm lựa chọn (Topping / Size)',
+        desc: 'Bấm nút dấu (+) ở góc phải để tạo Size, Mức đường/đá hoặc Topping kèm giá cộng thêm cho thu ngân chọn trực tiếp khi lên đơn POS.',
+      },
+      {
+        selector: '[data-tour="inv-list"], main table, main',
+        placement: 'top',
+        title: 'Gán nhóm lựa chọn vào sản phẩm',
+        desc: 'Bấm vào nhóm lựa chọn để cập nhật giá cộng thêm hoặc gán nhanh cho các sản phẩm đang bán.',
       },
     ];
   }
@@ -216,10 +250,16 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
   if (ctx === 'product_combos') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="inv-add-btn"], [data-tour="inv-toolbar"], header',
         placement: 'bottom',
-        title: 'Combo / Bộ sản phẩm',
-        desc: 'Gộp nhiều sản phẩm hoặc dịch vụ thành 1 gói bán giá ưu đãi. Khi lên đơn POS, hệ thống tự trừ tồn kho từng thành phần bên trong.',
+        title: 'Tạo Combo / Bộ sản phẩm',
+        desc: 'Bấm nút dấu (+) ở góc phải để gộp nhiều sản phẩm thành 1 gói bán giá ưu đãi.',
+      },
+      {
+        selector: '[data-tour="inv-list"], main table, main',
+        placement: 'top',
+        title: 'Tự động trừ tồn kho thành phần khi bán Combo',
+        desc: 'Bấm vào dòng Combo để chỉnh danh sách món thành phần; mỗi khi chốt đơn POS, kho tự động trừ từng món bên trong.',
       },
     ];
   }
@@ -227,21 +267,34 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
   if (ctx === 'product_price_books') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="inv-add-btn"], [data-tour="inv-toolbar"], header',
         placement: 'bottom',
-        title: 'Bảng giá & Thực đơn theo kênh',
-        desc: 'Thiết lập mức giá riêng cho Bán tại quầy, Kênh Online/Sàn TMĐT hoặc Khách sỉ/VIP. Thu ngân đổi bảng giá ngay trên POS chỉ với 1 chạm.',
+        title: 'Quản lý Bảng giá theo kênh & Nhóm khách',
+        desc: 'Bấm nút dấu (+) ở góc phải để tạo bảng giá riêng cho Khách sỉ, Đại lý hoặc từng kênh bán.',
+      },
+      {
+        selector: '[data-tour="inv-list"], main table, main',
+        placement: 'top',
+        title: 'Thiết lập giá bán ưu đãi theo từng mặt hàng',
+        desc: 'Bấm vào bảng giá để áp mức giảm hoặc giá cố định cho từng sản phẩm mà không làm thay đổi giá bán lẻ gốc.',
       },
     ];
   }
 
+  // XVIII.6 — Kho hàng & Nhà cung cấp (CoreOperationsPages)
   if (ctx === 'materials') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="inv-add-btn"], [data-tour="inv-toolbar"], header',
         placement: 'bottom',
-        title: 'Nguyên vật liệu & Định lượng (BOM)',
-        desc: 'Quản lý nguyên liệu đầu vào, bao bì, vật tư tiêu hao và gắn công thức định lượng để tự động trừ kho khi phát sinh đơn bán.',
+        title: 'Thêm Nguyên vật liệu & Bán thành phẩm',
+        desc: 'Bấm nút dấu (+) ở góc phải để khai báo nguyên liệu (gam, ml, cái...) và giá vốn nhập chuẩn trước khi gắn vào công thức định lượng BOM.',
+      },
+      {
+        selector: '[data-tour="inv-list"], main table, main',
+        placement: 'top',
+        title: 'Theo dõi tồn nguyên liệu & Tự trừ khi bán',
+        desc: 'Bấm vào từng nguyên liệu để xem tồn thực tế, hạn mức cảnh báo, lô/HSD và các sản phẩm thành phẩm đang dùng nguyên liệu này.',
       },
     ];
   }
@@ -249,101 +302,114 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
   if (ctx === 'lowstock') {
     return [
       {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Cảnh báo Sắp hết hàng',
-        desc: 'Tổng hợp các mặt hàng chạm hoặc dưới mức tồn tối thiểu để bạn lập phiếu Nhập kho bổ sung kịp thời trước khi đứt hàng.',
-      },
-    ];
-  }
-
-  if (ctx === 'stock_in') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Nhập hàng từ Nhà cung cấp',
-        desc: 'Nhấn Tạo phiếu nhập để ghi nhận hàng hóa/vật tư về kho, tự động tính lại giá vốn bình quân và ghi công nợ NCC nếu trả sau.',
-      },
-      {
-        selector: 'main table',
+        selector: 'main table, main',
         placement: 'top',
-        title: 'Theo dõi lịch sử phiếu nhập',
-        desc: 'Lọc theo nhà cung cấp hoặc trạng thái thanh toán để kiểm tra từng lô nhập và in lại phiếu khi cần đối chiếu.',
+        title: 'Xử lý hàng sắp hết & Cận date',
+        desc: 'Danh sách tự lọc các sản phẩm và nguyên liệu chạm ngưỡng tồn tối thiểu; bấm Tạo phiếu nhập nhanh để vào Nhập kho (STK-) bổ sung hàng kịp thời.',
       },
     ];
   }
 
-  if (ctx === 'stock_out') {
+  if (['stock_in', 'stock_out', 'stock_audit', 'stock_history', 'production'].includes(ctx)) {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="stock-toolbar"], header',
         placement: 'bottom',
-        title: 'Xuất hủy & Xuất khác',
-        desc: 'Lập phiếu xuất hàng hỏng, hết hạn, thất thoát hoặc xuất dùng nội bộ để tồn kho sổ sách luôn khớp với thực tế.',
-      },
-    ];
-  }
-
-  if (ctx === 'stock_audit') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Kiểm kê & Cân bằng kho',
-        desc: 'Nhập số lượng thực tế đếm được tại kho; hệ thống tự tính chênh lệch thừa/thiếu và tạo bút toán cân bằng tồn tức thì.',
-      },
-    ];
-  }
-
-  if (ctx === 'stock_history' || ctx === 'production') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: ctx === 'production' ? 'Lệnh sản xuất & Thành phẩm' : 'Lịch sử Xuất – Nhập – Tồn',
-        desc: ctx === 'production'
-          ? 'Lập lệnh sản xuất/pha chế để trừ nguyên vật liệu đầu vào và nhập kho thành phẩm theo định lượng chuẩn.'
-          : 'Tra cứu toàn bộ biến động kho theo từng mã phiếu nhập, xuất bán POS, xuất hủy và kiểm kê theo thời gian.',
-      },
-    ];
-  }
-
-  if (ctx === 'customer_groups') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Nhóm Khách hàng & Chính sách giá',
-        desc: 'Phân loại khách Lẻ, Khách quen, Khách sỉ/VIP kèm mức chiết khấu mặc định để POS tự áp giá ưu đãi khi chọn khách.',
-      },
-    ];
-  }
-
-  if (ctx === 'customer_loyalty') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Thẻ thành viên & Tích điểm',
-        desc: 'Cấu hình tỷ lệ tích điểm theo hóa đơn và quy đổi điểm thành tiền giảm giá để giữ chân khách quay lại mua tiếp.',
-      },
-    ];
-  }
-
-  if (ctx === 'hr_staff') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Hồ sơ Nhân sự & Tài khoản đăng nhập',
-        desc: 'Thêm nhân viên bằng SĐT + Mật khẩu khởi tạo và gán vai trò (Quản lý hoặc Nhân viên POS). Không cần mã PIN rời rạc.',
+        title: 'Tạo phiếu Nhập kho (STK-), Kiểm kho & Lệnh sản xuất',
+        desc: 'Bấm nút dấu (+) hoặc chọn loại phiếu trên thanh công cụ để lập phiếu Nhập kho (STK-) cập nhật giá vốn bình quân & công nợ NCC, Xuất kho, Kiểm kê hoặc Lệnh sản xuất (MFG-).',
       },
       {
-        selector: 'main table',
+        selector: '[data-tour="stock-list"], main table, main',
         placement: 'top',
-        title: 'Quản lý trạng thái & Đăng xuất từ xa',
-        desc: 'Chủ tiệm có thể khóa tài khoản, đổi mật khẩu hoặc ngắt phiên đăng nhập thiết bị lạ ngay trong từng hồ sơ.',
+        title: 'Kiểm kho, Hàng cận date & Chuyển kho chi nhánh',
+        desc: 'Bấm vào từng dòng phiếu để xem chi tiết số lượng, số lô/HSD, IMEI/Serial, in phiếu kho hoặc tạo phiếu Điều chuyển kho chi nhánh (TRF-).',
+      },
+    ];
+  }
+
+  if (ctx === 'suppliers') {
+    return [
+      {
+        selector: '[data-tour="customers-toolbar"], header',
+        placement: 'bottom',
+        title: 'Thêm Nhà cung cấp & Lọc công nợ phải trả',
+        desc: 'Bấm nút dấu (+) ở góc phải để thêm hồ sơ Nhà cung cấp hoặc nhập tên, SĐT vào ô tìm kiếm để tra nhanh công nợ.',
+      },
+      {
+        selector: '[data-tour="customers-list"], main table, main',
+        placement: 'top',
+        title: 'Đối soát phiếu nhập (STK-) & Trả nợ NCC',
+        desc: 'Bấm vào dòng Nhà cung cấp để xem lịch sử nhập hàng, đối chiếu công nợ phải trả và bấm Trả nợ NCC để ghi phiếu chi sang Sổ quỹ.',
+      },
+    ];
+  }
+
+  // XVIII.7 — Khách hàng, Lịch hẹn & Khuyến mãi (CustomersPage / PromotionsPage / BookingsPage)
+  if (['customers', 'customer_groups', 'customer_loyalty'].includes(ctx)) {
+    return [
+      {
+        selector: '[data-tour="customers-toolbar"], header',
+        placement: 'bottom',
+        title: 'Tạo hồ sơ khách quen, Nhóm khách & Công nợ (DEB-)',
+        desc: 'Bấm nút dấu (+) ở góc phải để tạo hồ sơ khách hàng mới, phân nhóm chiết khấu hoặc lọc nhanh các khách đang có công nợ (DEB-).',
+      },
+      {
+        selector: '[data-tour="customers-list"], main table, main',
+        placement: 'top',
+        title: 'Tích điểm, Thẻ liệu trình hội viên & Nhắc lịch tái khám/bảo dưỡng',
+        desc: 'Bấm vào từng khách hàng để thu nợ, check-in Thẻ liệu trình hội viên, xem đánh giá sao từ QR hóa đơn và đặt ngày hẹn nhắc tái khám/bảo dưỡng tự đẩy lên Trang chủ.',
+      },
+    ];
+  }
+
+  if (ctx === 'promotions') {
+    return [
+      {
+        selector: '[data-tour="promo-add-btn"], [data-tour="promo-toolbar"], header',
+        placement: 'bottom',
+        title: 'Tạo chương trình khuyến mãi tự áp dụng trên POS',
+        desc: 'Bấm nút dấu (+) ở góc phải để tạo chương trình giảm theo % hoặc số tiền, đặt khung thời gian áp dụng cho thu ngân chọn ngay trên POS.',
+      },
+      {
+        selector: '[data-tour="promo-list"], main table, main',
+        placement: 'top',
+        title: 'Bật/tắt & Sửa mức ưu đãi',
+        desc: 'Bấm vào dòng khuyến mãi để sửa mức giảm hoặc gạt công tắc tạm dừng ngay khi kết thúc đợt khuyến mãi.',
+      },
+    ];
+  }
+
+  if (ctx === 'bookings') {
+    return [
+      {
+        selector: '[data-tour="bookings-toolbar"], header',
+        placement: 'bottom',
+        title: 'Tạo lịch hẹn & Lấy link khách tự đặt',
+        desc: 'Bấm nút dấu (+) hoặc Thêm lịch hẹn để ghi nhận khách đặt kèm tiền cọc, hoặc bấm Sao chép link đặt lịch để gửi khách tự chọn khung giờ trống.',
+      },
+      {
+        selector: '[data-tour="bookings-list"], main table, main',
+        placement: 'top',
+        title: 'Theo dõi hạn nhắc & Chuyển lịch hẹn sang POS',
+        desc: 'Bấm vào dòng lịch hẹn để cập nhật trạng thái (Đã đến / Hoàn tất) hoặc bấm Chuyển sang POS để tạo hóa đơn và tự động trừ tiền đã cọc.',
+      },
+    ];
+  }
+
+  // XVIII.8 — Nhân sự, Chấm công & Tài chính (HrPages / CashbookPage)
+  if (ctx === 'hr' || ctx === 'hr_staff') {
+    return [
+      {
+        selector: '[data-tour="hr-toolbar"], header',
+        placement: 'bottom',
+        title: 'Tạo tài khoản Gmail cho Quản lý / Thu ngân / Bếp & Gắn vai trò',
+        desc: 'Bấm nút dấu (+) ở góc phải để thêm nhân viên, bật Cấp tài khoản đăng nhập bằng Email/Gmail + mật khẩu khởi tạo và gắn đúng vai trò (Quản lý / Thu ngân / Bếp).',
+      },
+      {
+        selector: '[data-tour="hr-list"], main table, main',
+        placement: 'top',
+        title: 'Sửa hồ sơ, Đổi mật khẩu & Đăng xuất thiết bị',
+        desc: 'Bấm vào dòng nhân viên để thay đổi vai trò, cập nhật lương, cấp lại mật khẩu hoặc bấm Đăng xuất thiết bị khi cần thu hồi quyền truy cập.',
       },
     ];
   }
@@ -351,10 +417,10 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
   if (ctx === 'hr_roles') {
     return [
       {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Vai trò & Ma trận Phân quyền',
-        desc: 'Bật/tắt quyền truy cập từng màn hình và quyền thao tác nhạy cảm (sửa giá, xem giá vốn, hủy đơn) cho Quản lý và Nhân viên.',
+        selector: '[data-tour="hr-list"], main',
+        placement: 'top',
+        title: 'Chọn vai trò & Bật/tắt quyền chi tiết',
+        desc: 'Bấm chọn vai trò ở cột trái (Quản lý, Thu ngân, Bếp hoặc vai trò tự tạo), rồi tick bật/tắt từng quyền xem báo cáo, sửa giá, hủy đơn ở cột phải.',
       },
     ];
   }
@@ -362,126 +428,262 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
   if (ctx === 'hr_roster') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="hr-toolbar"], header',
         placement: 'bottom',
-        title: 'Lịch Ca làm & Đăng ký OT tuần',
-        desc: 'Sắp xếp ca sáng/chiều/tối cho từng nhân viên theo tuần và ghi nhận giờ tăng ca để làm căn cứ tính lương.',
+        title: 'Chọn tuần & Sao chép lịch ca tuần trước',
+        desc: 'Bấm nút chọn tuần hoặc bấm Sao chép tuần trước để điền nhanh khung ca làm việc cho tuần mới.',
+      },
+      {
+        selector: '[data-tour="hr-list"], main table, main',
+        placement: 'top',
+        title: 'Xếp nhân sự vào từng khung ca làm việc',
+        desc: 'Bấm vào từng ô ca theo ngày để chọn nhân viên đứng ca; danh sách khung ca tự đồng bộ từ Thiết lập / Đơn hàng & Ca làm.',
       },
     ];
   }
 
-  if (ctx === 'shifts') {
+  if (ctx === 'shifts' || ctx === 'shifts_checklist' || ctx === 'shifts_eod') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="hr-toolbar"], [data-tour="stock-toolbar"], header',
         placement: 'bottom',
-        title: 'Mở ca & Chốt ca két tiền',
-        desc: 'Nhân viên khai báo tiền đầu ca khi mở bán và đếm két thực tế khi giao ca để đối chiếu chênh lệch tiền mặt – chuyển khoản.',
+        title: 'Mở ca làm, Khai tiền đầu két & Checklist ca',
+        desc: 'Bấm Mở ca để chọn Trưởng ca, Thu ngân và khai báo tiền mặt đầu két, hoặc thêm các đầu việc kiểm tra đầu ca/cuối ca cho nhân viên tick xác nhận.',
+      },
+      {
+        selector: '[data-tour="hr-list"], [data-tour="stock-list"], main table, main',
+        placement: 'top',
+        title: 'Chốt ca, Đối soát két & Chốt sổ cuối ngày',
+        desc: 'Cuối ca, bấm Chốt ca để nhập tiền thực đếm; hệ thống tự tính tiền mặt, VietQR, chênh lệch thừa/thiếu và in phiếu bàn giao ca.',
       },
     ];
   }
 
-  if (ctx === 'shifts_checklist') {
+  if (ctx === 'hr_attendance' || ctx === 'hr_payroll') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="hr-toolbar"], header',
         placement: 'bottom',
-        title: 'Checklist đầu việc theo Ca',
-        desc: 'Tạo danh sách việc cần làm đầu/cuối ca (vệ sinh quầy, kiểm máy in, khóa cửa) để nhân viên tick xác nhận mỗi ngày.',
+        title: 'Lọc kỳ lương & Ghi nhận chấm công, giờ OT',
+        desc: 'Chọn Tháng cần tính lương ở thanh công cụ hoặc bấm Chấm công Vào Ca để ghi nhận giờ vào/ra và số giờ tăng ca OT của từng nhân viên.',
+      },
+      {
+        selector: '[data-tour="hr-list"], main table, main',
+        placement: 'top',
+        title: 'Kiểm tra bảng lương & Chốt chi lương sang Sổ quỹ',
+        desc: 'Bấm vào dòng nhân viên để cộng thưởng/phụ cấp hoặc trừ tạm ứng, sau đó bấm Chốt & Chi lương để tạo phiếu chi tự động trong Sổ Thu – Chi.',
       },
     ];
   }
 
-  if (ctx === 'shifts_eod') {
+  if (ctx === 'cashbook' || ctx === 'cashbook_categories' || ctx === 'expenses') {
     return [
       {
-        selector: 'main',
+        selector: '[data-tour="cashbook-toolbar"], header',
         placement: 'bottom',
-        title: 'Chốt ngày & Kiểm đếm cuối ngày',
-        desc: 'Tổng hợp toàn bộ các ca trong ngày, doanh thu theo phương thức thanh toán và số dư két cuối ngày trước khi khóa sổ.',
+        title: 'Ghi Sổ Thu – Chi & Chọn quỹ Tiền mặt / VietQR',
+        desc: 'Bấm Ghi Thu / Chi (hoặc Thêm loại phiếu / Thêm chi phí định kỳ) ở góc phải để lập phiếu và chọn đúng quỹ Tiền mặt hoặc Tài khoản VietQR.',
       },
-    ];
-  }
-
-  if (ctx === 'hr_attendance') {
-    return [
       {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Chấm công hàng ngày',
-        desc: 'Theo dõi giờ vào/ra, đi trễ, về sớm hoặc nghỉ phép của từng nhân viên, hỗ trợ khóa GPS tại địa điểm cửa hàng.',
+        selector: '[data-tour="cashbook-list"], main table, main',
+        placement: 'top',
+        title: 'Tách Chi phí vận hành, Cố định & Đầu tư tài sản',
+        desc: 'Theo dõi các phiếu TXN- tự đồng bộ từ POS, nhập hàng và chi lương; bấm từng dòng để kiểm tra chứng từ gốc hoặc phân tách Chi phí vận hành với Đầu tư tài sản (CAPEX).',
       },
     ];
   }
 
-  if (ctx === 'hr_payroll') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Bảng lương & Chi lương tự động',
-        desc: 'Hệ thống tổng hợp công, tăng ca, hoa hồng và thưởng/phạt theo kỳ; bấm Chốt & Chi lương để tạo phiếu chi sang Sổ quỹ.',
-      },
-    ];
-  }
-
-  if (ctx === 'cashbook') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Sổ Thu – Chi & Đối soát quỹ',
-        desc: 'Mọi hóa đơn bán hàng, thu nợ và nhập kho tự động đổ về đây. Bạn có thể lập thêm phiếu Thu/Chi ngoài bán hàng theo từng tài khoản tiền.',
-      },
-    ];
-  }
-
-  if (ctx === 'cashbook_categories') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Loại phiếu Thu – Chi & Hạch toán Lãi/Lỗ',
-        desc: 'Phân loại các nhóm thu nhập và chi phí (vận hành, đóng gói, hoa hồng sàn...) và chọn có tính vào Báo cáo Lãi/Lỗ hay không.',
-      },
-    ];
-  }
-
-  if (ctx === 'expenses') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Chi phí định kỳ hàng tháng',
-        desc: 'Khai báo tiền thuê mặt bằng, điện nước, internet, phần mềm... để hệ thống nhắc hạn chi và phân bổ vào báo cáo tài chính.',
-      },
-    ];
-  }
-
-  if (ctx.startsWith('report')) {
+  if (ctx === 'reports' || ctx.startsWith('report')) {
     const reportTitles = {
-      report_revenue: 'Báo cáo Doanh thu & Kênh bán',
+      report_revenue: 'Báo cáo Doanh thu, Kênh bán & Sức mua đơn hàng',
       report_products: 'Báo cáo Mặt hàng & Tỷ trọng bán chạy',
       report_inventory: 'Báo cáo Kho hàng & Giá trị tồn',
-      report_finance: 'Báo cáo Tài chính & Lãi/Lỗ (A–H)',
+      report_finance: 'Báo cáo Tài chính & Lãi/Lỗ ròng',
       report_promotions: 'Báo cáo Hiệu quả Khuyến mãi & Chiết khấu',
       report_staff: 'Báo cáo Doanh số & Hoa hồng Nhân viên',
     };
-    const title = reportTitles[ctx] || 'Hệ thống Báo cáo chuyên sâu';
+    const title = reportTitles[ctx] || 'Báo cáo chuyên sâu';
     return [
       {
-        selector: 'main .sticky, main > div:first-child',
+        selector: '[data-tour="report-filters"]',
         placement: 'bottom',
         title,
-        desc: 'Chọn Khoảng thời gian và Kỳ so sánh ở thanh lọc trên cùng. Biểu đồ và bảng số liệu phía dưới cập nhật tức thì theo thời gian thực.',
+        desc: 'Bấm bộ lọc Loại báo cáo (gồm Phân tích Sức mua & Độ ổn định đơn), Thời gian và Khung giờ ở thanh trên cùng để cập nhật ngay toàn bộ số liệu bên dưới.',
       },
       {
-        selector: 'main table, main canvas',
+        selector: '[data-tour="report-chart"]',
         placement: 'top',
-        title: 'Phân tích & Xuất Excel',
-        desc: role === 'manager'
-          ? 'Vai trò Quản lý xem được Sổ quỹ & Công nợ, ẩn Giá vốn và Lợi nhuận ròng. Bấm Xuất báo cáo để tải file Excel.'
-          : 'Đối chiếu số liệu chi tiết từng dòng bên dưới biểu đồ và bấm Xuất báo cáo ở góc phải để tải file Excel đối soát.',
+        title: 'Đọc biểu đồ & Bảng số liệu chi tiết',
+        desc:
+          role === 'manager'
+            ? 'Vai trò Quản lý xem được doanh thu, tồn kho và số lượng bán (ẩn giá vốn và lãi ròng chủ tiệm). Rê chuột lên biểu đồ để xem chi tiết từng mốc.'
+            : 'Rê chuột lên biểu đồ để xem chi tiết từng ngày/nhóm hàng và cuộn xuống bảng bên dưới để đối chiếu từng dòng.',
+      },
+      {
+        selector: '[data-tour="report-export"]',
+        placement: 'bottom',
+        title: 'Xuất file Excel đối soát',
+        desc: 'Bấm nút Xuất ở góc phải để tải toàn bộ bảng số liệu đang lọc về máy tính phục vụ lưu trữ hoặc kế toán.',
+      },
+    ];
+  }
+
+  // XVIII.9 — Thiết lập & Cấu hình Cửa hàng (ExtraPages & AccountPage)
+  if (ctx === 'settings' || ctx === 'settings_hub') {
+    return [
+      {
+        selector: '[data-tour="settings-hub"], main',
+        placement: 'bottom',
+        title: 'Trung tâm Thiết lập cửa hàng',
+        desc: 'Bấm vào từng mục (Thông tin cửa hàng, Giao diện & 3 màu thương hiệu, Đơn hàng & Ca làm, VietQR, Mẫu in K58/K80, Bảo mật) để mở đúng màn cấu hình.',
+      },
+    ];
+  }
+
+  if (ctx === 'settings_profile') {
+    return [
+      {
+        selector: '#sec-profile-brand-link',
+        placement: 'bottom',
+        title: 'Link cửa hàng & Mã Chủ cửa hàng',
+        desc: 'Bấm Sao chép link cửa hàng để gửi cho nhân viên đăng nhập đúng tiệm, hoặc bấm Tạo lại mã mới khi cần thay đường dẫn cũ.',
+      },
+      {
+        selector: '#sec-profile-general',
+        placement: 'top',
+        title: 'Thông tin cửa hàng & Giờ mở cửa',
+        desc: 'Tải logo, sửa tên cửa hàng, SĐT, địa chỉ 2 cấp và giờ mở/đóng cửa để đồng bộ lên tiêu đề hóa đơn in và link đặt lịch.',
+      },
+      {
+        selector: '#sec-profile-legal',
+        placement: 'top',
+        title: 'Thông tin pháp lý & Mã số thuế',
+        desc: 'Điền tên hộ kinh doanh hoặc công ty và mã số thuế nếu cần in trên chứng từ bán hàng.',
+      },
+    ];
+  }
+
+  if (ctx === 'settings_brand') {
+    return [
+      {
+        selector: '#sec-theme-colors, #sec-theme-preview, main',
+        placement: 'top',
+        title: 'Tùy chỉnh 3 màu thương hiệu',
+        desc: 'Bấm chọn bộ màu có sẵn hoặc tự chỉnh 3 màu thương hiệu (chính, nhấn, nền nhạt) để đồng bộ giao diện toàn bộ nút, menu và thẻ POS.',
+      },
+    ];
+  }
+
+  if (ctx === 'settings_orders_shifts') {
+    return [
+      {
+        selector: '#sec-orders-rules',
+        placement: 'bottom',
+        title: 'Quy tắc Đơn hàng & Bắt buộc mở ca POS',
+        desc: 'Chỉnh tiền tố mã đơn và gạt công tắc Bắt buộc mở ca trước khi thu tiền POS nếu muốn thu ngân khai tiền đầu két trước khi bán.',
+      },
+      {
+        selector: '#sec-orders-shift-templates',
+        placement: 'top',
+        title: 'Khai báo Khung ca làm việc động',
+        desc: 'Bấm Thêm khung ca hoặc sửa giờ bắt đầu – kết thúc để áp dụng đồng bộ cho Mở ca POS, Bếp và Xếp lịch tuần.',
+      },
+    ];
+  }
+
+  if (ctx === 'settings_payment') {
+    return [
+      {
+        selector: '#sec-pay-methods',
+        placement: 'bottom',
+        title: 'Bật/tắt Phương thức thanh toán',
+        desc: 'Gạt công tắc bật hoặc tắt Tiền mặt, VietQR, Thẻ và Ghi nợ để chỉ hiển thị đúng các nút thu tiền đang dùng trên Bước 2 POS.',
+      },
+      {
+        selector: '#sec-pay-vietqr',
+        placement: 'top',
+        title: 'Tài khoản ngân hàng VietQR nhận tiền tại quầy',
+        desc: 'Chọn Ngân hàng, nhập Số tài khoản và Tên chủ tài khoản để Quầy POS tự tạo mã QR đúng số tiền và nội dung chuyển khoản cho từng đơn.',
+      },
+      {
+        selector: '#sec-pay-auto-vietqr',
+        placement: 'top',
+        title: 'Tự động báo nhận tiền VietQR',
+        desc: 'Kết nối Webhook SePay hoặc Casso để màn hình POS tự nhảy trạng thái Đã thanh toán ngay khi tiền vào tài khoản ngân hàng.',
+      },
+    ];
+  }
+
+  if (ctx === 'settings_print') {
+    return [
+      {
+        selector: '#sec-print-paper',
+        placement: 'bottom',
+        title: 'Chọn khổ giấy K58 / K80 / A5 / A4 & Mã máy POS',
+        desc: 'Bấm chọn khổ giấy mặc định cho từng chứng từ (Hóa đơn bán hàng, Phiếu bếp, Phiếu giao hàng) và đặt Mã máy POS (POS01, POS02...) cho từng quầy thu ngân.',
+      },
+      {
+        selector: '#sec-print-templates',
+        placement: 'top',
+        title: 'Tùy chỉnh nội dung, QR Phản hồi & In thử',
+        desc: 'Bật/tắt Logo, mã QR VietQR, tên thu ngân và công tắc In QR Phản hồi khách hàng ở chân bill rồi bấm In thử để kiểm tra mẫu in thực tế.',
+      },
+    ];
+  }
+
+  if (ctx === 'settings_security') {
+    return [
+      {
+        selector: '#sec-sec-rules',
+        placement: 'bottom',
+        title: 'Khóa sổ kế toán & Bảo vệ xuất Excel',
+        desc: 'Chọn ngày Khóa sổ để chặn sửa/xóa hóa đơn, phiếu thu chi cũ; bật yêu cầu xác nhận mật khẩu khi xuất file Excel.',
+      },
+      {
+        selector: '#sec-sec-pos-lock',
+        placement: 'top',
+        title: 'Phân quyền chi tiết & Passcode 6 số tùy chọn',
+        desc: 'Tính năng Passcode tắt mặc định. Nếu dùng chung 1 máy POS cho nhân viên, gạt công tắc bật Passcode 6 số để hỏi mã khi chuyển từ POS sang Quản lý.',
+      },
+      {
+        selector: '#sec-sec-gps, #sec-sec-sessions',
+        placement: 'top',
+        title: 'Khóa tọa độ GPS & Đăng xuất thiết bị từ xa',
+        desc: 'Bấm lấy tọa độ cửa hàng để giới hạn chấm công/bán hàng đúng địa điểm và bấm Đăng xuất từ xa khi phát hiện thiết bị lạ đăng nhập.',
+      },
+    ];
+  }
+
+  if (ctx === 'settings_shipping') {
+    return [
+      {
+        selector: '#sec-shipping-default',
+        placement: 'bottom',
+        title: 'Chọn ĐVVC mặc định cho POS Bán giao hàng',
+        desc: 'Chọn đơn vị vận chuyển ưu tiên (Viettel Post, GHN, GHTK hoặc Tự giao) để điền sẵn khi thu ngân chuyển sang chế độ Bán giao hàng.',
+      },
+      {
+        selector: '#sec-shipping-vtp, #sec-shipping-ghn, #sec-shipping-ghtk',
+        placement: 'top',
+        title: 'Kết nối Token API & Chọn Kho lấy hàng',
+        desc: 'Nhập tài khoản hoặc Token API của Viettel Post / GHN / GHTK, bấm Lưu & Kiểm tra kết nối rồi chọn đúng Kho lấy hàng và dịch vụ mặc định để đẩy đơn 1 chạm.',
+      },
+      {
+        selector: '#sec-shipping-vtp, #sec-shipping-ghn, #sec-shipping-ghtk',
+        placement: 'top',
+        title: 'Gắn Webhook để tự động đối soát COD',
+        desc: 'Bấm sao chép Webhook URL gắn vào cấu hình đối tác vận chuyển để trạng thái giao hàng, hoàn đơn cộng tồn và tiền COD tự động cập nhật về Sổ quỹ.',
+      },
+    ];
+  }
+
+  if (ctx.startsWith('settings_')) {
+    return [
+      {
+        selector: 'main',
+        placement: 'bottom',
+        title: 'Cấu hình chi tiết cửa hàng',
+        desc: 'Điều chỉnh các tùy chọn bên dưới theo nhu cầu cửa hàng; bấm Quay lại thiết lập cửa hàng ở góc trái trên khi cần chuyển sang mục cấu hình khác.',
       },
     ];
   }
@@ -491,52 +693,18 @@ export function getTourStepsForContext(context = 'welcome', roleMode = 'owner') 
       {
         selector: 'main',
         placement: 'bottom',
-        title: 'Hồ sơ Tài khoản cá nhân',
-        desc: 'Cập nhật họ tên, số điện thoại, địa chỉ liên hệ và đổi mật khẩu đăng nhập của tài khoản đang sử dụng.',
-      },
-    ];
-  }
-
-  if (ctx === 'settings_shipping') {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Kết nối Token API Viettel Post',
-        desc: 'Dán Token API lấy từ tài khoản Viettel Post của bạn và bấm Lưu & Kiểm tra kết nối. Token được mã hóa bảo mật ở máy chủ và không hiển thị lại nguyên văn.',
-      },
-      {
-        selector: 'main',
-        placement: 'top',
-        title: 'Chọn Kho lấy hàng & Dịch vụ mặc định',
-        desc: 'Sau khi xác thực Token, chọn đúng Kho lấy hàng (địa chỉ gửi hàng từ Viettel Post) và gói dịch vụ mặc định như LCOD hoặc NCOD để đẩy đơn chỉ trong 1 chạm.',
-      },
-      {
-        selector: 'main',
-        placement: 'top',
-        title: 'Webhook & Tự động đối soát COD',
-        desc: 'Sao chép Webhook URL gắn vào cấu hình Viettel Post để trạng thái giao hàng, hoàn đơn (tự cộng lại tồn kho) và tiền COD đã đối soát tự động đổ về Sổ quỹ.',
-      },
-    ];
-  }
-
-  if (ctx === 'settings' || ctx === 'settings_hub' || ctx.startsWith('settings_')) {
-    return [
-      {
-        selector: 'main',
-        placement: 'bottom',
-        title: 'Thiết lập & Cấu hình Cửa hàng',
-        desc: 'Chỉnh Thông tin cửa hàng, Ngành nghề & Loại hình (TM/SX/DV), Màu thương hiệu, Mẫu in K58/K80, Bảo mật GPS và Gói dịch vụ. Mọi thay đổi được lưu tự động hoặc qua nút Lưu.',
+        title: 'Hồ sơ cá nhân, Liên kết Google & Thiết bị',
+        desc: 'Chuyển giữa 3 phần Thông tin cá nhân, Bảo mật & Đổi mật khẩu và Thiết bị đang đăng nhập để cập nhật tên, liên kết Google 1 chạm hoặc đăng xuất thiết bị cũ.',
       },
     ];
   }
 
   return [
     {
-      selector: 'main',
+      selector: '[data-tour="dash-charts"], main',
       placement: 'bottom',
       title: 'Tổng quan & Việc hôm nay',
-      desc: 'Theo dõi doanh thu, thu & lời, dòng tiền và cơ cấu chi phí theo thời gian thực. Hoàn thành 5 bước Khởi tạo nhanh để vận hành trơn tru.',
+      desc: 'Bấm bộ lọc thời gian trên góc phải biểu đồ để xem Doanh thu, Chi phí, Lãi ròng và Top 10 sản phẩm/khách hàng theo từng kỳ.',
     },
   ];
 }
@@ -826,9 +994,13 @@ export default function SpotlightTour({
 
         <div className="pt-2 border-t border-slate-100 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-slate-500 tabular-nums shrink-0">
-              Bước {stepIdx + 1}/{total}
-            </span>
+            {total > 1 ? (
+              <span className="text-[11px] font-medium text-slate-500 tabular-nums shrink-0">
+                Bước {stepIdx + 1}/{total}
+              </span>
+            ) : (
+              <span />
+            )}
 
             <div className="flex items-center gap-1.5 shrink-0">
               {stepIdx > 0 && (
@@ -853,7 +1025,6 @@ export default function SpotlightTour({
                 className="h-8 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap"
               >
                 <span>{isLast ? (tourContext === 'pos' ? 'Bắt đầu bán' : 'Hoàn tất') : 'Xem tiếp'}</span>
-                {isLast && <Check className="w-3.5 h-3.5 shrink-0" />}
               </button>
             </div>
           </div>

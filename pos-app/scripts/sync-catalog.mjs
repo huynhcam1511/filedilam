@@ -9,6 +9,18 @@ import { VN_PROVINCES } from '../src/services/vnProvinces.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootOut = path.resolve(__dirname, '../../shared-catalog.js');
+const pkgPath = path.resolve(__dirname, '../package.json');
+const pkgJson = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+const rawPkgVersion = String(pkgJson?.version || '2.1.1').trim();
+const coreSemver = rawPkgVersion.startsWith('v') || rawPkgVersion.startsWith('V')
+  ? `v${rawPkgVersion.slice(1)}`
+  : `v${rawPkgVersion}`;
+const appVersionOut = path.resolve(__dirname, '../src/services/appVersion.js');
+fs.writeFileSync(
+  appVersionOut,
+  `/* AUTO-GENERATED FROM pos-app/package.json — DO NOT EDIT MANUALLY */\nexport const CORE_VERSION = ${JSON.stringify(coreSemver)};\n`,
+  'utf8'
+);
 
 const seededSet = new Set(SEEDED_INDUSTRY_KEYS);
 
@@ -545,7 +557,7 @@ const CORE_MODULES = [...CORE_BASE_MODULES, ...AUTO_ABSORBED_MODULES];
 const payload = {
   generatedAt: new Date().toISOString(),
   source: 'pos-app',
-  coreVersion: 'v2.1.0',
+  coreVersion: coreSemver,
   pricing: {
     free: { label: 'Miễn phí', price: PLAN_PRICING.free, maxProducts: PLAN_LIMITS.free.maxProducts, monthlyOrders: PLAN_LIMITS.free.monthlyOrders },
     go: { label: 'Cơ bản', price: PLAN_PRICING.go, maxProducts: PLAN_LIMITS.go.maxProducts, monthlyOrders: PLAN_LIMITS.go.monthlyOrders },

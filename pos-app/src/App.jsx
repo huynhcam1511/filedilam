@@ -49,8 +49,8 @@ import {
 import { applyBrandCssVars, buildThemeCssVars, getShopTheme, initBrandThemeSync, isGenericOrOtherPresetShopName, LAST_WS_STORAGE_KEY, loadShopBrand, saveShopBrand } from './services/shopTheme';
 import { decryptText, isEncryptedValue } from './services/crypto';
 import { DEMO_ATTENDANCE, DEMO_CASHBOOK, DEMO_ORDERS, DEMO_PRODUCTS, DEMO_ROSTER, DEMO_SHIFTS, DEMO_STAFF, DEMO_STOCK_INS, getDemoDataset, getExtraDemoCollections } from './services/demoData';
+import { CORE_VERSION } from './services/appVersion';
 import {
-  CORE_VERSION,
   claimPendingEntitlement,
   claimShopSlug,
   createBookingWithDepositTransaction,
@@ -99,6 +99,7 @@ import {
   LowStockPage,
   CustomersPage,
   SimpleSettingsPage,
+  PublicFeedbackView,
 } from './pages/ExtraPages';
 import { ShiftsPage, StockInPage, RecurringExpensesPage } from './pages/CoreOperationsPages';
 import { HrStaffPage, HrPayrollPage } from './pages/HrPages';
@@ -460,7 +461,7 @@ export default function App() {
         }
       } catch {}
     }
-    return 'pos';
+    return 'dashboard';
   });
   const [lastManagementTab, setLastManagementTab] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -630,6 +631,17 @@ export default function App() {
             ...(cleanSParam ? { shopCode: cleanSParam } : {}),
             ...(cleanShopParam && !isWsIdShop ? { shopSlug: cleanShopParam } : {}),
             bookingMode: true,
+            shopLogin: false,
+            guestTrial: false,
+          };
+        }
+
+        if (params.get('feedback') === '1' && (cleanSParam || (cleanShopParam && !isWsIdShop))) {
+          return {
+            appId: 'pos',
+            ...(cleanSParam ? { shopCode: cleanSParam } : {}),
+            ...(cleanShopParam && !isWsIdShop ? { shopSlug: cleanShopParam } : {}),
+            feedbackMode: true,
             shopLogin: false,
             guestTrial: false,
           };
@@ -924,8 +936,11 @@ export default function App() {
           setWsId(staffMap.wsId);
           setIsDemoMode(false);
           setEntitlementReady(true);
+          const urlModePos =
+            typeof window !== 'undefined' &&
+            new URLSearchParams(window.location.search).get('mode') === 'pos';
           setRoleMode(staffRole);
-          setTab(isKitchenPortal ? 'kitchen' : 'pos');
+          setTab(isKitchenPortal ? 'kitchen' : staffRole === 'staff' || urlModePos ? 'pos' : 'dashboard');
           try {
             localStorage.setItem('fdl_pos_role_mode', staffRole);
             const ctx = { appId: APP_ID, industry: staffInd, title: getIndustryPreset(staffInd).name };
@@ -947,8 +962,11 @@ export default function App() {
         setWsId(invite.workspaceId);
         setIsDemoMode(false);
         setEntitlementReady(true);
+        const urlModePos =
+          typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).get('mode') === 'pos';
         setRoleMode(staffRole);
-        setTab('pos');
+        setTab(staffRole === 'staff' || urlModePos ? 'pos' : 'dashboard');
         try {
           localStorage.setItem('fdl_pos_role_mode', staffRole);
           const ctx = { appId: APP_ID, industry: staffInd, title: getIndustryPreset(staffInd).name };
@@ -1055,11 +1073,14 @@ export default function App() {
       } catch {
         seedPromise.catch(() => {});
       }
+      const urlModePos =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('mode') === 'pos';
       setRoleMode('owner');
       setWsId(id);
       setIsDemoMode(false);
       setEntitlementReady(false);
-      setTab('pos');
+      setTab(urlModePos ? 'pos' : 'dashboard');
       try {
         if (localStorage.getItem('fdl_needs_onboarding') === '1') {
           setShowOnboarding(true);
@@ -2488,6 +2509,7 @@ export default function App() {
       customerGroups: setCustomerGroups,
       cashbookCategories: setCashbookCategories,
       roles: setRoles,
+      attendance: setAttendance,
     }),
     []
   );
@@ -2504,6 +2526,7 @@ export default function App() {
     customerGroups,
     cashbookCategories,
     roles,
+    attendance,
     loyaltyConfig,
   };
 
@@ -2545,6 +2568,8 @@ export default function App() {
             : [normalizedRecord, ...list];
           if (subcol === 'partners') {
             writeGuestJson(`fdl_guest_partners_${brandScopeKey}`, next);
+          } else if (subcol === 'attendance' && !user) {
+            writeGuestJson(`fdl_guest_att_${brandScopeKey}`, next);
           } else if (!user) {
             saveDemoSubcollection(brandScopeKey, subcol, next);
           }
@@ -3701,9 +3726,32 @@ export default function App() {
     return Boolean(launchContext?.bookingMode && (shopCode || shopSlug));
   }, [launchContext?.bookingMode, shopCode, shopSlug]);
 
-  const isGuestTrial = !isPublicBookingMode && !user && Boolean(launchContext?.guestTrial || (launchContext?.industry && !launchContext?.shopLogin));
+  const feedbackOrderId = useMemo(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        return String(params.get('o') || params.get('order') || '').trim();
+      } catch {}
+    }
+    return '';
+  }, []);
+
+  const isPublicFeedbackMode = useMemo(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('feedback') === '1' && (params.get('s') || params.get('shop'))) {
+          return true;
+        }
+      } catch {}
+    }
+    return Boolean(launchContext?.feedbackMode && (shopCode || shopSlug));
+  }, [launchContext?.feedbackMode, shopCode, shopSlug]);
+
+  const isGuestTrial = !isPublicBookingMode && !isPublicFeedbackMode && !user && Boolean(launchContext?.guestTrial || (launchContext?.industry && !launchContext?.shopLogin));
   const isShellBootLoading =
     !isPublicBookingMode &&
+    !isPublicFeedbackMode &&
     (user === undefined ||
       Boolean(
         user &&
@@ -3714,6 +3762,7 @@ export default function App() {
       ));
   const isWorkspaceShellActive =
     !isPublicBookingMode &&
+    !isPublicFeedbackMode &&
     !isShellBootLoading &&
     (Boolean(user) || isGuestTrial) &&
     !inviteMismatch &&
@@ -3784,15 +3833,20 @@ export default function App() {
       setTab('pos');
       return;
     }
+    const urlModePos =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('mode') === 'pos';
     const lockEnabled = Boolean(
       managerPasscodeHash && effectiveSecurityConfig?.posLockEnabled === true
     );
-    if (portalTarget === 'pos' || lockEnabled) {
+    if (portalTarget === 'pos' || urlModePos || lockEnabled) {
       setTab('pos');
       if (lockEnabled) {
         setPosLockMode(true);
         setPosUnlocked(false);
       }
+    } else {
+      setTab('dashboard');
     }
   }, [user, isDemoMode, wsId, syncedFlags.workspace, roleMode, managerPasscodeHash, effectiveSecurityConfig?.posLockEnabled]);
 
@@ -4178,6 +4232,20 @@ export default function App() {
       <PublicBookingView
         shopCode={shopCode}
         shopSlug={shopSlug}
+        onBackToHome={() => {
+          if (typeof window !== 'undefined') {
+            window.location.assign('/?view=home');
+          }
+        }}
+      />
+    );
+  }
+
+  if (isPublicFeedbackMode) {
+    return (
+      <PublicFeedbackView
+        shopCode={shopCode || shopSlug}
+        orderId={feedbackOrderId}
         onBackToHome={() => {
           if (typeof window !== 'undefined') {
             window.location.assign('/?view=home');
@@ -5084,6 +5152,9 @@ export default function App() {
               onSaveSubdoc={handleSaveSubdoc}
               enableKitchenFlow={enableKitchenFlow}
               kitchenTickets={kitchenTickets}
+              auditLogs={auditLogs}
+              canEnterManagement={canEnterManagement}
+              onSwitchTab={handleNavigateTab}
               onGoKitchen={() => guardNavigation('kitchen', () => setTab('kitchen'), { skipLegacyPwd: true })}
               onOpenTour={() => handleOpenTour('pos')}
               onOpenAssistant={() => setAssistantOpen(true)}
@@ -5227,15 +5298,46 @@ export default function App() {
           >
             <KitchenPage
               kitchenTickets={kitchenTickets}
+              products={products}
               workspace={workspace}
               shopBrand={shopBrand}
               preset={preset}
               user={user}
               resolvedShopName={resolvedShopName}
               roleMode={roleMode}
+              staffList={staffList}
+              staffRecord={currentStaffRecord}
+              attendance={attendance}
               canEnterManagement={canEnterManagement}
               onSaveSubdoc={handleSaveSubdoc}
               onDeleteSubdoc={handleDeleteSubdoc}
+              onRingKitchenBell={async (ticket) => {
+                if (!ticket || !ticket.id) return;
+                const nowMs = Date.now();
+                const tableLabel = ticket.tableName || ticket.channel || 'Tại quầy';
+                try {
+                  await handleSaveSubdoc('kitchen_tickets', {
+                    id: ticket.id,
+                    updatedAtMs: nowMs,
+                  });
+                } catch {}
+                logAudit('KITCHEN_BELL', 'Bếp / Bar', `Bếp gọi bưng món: ${tableLabel} (${ticket.id})`, {
+                  targetId: ticket.id,
+                  tableName: tableLabel,
+                });
+                try {
+                  if (typeof BroadcastChannel !== 'undefined') {
+                    const ch = new BroadcastChannel('fdl_kitchen_bell');
+                    ch.postMessage({
+                      ticketId: ticket.id,
+                      tableName: tableLabel,
+                      orderId: ticket.orderRef || ticket.orderId || '',
+                      atMs: nowMs,
+                    });
+                    ch.close();
+                  }
+                } catch {}
+              }}
               onGoPos={() => {
                 if (roleMode === 'kitchen') return;
                 if (posLockMode) setPosUnlocked(false);
@@ -5272,6 +5374,9 @@ export default function App() {
             settingsInitialTab={settingsInitialTab}
             onSelectTab={handleNavigateTab}
             roleMode={roleMode}
+            rolePermissions={rolePermissions}
+            enableKitchenFlow={enableKitchenFlow}
+            canEnterManagement={canEnterManagement}
             planSummary={planSummary}
             staffSession={staffSession}
             products={products}
@@ -5287,6 +5392,7 @@ export default function App() {
               if (posLockMode) setPosUnlocked(false);
               setTab('pos');
             }}
+            onGoKitchen={() => guardNavigation('kitchen', () => setTab('kitchen'), { skipLegacyPwd: true })}
             onBackFromFullpage={() => {
               const target = resolveManagementExitTab(lastManagementTab);
               guardNavigation(target, () => setTab(target));
@@ -5423,7 +5529,9 @@ export default function App() {
                 ].includes(tab)
                   ? tab === 'pos'
                     ? 'overflow-hidden'
-                    : 'overflow-hidden pb-16 lg:pb-0'
+                    : tab === 'dashboard'
+                    ? 'overflow-hidden p-2.5 sm:p-3 pb-20 lg:pb-3'
+                    : 'overflow-hidden pb-20 lg:pb-0'
                   : 'overflow-y-auto p-4 sm:p-5 pb-20 lg:pb-5 space-y-4'
               }`}
             >
@@ -5562,6 +5670,7 @@ export default function App() {
             <DashboardPage
               key={`dash_${brandScopeKey}`}
               brandScopeKey={brandScopeKey}
+              user={user}
               products={products}
               orders={orders}
               bookings={bookings}
@@ -5840,6 +5949,8 @@ export default function App() {
               wsId={wsId}
               shopBrand={shopBrand}
               staffSession={staffSession}
+              roleMode={roleMode}
+              rolePermissions={rolePermissions}
               isDemoMode={isDemoMode}
               securityConfig={securityConfig}
               orders={orders}
@@ -6656,13 +6767,19 @@ export default function App() {
             </main>
           </div>
 
-          {tab !== 'pos' && (
+          {tab !== 'pos' && tab !== 'kitchen' && roleMode !== 'kitchen' && (
             <MobileBottomBar
               tab={tab}
               onSelectTab={handleNavigateTab}
               onOpenMenu={() => setMobileNavOpen(true)}
               roleMode={roleMode}
               rolePermissions={rolePermissions}
+              preset={preset}
+              industryId={industryId}
+              businessTypes={businessTypes}
+              hiddenNavSet={hiddenNavSet}
+              navPrefs={navPrefs}
+              enableKitchenFlow={enableKitchenFlow}
             />
           )}
         </>

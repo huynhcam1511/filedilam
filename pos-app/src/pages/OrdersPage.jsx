@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Calendar, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, FileSpreadsheet, HelpCircle, MessageCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Tag, Truck, Upload, Wallet, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Calendar, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, FileSpreadsheet, HelpCircle, MessageCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Star, Tag, Truck, Upload, Wallet, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -2183,7 +2183,7 @@ export default function OrdersPage({
       )}
 
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-wrap xl:flex-nowrap">
+      <header data-tour="orders-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-wrap xl:flex-nowrap">
         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-wrap xl:flex-nowrap">
           <div className="relative w-40 xl:w-52 min-w-0 shrink">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -2304,7 +2304,7 @@ export default function OrdersPage({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div data-tour="orders-actions" className="flex items-center gap-1.5 shrink-0">
           <span
             className={`text-xs font-light text-slate-900 tabular-nums whitespace-nowrap ${
               showShipping ? 'hidden 2xl:inline' : 'hidden sm:inline'
@@ -2356,28 +2356,34 @@ export default function OrdersPage({
           <button
             type="button"
             onClick={() => setTripDrawerOpen(true)}
+            title="Bảng kê chuyến xe"
+            aria-label="Bảng kê chuyến xe"
             className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
           >
             <Truck className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
-            <span>Bảng kê chuyến xe</span>
+            <span>Bảng kê</span>
           </button>
 
           <button
             type="button"
             onClick={() => excelImportInputRef.current?.click()}
+            title="Nhập Excel sàn"
+            aria-label="Nhập Excel sàn"
             className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
           >
             <Upload className="w-3.5 h-3.5 text-slate-500" />
-            <span>Nhập Excel sàn</span>
+            <span>Nhập</span>
           </button>
 
           <button
             type="button"
             onClick={openExportCarrierDrawer}
+            title="Xuất Excel ĐVVC"
+            aria-label="Xuất Excel ĐVVC"
             className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
-            <span>Xuất Excel ĐVVC</span>
+            <span>Xuất</span>
           </button>
 
           {connectedSyncCarriers.map((cm) => {
@@ -2451,6 +2457,7 @@ export default function OrdersPage({
                 </button>
                 <button
                   type="button"
+                  title="Bảng kê chuyến xe"
                   onClick={() => {
                     setActionsOpen(false);
                     setTripDrawerOpen(true);
@@ -2458,10 +2465,11 @@ export default function OrdersPage({
                   className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                 >
                   <Truck className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
-                  <span>Bảng kê chuyến xe</span>
+                  <span>Bảng kê</span>
                 </button>
                 <button
                   type="button"
+                  title="Nhập Excel sàn"
                   onClick={() => {
                     setActionsOpen(false);
                     excelImportInputRef.current?.click();
@@ -2469,10 +2477,11 @@ export default function OrdersPage({
                   className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                 >
                   <Upload className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span>Nhập Excel sàn</span>
+                  <span>Nhập</span>
                 </button>
                 <button
                   type="button"
+                  title="Xuất Excel ĐVVC"
                   onClick={() => {
                     setActionsOpen(false);
                     openExportCarrierDrawer();
@@ -2480,7 +2489,7 @@ export default function OrdersPage({
                   className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
-                  <span>Xuất Excel ĐVVC</span>
+                  <span>Xuất</span>
                 </button>
                 {connectedSyncCarriers.map((cm) => {
                   const isSyncingThis = carrierSyncing === cm.key;
@@ -2542,7 +2551,7 @@ export default function OrdersPage({
       )}
 
       {/* Full-Bleed Table (Desktop) + Flat 3-tier Mobile List View (< md) */}
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div data-tour="orders-list" className="flex-1 min-h-0 overflow-auto">
         <MobileListView
           isEmpty={!isLoading && filtered.length === 0}
           emptyText="Không có đơn hàng nào phù hợp bộ lọc."
@@ -2564,7 +2573,7 @@ export default function OrdersPage({
                 onClick={() => openDetailDrawer(o)}
                 title={`${o.id} • ${customerLabel}`}
                 rightTop={formatVnd(o.total)}
-                subtitle={`${dateDisplay}${itemsCount ? ` • ${itemsCount} món` : ''}${laundryKg > 0 ? ` • ${laundryKg} kg` : ''}${o.vehiclePlate ? ` • Xe: ${o.vehiclePlate}` : ''}${o.tripManifestId ? ` • Chuyến ${o.tripManifestId}` : ''}${o.channel ? ` • ${o.channel}` : ''}${returnSchedule ? ` • Hẹn trả: ${returnSchedule}` : ''}`}
+                subtitle={`${dateDisplay}${itemsCount ? ` • ${itemsCount} món` : ''}${laundryKg > 0 ? ` • ${laundryKg} kg` : ''}${Number(o.customerRating) > 0 ? ` • ★ ${o.customerRating}/5` : ''}${o.vehiclePlate ? ` • Xe: ${o.vehiclePlate}` : ''}${o.tripManifestId ? ` • Chuyến ${o.tripManifestId}` : ''}${o.channel ? ` • ${o.channel}` : ''}${returnSchedule ? ` • Hẹn trả: ${returnSchedule}` : ''}`}
                 rightBottom={
                   <span className="inline-flex items-center gap-2 flex-wrap justify-end">
                     {(deadlineAlert.level === 'overdue' || deadlineAlert.level === 'due_soon') && (
@@ -2744,6 +2753,12 @@ export default function OrdersPage({
                     <td className="px-3 py-2 text-xs whitespace-nowrap">
                       <div className="font-normal text-slate-900">{o.customerName || 'Khách lẻ'}</div>
                       {o.customerPhone && <div className="text-[11px] font-light text-slate-900 tabular-nums">{o.customerPhone}</div>}
+                      {Number(o.customerRating) > 0 && (
+                        <div className="text-[11px] font-semibold text-amber-600 tabular-nums inline-flex items-center gap-1">
+                          <Star className="w-3 h-3 fill-amber-400 text-amber-500 shrink-0" />
+                          <span>★ {o.customerRating}/5</span>
+                        </div>
+                      )}
                       {o.vehiclePlate && (
                         <div className="text-[11px] font-mono font-medium text-[var(--fdl-primary-text)]">
                           Xe: {o.vehiclePlate}{Number(o.vehicleOdoKm) > 0 ? ` (${Number(o.vehicleOdoKm).toLocaleString('vi-VN')}km)` : ''}
@@ -3246,6 +3261,37 @@ export default function OrdersPage({
       >
         {detailOrder && (
           <>
+            {(Number(detailOrder.customerRating) > 0 || detailOrder.customerFeedback) && (
+              <div className="border-l-2 border-amber-500 pl-3 py-1.5 space-y-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500 shrink-0" />
+                    <span>
+                      Đánh giá khách hàng:{' '}
+                      {Number(detailOrder.customerRating) > 0
+                        ? `★ ${detailOrder.customerRating}/5`
+                        : 'Đã gửi góp ý'}
+                    </span>
+                  </span>
+                  {Number(detailOrder.customerFeedbackAtMs) > 0 && (
+                    <span className="text-[11px] font-light text-slate-700 tabular-nums">
+                      {new Date(detailOrder.customerFeedbackAtMs).toLocaleDateString('vi-VN')}
+                    </span>
+                  )}
+                </div>
+                {detailOrder.customerFeedback && (
+                  <div className="text-xs text-slate-900 leading-relaxed">
+                    “{detailOrder.customerFeedback}”
+                  </div>
+                )}
+                {(detailOrder.customerFeedbackName || detailOrder.customerFeedbackPhone) && (
+                  <div className="text-[11px] font-light text-slate-700">
+                    {[detailOrder.customerFeedbackName, detailOrder.customerFeedbackPhone].filter(Boolean).join(' • ')}
+                  </div>
+                )}
+              </div>
+            )}
+
             {(!String(detailOrder.trackingCode || '').trim() && detailOrder.carrierPushStatus !== 'pushed') &&
               (detailOrder.carrierPushStatus === 'failed' || Boolean(String(detailOrder.carrierPushError || '').trim())) && (
                 <div className="border-l-2 border-rose-600 pl-3 py-1.5 space-y-2">
@@ -3328,7 +3374,7 @@ export default function OrdersPage({
                         {detailOrder.trackingCode}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div data-tour="orders-actions" className="flex items-center gap-1.5 shrink-0">
                       {trackingUrl && (
                         <a
                           href={trackingUrl}
@@ -3366,7 +3412,7 @@ export default function OrdersPage({
                       {syncedAtText ? ` • Đồng bộ ${syncedAtText}` : ''}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div data-tour="orders-actions" className="flex items-center gap-1.5 shrink-0">
                     {trackingUrl && (
                       <a
                         href={trackingUrl}
@@ -4160,11 +4206,12 @@ export default function OrdersPage({
                           </div>
                           <button
                             type="button"
+                            title="Xuất Excel"
                             onClick={() => exportDeliveryBatchManifest(detailOrder, b, { shopBrand })}
                             className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0"
                           >
                             <FileSpreadsheet className="w-3 h-3 text-[var(--fdl-primary-text)]" />
-                            <span>Xuất Excel</span>
+                            <span>Xuất</span>
                           </button>
                         </div>
                       ))}
@@ -4405,7 +4452,7 @@ export default function OrdersPage({
                   </div>
                   <div className="text-[11px] font-light text-slate-900 tabular-nums">{formatVnd(it.price)}</div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div data-tour="orders-actions" className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => {

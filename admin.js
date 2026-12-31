@@ -11987,7 +11987,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   const CORE_MASTER_VERSION = coreMasterVersion;
   const SHARED_PRICING = SHARED_CATALOG.pricing || {
     free: { label: 'Miễn phí', price: 0 },
-    go: { label: 'Cơ bản', price: 19000 },
+    go: { label: 'Cơ bản', price: 29000 },
     plus: { label: 'Nâng cao', price: 49000 },
     pro: { label: 'Chuyên nghiệp', price: 99000 },
   };
@@ -12693,7 +12693,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           <!-- HÀNG 1, CỘT 3: TRỤC 1 • TRỤC LÕI CHUNG -->
           <div style="grid-column:3; grid-row:1; display:flex; align-items:stretch; width:100%;">
             <div class="wa-org-h-line" style="flex:1; align-self:center; min-width:0;"></div>
-            <div style="width:1920px; flex-shrink:0; display:flex; flex-direction:column;">
+            <div style="width:2280px; flex-shrink:0; display:flex; flex-direction:column;">
               <div class="wa-org-card is-root" style="width:100%; height:100%; flex:1; display:grid; grid-template-columns:340px 1fr; gap:16px; align-items:stretch; padding:14px 16px;">
                 <div style="border-right:1px solid #f1f5f9; padding-right:16px; display:flex; flex-direction:column; justify-content:space-between;">
                   <div>
@@ -12716,7 +12716,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     <div><div style="font-size:11px; color:#059669; font-weight:600; white-space:nowrap;">${escapeHtml(SHARED_PRICING.pro.label)}</div><div style="font-size:12px; font-weight:700; color:#059669;">${formatShortK(SHARED_PRICING.pro.price)}</div></div>
                   </div>
                 </div>
-                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:${groupEntries.map(([gName]) => (gName.includes('Core 6') ? 'minmax(220px, 1.15fr)' : 'minmax(185px, 1fr)')).join(' ')}; gap:0; align-items:start;">
+                <div class="wa-org-sublist" style="margin-top:0; padding-top:0; border-top:none; display:grid; grid-template-columns:${groupEntries.map(([gName]) => (gName.includes('Core 6') ? 'minmax(540px, 3fr)' : 'minmax(185px, 1fr)')).join(' ')}; gap:0; align-items:start;">
                   ${groupEntries.map(([gName, mods], idx) => {
                     const isCore6 = gName.includes('Core 6') || mods.some((m) => Array.isArray(m.sharedIndCodes) && m.sharedIndCodes.length);
                     const renderCoreItem = (m) => {
@@ -12737,12 +12737,23 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                     };
                     if (isCore6) {
                       const doneMods = mods.filter((m) => m.active !== false);
+                      const colCount = 3;
+                      const perCol = Math.max(1, Math.ceil(doneMods.length / colCount));
+                      const subCols = Array.from({ length: colCount }, (_, cIdx) =>
+                        doneMods.slice(cIdx * perCol, (cIdx + 1) * perCol)
+                      ).filter((arr) => arr.length > 0);
                       return `
                         <div style="padding:2px 12px; min-width:0; ${idx < groupEntries.length - 1 ? 'border-right:1px solid #f1f5f9;' : ''} ${idx === 0 ? 'padding-left:0;' : ''} ${idx === groupEntries.length - 1 ? 'padding-right:0;' : ''}">
                           <div style="font-size:12px; font-weight:700; color:#0f172a; margin-bottom:7px; white-space:normal; line-height:1.3;">
                             ${escapeHtml(gName)}
                           </div>
-                          ${doneMods.map(renderCoreItem).join('')}
+                          <div class="wa-core6-subgrid" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:0 12px; align-items:start;">
+                            ${subCols.map((colMods) => `
+                              <div class="wa-core6-subcol" style="min-width:0;">
+                                ${colMods.map(renderCoreItem).join('')}
+                              </div>
+                            `).join('')}
+                          </div>
                         </div>
                       `;
                     }
@@ -13110,7 +13121,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             tier: 'pro',
             industries: ['retail_fnb'],
             modules: ['Full 8 Core', '+ Sơ đồ Bàn', '+ Topping'],
-            amountPaid: 59000,
+            amountPaid: 99000,
             paymentStatus: 'paid',
             expiresAt: new Date(now + 24 * dayMs).toISOString(),
             lastOrderId: 'FDL-20261201',
@@ -13161,7 +13172,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             tier: 'pro',
             industries: ['construction'],
             modules: ['Full 8 Core', '+ Công trình', '+ Công nợ chủ thầu'],
-            amountPaid: 69000,
+            amountPaid: 99000,
             paymentStatus: 'pending',
             expiresAt: new Date(now + 3 * dayMs).toISOString(),
             lastOrderId: 'CK-2412-CHO',
@@ -13613,12 +13624,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const effMaxBranch = lockedMaxB === -1 ? '∞' : Math.max(qLim.maxBranch + extraBranches, Number.isFinite(lockedMaxB) ? lockedMaxB : 0);
       const effMaxWarehouse = lockedMaxW === -1 ? '∞' : Math.max(qLim.maxWarehouse + extraWarehouses, Number.isFinite(lockedMaxW) ? lockedMaxW : 0);
       const ordUsed = Number(item.monthlyOrdersCount || 0);
-      const ordPct = qLim.maxOrd > 0 ? Math.min(100, Math.round((ordUsed / qLim.maxOrd) * 100)) : 0;
+      const isNearOrdLimit = qLim.maxOrd > 0 && (ordUsed / qLim.maxOrd) >= 0.85;
       const prodUsed = Number(item.productsCount || 0);
       const staffUsed = Number(item.staffCount || 0);
       const branchUsed = Math.max(1, Number(item.branchesCount || 1));
       const warehouseUsed = Math.max(1, Number(item.warehousesCount || 1));
-      const usageSummaryTxt = `Đơn/th: ${ordUsed}/${qLim.maxOrd} (${ordPct}%) • SP: ${prodUsed}/${qLim.maxProd} • NS: ${staffUsed}/${qLim.maxStaff} • CN: ${branchUsed}/${effMaxBranch} • Kho: ${warehouseUsed}/${effMaxWarehouse}`;
+      const usageLine1 = `Đơn: ${ordUsed}/${qLim.maxOrd} • SP: ${prodUsed}/${qLim.maxProd}`;
+      const usageLine2 = `NS: ${staffUsed}/${qLim.maxStaff} • CN: ${branchUsed}/${effMaxBranch} • Kho: ${warehouseUsed}/${effMaxWarehouse}`;
 
       const expMs = parseExpMs(appInfo.expiresAt);
       let expHtml = '<div style="display:inline-flex; align-items:center; gap:6px;"><span class="wa-status-dot" style="background:#10b981;"></span><span style="color:#0f172a; font-weight:600;">Vĩnh viễn</span></div>';
@@ -13635,7 +13647,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         }
       }
 
-      const pStatus = payStatusLabel[appInfo.paymentStatus] || (Number(appInfo.amountPaid) > 0 ? 'Đã thanh toán' : '-');
+      const paidAmt = Number(appInfo.amountPaid) || 0;
+      const showPaidTag = paidAmt > 0;
+      const pStatus = payStatusLabel[appInfo.paymentStatus] || (paidAmt > 0 ? 'Đã thanh toán' : '');
       const cycleSuffix = getAdminCycleBadgeLabel(appInfo.billingCycle);
       const tierDisplayMap = {
         free: 'Miễn phí',
@@ -13667,12 +13681,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const orderNoteLabel = appInfo.lastOrderId === 'ADMIN_MANUAL'
         ? 'Admin cấp tay'
         : (appInfo.lastOrderId && appInfo.lastOrderId !== '-' ? appInfo.lastOrderId : '');
-      const payMeta = [
-        orderNoteLabel === 'Admin cấp tay' && !(Number(appInfo.amountPaid) > 0)
-          ? 'Admin cấp tay'
-          : `${pStatus}${orderNoteLabel ? ` • ${orderNoteLabel}` : ''}`,
-        addonTags,
-      ].filter(Boolean).join(' • ');
+      const payPrimary = orderNoteLabel === 'Admin cấp tay' && paidAmt <= 0
+        ? 'Admin cấp tay'
+        : [pStatus, orderNoteLabel].filter(Boolean).join(' • ');
+      const payMeta = [payPrimary, addonTags].filter(Boolean).join(' • ');
 
       const firstInd = inds[0] || 'retail_fnb';
       const signedUpLabel = item.signedUpMs ? fmtDate24(item.signedUpMs) : (item.firstSeenDate ? item.firstSeenDate.split('-').reverse().join('/') : '-');
@@ -13714,11 +13726,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <div style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <span class="wa-status-dot" style="background:${tierColor};"></span>
               <span style="font-weight:600; color:#0f172a; font-size:12px;">${escapeHtml(tierLabel)}</span>
-              <span style="color:#cbd5e1;">&bull;</span>
-              <span style="font-weight:600; color:#334155; font-size:12px; font-variant-numeric:tabular-nums;">${fmtMoney(appInfo.amountPaid)}</span>
+              ${showPaidTag ? `<span style="color:#cbd5e1;">&bull;</span><span style="font-weight:600; color:#334155; font-size:12px; font-variant-numeric:tabular-nums;">${fmtMoney(paidAmt)}</span>` : ''}
             </div>
-            <div style="font-size:11px; color:${ordPct >= 85 ? '#d97706' : '#0f172a'}; font-weight:${ordPct >= 85 ? '600' : '300'}; margin-top:2px; padding-left:12px;">${escapeHtml(usageSummaryTxt)}</div>
-            <div style="font-size:11px; font-weight:300; color:#0f172a; margin-top:1px; padding-left:12px;">${escapeHtml(payMeta)}</div>
+            <div style="font-size:11px; color:${isNearOrdLimit ? '#d97706' : '#0f172a'}; font-weight:${isNearOrdLimit ? '600' : '400'}; margin-top:2px; padding-left:12px;">${escapeHtml(usageLine1)}</div>
+            <div style="font-size:11px; color:#64748b; font-weight:400; margin-top:1px; padding-left:12px;">${escapeHtml(usageLine2)}</div>
+            ${payMeta ? `<div style="font-size:11px; font-weight:300; color:#64748b; margin-top:1px; padding-left:12px;">${escapeHtml(payMeta)}</div>` : ''}
           </td>
           <td style="font-size:12px; white-space:nowrap;">${expHtml}</td>
           <td style="text-align:right; white-space:nowrap;">
@@ -13894,7 +13906,10 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           if (uidKey) {
             uidInfoMap[uidKey] = {
               email: String(ud.email || '').trim(),
+              phone: String(ud.phone || '').trim(),
               name: String(ud.displayName || ud.name || '').trim(),
+              shopName: String(ud.shopName || '').trim(),
+              shopCode: String(ud.shopCode || '').trim(),
             };
           }
         });
@@ -13906,8 +13921,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           if (uidKey) {
             const prev = uidInfoMap[uidKey] || {};
             uidInfoMap[uidKey] = {
-              email: String(ed.email || prev.email || '').trim(),
+              email: String(ed.linkedEmail || ed.email || prev.email || '').trim(),
+              phone: String(ed.phone || prev.phone || '').trim(),
               name: String(ed.displayName || prev.name || '').trim(),
+              shopName: String(ed.shopName || prev.shopName || '').trim(),
+              shopCode: String(ed.shopCode || prev.shopCode || '').trim(),
               tier: String((ed.apps && ed.apps[appId] && ed.apps[appId].tier) || 'free').toUpperCase(),
             };
           }
@@ -13936,8 +13954,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         const rawUid = String(d.uid || doc.id || '');
         const cleanUid = rawUid.replace(new RegExp(`_${appId}$`), '');
         const matchedUser = uidInfoMap[rawUid] || uidInfoMap[cleanUid] || {};
-        const userEmail = String(d.email || matchedUser.email || '').trim();
-        const userName = String(d.displayName || matchedUser.name || '').trim();
+        const metaObj = d.meta && typeof d.meta === 'object' ? d.meta : {};
+        const userEmail = String(metaObj.linkedEmail || d.email || metaObj.email || matchedUser.email || '').trim();
+        const userPhone = String(metaObj.phone || d.phone || matchedUser.phone || '').trim();
+        const userName = String(d.displayName || metaObj.displayName || matchedUser.name || '').trim();
+        const shopName = String(metaObj.shopName || d.shopName || matchedUser.shopName || '').trim();
+        const shopCode = String(metaObj.shopCode || d.shopCode || matchedUser.shopCode || '').trim();
         let displayUid = rawUid;
         if (!/^USR-\d{6}$/.test(rawUid)) {
           let h = 0;
@@ -13946,6 +13968,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           }
           displayUid = `USR-${String(100000 + h).padStart(6, '0')}`;
         }
+        const contactStr = [formatAdminUserIdentity(userEmail), formatAdminUserIdentity(userPhone)].filter(Boolean).join(' • ');
+        const primaryTitle = [shopName, contactStr].filter(Boolean).join(' • ') || displayUid;
+        const secondaryCode = shopCode || displayUid;
         const fmtDate = fmtTelemetryDateTime(lastMs, lastDate);
         const sortMs = lastMs || (lastDate && /^\d{4}-\d{2}-\d{2}$/.test(lastDate) ? new Date(`${lastDate}T00:00:00`).getTime() : 0);
         const sessions = Number(d.sessionsCount || 1);
@@ -13957,18 +13982,19 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           html: `
             <tr>
               <td>
-                <div style="font-weight:600; color:#0f172a; font-size:13px; line-height:1.35;">${escapeHtml(formatAdminUserIdentity(userEmail) || displayUid)}</div>
-                <div style="margin-top:2px; font-size:11px; font-weight:300; color:#0f172a; display:flex; align-items:center; gap:8px;">
-                  <span class="font-mono" style="font-weight:600;">${escapeHtml(displayUid)}</span>
-                  ${userName ? `<span>• ${escapeHtml(userName)}</span>` : ''}
-                  <span>• v${escapeHtml(String(d.version || '1.0.0').replace(/^v/i, ''))}</span>
+                <div style="font-weight:600; color:#0f172a; font-size:13px; line-height:1.35;">${escapeHtml(primaryTitle)}</div>
+                <div style="margin-top:2px; font-size:11px; font-weight:300; color:#64748b; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span class="font-mono" style="font-weight:600; color:#475569;">${escapeHtml(secondaryCode)}</span>
+                  ${userName && userName !== shopName ? `<span>• ${escapeHtml(userName)}</span>` : ''}
+                  <span>• v${escapeHtml(String(d.version || '2.1.1').replace(/^v/i, ''))}</span>
                 </div>
               </td>
-              <td style="font-weight:600; color:#334155; font-variant-numeric:tabular-nums;">
-                <div>${sessions} phiên</div>
-                ${dailySessionsToday > 0 ? `<div style="font-size:11px; font-weight:500; color:#059669; margin-top:2px;">+${dailySessionsToday} hôm nay</div>` : ''}
+              <td style="font-weight:600; color:#334155; font-variant-numeric:tabular-nums; white-space:nowrap;">
+                <span style="color:${dailySessionsToday > 0 ? '#059669' : '#64748b'};">${dailySessionsToday} hôm nay</span>
+                <span style="color:#cbd5e1; font-weight:400; margin:0 4px;">/</span>
+                <span>${sessions} tổng</span>
               </td>
-              <td style="color:${isActiveToday ? '#059669' : '#475569'}; font-weight:${isActiveToday ? '600' : '500'}; font-variant-numeric:tabular-nums;">${escapeHtml(fmtDate)}${isActiveToday ? ' (Hôm nay)' : ''}</td>
+              <td style="color:${isActiveToday ? '#059669' : '#475569'}; font-weight:${isActiveToday ? '600' : '500'}; font-variant-numeric:tabular-nums; white-space:nowrap;">${escapeHtml(fmtDate)}${isActiveToday ? ' (Hôm nay)' : ''}</td>
               <td>
                 <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:500; color:${d.activated ? '#059669' : '#64748b'};">
                   <span class="wa-status-dot" style="background:${d.activated ? '#10b981' : '#cbd5e1'};"></span>
@@ -14354,8 +14380,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   }
 
   let cachedSupportTickets = [];
+  let cachedFeedbackItems = [];
   let cachedNewFeedbackCount = 0;
-  let cachedNewSupportReqCount = 0;
   let supportTicketsUnsub = null;
 
   function updateSidebarFeedbackBadge() {
@@ -14364,7 +14390,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     const pendingTicketsCount = cachedSupportTickets.filter(
       (t) => t.unreadByAdmin === true || t.status === 'Mới tiếp nhận'
     ).length;
-    const totalPending = cachedNewFeedbackCount + cachedNewSupportReqCount + pendingTicketsCount;
+    const totalPending = cachedNewFeedbackCount + pendingTicketsCount;
     fbBadge.textContent = String(totalPending);
     fbBadge.style.display = totalPending > 0 ? 'inline-block' : 'none';
   }
@@ -14489,12 +14515,29 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const lastMsg = msgs[msgs.length - 1] || {};
       const stMeta = getTicketStatusMeta(t.status);
       const catInfo = parseTicketCategory(t);
-      const shopTitle = [t.shopCode, t.shopName].filter(Boolean).join(' — ') || 'Cửa hàng';
-      const contactLine = [formatAdminUserIdentity(t.contactPhone || ''), formatAdminUserIdentity(t.contactEmail || '')].filter(Boolean).join(' • ') || t.uid;
-      const metaBits = [t.appVersion, t.currentHost].filter(Boolean).join(' • ');
+      const contactLine = [formatAdminUserIdentity(t.contactEmail || ''), formatAdminUserIdentity(t.contactPhone || '')].filter(Boolean).join(' • ');
+      const shopPrimary = [t.shopName || 'Cửa hàng', contactLine].filter(Boolean).join(' • ');
+      let shortCode = String(t.shopCode || '').trim();
+      if (!shortCode) {
+        const rawUid = String(t.uid || '').trim();
+        if (rawUid) {
+          if (/^USR-\d{6}$/.test(rawUid)) {
+            shortCode = rawUid;
+          } else {
+            let h = 0;
+            for (let i = 0; i < rawUid.length; i += 1) h = (h * 31 + rawUid.charCodeAt(i)) % 900000;
+            shortCode = `USR-${String(100000 + h).padStart(6, '0')}`;
+          }
+        }
+      }
+      const metaBits = [shortCode, t.appVersion, t.currentHost].filter(Boolean).join(' • ');
       const ec = t.errorContext && typeof t.errorContext === 'object' ? t.errorContext : null;
       const errBits = ec ? [ec.tab, ec.action, ec.httpStatus ? `HTTP ${ec.httpStatus}` : ''].filter(Boolean).join(' • ') : '';
-      const rawErrSnippet = ec && ec.rawError ? String(ec.rawError).slice(0, 120) : '';
+      const errCodeBadge = [
+        t.fingerprint ? String(t.fingerprint) : '',
+        ec && ec.httpStatus !== undefined && ec.httpStatus !== null ? `HTTP ${ec.httpStatus}` : '',
+      ].filter(Boolean).join(' • ');
+      const rawErrSnippet = ec ? String(ec.rawError || ec.stack || '').slice(0, 120) : '';
       const safeShot = getSafeTicketScreenshotUrl(t.screenshotDataUrl);
       const hasErrBlock = Boolean(errBits || rawErrSnippet);
       return `
@@ -14503,14 +14546,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <div class="font-mono wa-ticket-row-title" style="font-weight:700;">${escapeHtml(t.id)}</div>
             <div class="wa-ticket-row-meta" style="font-size:0.73rem; margin-top:2px;">${escapeHtml(formatTicketMs(t.lastMessageAtMs))}</div>
           </td>
-          <td style="min-width:180px; max-width:250px; vertical-align:top;">
-            <div class="wa-ticket-row-title" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(shopTitle)}</div>
-            <div class="wa-ticket-row-sub" style="font-size:0.74rem; word-break:break-word; margin-top:2px;">${escapeHtml(contactLine)}</div>
-            ${metaBits ? `<div class="wa-ticket-row-meta" style="font-size:0.71rem; margin-top:2px;">${escapeHtml(metaBits)}</div>` : ''}
+          <td style="min-width:190px; max-width:265px; vertical-align:top;">
+            <div class="wa-ticket-row-title" style="font-weight:600; word-break:break-word; line-height:1.35;">${escapeHtml(shopPrimary)}</div>
+            ${metaBits ? `<div class="wa-ticket-row-meta" style="font-size:0.71rem; margin-top:3px;">${escapeHtml(metaBits)}</div>` : ''}
           </td>
           <td style="max-width:360px; vertical-align:top;">
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
               <span class="wa-ticket-cat-pill" style="background:${catInfo.bg}; color:${catInfo.color}; border-color:${catInfo.border};">${escapeHtml(catInfo.label)}</span>
+              ${errCodeBadge ? `<span class="font-mono" style="display:inline-flex; align-items:center; padding:1px 6px; border-radius:4px; font-size:0.70rem; font-weight:700; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca;">${escapeHtml(errCodeBadge)}</span>` : ''}
               ${t.unreadByAdmin ? '<span style="font-size:0.70rem; font-weight:700; color:#dc2626;">• Chưa đọc</span>' : ''}
               ${safeShot ? `<img src="${safeShot}" alt="Ảnh lỗi" class="wa-ticket-row-thumb btn-wa-ticket-thumb" data-id="${escapeHtml(t.id)}" title="Bấm để phóng to ảnh màn hình" />` : ''}
             </div>
@@ -14705,130 +14748,115 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     } catch {}
   }
 
+  function renderFeedbackTable() {
+    const fbBody = document.getElementById('waFeedbackBody');
+    const fbSummaryEl = document.getElementById('waFeedbackCountSummary');
+    const showSkipped = Boolean(document.getElementById('waShowSkippedFeedback')?.checked);
+    const SENTIMENT_MAP = {
+      satisfied: { label: 'Hài lòng', color: '#059669' },
+      unsatisfied: { label: 'Không hài lòng', color: '#dc2626' },
+      skipped: { label: 'Bỏ qua', color: '#64748b' },
+    };
+    const ROLE_MAP = {
+      owner: 'Chủ tiệm',
+      manager: 'Quản lý',
+      staff: 'Nhân viên',
+      guest: 'Dùng thử',
+    };
+
+    const visibleItems = cachedFeedbackItems.filter((item) => showSkipped || !item.isSkipped);
+    const skippedCount = cachedFeedbackItems.filter((item) => item.isSkipped).length;
+    const newCount = cachedFeedbackItems.filter((item) => !item.isSkipped && item.status !== 'done').length;
+    cachedNewFeedbackCount = newCount;
+    updateSidebarFeedbackBadge();
+
+    if (fbSummaryEl) {
+      fbSummaryEl.textContent = `${visibleItems.length} phản hồi (${newCount} mới${skippedCount > 0 ? ` • ẩn ${skippedCount} bỏ qua` : ''})`;
+    }
+    if (!fbBody) return;
+    if (!visibleItems.length) {
+      fbBody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">Chưa có góp ý hoặc đánh giá tuần nào.</td></tr>';
+      return;
+    }
+
+    fbBody.innerHTML = visibleItems.map(({ id, d, isSkipped }) => {
+      const status = d.status === 'done' ? 'done' : 'new';
+      const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate().toLocaleString('vi-VN') : '-';
+      const isWeekly = d.feedbackType === 'weekly' || Boolean(d.weekLabel || d.sentiment);
+      const weekOrApp = isWeekly && d.weekLabel
+        ? `<div style="font-weight:700; color:#0f172a; font-size:0.82rem;">Tuần ${escapeHtml(d.weekLabel)}</div><div style="font-size:0.74rem; color:#64748b;">${escapeHtml(d.appId || 'pos')}</div>`
+        : `<span style="font-weight:600; color:#059669;">${escapeHtml(d.appId || 'pos')}</span>`;
+
+      const sentInfo = SENTIMENT_MAP[String(d.sentiment || '').toLowerCase()] || { label: 'Góp ý', color: '#059669' };
+      const reasonsList = Array.isArray(d.reasons) ? d.reasons.filter(Boolean) : [];
+      const topicFallback = d.category || (Array.isArray(d.topics) ? d.topics.join(', ') : '') || '';
+      const pageText = d.page || d.industryId || '';
+      const reasonsHtml = reasonsList.length
+        ? `<div style="margin-top:4px; font-size:0.76rem; color:#334155; line-height:1.45;">${reasonsList.map(r => `&bull; ${escapeHtml(r)}`).join('<br/>')}</div>`
+        : (topicFallback || pageText
+          ? `<div style="margin-top:3px; font-size:0.76rem; color:#64748b;">${escapeHtml([topicFallback, pageText].filter(Boolean).join(' • '))}</div>`
+          : '');
+
+      const contactIdentity = [formatAdminUserIdentity(d.email || ''), formatAdminUserIdentity(d.phone || '')].filter(Boolean).join(' • ');
+      const primaryIdent = [d.shopName || '', contactIdentity].filter(Boolean).join(' • ') || formatAdminUserIdentity(d.uid || '') || '-';
+      const roleLabel = ROLE_MAP[String(d.roleMode || '').toLowerCase()] || (d.roleMode || '');
+      const rawIdVal = String(d.memberCode || d.shopCode || d.uid || '').trim();
+      let shortIdVal = rawIdVal;
+      if (rawIdVal && rawIdVal.length > 14 && !/^USR-|^SHP-/i.test(rawIdVal)) {
+        let h = 0;
+        for (let i = 0; i < rawIdVal.length; i += 1) h = (h * 31 + rawIdVal.charCodeAt(i)) % 900000;
+        shortIdVal = `USR-${String(100000 + h).padStart(6, '0')}`;
+      }
+      const secondaryBits = [roleLabel, shortIdVal].filter(Boolean).join(' • ');
+
+      const isDone = status === 'done' || isSkipped;
+      return `
+        <tr>
+          <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(dt)}</td>
+          <td style="white-space:nowrap;">${weekOrApp}</td>
+          <td style="min-width:160px; max-width:260px;">
+            <div style="font-weight:700; font-size:0.82rem; color:${sentInfo.color};">${escapeHtml(sentInfo.label)}</div>
+            ${reasonsHtml}
+          </td>
+          <td style="min-width:160px; max-width:250px;">
+            <div style="font-weight:600; color:#0f172a; font-size:0.82rem; word-break:break-word;">${escapeHtml(primaryIdent)}</div>
+            ${secondaryBits ? `<div style="font-size:0.74rem; color:#64748b; margin-top:2px;">${escapeHtml(secondaryBits)}</div>` : ''}
+          </td>
+          <td style="font-size:0.84rem; color:#0f172a; max-width:340px; word-break:break-word;">${escapeHtml(d.message || (d.dismissed ? '(Bỏ qua tuần này)' : '-'))}</td>
+          <td style="white-space:nowrap;">
+            <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${isDone ? '#059669' : '#d97706'};">
+              <span class="wa-status-dot" style="background:${isDone ? '#10b981' : '#f59e0b'};"></span>
+              ${isSkipped ? 'Bỏ qua' : (status === 'done' ? 'Đã xử lý' : 'Mới')}
+            </span>
+          </td>
+          <td style="text-align:right; white-space:nowrap;">
+            ${!isDone ? `<button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-resolve-fb" data-id="${escapeHtml(id)}">Đã xử lý</button>` : ''}
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
   async function loadWebAppFeedbackTab() {
     if (typeof firebase === 'undefined' || !firebase.firestore) return;
     const db = firebase.firestore();
     ensureSupportTicketsListener();
     try {
-      const [fbSnap, supportSnap, ticketsSnap] = await Promise.all([
+      const [fbSnap, ticketsSnap] = await Promise.all([
         db.collection('webapp_feedback').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_feedback').limit(100).get()),
-        db.collection('webapp_support_requests').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_support_requests').limit(100).get().catch(() => null)),
         db.collection('webapp_support_tickets').orderBy('lastMessageAtMs', 'desc').limit(100).get().catch(() => db.collection('webapp_support_tickets').limit(100).get().catch(() => null)),
       ]);
-      const fbBody = document.getElementById('waFeedbackBody');
-      const fbSummaryEl = document.getElementById('waFeedbackCountSummary');
-      const supportBody = document.getElementById('waSupportRequestsBody');
-      const supportSummaryEl = document.getElementById('waSupportCountSummary');
 
-      const SENTIMENT_MAP = {
-        satisfied: { label: 'Hài lòng', color: '#059669' },
-        unsatisfied: { label: 'Không hài lòng', color: '#dc2626' },
-        skipped: { label: 'Bỏ qua', color: '#64748b' },
-      };
-      const ROLE_MAP = {
-        owner: 'Chủ tiệm',
-        manager: 'Quản lý',
-        staff: 'Nhân viên',
-        guest: 'Dùng thử',
-      };
-      const SOURCE_MAP = {
-        signup_modal: 'Đăng ký dùng thử',
-        login_page: 'Trang đăng nhập',
-        landing: 'Trang chủ',
-      };
-
-      let newFbCount = 0;
-      const fbRows = [];
+      const nextFeedbackItems = [];
       if (fbSnap && typeof fbSnap.forEach === 'function') {
         fbSnap.forEach(doc => {
           const d = doc.data() || {};
+          const isSkipped = String(d.sentiment || '').toLowerCase() === 'skipped' || d.dismissed === true;
           const status = d.status === 'done' ? 'done' : 'new';
-          if (status === 'new') newFbCount += 1;
-          const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate().toLocaleString('vi-VN') : '-';
-          const isWeekly = d.feedbackType === 'weekly' || Boolean(d.weekLabel || d.sentiment);
-          const weekOrApp = isWeekly && d.weekLabel
-            ? `<div style="font-weight:700; color:#0f172a; font-size:0.82rem;">Tuần ${escapeHtml(d.weekLabel)}</div><div style="font-size:0.74rem; color:#64748b;">${escapeHtml(d.appId || 'pos')}</div>`
-            : `<span style="font-weight:600; color:#059669;">${escapeHtml(d.appId || 'pos')}</span>`;
-
-          const sentInfo = SENTIMENT_MAP[String(d.sentiment || '').toLowerCase()] || { label: 'Góp ý', color: '#059669' };
-          const reasonsList = Array.isArray(d.reasons) ? d.reasons.filter(Boolean) : [];
-          const topicFallback = d.category || (Array.isArray(d.topics) ? d.topics.join(', ') : '') || '';
-          const pageText = d.page || d.industryId || '';
-          const reasonsHtml = reasonsList.length
-            ? `<div style="margin-top:4px; font-size:0.76rem; color:#334155; line-height:1.45;">${reasonsList.map(r => `&bull; ${escapeHtml(r)}`).join('<br/>')}</div>`
-            : (topicFallback || pageText
-              ? `<div style="margin-top:3px; font-size:0.76rem; color:#64748b;">${escapeHtml([topicFallback, pageText].filter(Boolean).join(' • '))}</div>`
-              : '');
-
-          const shopDisplay = [d.shopCode, d.shopName].filter(Boolean).join(' — ');
-          const roleLabel = ROLE_MAP[String(d.roleMode || '').toLowerCase()] || (d.roleMode || '');
-          const identityRaw = formatAdminUserIdentity(d.email || '') || d.uid || '-';
-          const memberIdentity = [d.memberCode, identityRaw !== d.memberCode ? identityRaw : ''].filter(Boolean).join(' • ') || '-';
-
-          const isDone = status === 'done';
-          fbRows.push(`
-            <tr>
-              <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(dt)}</td>
-              <td style="white-space:nowrap;">${weekOrApp}</td>
-              <td style="min-width:160px; max-width:260px;">
-                <div style="font-weight:700; font-size:0.82rem; color:${sentInfo.color};">${escapeHtml(sentInfo.label)}</div>
-                ${reasonsHtml}
-              </td>
-              <td style="min-width:160px; max-width:240px;">
-                ${shopDisplay ? `<div style="font-weight:600; color:#0f172a; font-size:0.82rem;">${escapeHtml(shopDisplay)}</div>` : ''}
-                ${roleLabel ? `<div style="font-size:0.75rem; color:#475569;">Vai trò: <b>${escapeHtml(roleLabel)}</b></div>` : ''}
-                <div style="font-size:0.76rem; color:#64748b; word-break:break-word;">${escapeHtml(memberIdentity)}</div>
-              </td>
-              <td style="font-size:0.84rem; color:#0f172a; max-width:340px; word-break:break-word;">${escapeHtml(d.message || (d.dismissed ? '(Bỏ qua tuần này)' : '-'))}</td>
-              <td style="white-space:nowrap;">
-                <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${isDone ? '#059669' : '#d97706'};">
-                  <span class="wa-status-dot" style="background:${isDone ? '#10b981' : '#f59e0b'};"></span>
-                  ${isDone ? 'Đã xử lý' : 'Mới'}
-                </span>
-              </td>
-              <td style="text-align:right; white-space:nowrap;">
-                ${!isDone ? `<button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-resolve-fb" data-id="${escapeHtml(doc.id)}">Đã xử lý</button>` : ''}
-              </td>
-            </tr>
-          `);
+          nextFeedbackItems.push({ id: doc.id, d, isSkipped, status });
         });
       }
-
-      let newSupportCount = 0;
-      const supportRows = [];
-      if (supportSnap && typeof supportSnap.forEach === 'function') {
-        supportSnap.forEach(doc => {
-          const d = doc.data() || {};
-          const status = d.status === 'done' ? 'done' : 'new';
-          if (status === 'new') newSupportCount += 1;
-          const dt = d.createdAt && d.createdAt.toDate ? d.createdAt.toDate().toLocaleString('vi-VN') : '-';
-          const rawPhone = String(d.phone || '').trim();
-          const cleanZaloPhone = normalizePhoneNumber(rawPhone) || rawPhone.replace(/\D/g, '');
-          const sourceLabel = SOURCE_MAP[String(d.source || '').toLowerCase()] || (d.source || 'Web App');
-          const noteText = [d.name, d.note].filter(Boolean).join(' — ') || '-';
-          const isDone = status === 'done';
-          supportRows.push(`
-            <tr>
-              <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(dt)}</td>
-              <td style="white-space:nowrap;">
-                <span class="font-mono" style="font-weight:700; color:#0f172a; font-size:0.86rem;">${escapeHtml(rawPhone || '-')}</span>
-                ${cleanZaloPhone ? `<a href="https://zalo.me/${escapeHtml(cleanZaloPhone)}" target="_blank" rel="noopener noreferrer" style="margin-left:8px; font-size:0.76rem; font-weight:600; color:#059669; text-decoration:none;">Zalo</a>` : ''}
-              </td>
-              <td style="font-size:0.82rem; color:#334155; white-space:nowrap;">${escapeHtml(sourceLabel)}</td>
-              <td style="font-size:0.82rem; color:#475569; max-width:280px; word-break:break-word;">${escapeHtml(noteText)}</td>
-              <td style="white-space:nowrap;">
-                <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${isDone ? '#059669' : '#d97706'};">
-                  <span class="wa-status-dot" style="background:${isDone ? '#10b981' : '#f59e0b'};"></span>
-                  ${isDone ? 'Đã liên hệ' : 'Chờ liên hệ'}
-                </span>
-              </td>
-              <td style="text-align:right; white-space:nowrap;">
-                ${!isDone ? `<button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-resolve-support" data-id="${escapeHtml(doc.id)}">Đã liên hệ</button>` : ''}
-              </td>
-            </tr>
-          `);
-        });
-      }
+      cachedFeedbackItems = nextFeedbackItems;
 
       if (ticketsSnap && typeof ticketsSnap.forEach === 'function') {
         const ticketRows = [];
@@ -14836,23 +14864,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         ticketRows.sort((a, b) => (Number(b.lastMessageAtMs) || 0) - (Number(a.lastMessageAtMs) || 0));
         cachedSupportTickets = ticketRows;
       }
-      cachedNewFeedbackCount = newFbCount;
-      cachedNewSupportReqCount = newSupportCount;
-      updateSidebarFeedbackBadge();
       ['waTicketStatusFilter', 'waTicketCategoryFilter'].forEach((id) => syncSaasSelect(document.getElementById(id)));
       renderSupportTicketsTable();
-      if (fbSummaryEl) {
-        fbSummaryEl.textContent = `${fbRows.length} phản hồi (${newFbCount} mới)`;
-      }
-      if (supportSummaryEl) {
-        supportSummaryEl.textContent = `${supportRows.length} yêu cầu (${newSupportCount} chờ liên hệ)`;
-      }
-      if (fbBody) {
-        fbBody.innerHTML = fbRows.length ? fbRows.join('') : '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">Chưa có góp ý hoặc đánh giá tuần nào.</td></tr>';
-      }
-      if (supportBody) {
-        supportBody.innerHTML = supportRows.length ? supportRows.join('') : '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Chưa có yêu cầu hỗ trợ SĐT nào.</td></tr>';
-      }
+      renderFeedbackTable();
     } catch (err) {
       console.error('[WebApp Feedback Tab]', err);
       if (typeof showToast === 'function') showToast('Lỗi tải Góp ý & Hỗ trợ: ' + (err.message || err), true);
@@ -14983,23 +14997,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         loadWebAppFeedbackTab();
       } catch (err) {
         if (typeof showToast === 'function') showToast('Lỗi cập nhật góp ý: ' + (err.message || err), true);
-      }
-      return;
-    }
-
-    const resolveSupportBtn = e.target.closest('.btn-wa-resolve-support');
-    if (resolveSupportBtn) {
-      const reqId = resolveSupportBtn.dataset.id;
-      if (!reqId || typeof firebase === 'undefined' || !firebase.firestore) return;
-      try {
-        await firebase.firestore().collection('webapp_support_requests').doc(reqId).update({
-          status: 'done',
-          resolvedAt: firebase.firestore.FieldValue.serverTimestamp(),
-        });
-        if (typeof showToast === 'function') showToast('Đã đánh dấu yêu cầu hỗ trợ đã liên hệ');
-        loadWebAppFeedbackTab();
-      } catch (err) {
-        if (typeof showToast === 'function') showToast('Lỗi cập nhật yêu cầu hỗ trợ: ' + (err.message || err), true);
       }
       return;
     }
@@ -15497,6 +15494,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   if (btnRefreshTelemetry) btnRefreshTelemetry.addEventListener('click', loadWebAppTelemetryTab);
   if (btnRefreshEntitlements) btnRefreshEntitlements.addEventListener('click', loadWebAppEntitlementsTab);
   if (btnRefreshFeedback) btnRefreshFeedback.addEventListener('click', loadWebAppFeedbackTab);
+  document.getElementById('waShowSkippedFeedback')?.addEventListener('change', renderFeedbackTable);
   document.getElementById('waTicketSearchInput')?.addEventListener('input', renderSupportTicketsTable);
   document.getElementById('waTicketCategoryFilter')?.addEventListener('change', renderSupportTicketsTable);
   document.getElementById('waTicketStatusFilter')?.addEventListener('change', renderSupportTicketsTable);
@@ -15814,6 +15812,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           <div style="border-top:1px solid #f1f5f9; padding-top:10px; display:flex; flex-direction:column; gap:5px; font-size:0.76rem; color:#334155;">
             <div>✓ 2.000 SP • 8.000 đơn/tháng</div>
             <div>✓ 2 QL + 8 NV • 1 CN • 1 Kho</div>
+            <div>✓ Đẩy ĐVVC 2 chiều &amp; Đối soát COD</div>
             <div>✓ 4 TB chủ + 1 TB/NV • 200 lượt Excel/th</div>
           </div>
         </div>
@@ -15860,6 +15859,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <tr><td style="padding:10px 16px;">Thiết bị đồng thời &amp; Khóa GPS</td><td style="text-align:center;">3 TB chủ + 1 TB NV</td><td style="text-align:center;">4 TB chủ + 1 TB/NV</td><td style="text-align:center;">4 TB chủ + 1 TB/NV</td><td style="text-align:center; font-weight:700; color:#059669;">4 TB chủ + 1 TB/NV • GPS &amp; Nhật ký</td></tr>
             <tr style="background:#f8fafc;"><td colspan="5" style="padding:9px 16px; font-size:0.73rem; font-weight:700; text-transform:uppercase; color:#0f172a;">3. Bộ công cụ vận hành &amp; Add-on mở rộng</td></tr>
             <tr><td style="padding:10px 16px;">Full 8 Core, Ca làm &amp; BOM/Combo</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td></tr>
+            <tr><td style="padding:10px 16px;">Đẩy ĐVVC 2 chiều &amp; Đối soát COD</td><td style="text-align:center; color:#94a3b8;">-</td><td style="text-align:center; color:#94a3b8;">-</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td><td style="text-align:center; color:#059669; font-weight:700;">✓</td></tr>
             <tr><td style="padding:10px 16px;">+1 Chi nhánh (49.000đ/tháng) • Kỳ hiện tại: <b>${cm.branchAddonPrice}${cm.shortSuffix}</b></td><td style="text-align:center;" colspan="4">3 tháng: <b>147.000đ</b> &bull; 6 tháng (+1T): <b>294.000đ</b> &bull; 12 tháng (+2T): <b>588.000đ</b></td></tr>
             <tr><td style="padding:10px 16px;">+1 Kho hàng (29.000đ/tháng) • Kỳ hiện tại: <b>${cm.warehouseAddonPrice}${cm.shortSuffix}</b></td><td style="text-align:center;" colspan="4">3 tháng: <b>87.000đ</b> &bull; 6 tháng (+1T): <b>174.000đ</b> &bull; 12 tháng (+2T): <b>348.000đ</b></td></tr>
           </tbody>

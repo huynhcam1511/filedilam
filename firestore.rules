@@ -369,7 +369,8 @@ service cloud.firestore {
       return hasRequiredFields(['id', 'status', 'items']) &&
              hasOnlyAllowedFields([
                'id', 'tableName', 'orderRef', 'invoiceId', 'station', 'channel',
-               'cashierName', 'status', 'active', 'isDemo', 'note', 'items',
+               'cashierName', 'kitchenStaffName', 'kitchenShiftSlot',
+               'status', 'active', 'isDemo', 'note', 'items',
                'createdAtMs', 'updatedAtMs', 'deletedAtMs',
                'createdAt', 'updatedAt', 'deletedAt'
              ]) &&
@@ -380,6 +381,8 @@ service cloud.firestore {
              (!('station' in data) || (data.station is string && data.station in ['all', 'kitchen', 'bar'])) &&
              (!('channel' in data) || (data.channel is string && data.channel.size() <= 64)) &&
              (!('cashierName' in data) || (data.cashierName is string && data.cashierName.size() <= 150)) &&
+             (!('kitchenStaffName' in data) || (data.kitchenStaffName is string && data.kitchenStaffName.size() <= 150)) &&
+             (!('kitchenShiftSlot' in data) || (data.kitchenShiftSlot is string && data.kitchenShiftSlot.size() <= 120)) &&
              data.status is string && data.status in ['pending', 'preparing', 'ready', 'served', 'cancelled'] &&
              (!('active' in data) || data.active is bool) &&
              (!('isDemo' in data) || data.isDemo is bool) &&

@@ -27,6 +27,7 @@ import {
   computeStockCancelReversal,
   createBranchTransferTransaction,
   createStockInTransaction,
+  normalizeShiftTemplates,
   resolveProductBranchStocks,
 } from '../services/posStore';
 import {
@@ -112,9 +113,27 @@ export function ShiftsPage({
   const [confirmCloseEodOpen, setConfirmCloseEodOpen] = useState(false);
   const [confirmDeleteChk, setConfirmDeleteChk] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const shiftTemplateList = useMemo(
+    () => normalizeShiftTemplates(workspace?.shiftTemplates),
+    [workspace?.shiftTemplates]
+  );
   const [openingCash, setOpeningCash] = useState('500000');
   const [staffName, setStaffName] = useState(() => staffList[0]?.name || user?.displayName || 'Thu ngân ca');
-  const [shiftSlot, setShiftSlot] = useState('Ca Sáng (08:00–14:00)');
+  const [shiftSlot, setShiftSlot] = useState(
+    () => normalizeShiftTemplates(workspace?.shiftTemplates)[0]?.label || 'Ca Sáng (08:00–14:00)'
+  );
+  useEffect(() => {
+    if (!drawerOpen && shiftTemplateList.length > 0 && !shiftTemplateList.some((t) => t.label === shiftSlot)) {
+      setShiftSlot(shiftTemplateList[0].label);
+    }
+  }, [shiftTemplateList, drawerOpen, shiftSlot]);
+  const shiftSlotOptions = useMemo(() => {
+    const labels = shiftTemplateList.map((t) => t.label);
+    if (shiftSlot && !labels.includes(shiftSlot)) {
+      return [shiftSlot, ...labels];
+    }
+    return labels;
+  }, [shiftTemplateList, shiftSlot]);
   const [shiftArea, setShiftArea] = useState('Quầy chính');
   const [openNote, setOpenNote] = useState('');
   const [openChecklistDoneIds, setOpenChecklistDoneIds] = useState([]);
@@ -542,7 +561,7 @@ export function ShiftsPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           {subTab === 'shifts' ? (
             <>
@@ -1123,16 +1142,17 @@ export function ShiftsPage({
               <div className="px-5 py-2.5 border-b border-slate-100 text-xs font-bold text-slate-900">
                 Lịch sử Khóa sổ Kết thúc ngày ({eodHistory.length})
               </div>
+              <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700">
-                    <th className="h-10 py-2.5 px-4">Mã chốt ngày</th>
-                    <th className="h-10 py-2.5 px-4">Ngày</th>
-                    <th className="h-10 py-2.5 px-4 text-right">Két sổ sách</th>
-                    <th className="h-10 py-2.5 px-4 text-right">Thực đếm</th>
-                    <th className="h-10 py-2.5 px-4 text-right">Lệch két</th>
-                    <th className="h-10 py-2.5 px-4 text-right">Điều chỉnh kho</th>
-                    <th className="h-10 py-2.5 px-4">Ghi chú</th>
+                  <tr className="border-b border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap">
+                    <th className="h-10 py-2.5 px-4 whitespace-nowrap">Mã chốt ngày</th>
+                    <th className="h-10 py-2.5 px-4 whitespace-nowrap">Ngày</th>
+                    <th className="h-10 py-2.5 px-4 text-right whitespace-nowrap">Két sổ sách</th>
+                    <th className="h-10 py-2.5 px-4 text-right whitespace-nowrap">Thực đếm</th>
+                    <th className="h-10 py-2.5 px-4 text-right whitespace-nowrap">Lệch két</th>
+                    <th className="h-10 py-2.5 px-4 text-right whitespace-nowrap">Điều chỉnh kho</th>
+                    <th className="h-10 py-2.5 px-4 whitespace-nowrap">Ghi chú</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1151,6 +1171,7 @@ export function ShiftsPage({
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
         </form>
@@ -1216,12 +1237,7 @@ export function ShiftsPage({
                         size="md"
                         value={shiftSlot}
                         onChange={setShiftSlot}
-                        options={[
-                          'Ca Sáng (08:00–14:00)',
-                          'Ca Chiều (14:00–20:00)',
-                          'Ca Tối (18:00–23:00)',
-                          'Cả ngày (Full-time)',
-                        ]}
+                        options={shiftSlotOptions}
                       />
                     </div>
                   </div>
@@ -2419,7 +2435,7 @@ export function StockInPage({
       )}
 
       {/* Unified Sticky Toolbar */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+      <header data-tour="stock-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           <div className="relative w-44 xl:w-56 min-w-0 shrink">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -2722,7 +2738,7 @@ export function StockInPage({
       })()}
 
       {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div data-tour="stock-list" className="flex-1 min-h-0 overflow-auto">
         <MobileListView
           isEmpty={filtered.length === 0}
           emptyText="Chưa có phiếu kho nào phù hợp bộ lọc."
@@ -2760,14 +2776,14 @@ export function StockInPage({
         </MobileListView>
         <table className="hidden md:table w-full text-left border-collapse">
           <thead>
-            <tr className="text-xs font-semibold text-slate-700">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Loại / Mã phiếu</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Ngày</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mặt hàng / Kho</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">NCC / Lý do</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Biến động SL</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Đơn giá</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Thành tiền</th>
+            <tr className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 whitespace-nowrap">Loại / Mã phiếu</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 whitespace-nowrap">Ngày</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 whitespace-nowrap">Mặt hàng / Kho</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 whitespace-nowrap">NCC / Lý do</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right whitespace-nowrap">Biến động SL</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right whitespace-nowrap">Đơn giá</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right whitespace-nowrap">Thành tiền</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-10"></th>
             </tr>
           </thead>
@@ -3974,7 +3990,7 @@ export function RecurringExpensesPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           <div className="relative w-44 xl:w-56 min-w-0 shrink">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -4131,13 +4147,13 @@ export function RecurringExpensesPage({
         </MobileListView>
         <table className="hidden md:table w-full text-left border-collapse">
           <thead>
-            <tr className="text-xs font-semibold text-slate-700">
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Mã / Khoản chi</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Nhóm chi</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200">Chu kỳ &amp; Ngày hẹn</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right">Số tiền / kỳ</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-center">Kỳ {monthLabel}</th>
-              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-center">Trạng thái</th>
+            <tr className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 whitespace-nowrap">Mã / Khoản chi</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 whitespace-nowrap">Nhóm chi</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 whitespace-nowrap">Chu kỳ &amp; Ngày hẹn</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-right whitespace-nowrap">Số tiền / kỳ</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-center whitespace-nowrap">Kỳ {monthLabel}</th>
+              <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 text-center whitespace-nowrap">Trạng thái</th>
               <th className="sticky top-0 z-20 bg-white px-4 py-3 border-b border-slate-200 w-14"></th>
             </tr>
           </thead>

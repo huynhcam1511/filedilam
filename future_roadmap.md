@@ -114,3 +114,9 @@ Tài liệu này ghi nhận các hạng mục nâng cao **ngoài phạm vi phát
 - **Nâng cấp giao diện `/ecom` kiểu App Store + POS Mobile 2 cột:**
   - **Thanh danh mục dọc bên trái (mobile & desktop):** Cho phép lướt nhanh hàng trăm file Sheets và Mini App mà không bị cuộn dài.
   - **Trải nghiệm Mini App kiểu App Store:** Bấm vào Mini App là **Dùng thử Free ngay bằng Gmail 1 chạm** → mở khóa gói Gold nếu cần đồng bộ/tính năng nâng cao → kèm hướng dẫn 1 chạm **"Thêm vào màn hình chính (PWA)"** để dùng như app điện thoại. Google Sheets vẫn bán & giao link `/copy` như bình thường.
+
+## 13. Menu Online QR Tại Bàn & Lịch Hẹn Ngày Kiểu Google Calendar (Sau đợt hoàn thiện lõi)
+- **Menu Online & Gọi món qua QR tại bàn (F&B / Bar / Pub):**
+  - Sinh **Mã QR riêng cho từng bàn** (`?menu=<shopSlug>&table=<TenBan>`) in dán tại bàn; khách quét QR tự xem thực đơn có ảnh/giá/topping, tự đặt thêm món đẩy thẳng vào POS & Bếp (có chuông báo xác nhận).
+- **Lịch Hẹn Ngày theo KTV / Bàn kiểu Google Calendar (`BookingsPage.jsx`):**
+  - Chế độ **`Lịch Ngày theo KTV / Bàn`** (Resource Timeline: trục dọc `08:00 → 23:00`, trục ngang từng cột **KTV/Giường** hoặc **Bàn/Khu VIP** cho Nail/Spa & Bar/Pub đông khách), chạm vào ô giờ trống tạo lịch ngay & chặn trùng giờ.

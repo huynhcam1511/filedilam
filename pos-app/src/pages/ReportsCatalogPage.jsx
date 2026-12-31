@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import * as echarts from 'echarts';
 import * as XLSX from 'xlsx';
 import {
   ChevronDown,
@@ -14,7 +15,8 @@ import EChartBox from '../components/EChartBox';
 import SpotlightTour from '../components/SpotlightTour';
 import { loadSecurityConfig } from '../services/auditLog';
 import { isSoftDeletedRecord } from '../services/setupProgress';
-import { getShopTheme } from '../services/shopTheme';
+import { getShopTheme, resolveBrandChartColors } from '../services/shopTheme';
+import { VN_PROVINCES } from '../services/vnProvinces';
 import {
   canUseProAction,
   computeStockDeductions,
@@ -78,6 +80,8 @@ const COMPARE_OPTIONS = [
 const SUB_REPORTS_BY_TAB = {
   report_revenue: [
     { value: 'overview', label: 'Doanh thu tổng quan' },
+    { value: 'order_distribution', label: 'Phân tích Sức mua & Độ ổn định đơn' },
+    { value: 'provinces_geo', label: 'Bản đồ Việt Nam 34 Tỉnh/Thành (Geo Map)' },
     { value: 'payment_methods', label: 'Phương thức thanh toán' },
     { value: 'staff_sales', label: 'Theo NV bán' },
     { value: 'cashier', label: 'Thu ngân' },
@@ -230,6 +234,602 @@ function getPaymentLabel(o) {
   if (pm === 'cod') return 'Thu hộ COD';
   if (pm === 'split') return 'Kết hợp (Tiền mặt + QR)';
   return 'Tiền mặt';
+}
+
+// Compact offline Vietnam 34-province GeoJSON polygons (matching VN_PROVINCES exact names)
+const VIETNAM_34_BOUNDS = {
+  'Lai Châu': [102.2, 21.95, 103.55, 22.8],
+  'Điện Biên': [102.05, 20.95, 103.35, 21.95],
+  'Lào Cai': [103.55, 21.65, 104.75, 22.8],
+  'Tuyên Quang': [104.75, 21.65, 105.85, 23.25],
+  'Cao Bằng': [105.85, 22.35, 106.85, 23.15],
+  'Lạng Sơn': [106.2, 21.35, 107.25, 22.35],
+  'Sơn La': [103.2, 20.55, 104.75, 21.65],
+  'Phú Thọ': [104.75, 20.5, 105.55, 21.65],
+  'Thái Nguyên': [105.55, 21.3, 106.2, 22.35],
+  'Quảng Ninh': [106.65, 20.85, 108.05, 21.55],
+  'Bắc Ninh': [105.95, 20.95, 106.65, 21.4],
+  'Hà Nội': [105.4, 20.6, 105.95, 21.3],
+  'Hải Phòng': [106.3, 20.5, 107.05, 20.95],
+  'Hưng Yên': [105.95, 20.25, 106.55, 20.9],
+  'Ninh Bình': [105.6, 19.9, 106.35, 20.55],
+  'Thanh Hóa': [104.55, 19.25, 106.0, 20.35],
+  'Nghệ An': [103.9, 18.55, 105.75, 19.65],
+  'Hà Tĩnh': [105.15, 17.85, 106.5, 18.65],
+  'Quảng Trị': [105.85, 16.55, 107.35, 17.85],
+  'Huế': [107.0, 16.0, 108.15, 16.7],
+  'Đà Nẵng': [107.35, 15.2, 108.7, 16.1],
+  'Quảng Ngãi': [107.55, 14.3, 109.1, 15.2],
+  'Gia Lai': [107.45, 13.3, 109.3, 14.4],
+  'Đắk Lắk': [107.5, 12.2, 109.35, 13.4],
+  'Khánh Hòa': [108.65, 11.35, 109.4, 12.8],
+  'Lâm Đồng': [107.35, 10.75, 108.75, 12.2],
+  'Đồng Nai': [106.6, 10.7, 107.5, 12.15],
+  'Tây Ninh': [105.75, 10.45, 106.55, 11.75],
+  'TP. Hồ Chí Minh': [106.35, 10.35, 107.4, 11.15],
+  'Đồng Tháp': [105.2, 10.05, 106.8, 10.9],
+  'An Giang': [104.35, 9.5, 105.45, 10.85],
+  'Vĩnh Long': [105.85, 9.6, 106.8, 10.3],
+  'Cần Thơ': [105.05, 9.2, 106.25, 10.1],
+  'Cà Mau': [104.7, 8.55, 105.9, 9.45],
+};
+
+const VIETNAM_34_GEOJSON = {
+  type: 'FeatureCollection',
+  features: VN_PROVINCES.map((name) => {
+    const [x1, y1, x2, y2] = VIETNAM_34_BOUNDS[name] || [105.5, 10.5, 106.2, 11.2];
+    const xm = (x1 + x2) / 2;
+    const ym = (y1 + y2) / 2;
+    const dx = (x2 - x1) * 0.08;
+    const dy = (y2 - y1) * 0.08;
+    return {
+      type: 'Feature',
+      properties: { name },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [x1 + dx, ym],
+            [x1 + dx * 2, y2 - dy],
+            [xm, y2],
+            [x2 - dx * 2, y2 - dy],
+            [x2 - dx, ym],
+            [x2 - dx * 2, y1 + dy],
+            [xm, y1],
+            [x1 + dx * 2, y1 + dy],
+            [x1 + dx, ym],
+          ],
+        ],
+      },
+    };
+  }),
+};
+
+let vietnam34MapRegistered = false;
+function ensureVietnam34MapRegistered() {
+  if (typeof echarts?.registerMap !== 'function') return false;
+  if (!vietnam34MapRegistered) {
+    const existing = typeof echarts?.getMap === 'function' ? echarts.getMap('vietnam_34') : null;
+    if (!existing) {
+      echarts.registerMap('vietnam_34', VIETNAM_34_GEOJSON);
+    }
+    vietnam34MapRegistered = true;
+  }
+  return true;
+}
+
+function normalizeProvinceLookup(raw) {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/^(tp\.?|thanh pho|tinh)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const PROVINCE_34_ALIASES = new Map([
+  ...VN_PROVINCES.map((p) => [normalizeProvinceLookup(p), p]),
+  ['ho chi minh', 'TP. Hồ Chí Minh'],
+  ['hcm', 'TP. Hồ Chí Minh'],
+  ['tphcm', 'TP. Hồ Chí Minh'],
+  ['sai gon', 'TP. Hồ Chí Minh'],
+  ['binh duong', 'TP. Hồ Chí Minh'],
+  ['ba ria vung tau', 'TP. Hồ Chí Minh'],
+  ['ba ria - vung tau', 'TP. Hồ Chí Minh'],
+  ['vung tau', 'TP. Hồ Chí Minh'],
+  ['ha noi', 'Hà Nội'],
+  ['hn', 'Hà Nội'],
+  ['da nang', 'Đà Nẵng'],
+  ['quang nam', 'Đà Nẵng'],
+  ['hai phong', 'Hải Phòng'],
+  ['hai duong', 'Hải Phòng'],
+  ['can tho', 'Cần Thơ'],
+  ['hau giang', 'Cần Thơ'],
+  ['soc trang', 'Cần Thơ'],
+  ['hue', 'Huế'],
+  ['thua thien hue', 'Huế'],
+  ['kien giang', 'An Giang'],
+  ['phu quoc', 'An Giang'],
+  ['bac giang', 'Bắc Ninh'],
+  ['bac lieu', 'Cà Mau'],
+  ['phu yen', 'Đắk Lắk'],
+  ['binh phuoc', 'Đồng Nai'],
+  ['tien giang', 'Đồng Tháp'],
+  ['binh dinh', 'Gia Lai'],
+  ['thai binh', 'Hưng Yên'],
+  ['ninh thuan', 'Khánh Hòa'],
+  ['yen bai', 'Lào Cai'],
+  ['dak nong', 'Lâm Đồng'],
+  ['binh thuan', 'Lâm Đồng'],
+  ['ha nam', 'Ninh Bình'],
+  ['nam dinh', 'Ninh Bình'],
+  ['vinh phuc', 'Phú Thọ'],
+  ['hoa binh', 'Phú Thọ'],
+  ['kon tum', 'Quảng Ngãi'],
+  ['quang binh', 'Quảng Trị'],
+  ['long an', 'Tây Ninh'],
+  ['bac kan', 'Thái Nguyên'],
+  ['ha giang', 'Tuyên Quang'],
+  ['ben tre', 'Vĩnh Long'],
+  ['tra vinh', 'Vĩnh Long'],
+]);
+
+function resolveOrderProvince34(order) {
+  const direct = String(
+    order?.shippingProvince || order?.province || order?.deliveryProvince || ''
+  ).trim();
+  if (direct) {
+    const norm = normalizeProvinceLookup(direct);
+    if (PROVINCE_34_ALIASES.has(norm)) return PROVINCE_34_ALIASES.get(norm);
+    for (const [alias, canonical] of PROVINCE_34_ALIASES.entries()) {
+      if (norm.includes(alias)) return canonical;
+    }
+  }
+  const addr = normalizeProvinceLookup(
+    order?.shippingAddress || order?.deliveryAddress || order?.customerAddress || ''
+  );
+  if (addr) {
+    for (const [alias, canonical] of PROVINCE_34_ALIASES.entries()) {
+      if (alias.length >= 4 && addr.includes(alias)) return canonical;
+    }
+  }
+  return '';
+}
+
+function computePercentile(sorted = [], p = 0.5) {
+  if (!sorted.length) return 0;
+  if (sorted.length === 1) return sorted[0];
+  const idx = (sorted.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo];
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
+
+function normalQuantile(p) {
+  const clamped = Math.min(0.9999, Math.max(0.0001, Number(p) || 0.5));
+  const a = [
+    -3.969683028665376e1,
+    2.209460984245205e2,
+    -2.759285104469687e2,
+    1.38357751867269e2,
+    -3.066479806614716e1,
+    2.506628277459239,
+  ];
+  const b = [
+    -5.447609879822406e1,
+    1.615858368580409e2,
+    -1.556989798598866e2,
+    6.680131188771972e1,
+    -1.328068155288572e1,
+  ];
+  const c = [
+    -7.784894002430293e-3,
+    -3.223964580411365e-1,
+    -2.400758277161838,
+    -2.549732539343734,
+    4.374664141464968,
+    2.938163982698783,
+  ];
+  const d = [
+    7.784695709041462e-3,
+    3.224671290700398e-1,
+    2.445134137142996,
+    3.754408661907416,
+  ];
+  const pLow = 0.02425;
+  const pHigh = 1 - pLow;
+  if (clamped < pLow) {
+    const q = Math.sqrt(-2 * Math.log(clamped));
+    return (
+      (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
+    );
+  }
+  if (clamped <= pHigh) {
+    const q = clamped - 0.5;
+    const r = q * q;
+    return (
+      ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) /
+      (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
+    );
+  }
+  const q = Math.sqrt(-2 * Math.log(1 - clamped));
+  return -(
+    (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+    ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
+  );
+}
+
+function niceBinStep(maxVal) {
+  const target = Math.max(10000, maxVal / 7);
+  const steps = [10000, 20000, 25000, 50000, 100000, 200000, 250000, 500000, 1000000, 2000000, 5000000, 10000000];
+  return steps.find((s) => s >= target) || Math.ceil(target / 1000000) * 1000000;
+}
+
+function buildOrderDistributionReport({ validOrders = [], primaryColor, secondaryColor, accentColor }) {
+  const orderTotals = (validOrders || [])
+    .map((o) => Math.max(0, Number(o?.total) || 0))
+    .filter((v) => Number.isFinite(v));
+  const sorted = [...orderTotals].sort((a, b) => a - b);
+  const n = sorted.length;
+  const totalRev = sorted.reduce((s, v) => s + v, 0);
+  const mean = n > 0 ? totalRev / n : 0;
+  const variance = n > 1 ? sorted.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1) : 0;
+  const stdDev = Math.sqrt(variance);
+  const q1 = computePercentile(sorted, 0.25);
+  const q2 = computePercentile(sorted, 0.5);
+  const q3 = computePercentile(sorted, 0.75);
+  const upperNormal = Math.round(mean + 1.5 * stdDev);
+  const lowerNormal = Math.max(0, Math.round(mean - 1.5 * stdDev));
+  const highOrdersCount = sorted.filter((v) => v >= q3 && v > 0).length;
+
+  // Daily avg & spread
+  const dayMap = new Map();
+  (validOrders || []).forEach((o) => {
+    const dt = parseItemDate(o);
+    const key = dt ? toIsoDate(dt) : String(o?.dateStr || o?.date || 'Khác');
+    const label = dt ? `${key.slice(8, 10)}/${key.slice(5, 7)}` : key;
+    const cur = dayMap.get(key) || { key, label, values: [] };
+    cur.values.push(Math.max(0, Number(o?.total) || 0));
+    dayMap.set(key, cur);
+  });
+  const dailyPoints = Array.from(dayMap.values())
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((d) => {
+      const cnt = d.values.length;
+      const avg = cnt > 0 ? Math.round(d.values.reduce((s, x) => s + x, 0) / cnt) : 0;
+      const spread =
+        cnt > 1
+          ? Math.round(
+              Math.sqrt(d.values.reduce((s, x) => s + (x - avg) ** 2, 0) / (cnt - 1))
+            )
+          : 0;
+      return { label: d.label, count: cnt, avg, spread };
+    });
+
+  // Histogram bins
+  const maxOrderVal = sorted.length ? sorted[sorted.length - 1] : 100000;
+  const step = niceBinStep(maxOrderVal);
+  const numBins = Math.min(8, Math.max(4, Math.ceil(Math.max(step, maxOrderVal) / step)));
+  const bins = Array.from({ length: numBins }, (_, idx) => {
+    const min = idx * step;
+    const max = (idx + 1) * step;
+    const isLast = idx === numBins - 1;
+    const label = isLast && maxOrderVal > max
+      ? `Từ ${fmtShort(min)}+`
+      : `${fmtShort(min)}–${fmtShort(max)}`;
+    return { idx, min, max, isLast, label, count: 0, revenue: 0 };
+  });
+  sorted.forEach((v) => {
+    const bIdx = Math.min(bins.length - 1, Math.floor(v / step));
+    const bin = bins[bIdx];
+    if (bin) {
+      bin.count += 1;
+      bin.revenue += v;
+    }
+  });
+  const findBinLabel = (val) => {
+    const idx = Math.min(bins.length - 1, Math.max(0, Math.floor((Number(val) || 0) / step)));
+    return bins[idx]?.label || bins[0]?.label || '';
+  };
+
+  // Scatter: actual sorted orders vs expected steady-customer values
+  const sampleLimit = 80;
+  const stepPick = n > sampleLimit ? n / sampleLimit : 1;
+  const scatterPoints = [];
+  for (let i = 0; i < n; i += stepPick) {
+    const idx = Math.min(n - 1, Math.floor(i));
+    const p = (idx + 0.5) / n;
+    const z = normalQuantile(p);
+    const expected = Math.max(0, Math.round(mean + stdDev * z));
+    scatterPoints.push([expected, Math.round(sorted[idx])]);
+  }
+  const maxDiag = Math.max(
+    10000,
+    ...scatterPoints.map((pt) => Math.max(pt[0], pt[1]))
+  );
+
+  const chartOption = {
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: '#0f172a',
+      borderWidth: 0,
+      textStyle: { color: '#fff', fontSize: 11 },
+      formatter: (params) => {
+        const idx = params?.[0]?.dataIndex ?? 0;
+        const pt = dailyPoints[idx];
+        if (!pt) return 'Chưa có dữ liệu';
+        return [
+          `<div style="font-weight:700;margin-bottom:2px">Ngày ${pt.label}</div>`,
+          `<div>Giá trị đơn TB: <b>${fmtVnd(pt.avg)}</b></div>`,
+          `<div>Số đơn: <b>${pt.count} đơn</b></div>`,
+        ].join('');
+      },
+    },
+    grid: { top: 28, right: 24, bottom: 28, left: 60 },
+    xAxis: {
+      type: 'category',
+      data: dailyPoints.length ? dailyPoints.map((d) => d.label) : ['Chưa có'],
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#64748b', fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+      axisLabel: { color: '#94a3b8', fontSize: 11, formatter: fmtShort },
+    },
+    series: [
+      {
+        name: 'Sức mua TB/đơn',
+        type: 'line',
+        smooth: true,
+        symbolSize: 6,
+        lineStyle: { width: 2.5, color: primaryColor },
+        itemStyle: { color: primaryColor },
+        data: dailyPoints.length ? dailyPoints.map((d) => d.avg) : [0],
+        markLine: n > 0
+          ? {
+              silent: true,
+              symbol: 'none',
+              lineStyle: { type: 'dashed', width: 1.5 },
+              data: [
+                {
+                  yAxis: upperNormal,
+                  name: 'Ngưỡng trên bình thường',
+                  lineStyle: { color: secondaryColor },
+                  label: {
+                    formatter: `Ngưỡng trên bình thường: ${fmtShort(upperNormal)}`,
+                    position: 'insideEndTop',
+                    fontSize: 10.5,
+                    color: secondaryColor,
+                  },
+                },
+                {
+                  yAxis: lowerNormal,
+                  name: 'Ngưỡng dưới bình thường',
+                  lineStyle: { color: accentColor },
+                  label: {
+                    formatter: `Ngưỡng dưới bình thường: ${fmtShort(lowerNormal)}`,
+                    position: 'insideEndBottom',
+                    fontSize: 10.5,
+                    color: accentColor,
+                  },
+                },
+              ],
+            }
+          : undefined,
+      },
+    ],
+  };
+
+  const extraCharts = [
+    {
+      key: 'order_stability',
+      title: 'Độ ổn định đơn hàng',
+      badge: 'Chênh lệch đơn trong ngày',
+      option: {
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          backgroundColor: '#0f172a',
+          borderWidth: 0,
+          textStyle: { color: '#fff', fontSize: 11 },
+          valueFormatter: (v) => fmtVnd(v),
+        },
+        grid: { top: 24, right: 16, bottom: 28, left: 58 },
+        xAxis: {
+          type: 'category',
+          data: dailyPoints.length ? dailyPoints.map((d) => d.label) : ['Chưa có'],
+          axisLine: { lineStyle: { color: '#e2e8f0' } },
+          axisTick: { show: false },
+          axisLabel: { color: '#64748b', fontSize: 11 },
+        },
+        yAxis: {
+          type: 'value',
+          splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+          axisLabel: { color: '#94a3b8', fontSize: 11, formatter: fmtShort },
+        },
+        series: [
+          {
+            name: 'Độ chênh lệch giá trị đơn',
+            type: 'bar',
+            barMaxWidth: 26,
+            itemStyle: { color: secondaryColor, borderRadius: [4, 4, 0, 0] },
+            data: dailyPoints.length ? dailyPoints.map((d) => d.spread) : [0],
+          },
+        ],
+      },
+    },
+    {
+      key: 'order_price_histogram',
+      title: 'Khách hay mua tầm giá nào?',
+      badge: 'Tần suất tầm giá',
+      option: {
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          backgroundColor: '#0f172a',
+          borderWidth: 0,
+          textStyle: { color: '#fff', fontSize: 11 },
+          formatter: (params) => {
+            const idx = params?.[0]?.dataIndex ?? 0;
+            const bin = bins[idx];
+            if (!bin) return '';
+            return [
+              `<div style="font-weight:700;margin-bottom:2px">Tầm giá ${bin.label}</div>`,
+              `<div>Số đơn: <b>${bin.count} đơn</b></div>`,
+              `<div>Doanh thu: <b>${fmtVnd(bin.revenue)}</b></div>`,
+            ].join('');
+          },
+        },
+        grid: { top: 34, right: 16, bottom: 34, left: 42 },
+        xAxis: {
+          type: 'category',
+          data: bins.map((b) => b.label),
+          axisLine: { lineStyle: { color: '#e2e8f0' } },
+          axisTick: { show: false },
+          axisLabel: { color: '#475569', fontSize: 10.5, interval: 0, rotate: bins.length > 5 ? 20 : 0 },
+        },
+        yAxis: {
+          type: 'value',
+          minInterval: 1,
+          splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+          axisLabel: { color: '#94a3b8', fontSize: 11 },
+        },
+        series: [
+          {
+            name: 'Số đơn',
+            type: 'bar',
+            barMaxWidth: 32,
+            itemStyle: { color: primaryColor, borderRadius: [4, 4, 0, 0] },
+            data: bins.map((b) => b.count),
+            markLine: n > 0
+              ? {
+                  silent: true,
+                  symbol: 'none',
+                  lineStyle: { type: 'dashed', width: 1.5 },
+                  data: [
+                    {
+                      xAxis: findBinLabel(q1),
+                      name: 'Q1',
+                      lineStyle: { color: '#64748b' },
+                      label: { formatter: 'Q1', position: 'insideEndTop', fontSize: 10, color: '#475569' },
+                    },
+                    {
+                      xAxis: findBinLabel(q2),
+                      name: 'Q2',
+                      lineStyle: { color: accentColor },
+                      label: { formatter: 'Q2', position: 'insideMiddleTop', fontSize: 10, color: accentColor },
+                    },
+                    {
+                      xAxis: findBinLabel(mean),
+                      name: 'Trung bình',
+                      lineStyle: { color: primaryColor },
+                      label: { formatter: 'Trung bình', position: 'end', fontSize: 10, color: primaryColor },
+                    },
+                    {
+                      xAxis: findBinLabel(q3),
+                      name: 'Q3',
+                      lineStyle: { color: secondaryColor },
+                      label: { formatter: 'Q3', position: 'insideStartTop', fontSize: 10, color: secondaryColor },
+                    },
+                  ],
+                }
+              : undefined,
+          },
+        ],
+      },
+    },
+    {
+      key: 'order_steady_vs_outlier',
+      title: 'Tệp khách đều hay có đơn đột biến?',
+      badge: 'So sánh đường khách ổn định',
+      option: {
+        tooltip: {
+          trigger: 'item',
+          backgroundColor: '#0f172a',
+          borderWidth: 0,
+          textStyle: { color: '#fff', fontSize: 11 },
+          formatter: (p) => {
+            const val = Array.isArray(p?.value) ? p.value : [0, 0];
+            return `<div>Đơn thực tế: <b>${fmtVnd(val[1])}</b></div><div>Mức đều dự kiến: <b>${fmtVnd(val[0])}</b></div>`;
+          },
+        },
+        grid: { top: 24, right: 20, bottom: 32, left: 58 },
+        xAxis: {
+          type: 'value',
+          min: 0,
+          max: maxDiag,
+          splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+          axisLabel: { color: '#94a3b8', fontSize: 11, formatter: fmtShort },
+        },
+        yAxis: {
+          type: 'value',
+          min: 0,
+          max: maxDiag,
+          splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+          axisLabel: { color: '#94a3b8', fontSize: 11, formatter: fmtShort },
+        },
+        series: [
+          {
+            name: 'Đường khách lẻ ổn định',
+            type: 'line',
+            symbol: 'none',
+            silent: true,
+            lineStyle: { type: 'dashed', width: 1.5, color: '#94a3b8' },
+            data: [[0, 0], [maxDiag, maxDiag]],
+          },
+          {
+            name: 'Giá trị đơn thực tế',
+            type: 'scatter',
+            symbolSize: 8,
+            itemStyle: { color: primaryColor },
+            data: scatterPoints.length ? scatterPoints : [[0, 0]],
+          },
+        ],
+      },
+    },
+  ];
+
+  const rows = bins.map((b) => ({
+    rangeLabel: b.label,
+    ordersCount: b.count,
+    sharePct: n > 0 ? fmtPct((b.count / n) * 100) : '0.0%',
+    revenue: b.revenue,
+    avgInBin: b.count > 0 ? Math.round(b.revenue / b.count) : 0,
+  }));
+
+  return {
+    kpis: [
+      { label: 'Tổng số đơn', value: `${n} đơn` },
+      { label: 'Giá trị đơn TB', value: fmtVnd(mean), accent: true },
+      { label: 'Mức phổ biến (Q2)', value: fmtVnd(q2) },
+      { label: 'Đơn cao (Top 25% từ Q3)', value: `${highOrdersCount} đơn (từ ${fmtShort(q3)})` },
+    ],
+    chartTitle: 'Sức mua mỗi ngày',
+    chartOption,
+    extraCharts,
+    columns: [
+      { key: 'rangeLabel', label: 'Tầm giá trị đơn', bold: true },
+      { key: 'ordersCount', label: 'Số đơn', align: 'right' },
+      { key: 'sharePct', label: 'Tỷ trọng %', align: 'right' },
+      { key: 'revenue', label: 'Tổng doanh thu', align: 'right', money: true },
+      { key: 'avgInBin', label: 'Trung bình / đơn', align: 'right', money: true, bold: true },
+    ],
+    rows,
+    totalsRow: {
+      rangeLabel: 'Tổng cộng',
+      ordersCount: n,
+      sharePct: n > 0 ? '100.0%' : '0.0%',
+      revenue: totalRev,
+      avgInBin: Math.round(mean),
+    },
+  };
 }
 
 function computeRevenueMetrics(orderList = []) {
@@ -488,29 +1088,22 @@ export default function ReportsCatalogPage({
     }
   }, [normalizedTab, subReportOptions, subReportId]);
 
+  useEffect(() => {
+    if (normalizedTab === 'report_revenue' && subReportId === 'provinces_geo') {
+      ensureVietnam34MapRegistered();
+    }
+  }, [normalizedTab, subReportId]);
+
   const resolvedSecurityConfig = useMemo(
     () => securityConfig || loadSecurityConfig(wsId, user?.email || ''),
     [securityConfig, wsId, user?.email]
   );
 
   const activeTheme = useMemo(() => getShopTheme(shopBrand?.themeId), [shopBrand?.themeId]);
-  const secondaryTheme = useMemo(() => getShopTheme(shopBrand?.secondaryThemeId || 'amber'), [shopBrand?.secondaryThemeId]);
-  const tertiaryTheme = useMemo(() => getShopTheme(shopBrand?.tertiaryThemeId || 'teal'), [shopBrand?.tertiaryThemeId]);
-  const domPrimary =
-    typeof document !== 'undefined'
-      ? getComputedStyle(document.documentElement).getPropertyValue('--fdl-primary').trim()
-      : '';
-  const domSecondary =
-    typeof document !== 'undefined'
-      ? getComputedStyle(document.documentElement).getPropertyValue('--fdl-secondary').trim()
-      : '';
-  const domAccent =
-    typeof document !== 'undefined'
-      ? getComputedStyle(document.documentElement).getPropertyValue('--fdl-accent').trim()
-      : '';
-  const primaryColor = domPrimary || activeTheme?.primary || '#334155';
-  const secondaryColor = domSecondary || secondaryTheme?.primary || '#d97706';
-  const accentColor = domAccent || tertiaryTheme?.primary || '#334155';
+  const brandColors = useMemo(() => resolveBrandChartColors(shopBrand), [shopBrand]);
+  const primaryColor = brandColors.primary || activeTheme?.primary || '#334155';
+  const secondaryColor = brandColors.secondary || '#d97706';
+  const accentColor = brandColors.accent || '#0d9488';
 
   const anchorDate = useMemo(() => resolveAnchorDate(orders, cashbook), [orders, cashbook]);
   const activePeriodKey = useMemo(
@@ -575,6 +1168,146 @@ export default function ReportsCatalogPage({
     // 1. BÁO CÁO DOANH THU (`report_revenue`)
     // ------------------------------------------------------------------
     if (normalizedTab === 'report_revenue') {
+      if (subReportId === 'order_distribution') {
+        return buildOrderDistributionReport({
+          validOrders,
+          primaryColor,
+          secondaryColor,
+          accentColor,
+        });
+      }
+
+      if (subReportId === 'provinces_geo') {
+        ensureVietnam34MapRegistered();
+        const provOrderMap = new Map(VN_PROVINCES.map((p) => [p, []]));
+        let unmatchedCount = 0;
+        validOrders.forEach((o) => {
+          const prov = resolveOrderProvince34(o);
+          if (prov && provOrderMap.has(prov)) {
+            provOrderMap.get(prov).push(o);
+          } else {
+            unmatchedCount += 1;
+          }
+        });
+
+        const totalMatchedRev = Array.from(provOrderMap.values())
+          .flat()
+          .reduce((s, o) => s + Math.max(0, (Number(o.total) || 0) - (Number(o.platformFee) || 0)), 0);
+
+        const rankedBase = VN_PROVINCES.map((province, origIdx) => {
+          const list = provOrderMap.get(province) || [];
+          const metrics = computeRevenueMetrics(list);
+          return {
+            origIdx,
+            province,
+            ordersCount: list.length,
+            actualCollected: metrics.actualCollected,
+            netRevenue: metrics.netRevenue,
+            sharePct: totalMatchedRev > 0 ? fmtPct((metrics.netRevenue / totalMatchedRev) * 100) : '0.0%',
+          };
+        }).sort((a, b) => {
+          if (b.netRevenue !== a.netRevenue) return b.netRevenue - a.netRevenue;
+          if (b.ordersCount !== a.ordersCount) return b.ordersCount - a.ordersCount;
+          return a.origIdx - b.origIdx;
+        });
+
+        const rows = rankedBase.map((r, idx) => ({
+          rank: idx + 1,
+          province: r.province,
+          ordersCount: r.ordersCount,
+          actualCollected: r.actualCollected,
+          netRevenue: r.netRevenue,
+          sharePct: r.sharePct,
+        }));
+
+        const activeProvincesCount = rows.filter((r) => r.ordersCount > 0).length;
+        const totalGeoOrders = rows.reduce((s, r) => s + r.ordersCount, 0);
+        const totalGeoCollected = rows.reduce((s, r) => s + r.actualCollected, 0);
+        const topProvince = rows[0]?.ordersCount > 0 ? rows[0] : null;
+        const maxProvinceRev = rows.reduce((m, r) => Math.max(m, r.netRevenue), 0);
+
+        return {
+          kpis: [
+            { label: 'Tỉnh/Thành phát sinh đơn', value: `${activeProvincesCount} / 34` },
+            { label: 'Tỉnh dẫn đầu', value: topProvince ? topProvince.province : 'Chưa có' },
+            {
+              label: 'Tổng đơn theo tỉnh',
+              value: `${totalGeoOrders} đơn${unmatchedCount > 0 ? ` (${unmatchedCount} tại quầy)` : ''}`,
+            },
+            { label: 'Doanh thu định vị', value: fmtVnd(totalMatchedRev), accent: true },
+          ],
+          chartTitle: 'Bản đồ Việt Nam 34 Tỉnh/Thành (Geo Map)',
+          chartOption: {
+            tooltip: {
+              trigger: 'item',
+              backgroundColor: '#0f172a',
+              borderWidth: 0,
+              textStyle: { color: '#fff', fontSize: 11 },
+              formatter: (params) => {
+                const d = params?.data || {};
+                const rev = Number(d.value) || 0;
+                const ord = Number(d.ordersCount) || 0;
+                return [
+                  `<div style="font-weight:700;margin-bottom:2px">${params?.name || 'Tỉnh/Thành'}</div>`,
+                  `<div>Doanh thu: <b>${fmtVnd(rev)}</b></div>`,
+                  `<div>Số đơn: <b>${ord} đơn</b></div>`,
+                ].join('');
+              },
+            },
+            visualMap: {
+              min: 0,
+              max: Math.max(100000, maxProvinceRev),
+              left: 12,
+              bottom: 12,
+              text: ['Cao', 'Thấp'],
+              calculable: false,
+              inRange: { color: ['#f1f5f9', `${primaryColor}66`, primaryColor] },
+              textStyle: { fontSize: 11, color: '#475569' },
+            },
+            series: [
+              {
+                name: 'Doanh thu 34 Tỉnh/Thành',
+                type: 'map',
+                map: 'vietnam_34',
+                roam: true,
+                itemStyle: {
+                  areaColor: '#f8fafc',
+                  borderColor: '#cbd5e1',
+                  borderWidth: 1,
+                },
+                emphasis: {
+                  label: { show: true, fontSize: 11, color: '#0f172a', fontWeight: 600 },
+                  itemStyle: { areaColor: secondaryColor },
+                },
+                select: { disabled: true },
+                data: rows.map((r) => ({
+                  name: r.province,
+                  value: r.netRevenue,
+                  ordersCount: r.ordersCount,
+                })),
+              },
+            ],
+          },
+          columns: [
+            { key: 'rank', label: 'Hạng', align: 'right' },
+            { key: 'province', label: 'Tỉnh / Thành phố', bold: true },
+            { key: 'ordersCount', label: 'Số đơn', align: 'right' },
+            { key: 'actualCollected', label: 'Thực thu', align: 'right', money: true },
+            { key: 'netRevenue', label: 'Doanh thu thuần', align: 'right', money: true, bold: true },
+            { key: 'sharePct', label: 'Tỷ trọng %', align: 'right' },
+          ],
+          rows,
+          totalsRow: {
+            rank: '',
+            province: 'Tổng 34 Tỉnh/Thành',
+            ordersCount: totalGeoOrders,
+            actualCollected: totalGeoCollected,
+            netRevenue: totalMatchedRev,
+            sharePct: totalMatchedRev > 0 ? '100.0%' : '0.0%',
+          },
+        };
+      }
+
       const buildGroupedRevenue = (groupFn, firstColLabel, filterOrdersFn = null) => {
         const scopedOrders = filterOrdersFn ? periodOrdersRaw.filter(filterOrdersFn) : periodOrdersRaw;
         const map = new Map();
@@ -1851,12 +2584,14 @@ export default function ReportsCatalogPage({
           <button
             type="button"
             data-tour="report-export"
+            title="Xuất Excel"
+            aria-label="Xuất Excel"
             onClick={handleExportExcel}
             disabled={visibleRows.length === 0}
             className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>Xuất Excel</span>
+            <span>Xuất</span>
           </button>
         </div>
       </header>
@@ -1916,7 +2651,7 @@ export default function ReportsCatalogPage({
           <EChartBox
             key={`${normalizedTab}_${subReportId}`}
             option={reportView.chartOption}
-            className="w-full h-64"
+            className={subReportId === 'provinces_geo' ? 'w-full h-96' : 'w-full h-64'}
           />
         </div>
 
@@ -1939,10 +2674,12 @@ export default function ReportsCatalogPage({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200">
-                {reportView.columns.map((col) => (
+                {reportView.columns.map((col, cIdx) => (
                   <th
                     key={col.key}
-                    className={`sticky top-0 z-20 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 whitespace-nowrap ${
+                    className={`sticky top-0 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 whitespace-nowrap ${
+                      cIdx === 0 ? 'left-0 z-30 md:z-20' : 'z-20'
+                    } ${
                       col.align === 'right' ? 'text-right' : 'text-left'
                     }`}
                   >
@@ -1996,6 +2733,8 @@ export default function ReportsCatalogPage({
                           <td
                             key={col.key}
                             className={`px-3.5 py-2.5 text-[13px] ${
+                              cIdx === 0 ? 'sticky left-0 z-10 bg-white group-hover:bg-slate-50 md:static md:bg-transparent md:group-hover:bg-transparent' : ''
+                            } ${
                               col.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : 'text-left'
                             } ${col.mono ? 'font-mono text-xs font-semibold text-slate-900' : 'text-slate-900'} ${
                               col.bold || isGroup || isSummary ? 'font-semibold' : isChild && cIdx === 0 ? 'font-light pl-8' : ''
@@ -2024,7 +2763,7 @@ export default function ReportsCatalogPage({
             {reportView.totalsRow && visibleRows.length > 0 && (
               <tfoot>
                 <tr className="bg-slate-50/80 border-t border-slate-200 font-bold text-slate-900">
-                  {reportView.columns.map((col) => {
+                  {reportView.columns.map((col, cIdx) => {
                     const val = reportView.totalsRow[col.key];
                     const displayVal =
                       col.money && typeof val === 'number'
@@ -2034,6 +2773,8 @@ export default function ReportsCatalogPage({
                       <td
                         key={col.key}
                         className={`px-3.5 py-2.5 text-[13px] ${
+                          cIdx === 0 ? 'sticky left-0 z-10 bg-slate-50/95 md:static md:bg-transparent' : ''
+                        } ${
                           col.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : 'text-left'
                         }`}
                       >

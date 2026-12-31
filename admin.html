@@ -959,16 +959,6 @@
       color: #94a3b8;
       margin-top: 4px;
     }
-    .wa-beta-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-      padding: 14px 28px;
-      border-bottom: 1px solid #e2e8f0;
-      background: #ffffff;
-    }
     .wa-switch {
       position: relative;
       display: inline-flex;
@@ -3484,10 +3474,16 @@
       color: #f87171 !important;
     }
     html.admin-dark .action-toolbar,
-    html.admin-dark .wa-kpi-strip,
-    html.admin-dark .wa-beta-row {
+    html.admin-dark .wa-kpi-strip {
       background: #0f172a !important;
       border-color: #1e293b !important;
+      color: #f8fafc !important;
+    }
+    html.admin-dark .wa-beta-inline-switch {
+      background: #1e293b !important;
+      border-color: #334155 !important;
+    }
+    html.admin-dark .wa-beta-inline-switch span {
       color: #f8fafc !important;
     }
     html.admin-dark .wa-kpi-cell {
@@ -5953,6 +5949,10 @@
             <span style="font-size: 0.78rem; color: #64748b;">Chỉ số giữ chân ẩn danh • Không truy cập dữ liệu bán hàng của khách</span>
           </div>
           <div class="toolbar-right">
+            <label class="wa-switch wa-beta-inline-switch" title="Khi bật, tài khoản Miễn phí được nới hạn mức để đo giữ chân trước khi thu phí." style="gap: 8px; padding: 0 10px; height: 34px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc;">
+              <input type="checkbox" id="waFreeBetaToggle" />
+              <span style="font-size: 0.78rem; font-weight: 600; color: #0f172a; white-space: nowrap;">Chế độ Free Beta rộng rãi</span>
+            </label>
             <button type="button" id="btnRefreshWebAppTelemetry" class="btn-icon-pill" title="Làm mới số liệu" style="width: 34px; height: 34px; border-radius: 8px;">
               <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
             </button>
@@ -5961,7 +5961,7 @@
 
         <div class="wa-kpi-strip">
           <div class="wa-kpi-cell">
-            <div class="wa-kpi-label">Đăng nhập Google</div>
+            <div class="wa-kpi-label">Tổng tài khoản</div>
             <div style="display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;">
               <div id="waMetricSignins" class="wa-kpi-value">0</div>
               <span id="waMetricSigninsToday" style="font-size:0.74rem; font-weight:600; color:#059669; font-variant-numeric:tabular-nums;"></span>
@@ -5985,27 +5985,16 @@
           </div>
         </div>
 
-        <div class="wa-beta-row">
-          <div>
-            <div style="font-weight: 600; color: #0f172a; font-size: 0.86rem;">Chế độ Free Beta rộng rãi</div>
-            <div style="font-size: 0.76rem; color: #64748b; margin-top: 2px;">Khi bật, tài khoản Miễn phí được nới hạn mức để đo giữ chân trước khi thu phí.</div>
-          </div>
-          <label class="wa-switch">
-            <input type="checkbox" id="waFreeBetaToggle" />
-            <span style="font-size: 0.82rem; font-weight: 600; color: #0f172a;">Đang bật Free Beta</span>
-          </label>
-        </div>
-
         <div class="data-table-card" style="border: none; box-shadow: none; background: transparent; border-radius: 0;">
           <div class="table-responsive">
             <table class="alocal-table">
               <thead>
                 <tr>
-                  <th>Tài khoản &amp; Gmail</th>
-                  <th>Số phiên</th>
-                  <th>Hoạt động cuối</th>
-                  <th>Kích hoạt</th>
-                  <th>Chạm ngưỡng</th>
+                  <th>Khách hàng &amp; Shop</th>
+                  <th>Phiên hôm nay / Tổng</th>
+                  <th>Lần cuối</th>
+                  <th>Trạng thái</th>
+                  <th>Hạn mức</th>
                 </tr>
               </thead>
               <tbody id="waTelemetryBody">
@@ -6068,7 +6057,7 @@
                   <th>Cửa hàng &amp; Chủ tiệm</th>
                   <th>Email &amp; Hoạt động</th>
                   <th>Ngành hàng</th>
-                  <th>Gói &amp; Mức dùng %</th>
+                  <th>Gói &amp; Mức dùng</th>
                   <th>Thời hạn</th>
                   <th style="width: 52px;"></th>
                 </tr>
@@ -6414,7 +6403,7 @@
         <div class="tab-header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
           <div>
             <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a;">Hộp thư Góp ý &amp; Hỗ trợ Khách hàng (2 chiều)</h2>
-            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Trả lời Ticket hỗ trợ TCK- từ trong Web App, theo dõi góp ý Beta, đánh giá tuần và các SĐT cần gọi lại.</p>
+            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #64748b;">Trả lời Ticket hỗ trợ TCK- từ trong Web App, theo dõi góp ý Beta và đánh giá tuần.</p>
           </div>
           <div style="display: flex; align-items: center; gap: 10px;">
             <button type="button" id="btnRefreshWebAppFeedback" class="btn-create-pill" style="background: #0f172a;">Làm mới dữ liệu</button>
@@ -6516,9 +6505,15 @@
         </div>
 
         <div class="data-table-card" style="border: none; box-shadow: none; background: transparent;">
-          <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+          <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
             <span style="font-weight: 700; color: #0f172a;">Đánh giá tuần &amp; Góp ý Beta</span>
-            <span id="waFeedbackCountSummary" style="font-size: 0.80rem; color: #64748b;"></span>
+            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+              <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #64748b; cursor: pointer; user-select: none;">
+                <input type="checkbox" id="waShowSkippedFeedback" style="accent-color: #059669;" />
+                <span>Hiện mục bỏ qua tuần</span>
+              </label>
+              <span id="waFeedbackCountSummary" style="font-size: 0.80rem; color: #64748b;"></span>
+            </div>
           </div>
           <div class="table-responsive">
             <table class="alocal-table">
@@ -6535,30 +6530,6 @@
               </thead>
               <tbody id="waFeedbackBody">
                 <tr><td colspan="7" style="text-align: center; padding: 24px; color: #64748b;">Chưa có góp ý nào.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="data-table-card" style="border: none; box-shadow: none; background: transparent; margin-top: 24px; border-top: 1px solid #e2e8f0; padding-top: 12px; border-radius: 0;">
-          <div style="padding: 14px 16px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-            <span style="font-weight: 700; color: #0f172a;">Yêu cầu hỗ trợ gọi lại (SĐT / Zalo)</span>
-            <span id="waSupportCountSummary" style="font-size: 0.80rem; color: #64748b;"></span>
-          </div>
-          <div class="table-responsive">
-            <table class="alocal-table">
-              <thead>
-                <tr>
-                  <th>Thời gian</th>
-                  <th>Số điện thoại</th>
-                  <th>Nguồn</th>
-                  <th>Ghi chú</th>
-                  <th>Trạng thái</th>
-                  <th style="text-align:right;">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody id="waSupportRequestsBody">
-                <tr><td colspan="6" style="text-align: center; padding: 24px; color: #64748b;">Chưa có yêu cầu hỗ trợ nào.</td></tr>
               </tbody>
             </table>
           </div>

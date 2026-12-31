@@ -34,6 +34,7 @@ import {
   Truck,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { db } from '../firebase';
 import {
@@ -788,11 +789,11 @@ export default function ChatCenterPage({
         </div>
       </div>
 
-      {/* 3-Column Workspace */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+      {/* 3-Column Workspace (2-col balanced at lg/1024px, 3-col at xl+) */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden relative">
         {/* Left: Channel list */}
-        <aside className="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col min-h-0 bg-slate-50/40">
-          <div className="p-3 border-b border-slate-200/80">
+        <aside className="lg:col-span-4 xl:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col min-h-0 bg-slate-50/40 shrink-0">
+          <div className="p-3 border-b border-slate-200/80 hidden lg:block">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.6} />
               <input
@@ -804,7 +805,7 @@ export default function ChatCenterPage({
               />
             </div>
           </div>
-          <div className="flex lg:flex-col overflow-x-auto lg:overflow-y-auto p-1.5 gap-1">
+          <div className="flex lg:flex-col overflow-x-auto lg:overflow-y-auto no-scrollbar p-1.5 gap-1">
             {filteredChannels.map((ch) => {
               const Icon = ch.icon;
               const isActive = ch.id === activeChannelId;
@@ -814,7 +815,7 @@ export default function ChatCenterPage({
                   key={ch.id}
                   type="button"
                   onClick={() => setActiveChannelId(ch.id)}
-                  className={`min-w-[200px] lg:min-w-0 w-full text-left px-3 py-2.5 rounded-lg flex items-start gap-2.5 transition shrink-0 ${
+                  className={`min-w-[168px] lg:min-w-0 lg:w-full text-left px-3 py-2 lg:py-2.5 rounded-lg flex items-start gap-2.5 transition shrink-0 ${
                     isActive
                       ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
                       : 'hover:bg-slate-100/80 text-slate-800'
@@ -836,7 +837,7 @@ export default function ChatCenterPage({
                         <span>{hasUnreadSupport ? `${unreadSupportCount} mới` : ch.badge}</span>
                       </span>
                     </div>
-                    <div className="text-[11px] font-light text-slate-700 truncate mt-0.5">
+                    <div className="text-[11px] font-light text-slate-700 truncate mt-0.5 hidden lg:block">
                       {ch.subtitle}
                     </div>
                   </div>
@@ -847,7 +848,7 @@ export default function ChatCenterPage({
         </aside>
 
         {/* Center: Message Feed + Composer */}
-        <section className="lg:col-span-6 xl:col-span-6 flex flex-col min-h-0 bg-white">
+        <section className="flex-1 min-w-0 lg:col-span-8 xl:col-span-6 flex flex-col min-h-0 bg-white">
           <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               {activeChannelId === 'support' && selectedTicket ? (
@@ -1315,17 +1316,35 @@ export default function ChatCenterPage({
           )}
         </section>
 
-        {/* Right: Gửi yêu cầu / Thao tác nhanh */}
+        {/* Right: Gửi yêu cầu / Thao tác nhanh (overlay drawer on < xl, 3-col on xl+) */}
+        {showRightPanelMobile && (
+          <div
+            className="fixed inset-0 z-30 bg-slate-900/20 xl:hidden"
+            onClick={() => setShowRightPanelMobile(false)}
+          />
+        )}
         <aside
           className={`${
-            showRightPanelMobile ? 'block' : 'hidden xl:block'
-          } lg:col-span-3 border-t lg:border-t-0 lg:border-l border-slate-200 overflow-y-auto p-3 space-y-3 bg-slate-50/30`}
+            showRightPanelMobile
+              ? 'fixed inset-y-0 right-0 z-40 w-80 max-w-full bg-white shadow-xl border-l border-slate-200'
+              : 'hidden xl:block'
+          } xl:static xl:z-auto xl:w-auto xl:shadow-none xl:col-span-3 xl:border-l xl:border-slate-200 overflow-y-auto p-3 space-y-3 bg-slate-50/30`}
         >
-          <div>
-            <div className="text-xs font-semibold text-slate-900">Gửi yêu cầu &amp; Thao tác nhanh</div>
-            <div className="text-[11px] font-light text-slate-700 mt-0.5">
-              Chọn nghiệp vụ để mở nhanh đúng màn hình xử lý
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">Gửi yêu cầu &amp; Thao tác nhanh</div>
+              <div className="text-[11px] font-light text-slate-700 mt-0.5">
+                Chọn nghiệp vụ để mở nhanh đúng màn hình xử lý
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowRightPanelMobile(false)}
+              aria-label="Đóng thao tác nhanh"
+              className="xl:hidden p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
           <div className="space-y-2">

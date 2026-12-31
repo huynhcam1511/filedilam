@@ -82,7 +82,7 @@ export const HELP_SUGGESTION_CHIPS = [
   {
     id: 'create_pos_order',
     label: 'Cách tạo đơn bán hàng',
-    query: 'Thao tác tạo đơn bán hàng và giao hàng trên POS như thế nào?',
+    query: 'Thao tác tạo đơn bán hàng 2 bước và giao hàng trên POS như thế nào?',
   },
   {
     id: 'setup_shipping',
@@ -112,7 +112,7 @@ export const HELP_SUGGESTION_CHIPS = [
   {
     id: 'hr_staff_roles',
     label: 'Tạo tài khoản nhân viên',
-    query: 'Cách cấp tài khoản SĐT mật khẩu và phân quyền nhân viên?',
+    query: 'Cách cấp tài khoản Email hoặc SĐT mật khẩu và phân quyền nhân viên?',
   },
   {
     id: 'cashbook_entry',
@@ -130,14 +130,14 @@ export const HELP_SUGGESTION_CHIPS = [
     query: 'Đổi logo, thông tin cửa hàng và màu thương hiệu ở đâu?',
   },
   {
-    id: 'verify_gmail',
-    label: 'Xác thực Gmail chủ tiệm',
-    query: 'Xác thực Gmail liên kết và đổi mật khẩu ở đâu?',
+    id: 'account_security',
+    label: 'Liên kết Google & Đổi mật khẩu',
+    query: 'Liên kết đăng nhập Google và đổi mật khẩu tài khoản ở đâu?',
   },
   {
     id: 'pos_passcode',
-    label: 'Đặt Passcode 6 số khóa POS',
-    query: 'Cách đặt mật khẩu passcode 6 số khóa quầy POS ở đâu?',
+    label: 'Passcode 6 số khóa POS',
+    query: 'Cách bật tắt passcode 6 số khóa quầy POS ở đâu?',
   },
   {
     id: 'vtp_excel_scn',
@@ -150,8 +150,18 @@ export const HELP_SUGGESTION_CHIPS = [
     query: 'Cách bật tích điểm và đổi điểm khách hàng theo SĐT?',
   },
   {
+    id: 'kitchen_kds',
+    label: 'Cổng Bếp / Bar & Báo hết món',
+    query: 'Cổng Bếp / Bar Theo phiếu, Theo món và Báo hết món dùng thế nào?',
+  },
+  {
+    id: 'trial_fair_use',
+    label: 'Hạn mức Dùng thử 14 ngày',
+    query: 'Hạn mức dùng thử 14 ngày Fair Use và gói Miễn phí 0đ ra sao?',
+  },
+  {
     id: 'support_escalation',
-    label: 'Hỗ trợ Zalo & Ticket báo lỗi',
+    label: 'Hỗ trợ Zalo & Báo lỗi / Góp ý',
     query: 'Cần hỗ trợ trực tiếp Zalo 0938.134.576 hoặc gửi ticket TCK ở đâu?',
   },
 ];
@@ -1002,13 +1012,14 @@ const NAVIGATION_ROUTES = [
   },
   {
     id: 'nav-settings-print',
-    keywords: ['in bill', 'may in', 'k80', 'k58', 'mau in', 'kho giay', 'in hoa don'],
-    synonyms: ['in', 'bill', 'phieu', 'a5', 'a4', 'rawbt', 'nhiet'],
-    title: 'Thiết lập máy in K58 / K80 & Mẫu in',
+    keywords: ['in bill', 'may in', 'k80', 'k58', 'mau in', 'kho giay', 'in hoa don', 'qr phan hoi', 'ma may pos'],
+    synonyms: ['in', 'bill', 'phieu', 'a5', 'a4', 'rawbt', 'nhiet', 'chan bill', 'danh gia khach hang'],
+    title: 'Thiết lập máy in K58 / K80, Mã máy POS & QR Phản hồi',
     answer:
-      'Vào Thiết lập → Thiết lập in & Mẫu in để chọn khổ giấy (K58, K80, A5, A4), số liên in, lời cảm ơn và xem trước bản in trực tiếp.',
+      'Vào Thiết lập → Thiết lập in & Mẫu in để chọn khổ giấy (K58, K80, A5, A4), đặt Mã máy POS (POS01, POS02...), bật In QR Phản hồi khách hàng ở chân bill và xem trước bản in trực tiếp.',
     bullets: [
-      'Có thể bật/tắt hiển thị logo, mã QR thanh toán và tên thu ngân trên bill.',
+      'Hóa đơn in chuẩn hiển thị Loại phục vụ (Tại chỗ / Mang về / Giao hàng), Số bàn/Thẻ rung, Mã máy POS và Tên thu ngân.',
+      'Khi bật QR Phản hồi ở chân bill, khách quét QR offline bằng điện thoại để chấm sao gửi thẳng về chi tiết đơn hàng của Chủ tiệm.',
     ],
     targetTab: 'settings',
     settingsSubTab: 'print',
@@ -1065,9 +1076,9 @@ const NAVIGATION_ROUTES = [
     synonyms: ['hoa don', 'xuat file', 'day don', 'in lai', 'don cu'],
     title: 'Đơn hàng, Vận đơn & Đối soát COD',
     answer:
-      'Mở màn hình Đơn hàng để tra cứu hóa đơn cũ, in lại bill, xuất Excel đơn hàng Viettel Post 22 cột hoặc đẩy/đồng bộ trạng thái vận đơn 2 chiều.',
+      'Mở màn hình Đơn hàng để tra cứu hóa đơn cũ, in lại bill, bấm Xuất để tải file ĐVVC (Viettel Post 22 cột, GHN, GHTK, J&T), bấm Nhập để đối soát đơn sàn hoặc bấm Bảng kê để gom chuyến xe / giao nhiều đợt.',
     bullets: [
-      'Dùng bộ lọc phía trên để lọc theo trạng thái thanh toán, kênh bán hoặc trạng thái giao hàng.',
+      'Bấm trực tiếp vào từng dòng đơn để xem đánh giá QR từ khách hàng, thu tiền theo đợt hoặc đẩy/đồng bộ vận đơn 2 chiều.',
     ],
     targetTab: 'orders',
     settingsSubTab: null,
@@ -1077,12 +1088,12 @@ const NAVIGATION_ROUTES = [
   {
     id: 'nav-hr',
     keywords: ['nhan vien', 'phan quyen', 'mat khau', 'nhan su', 'tai khoan nhan vien', 'vai tro', 'thu ngan'],
-    synonyms: ['quan ly', 'sdt', 'cap tai khoan', 'khoa tai khoan', 'cham cong', 'luong'],
+    synonyms: ['quan ly', 'sdt', 'email', 'cap tai khoan', 'khoa tai khoan', 'cham cong', 'luong'],
     title: 'Nhân viên, Mật khẩu & Phân quyền',
     answer:
-      'Vào Nhân sự → Hồ sơ nhân sự để cấp tài khoản đăng nhập (SĐT + Mật khẩu khởi tạo) hoặc đổi mật khẩu. Bật/tắt quyền chi tiết theo vai trò tại Ma trận Phân quyền.',
+      'Vào Nhân sự → Hồ sơ nhân sự để cấp tài khoản đăng nhập (Email/Gmail hoặc SĐT + Mật khẩu khởi tạo) hoặc đổi mật khẩu. Bật/tắt quyền chi tiết theo vai trò tại Ma trận Phân quyền.',
     bullets: [
-      'Mỗi nhân viên đăng nhập bằng SĐT + Mật khẩu trên 1 thiết bị tại một thời điểm.',
+      'Chủ tiệm & Quản lý đăng nhập vào thẳng Cổng Quản lý; Thu ngân vào thẳng Quầy POS; Nhân viên Bếp vào thẳng Cổng Bếp / Bar (chuyển qua lại ở mục Chuyển cổng làm việc trong menu Avatar).',
     ],
     targetTab: 'hr_staff',
     settingsSubTab: null,
@@ -1097,7 +1108,7 @@ const NAVIGATION_ROUTES = [
     synonyms: ['them mon', 'gia ban', 'gram', 'sku', 'barcode', 'ma vach', 'cong thuc'],
     title: 'Hàng hóa, Định lượng BOM & Trọng lượng',
     answer:
-      'Mở Hàng hóa để thêm/sửa sản phẩm, khai báo trọng lượng (gram) phục vụ giao hàng, gán công thức định lượng (BOM) hoặc Nhập Excel hàng loạt.',
+      'Mở Hàng hóa để thêm/sửa sản phẩm, khai báo trọng lượng (gram), gán công thức định lượng (BOM), quản lý lô HSD / IMEI / Combo hoặc bấm Nhập / Xuất ở thanh công cụ để xử lý hàng loạt.',
     bullets: [
       'Sản phẩm bán mới mặc định trọng lượng 250g và có thể chỉnh riêng theo từng món.',
     ],
@@ -1128,19 +1139,37 @@ const NAVIGATION_ROUTES = [
   {
     id: 'nav-pos-create',
     keywords: ['tao don', 'ban hang', 'len don', 'giao hang', 'pos', 'thanh toan f9'],
-    synonyms: ['tinh tien', 'thu ngan', 'giu don', 'ban nhanh', 'ban thuong', 'f9'],
-    title: 'Thao tác tạo đơn bán hàng & giao hàng (POS)',
+    synonyms: ['tinh tien', 'thu ngan', 'giu don', 'ban nhanh', 'ban thuong', 'f9', '2 buoc'],
+    title: 'Thao tác tạo đơn bán hàng 2 bước & giao hàng (POS)',
     answer:
-      'Nhấn nút "Bán hàng" trên thanh trên cùng để mở quầy POS. Chọn chế độ Bán nhanh, Bán thường hoặc Bán giao hàng, chạm sản phẩm để thêm vào giỏ, chọn khách/giảm giá và nhấn Thanh toán (F9).',
+      'Nhấn nút "Bán hàng" trên thanh đầu trang (hoặc mục Chuyển cổng làm việc trong menu Avatar) để mở Quầy POS. Chọn Bán nhanh, Bán thường hoặc Bán giao hàng, bấm nút dấu + ở dải tab hóa đơn (1, 2...) để giữ nhiều đơn; Bước 1 chọn món, khách hàng và khuyến mãi rồi bấm Tiếp tục thanh toán (F9) sang Bước 2 chọn Tiền mặt / VietQR / Thẻ / Ghi nợ.',
     bullets: [
-      'Bán giao hàng tự động chọn sẵn ĐVVC mặc định và cho nhập địa chỉ 2 cấp.',
-      'Bấm "Hóa đơn cũ" ngay trên POS để xem lại hoặc in lại bill.',
+      'Trên điện thoại, quy trình chia 3 màn rõ ràng: 1. Chọn món → 2. Lên đơn → 3. Thanh toán.',
+      'Bấm "In tạm tính" ở Bước 2 hoặc mở "Hóa đơn cũ" (trên thanh đầu Desktop hoặc trong menu Avatar trên Mobile/iPad) để xem và in lại bill.',
     ],
     targetTab: 'pos',
     settingsSubTab: null,
     tourContext: 'pos',
     secondaryActions: [
       { label: 'Xem Hóa đơn & Vận đơn', targetTab: 'orders' },
+    ],
+  },
+  {
+    id: 'nav-kitchen-kds',
+    keywords: ['bep bar', 'cong bep', 'man hinh bep', 'bao het mon', 'goi bung mon', 'theo phieu', 'theo mon'],
+    synonyms: ['kds', 'pha che', 'kanban bep', 'vao ca bep', 'co don moi'],
+    title: 'Cổng Bếp / Bar (Kanban 2 cột, Theo món & Báo hết món)',
+    answer:
+      'Mở menu Avatar → Chuyển cổng làm việc → Cổng Bếp / Bar để mở màn hình Bếp toàn màn hình. Bấm Vào ca để nhận ca trực bếp và bật Loa để đọc thông báo "Có đơn mới".',
+    bullets: [
+      'Chế độ Theo phiếu hiển thị Kanban 2 cột (Chờ làm | Đang làm), cảnh báo đỏ khi quá 15 phút và nút Chuông gọi bưng món về quầy POS.',
+      'Chế độ Theo món gom tổng số lượng cùng món từ nhiều bàn; nút Báo hết món cho phép khóa/mở bán món đồng bộ tức thì sang POS.',
+    ],
+    targetTab: 'kitchen',
+    settingsSubTab: null,
+    tourContext: 'kitchen',
+    secondaryActions: [
+      { label: 'Mở Quầy POS', targetTab: 'pos' },
     ],
   },
   {
@@ -1162,11 +1191,11 @@ const NAVIGATION_ROUTES = [
   },
   {
     id: 'nav-reports-live',
-    keywords: ['bao cao', 'doanh thu', 'lai lo', 'mat hang ban chay', 'bao cao kho'],
-    synonyms: ['thong ke', 'bieu do', 'tai chinh', 'xuat bao cao', 'loi nhuan'],
-    title: 'Hệ thống 6 Báo cáo chuyên sâu (Live)',
+    keywords: ['bao cao', 'doanh thu', 'lai lo', 'mat hang ban chay', 'bao cao kho', 'suc mua'],
+    synonyms: ['thong ke', 'bieu do', 'tai chinh', 'xuat bao cao', 'loi nhuan', 'do on dinh don'],
+    title: 'Hệ thống 6 Báo cáo chuyên sâu & Phân tích Sức mua (Live)',
     answer:
-      'Mở nhóm Báo cáo trên Sidebar để xem Báo cáo doanh thu, Mặt hàng, Kho hàng, Tài chính (A–H), Khuyến mãi và Nhân viên. Số liệu đồng bộ theo thời gian thực và hỗ trợ Xuất Excel.',
+      'Mở nhóm Báo cáo trên Sidebar để xem Doanh thu (gồm Phân tích Sức mua & Độ ổn định đơn với 4 biểu đồ dễ hiểu cho chủ tiệm), Mặt hàng, Kho hàng, Tài chính, Khuyến mãi và Nhân viên. Bấm nút Xuất để tải Excel.',
     bullets: [
       'Góc trên báo cáo hiển thị trạng thái Live kèm giờ cập nhật mới nhất.',
     ],
@@ -1181,11 +1210,11 @@ const NAVIGATION_ROUTES = [
     id: 'nav-settings-brand',
     keywords: ['logo', 'mau thuong hieu', 'thong tin cua hang', 'ten shop', 'mau sac'],
     synonyms: ['doi ten', 'dia chi shop', 'chu de', 'theme', 'giao dien'],
-    title: 'Thông tin cửa hàng, Logo & Màu thương hiệu',
+    title: 'Thông tin cửa hàng, Logo & 3 Màu thương hiệu',
     answer:
-      'Vào Thiết lập → Thông tin cửa hàng để đổi tên shop, địa chỉ, hotline, hoặc vào Giao diện & Thương hiệu để tải Logo và chọn tông màu chủ đạo cho toàn bộ app & hóa đơn.',
+      'Vào Thiết lập → Thông tin cửa hàng để đổi tên shop, địa chỉ, hotline, hoặc vào Giao diện & Thương hiệu để tải Logo và tùy chỉnh 3 màu thương hiệu cho toàn bộ nút, menu, POS & hóa đơn.',
     bullets: [
-      'Cấu hình được lưu tự động và đồng bộ ngay sang quầy POS.',
+      'Thay đổi được áp dụng và đồng bộ ngay sang quầy POS & mẫu hóa đơn in.',
     ],
     targetTab: 'settings',
     settingsSubTab: 'brand',
@@ -1196,13 +1225,13 @@ const NAVIGATION_ROUTES = [
   },
   {
     id: 'nav-account-verify',
-    keywords: ['xac thuc gmail', 'gmail lien ket', 'doi mat khau ca nhan', 'mat khau cua toi', 'ho so ca nhan'],
-    synonyms: ['gmail', 'email', 'lien ket', 'mat khau', 'tai khoan', 'ho so'],
-    title: 'Xác thực Gmail & Đổi mật khẩu tài khoản',
+    keywords: ['lien ket google', 'gmail lien ket', 'doi mat khau ca nhan', 'mat khau cua toi', 'ho so ca nhan', 'tai khoan cua toi'],
+    synonyms: ['gmail', 'email', 'google', 'lien ket', 'mat khau', 'tai khoan', 'ho so'],
+    title: 'Liên kết Google & Đổi mật khẩu tài khoản',
     answer:
-      'Bấm vào Tên / SĐT của bạn ở góc trên cùng bên phải → Tài khoản của tôi để nhập Gmail liên kết, bấm "Gửi xác thực" ngay cạnh ô nhập và đổi mật khẩu đăng nhập.',
+      'Bấm vào Avatar / Tên của bạn ở góc trên cùng bên phải → Tài khoản của tôi để liên kết đăng nhập Google 1 chạm, gắn Email/SĐT dự phòng hoặc đổi mật khẩu đăng nhập.',
     bullets: [
-      'Chủ tiệm nên xác thực Gmail để nhận thông báo gói dịch vụ và khôi phục mật khẩu.',
+      'Đăng nhập bằng Google 1 chạm hoặc Email + Mật khẩu đều truy cập vào chung một cửa hàng duy nhất.',
     ],
     targetTab: 'account',
     settingsSubTab: null,
@@ -1212,16 +1241,32 @@ const NAVIGATION_ROUTES = [
     id: 'nav-settings-pos-passcode',
     keywords: ['passcode', 'passcode 6 so', 'khoa quay pos', 'mat khau pos', 'ma khoa pos', 'khoa man hinh pos'],
     synonyms: ['6 so', 'khoa quay', 'bao mat pos', 'pin pos', 'chuyen man hinh'],
-    title: 'Thiết lập Passcode 6 số khóa Quầy POS',
+    title: 'Bật / tắt Passcode 6 số khóa Quầy POS',
     answer:
-      'Vào Thiết lập → Bảo mật & Khóa sổ (#sec-sec-pos-lock) để đặt Mật khẩu Quản lý 6 số, giúp khóa quầy POS khi thu ngân rời máy hoặc khi chuyển từ POS sang màn Quản lý.',
+      'Passcode 6 số mặc định được tắt để thu ngân thao tác nhanh. Nếu nhiều người dùng chung máy Chủ tiệm, vào Thiết lập → Bảo mật & Khóa sổ (#sec-sec-pos-lock) để bật công tắc và đặt mã 6 số bảo vệ khi chuyển từ POS/Bếp sang Quản lý.',
     bullets: [
-      'Chủ tiệm thiết lập mã 6 chữ số và chọn thời gian tự khóa khi rảnh (mặc định 15 phút).',
-      'Khi bật khóa chuyển màn hình, nhân viên cần Passcode 6 số mới quay lại trang Quản lý.',
+      'Tính năng này chỉ hỏi mã khi bạn chủ động bật trong Thiết lập → Bảo mật.',
+      'Nếu quên Passcode, bấm "Quên Passcode?" để nhận mã OTP 6 số gửi về Gmail Chủ tiệm.',
     ],
     targetTab: 'settings',
     settingsSubTab: 'security',
     tourContext: 'settings_security',
+    secondaryActions: [],
+  },
+  {
+    id: 'nav-trial-fair-use',
+    keywords: ['dung thu 14 ngay', 'fair use', 'han muc goi', 'het han dung thu', 'nang cap goi'],
+    synonyms: ['mien phi', 'goi co ban', 'goi nang cao', 'goi chuyen nghiep', 'gioi han san pham'],
+    title: 'Hạn mức Dùng thử 14 ngày (Fair Use) & Gói dịch vụ',
+    answer:
+      'Trong 14 ngày đầu dùng thử, cửa hàng được mở hạn mức Fair Use: 2.000 sản phẩm/NVL, 5.000 đơn hàng, 1 Quản lý + 3 Nhân viên, 200 lượt xuất Excel và dùng thử ĐVVC, Đối soát COD & Phân quyền.',
+    bullets: [
+      'Ngày 1–9 thẻ Hạn mức trên Trang chủ được ẩn cho gọn (chỉ hiện nếu chạm 80% Fair Use); từ Ngày 10–14 hiện thẻ Thời hạn dùng thử & Hạn mức đối chiếu với gói Miễn phí 0đ.',
+      'Sau 14 ngày nếu chưa nâng cấp, toàn bộ dữ liệu vẫn giữ nguyên và chuyển về hạn mức gói Miễn phí 0đ (200 SP, 1.500 đơn/tháng, 1 NV, 30 Excel/tháng).',
+    ],
+    targetTab: 'settings',
+    settingsSubTab: 'subscription',
+    tourContext: 'welcome',
     secondaryActions: [],
   },
   {
@@ -1238,7 +1283,7 @@ const NAVIGATION_ROUTES = [
     synonyms: ['excel', 'vtp', 'van don', 'nhap tay ma van don', 'tracking'],
     title: 'Xuất Excel chuẩn Viettel Post (SCN) & Nhập mã vận đơn',
     answer:
-      'Mở Đơn hàng & Vận đơn → bấm Xuất Excel ĐVVC và chọn mẫu Viettel Post (22 cột, mã SCN) để tải file lên Viettel Post, sau đó nhập tay Mã vận đơn (trackingCode) vào từng đơn.',
+      'Mở Đơn hàng & Vận đơn → bấm Xuất (Xuất Excel ĐVVC) và chọn mẫu Viettel Post (22 cột, mã SCN) để tải file lên Viettel Post, sau đó nhập tay Mã vận đơn (trackingCode) vào từng đơn.',
     bullets: [
       'Hệ thống tự lọc sẵn các đơn chưa có mã vận đơn để xuất file hàng loạt không bị trùng.',
       'Hỗ trợ đồng thời mẫu Excel chuẩn GHN, GHTK, J&T Express.',
@@ -1280,12 +1325,12 @@ const NAVIGATION_ROUTES = [
       '0938.134.576',
     ],
     synonyms: ['cham soc khach hang', 'gap nguoi ho tro', 'nhan vien ho tro', 'hotline'],
-    title: 'Hỗ trợ 2 tầng (Zalo 0938.134.576) & Ticket Báo lỗi (TCK-)',
+    title: 'Hỗ trợ Zalo 0938.134.576 & Báo lỗi / Góp ý',
     answer:
-      'Nếu Trợ lý AI (Tầng 1) chưa xử lý được ngay, bạn có thể nhắn trực tiếp Zalo 0938.134.576 (Tầng 2) hoặc mở mục Báo lỗi & Góp ý (TCK-) trong Trung tâm Hỗ trợ.',
+      'Nếu Trợ lý AI chưa xử lý được ngay, bạn có thể nhắn trực tiếp Zalo 0938.134.576 hoặc mở mục Báo lỗi & Góp ý trong Trung tâm Hỗ trợ.',
     bullets: [
       'Hỗ trợ 1-1 trực tiếp qua Zalo / Hotline: 0938.134.576.',
-      'Ticket TCK- hỗ trợ phân loại rõ: Lỗi không lưu, Lệch kho, Lỗi ĐVVC và Góp ý cải tiến.',
+      'Mục Báo lỗi & Góp ý tự động đính kèm lỗi phiên & ảnh chụp màn hình để kỹ thuật xử lý nhanh.',
     ],
     targetTab: 'chat_center',
     settingsSubTab: null,

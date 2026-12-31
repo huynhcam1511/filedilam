@@ -430,6 +430,30 @@ WEBAPP_PLAN_CONFIG = {
     "pos": _STANDARD_TIERS,
 }
 
+TRIAL_FAIR_USE_DAYS = 14
+TRIAL_FAIR_USE_LIMITS = {
+    **_STANDARD_TIERS["free"],
+    "label": "Dùng thử 14 ngày (Fair Use)",
+    "maxProducts": 2000,
+    "monthlyOrders": 5000,
+    "weeklyOrders": -1,
+    "maxStaff": 4,
+    "maxManagers": 1,
+    "maxBranches": 1,
+    "maxWarehouses": 1,
+    "maxOwnerDevices": 3,
+    "maxStaffDevices": 1,
+    "maxDevices": 4,
+    "monthlyProActions": 200,
+    "shiftsPayroll": True,
+    "codReconcile": True,
+    "autoBomDeduct": True,
+    "comboProduction": True,
+    "customRoles": True,
+    "gpsLock": False,
+    "auditLog": False,
+}
+
 TIER_RANK = {
     "free": 0,
     "go": 1,
@@ -457,7 +481,10 @@ def parse_to_utc_datetime(dt_val):
     if hasattr(dt_val, "seconds") and isinstance(getattr(dt_val, "seconds", None), (int, float)):
         return datetime.fromtimestamp(float(dt_val.seconds), tz=timezone.utc)
     if isinstance(dt_val, (int, float)):
-        return datetime.fromtimestamp(float(dt_val), tz=timezone.utc)
+        ts = float(dt_val)
+        if abs(ts) > 1e11:
+            ts = ts / 1000.0
+        return datetime.fromtimestamp(ts, tz=timezone.utc)
     if isinstance(dt_val, str):
         cleaned = dt_val.strip().replace("Z", "+00:00")
         try:
@@ -577,8 +604,113 @@ def merge_grandfathered_limits(standard_base: dict, locked_limits: dict) -> dict
     return merged
 
 
-def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "") -> dict:
-    """Giải mã hạn mức POS thực tế của Chủ tiệm (hỗ trợ industryPlans, grandfathering max-upgrade & add-ons)."""
+def resolve_trial_window_state(
+    tier: str = "free",
+    entitlement=None,
+    active_ent=None,
+    workspace=None,
+    auth_creation_ms=None,
+    auth_creation_ms_resolver=None,
+    now=None,
+) -> dict:
+    """Giải mã trạng thái dùng thử 14 ngày (Fair Use) đồng bộ 100% với quota.js."""
+    clean_tier = str(tier or "free").strip().lower()
+    if clean_tier != "free":
+        return {
+            "isTrialActive": False,
+            "phase": "paid",
+            "trialDay": None,
+            "daysLeft": 0,
+        }
+
+    ent_dict = entitlement if isinstance(entitlement, dict) else {}
+    act_dict = active_ent if isinstance(active_ent, dict) else {}
+    ws_dict = workspace if isinstance(workspace, dict) else {}
+
+    has_prior_paid = (
+        act_dict.get("hasPriorPaidBaseOrder") is True
+        or ent_dict.get("hasPriorPaidBaseOrder") is True
+        or has_prior_paid_base_order(ent_dict.get("paymentHistory"))
+        or parse_to_utc_datetime(act_dict.get("expiresAt")) is not None
+        or parse_to_utc_datetime(ent_dict.get("expiresAt")) is not None
+    )
+    if has_prior_paid:
+        return {
+            "isTrialActive": False,
+            "phase": "free",
+            "trialDay": None,
+            "daysLeft": 0,
+        }
+
+    trial_start_dt = (
+        parse_to_utc_datetime(act_dict.get("trialStartedAt"))
+        or parse_to_utc_datetime(ent_dict.get("trialStartedAt"))
+        or parse_to_utc_datetime(act_dict.get("createdAt"))
+        or parse_to_utc_datetime(ent_dict.get("createdAt"))
+        or parse_to_utc_datetime(ws_dict.get("trialStartedAt"))
+        or parse_to_utc_datetime(ws_dict.get("createdAt"))
+        or parse_to_utc_datetime(auth_creation_ms)
+    )
+    if trial_start_dt is None and callable(auth_creation_ms_resolver):
+        try:
+            trial_start_dt = parse_to_utc_datetime(auth_creation_ms_resolver())
+        except Exception:
+            trial_start_dt = None
+    if trial_start_dt is None:
+        return {
+            "isTrialActive": False,
+            "phase": "free",
+            "trialDay": None,
+            "daysLeft": 0,
+        }
+
+    now_utc = parse_to_utc_datetime(now) or datetime.now(timezone.utc)
+    elapsed_sec = max(0.0, (now_utc - trial_start_dt).total_seconds())
+    diff_days = int(elapsed_sec // 86400)
+    if diff_days >= TRIAL_FAIR_USE_DAYS:
+        return {
+            "isTrialActive": False,
+            "phase": "free",
+            "trialDay": None,
+            "daysLeft": 0,
+        }
+
+    return {
+        "isTrialActive": True,
+        "phase": "trial_early" if diff_days < 9 else "trial_warning",
+        "trialDay": diff_days + 1,
+        "daysLeft": TRIAL_FAIR_USE_DAYS - diff_days,
+    }
+
+
+def _find_owner_workspace_data(db_conn, owner_uid: str, industry_id: str = "") -> dict:
+    if db_conn is None or not owner_uid:
+        return {}
+    try:
+        ws_snaps = list(db_conn.collection("webapp_workspaces").where("ownerUid", "==", owner_uid).limit(5).stream())
+        ind = str(industry_id or "").strip().lower()
+        first_data = {}
+        for snap in ws_snaps:
+            wd = snap.to_dict() or {}
+            if not first_data:
+                first_data = wd
+            if ind and str(wd.get("industry") or "").strip().lower() == ind:
+                return wd
+        return first_data
+    except Exception:
+        return {}
+
+
+def _resolve_owner_pos_limits(
+    db_conn,
+    owner_uid: str,
+    industry_id: str = "",
+    now=None,
+    workspace_data=None,
+    auth_creation_ms=None,
+    auth_creation_ms_resolver=None,
+) -> dict:
+    """Giải mã hạn mức POS thực tế của Chủ tiệm (hỗ trợ Fair Use 14 ngày, industryPlans, grandfathering & add-ons)."""
     ent_doc = db_conn.collection("webapp_entitlements").document(owner_uid).get()
     ent_data = ent_doc.to_dict() if ent_doc.exists else {}
     pos_app = dict((ent_data.get("apps") or {}).get("pos") or {})
@@ -588,13 +720,42 @@ def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "") ->
     if ind and ind not in ("core", "all_industries") and isinstance(ind_plans.get(ind), dict):
         active_ent.update(ind_plans[ind])
 
+    now_utc = parse_to_utc_datetime(now) or datetime.now(timezone.utc)
     tier = str(active_ent.get("tier") or "free").strip().lower()
     if tier not in ("free", "lifetime", "lifetime_plus", "lifetime_pro"):
         exp_dt = parse_to_utc_datetime(active_ent.get("expiresAt"))
-        if exp_dt and exp_dt < datetime.now(timezone.utc):
+        if exp_dt and exp_dt < now_utc:
             tier = "free"
 
-    standard_base = get_plan_limits("pos", tier)
+    trial_state = {"isTrialActive": False, "phase": "paid" if tier != "free" else "free", "trialDay": None, "daysLeft": 0}
+    if tier == "free":
+        ws_dict = workspace_data if isinstance(workspace_data, dict) else None
+        has_ent_start = any(
+            parse_to_utc_datetime(v) is not None
+            for v in (
+                active_ent.get("trialStartedAt"),
+                ent_data.get("trialStartedAt"),
+                active_ent.get("createdAt"),
+                ent_data.get("createdAt"),
+            )
+        )
+        if ws_dict is None and not has_ent_start:
+            ws_dict = _find_owner_workspace_data(db_conn, owner_uid, ind)
+        trial_state = resolve_trial_window_state(
+            tier=tier,
+            entitlement=ent_data,
+            active_ent=active_ent,
+            workspace=ws_dict,
+            auth_creation_ms=auth_creation_ms,
+            auth_creation_ms_resolver=auth_creation_ms_resolver,
+            now=now_utc,
+        )
+
+    if tier == "free" and trial_state["isTrialActive"]:
+        standard_base = dict(TRIAL_FAIR_USE_LIMITS)
+    else:
+        standard_base = get_plan_limits("pos", tier)
+
     if tier != "free" and active_ent.get("grandfathering") is True and isinstance(active_ent.get("lockedLimits"), dict):
         base = merge_grandfathered_limits(standard_base, active_ent["lockedLimits"])
     else:
@@ -622,6 +783,10 @@ def _resolve_owner_pos_limits(db_conn, owner_uid: str, industry_id: str = "") ->
     base["extraStaff"] = extra_staff
     base["extraBranches"] = extra_branches
     base["extraWarehouses"] = extra_warehouses
+    base["isTrialActive"] = trial_state["isTrialActive"]
+    base["trialPhase"] = trial_state["phase"]
+    base["trialDay"] = trial_state["trialDay"]
+    base["trialDaysLeft"] = trial_state["daysLeft"]
     return base
 
 

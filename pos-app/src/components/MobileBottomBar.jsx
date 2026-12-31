@@ -8,9 +8,26 @@ export default function MobileBottomBar({
   onOpenMenu,
   roleMode = 'owner',
   rolePermissions = null,
+  preset = null,
+  industryId = '',
+  businessTypes = undefined,
+  hiddenNavSet = undefined,
+  navPrefs = undefined,
+  enableKitchenFlow = false,
 }) {
-  const canOrders = canAccessNavTab(roleMode, rolePermissions, 'orders');
-  const canInventory = canAccessNavTab(roleMode, rolePermissions, 'inventory');
+  const accessCtx = {
+    roleMode,
+    rolePermissions,
+    preset,
+    industryId,
+    businessTypes,
+    hiddenNavSet,
+    navPrefs,
+    hybridMode: true,
+    enableKitchenFlow,
+  };
+  const canOrders = canAccessNavTab('orders', accessCtx);
+  const canInventory = canAccessNavTab('inventory', accessCtx);
 
   const items = [
     {

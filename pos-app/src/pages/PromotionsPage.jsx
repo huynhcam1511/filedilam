@@ -296,7 +296,7 @@ export default function PromotionsPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng chuẩn Archetype 1 */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+      <header data-tour="promo-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
         <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
           <div className="relative w-44 xl:w-56 min-w-0 shrink">
             <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -359,6 +359,7 @@ export default function PromotionsPage({
           {canEdit && (
             <button
               type="button"
+              data-tour="promo-add-btn"
               disabled={saving}
               onClick={openCreateDrawer}
               title="Thêm khuyến mãi"
@@ -378,7 +379,7 @@ export default function PromotionsPage({
       )}
 
       {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div data-tour="promo-list" className="flex-1 min-h-0 overflow-auto">
         <MobileListView
           isEmpty={filtered.length === 0}
           emptyText={
@@ -407,26 +408,26 @@ export default function PromotionsPage({
         </MobileListView>
         <table className="hidden md:table w-full text-left border-collapse">
           <thead>
-            <tr className="text-xs font-semibold text-slate-700">
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-32">
+            <tr className="text-xs font-semibold text-slate-700 whitespace-nowrap">
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-32 whitespace-nowrap">
                 Mã
               </th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">
                 Tên chương trình
               </th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">
                 Áp dụng cho
               </th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right">
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">
                 Mức giảm
               </th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right">
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 text-right whitespace-nowrap">
                 Đơn tối thiểu
               </th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200">
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 whitespace-nowrap">
                 Hiệu lực / Ghi chú bill
               </th>
-              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-36">
+              <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-36 whitespace-nowrap">
                 Trạng thái
               </th>
               <th className="sticky top-0 z-20 bg-white px-3.5 py-2.5 border-b border-slate-200 w-12" />

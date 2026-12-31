@@ -692,8 +692,8 @@ export default function AccountPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Spoke Breadcrumb Header */}
-      <header className="sticky top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 flex-wrap">
           {typeof onBackToSettings === 'function' && (
             <>
               <button
@@ -701,8 +701,9 @@ export default function AccountPage({
                 onClick={() => onBackToSettings()}
                 className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 transition shrink-0"
               >
-                <ChevronLeft className="w-4 h-4" strokeWidth={1.6} />
-                <span>Quay lại thiết lập cửa hàng</span>
+                <ChevronLeft className="w-4 h-4 shrink-0" strokeWidth={1.6} />
+                <span className="sm:hidden">Thiết lập</span>
+                <span className="hidden sm:inline">Quay lại thiết lập cửa hàng</span>
               </button>
               <span className="text-slate-300 text-xs shrink-0">/</span>
             </>

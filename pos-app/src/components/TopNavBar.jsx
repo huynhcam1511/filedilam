@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ChefHat,
   ChevronDown,
   HelpCircle,
+  LayoutDashboard,
   LogOut,
   Menu,
   MessageSquarePlus,
@@ -16,7 +18,7 @@ import {
   Store,
   User,
 } from 'lucide-react';
-import { formatUserIdentity } from '../services/quota';
+import { formatUserIdentity, hasPermission } from '../services/quota';
 import {
   captureCompressedScreenshot,
   setPendingSupportScreenshot,
@@ -41,6 +43,9 @@ export default function TopNavBar({
   settingsInitialTab = 'brand',
   onSelectTab,
   roleMode = 'owner',
+  rolePermissions = null,
+  enableKitchenFlow = false,
+  canEnterManagement,
   planSummary,
   staffSession,
   products = [],
@@ -53,6 +58,7 @@ export default function TopNavBar({
   sidebarCollapsed = false,
   onToggleSidebar,
   onGoPos,
+  onGoKitchen,
   onBackFromFullpage,
   linkedEmailStatus = null,
   onSendEmailVerification,
@@ -157,6 +163,33 @@ export default function TopNavBar({
   const cleanIdentity = formatUserIdentity(user?.email);
   const displayName = user?.displayName || cleanIdentity || roleLabel;
 
+  const avatarInitials = (() => {
+    const words = String(displayName || cleanIdentity || roleLabel || 'U')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    if (words.length >= 2) {
+      return `${words[0][0] || ''}${words[words.length - 1][0] || ''}`.toUpperCase();
+    }
+    return (words[0] || 'U').slice(0, 2).toUpperCase();
+  })();
+
+  const canEnterManagementResolved =
+    typeof canEnterManagement === 'boolean'
+      ? canEnterManagement
+      : roleMode === 'owner' ||
+        (roleMode !== 'kitchen' &&
+          [
+            'view_dashboard',
+            'view_reports',
+            'manage_inventory',
+            'manage_hr',
+            'view_cashbook',
+            'manage_customers',
+            'manage_promotions',
+            'manage_bookings',
+          ].some((k) => hasPermission(roleMode, k, rolePermissions)));
+
   const canGoPos =
     !isPosMode &&
     canAccessNavTab('pos', {
@@ -164,10 +197,16 @@ export default function TopNavBar({
       roleMode,
     });
 
+  const canGoKitchenPortal = Boolean(
+    enableKitchenFlow &&
+      (roleMode === 'owner' || hasPermission(roleMode, 'view_kitchen', rolePermissions)) &&
+      roleMode !== 'staff'
+  );
+
   return (
     <div className="w-full flex-shrink-0 z-40 bg-white">
       <header className="w-full h-12 shrink-0 border-b border-slate-200 bg-white pl-1.5 pr-3 sm:pr-4 flex items-center justify-between gap-3">
-        {/* Left: Flat Burger (aligned with Sidebar icons) + Store Logo + Shop Name + Subtitle */}
+        {/* Left: Desktop [☰ MENU] aligned with Sidebar column + Store Logo + Shop Name + Subtitle */}
         <div className="flex items-center gap-2 min-w-0">
           {!isPosMode && (
             <>
@@ -179,16 +218,23 @@ export default function TopNavBar({
               >
                 <Menu className="w-4 h-4" />
               </button>
-              <button
-                type="button"
-                onClick={() => onToggleSidebar?.()}
-                aria-label={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
-                aria-expanded={!sidebarCollapsed}
-                title={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
-                className="hidden lg:inline-flex w-8 h-8 rounded-md border-0 bg-transparent hover:bg-slate-100 text-slate-700 items-center justify-center shrink-0 transition"
+              <div
+                className={`hidden lg:flex items-center shrink-0 transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                  sidebarCollapsed ? 'w-auto pr-1' : 'w-[210px]'
+                }`}
               >
-                <Menu className="w-4 h-4" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onToggleSidebar?.()}
+                  aria-label={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
+                  aria-expanded={!sidebarCollapsed}
+                  title={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
+                  className="h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-slate-100 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition"
+                >
+                  <Menu className="w-4 h-4 shrink-0" />
+                  <span>MENU</span>
+                </button>
+              </div>
             </>
           )}
 
@@ -431,7 +477,12 @@ export default function TopNavBar({
                     className="w-8 h-8 rounded-full object-cover shrink-0"
                   />
                 ) : (
-                  <User className="w-4 h-4 text-slate-600 sm:hidden shrink-0" />
+                  <div
+                    aria-hidden="true"
+                    className="w-8 h-8 rounded-full bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold text-xs flex items-center justify-center shrink-0"
+                  >
+                    {avatarInitials}
+                  </div>
                 )}
                 <div className="hidden sm:block min-w-0 max-w-[160px] lg:max-w-[250px]">
                   <div className="text-xs font-medium text-slate-900 truncate leading-tight">
@@ -444,24 +495,38 @@ export default function TopNavBar({
                   )}
                 </div>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-all duration-150 ${
-                    profileOpen ? 'rotate-180 opacity-100' : 'opacity-0 group-hover:opacity-100'
+                  className={`hidden sm:block w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform duration-150 ${
+                    profileOpen ? 'rotate-180' : ''
                   }`}
                 />
               </button>
 
               {profileOpen && (
                 <div className="absolute right-0 top-11 z-50 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5 animate-popover-in">
-                  <div className="px-2 py-1.5 space-y-1">
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900 truncate">
-                        {displayName}
-                      </div>
-                      {cleanIdentity && (
-                        <div className="text-[11px] font-light text-slate-900 font-mono truncate">
-                          {cleanIdentity}
+                  <div className="px-2 py-1.5 space-y-1.5">
+                    <div className="flex items-center gap-2.5">
+                      {user?.photoURL && !avatarError ? (
+                        <img
+                          src={user.photoURL}
+                          alt={displayName}
+                          referrerPolicy="no-referrer"
+                          className="w-8 h-8 rounded-full object-cover shrink-0"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold text-xs flex items-center justify-center shrink-0">
+                          {avatarInitials}
                         </div>
                       )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold text-slate-900 truncate">
+                          {displayName}
+                        </div>
+                        {cleanIdentity && (
+                          <div className="text-[11px] font-light text-slate-900 font-mono truncate">
+                            {cleanIdentity}
+                          </div>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <span className="text-[11px] font-semibold text-slate-900 truncate">
@@ -476,6 +541,88 @@ export default function TopNavBar({
                       </span>
                     </div>
                   </div>
+
+                  {(canEnterManagementResolved || roleMode !== 'kitchen' || canGoKitchenPortal) && (
+                    <div className="border-t border-slate-100 pt-1 space-y-0.5">
+                      <div className="px-2 py-0.5 text-[11px] font-light text-slate-900">
+                        Chuyển cổng làm việc
+                      </div>
+                      {canEnterManagementResolved && (
+                        <button
+                          type="button"
+                          onClick={() => handleNavigate('dashboard')}
+                          className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-left transition ${
+                            !isPosMode && tab !== 'kitchen'
+                              ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">Cổng Quản lý</span>
+                          </span>
+                          {!isPosMode && tab !== 'kitchen' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                              Đang mở
+                            </span>
+                          )}
+                        </button>
+                      )}
+                      {roleMode !== 'kitchen' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProfileOpen(false);
+                            if (onGoPos) onGoPos();
+                            else handleNavigate('pos');
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-left transition ${
+                            isPosMode
+                              ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            <Monitor className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">Cổng POS Bán hàng</span>
+                          </span>
+                          {isPosMode && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                              Đang mở
+                            </span>
+                          )}
+                        </button>
+                      )}
+                      {canGoKitchenPortal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProfileOpen(false);
+                            if (onGoKitchen) onGoKitchen();
+                            else handleNavigate('kitchen');
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-left transition ${
+                            tab === 'kitchen'
+                              ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            <ChefHat className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">Cổng Bếp / Bar</span>
+                          </span>
+                          {tab === 'kitchen' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                              Đang mở
+                            </span>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div className="border-t border-slate-100 pt-1 space-y-0.5">
                     <button

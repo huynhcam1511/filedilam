@@ -2759,6 +2759,122 @@ class TestSupportRequestAndWeeklyFeedback(unittest.TestCase):
         self.assertIn("SATISFIED", subj)
         self.assertIn("Dễ sử dụng, Tốc độ nhanh", plain)
 
+    def test_fair_use_14_day_trial_parity_limits_and_staff_account_quota(self):
+        now = datetime(2026, 12, 31, 12, 0, 0, tzinfo=timezone.utc)
+        day3_created = (now - timedelta(days=2)).isoformat()
+        day15_created = (now - timedelta(days=14)).isoformat()
+
+        db = MockFirestoreDB({
+            "webapp_workspaces": {
+                "ws_trial_active": {
+                    "ownerUid": "uid_trial_active",
+                    "industry": "retail_fnb",
+                    "createdAt": day3_created,
+                },
+                "ws_trial_expired": {
+                    "ownerUid": "uid_trial_expired",
+                    "industry": "retail_fnb",
+                    "createdAt": day15_created,
+                },
+                "ws_prior_paid": {
+                    "ownerUid": "uid_prior_paid",
+                    "industry": "retail_fnb",
+                    "createdAt": day3_created,
+                },
+            },
+            "webapp_entitlements": {
+                "uid_prior_paid": {
+                    "apps": {
+                        "pos": {
+                            "tier": "pro",
+                            "expiresAt": (now - timedelta(days=1)).isoformat(),
+                            "trialStartedAt": day3_created,
+                        }
+                    },
+                    "paymentHistory": [{"orderId": "DH-1", "tier": "pro"}],
+                },
+            },
+        })
+
+        # 1) webapp_plans._resolve_owner_pos_limits unlocks Fair Use during Days 1-14
+        trial_limits = webapp_plans._resolve_owner_pos_limits(db, "uid_trial_active", now=now)
+        self.assertEqual(trial_limits["tier"], "free")
+        self.assertTrue(trial_limits["isTrialActive"])
+        self.assertEqual(trial_limits["trialPhase"], "trial_early")
+        self.assertEqual(trial_limits["maxStaff"], 4)
+        self.assertEqual(trial_limits["maxManagers"], 1)
+        self.assertEqual(trial_limits["maxProducts"], 2000)
+        self.assertEqual(trial_limits["monthlyOrders"], 5000)
+        self.assertEqual(trial_limits["monthlyProActions"], 200)
+        self.assertTrue(trial_limits["codReconcile"])
+        self.assertTrue(trial_limits["customRoles"])
+        self.assertEqual(trial_limits["maxBranches"], 1)
+        self.assertEqual(trial_limits["maxWarehouses"], 1)
+        self.assertEqual(trial_limits["maxOwnerDevices"], 3)
+        self.assertEqual(trial_limits["maxStaffDevices"], 1)
+        self.assertFalse(trial_limits["gpsLock"])
+        self.assertFalse(trial_limits["auditLog"])
+
+        # 2) Day 15+ reverts to standard free (1 staff, 0 managers, 200 products)
+        expired_trial_limits = webapp_plans._resolve_owner_pos_limits(db, "uid_trial_expired", now=now)
+        self.assertEqual(expired_trial_limits["tier"], "free")
+        self.assertFalse(expired_trial_limits["isTrialActive"])
+        self.assertEqual(expired_trial_limits["maxStaff"], 1)
+        self.assertEqual(expired_trial_limits["maxManagers"], 0)
+        self.assertEqual(expired_trial_limits["maxProducts"], 200)
+
+        # 3) Prior paid expired account NEVER gets Fair Use trial again
+        prior_paid_limits = webapp_plans._resolve_owner_pos_limits(db, "uid_prior_paid", now=now)
+        self.assertEqual(prior_paid_limits["tier"], "free")
+        self.assertFalse(prior_paid_limits["isTrialActive"])
+        self.assertEqual(prior_paid_limits["maxStaff"], 1)
+        self.assertEqual(prior_paid_limits["maxManagers"], 0)
+
+        # 4) main._resolve_owner_pos_limits + /api/webapp/staff-account parity
+        main_mod = _import_main_with_stubs(db)
+        main_trial = main_mod._resolve_owner_pos_limits(db, "uid_trial_active", now=now)
+        self.assertEqual(main_trial["maxStaff"], 4)
+        self.assertEqual(main_trial["maxManagers"], 1)
+
+        # Live workspace created 2 days ago via /api/webapp/staff-account allows manager creation (maxManagers=1, maxStaff=4)
+        db.collection("webapp_workspaces").document("ws_live_trial").set({
+            "ownerUid": "uid_test_owner",
+            "industry": "retail_fnb",
+            "createdAt": (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(),
+            "staffUids": [],
+            "staffEmails": [],
+            "staffRoles": {},
+        })
+        res_mgr = main_mod.api(_FakeHttpReq(
+            path="/api/webapp/staff-account",
+            method="POST",
+            body={
+                "wsId": "ws_live_trial",
+                "staffId": "EMP-TRIAL-MGR",
+                "name": "Quản lý Thử nghiệm",
+                "phone": "0901112233",
+                "accessRole": "manager",
+                "password": "pass1234",
+            },
+        ))
+        self.assertEqual(res_mgr.status, 200)
+
+        # 2nd manager on Day 2 Fair Use trial is blocked (maxManagers=1)
+        res_mgr2 = main_mod.api(_FakeHttpReq(
+            path="/api/webapp/staff-account",
+            method="POST",
+            body={
+                "wsId": "ws_live_trial",
+                "staffId": "EMP-TRIAL-MGR2",
+                "name": "Quản lý 2",
+                "phone": "0901112244",
+                "accessRole": "manager",
+                "password": "pass1234",
+            },
+        ))
+        self.assertEqual(res_mgr2.status, 403)
+        self.assertEqual(json.loads(res_mgr2.get_data())["error"], "QUOTA_EXCEEDED_MANAGERS")
+
 
 if __name__ == "__main__":
     unittest.main()
