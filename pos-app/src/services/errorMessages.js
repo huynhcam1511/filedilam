@@ -254,4 +254,67 @@ export function translateAppError(err, fallback = DEFAULT_FALLBACK_MESSAGE) {
   return safeFallback;
 }
 
+export function extractTechnicalErrorDetails(err) {
+  if (err == null || err === '') {
+    return { rawMessage: '', code: '', status: null, stack: '' };
+  }
+
+  if (typeof err === 'string') {
+    return {
+      rawMessage: err.trim().slice(0, 1000),
+      code: '',
+      status: null,
+      stack: '',
+    };
+  }
+
+  if (typeof err === 'object') {
+    const rawCode = String(
+      err.code ||
+        (typeof err.error === 'string' ? err.error : '') ||
+        (err.data && typeof err.data === 'object' && typeof err.data.error === 'string'
+          ? err.data.error
+          : '') ||
+        ''
+    ).trim();
+
+    const rawStatusNum = Number(err.status ?? err.statusCode ?? NaN);
+    const status =
+      Number.isFinite(rawStatusNum) && rawStatusNum >= 100 && rawStatusNum <= 599
+        ? Math.floor(rawStatusNum)
+        : null;
+
+    const candidateMessages = [
+      err.rawMessage,
+      err.message,
+      err.statusText,
+      typeof err.details === 'string' ? err.details : '',
+      err.data && typeof err.data === 'object' && typeof err.data.message === 'string'
+        ? err.data.message
+        : '',
+      typeof err.error === 'string' ? err.error : '',
+      rawCode,
+      status ? `HTTP_${status}` : '',
+    ];
+
+    const firstMsg = candidateMessages.find(
+      (item) => typeof item === 'string' && item.trim().length > 0
+    );
+
+    return {
+      rawMessage: String(firstMsg || '').trim().slice(0, 1000),
+      code: rawCode.slice(0, 100),
+      status,
+      stack: typeof err.stack === 'string' ? err.stack : '',
+    };
+  }
+
+  return {
+    rawMessage: String(err).trim().slice(0, 1000),
+    code: '',
+    status: null,
+    stack: '',
+  };
+}
+
 export default translateAppError;

@@ -25,6 +25,7 @@ import {
   canCreateOrder,
   computeStockDeductions,
   computeStockCancelReversal,
+  formatUserIdentity,
   slugifyShopName,
 } from './quota';
 import {
@@ -48,6 +49,13 @@ import {
 import { LAST_WS_STORAGE_KEY, loadShopBrand } from './shopTheme';
 import { isDemoRecord, isDemoRecordId, isSoftDeletedRecord } from './setupProgress';
 import { isCleanVietnameseMessage, translateAppError } from './errorMessages';
+import {
+  captureSessionError,
+  computeErrorFingerprint,
+  getLatestSessionError,
+  sanitizeScreenshotDataUrl,
+  withActionTimeout,
+} from './errorTelemetry';
 import { applySessionCheckoutToPackages, recordSessionCheckIn } from './sessionPackages';
 import {
   addOrMergeLot,
@@ -1623,7 +1631,9 @@ export async function checkoutOrderTransaction({
     sessionPackageSummary: [],
   };
 
-  await runTransaction(db, async (tx) => {
+  try {
+    await withActionTimeout(
+      runTransaction(db, async (tx) => {
     const usageSnap = await tx.get(usageRef);
     const currentWeekKey = getWeekKey();
     const uData = usageSnap.exists() ? usageSnap.data() : {};
@@ -2225,7 +2235,23 @@ export async function checkoutOrderTransaction({
         updatedAt: serverTimestamp(),
       });
     }
-  });
+      }),
+      { timeoutMs: 20000, action: 'checkout_order', tab: 'pos' }
+    );
+  } catch (err) {
+    if (!err?.isTimeout && !err?.errorRecord && err?.message !== 'QUOTA_EXCEEDED_ORDERS') {
+      const rec = captureSessionError({
+        category: 'firestore',
+        error: err,
+        action: 'checkout_order',
+        tab: 'pos',
+      });
+      try {
+        if (err && typeof err === 'object') err.errorRecord = rec;
+      } catch {}
+    }
+    throw err;
+  }
 
   await markActivatedTelemetry(user.uid);
   onResult?.(txOutcome);
@@ -2237,7 +2263,9 @@ export async function incrementProActionUsage(user) {
   const monthKey = getMonthKey();
   const usageId = `${user.uid}_${APP_ID}_${monthKey}`;
   const usageRef = doc(db, 'webapp_usage', usageId);
-  await runTransaction(db, async (tx) => {
+  try {
+    await withActionTimeout(
+      runTransaction(db, async (tx) => {
     const usageSnap = await tx.get(usageRef);
     if (usageSnap.exists()) {
       const cur = usageSnap.data() || {};
@@ -2255,7 +2283,22 @@ export async function incrementProActionUsage(user) {
         updatedAt: serverTimestamp(),
       });
     }
-  });
+      }),
+      { timeoutMs: 15000, action: 'increment_pro_action' }
+    );
+  } catch (err) {
+    if (!err?.isTimeout && !err?.errorRecord) {
+      const rec = captureSessionError({
+        category: 'firestore',
+        error: err,
+        action: 'increment_pro_action',
+      });
+      try {
+        if (err && typeof err === 'object') err.errorRecord = rec;
+      } catch {}
+    }
+    throw err;
+  }
   return { ok: true };
 }
 
@@ -2277,7 +2320,9 @@ export async function createStockInTransaction({
     ? doc(db, 'webapp_workspaces', wsId, 'partners', record.supplierId)
     : null;
 
-  await runTransaction(db, async (tx) => {
+  try {
+    await withActionTimeout(
+      runTransaction(db, async (tx) => {
     const targetSnap = await tx.get(targetProdRef);
     const matSnaps = [];
     for (const r of recipeDeductions || []) {
@@ -2499,7 +2544,23 @@ export async function createStockInTransaction({
         updatedAt: serverTimestamp(),
       });
     }
-  });
+      }),
+      { timeoutMs: 20000, action: 'create_stock_in', tab: 'stock_in' }
+    );
+  } catch (err) {
+    if (!err?.isTimeout && !err?.errorRecord && err?.message !== 'INSUFFICIENT_MATERIAL_STOCK') {
+      const rec = captureSessionError({
+        category: 'firestore',
+        error: err,
+        action: 'create_stock_in',
+        tab: 'stock_in',
+      });
+      try {
+        if (err && typeof err === 'object') err.errorRecord = rec;
+      } catch {}
+    }
+    throw err;
+  }
 }
 
 export { computeStockCancelReversal };
@@ -3383,7 +3444,24 @@ export async function saveWorkspaceSubdoc(wsId, subcol, record = {}, { isDemoMod
   if (!cleanRecord.createdAt && !isUpdate) {
     payload.createdAt = serverTimestamp();
   }
-  await setDoc(ref, payload, { merge: true });
+  try {
+    await withActionTimeout(
+      setDoc(ref, payload, { merge: true }),
+      { timeoutMs: 20000, action: `save_${subcol}` }
+    );
+  } catch (err) {
+    if (!err?.isTimeout && !err?.errorRecord) {
+      const rec = captureSessionError({
+        category: 'firestore',
+        error: err,
+        action: `save_${subcol}`,
+      });
+      try {
+        if (err && typeof err === 'object') err.errorRecord = rec;
+      } catch {}
+    }
+    throw err;
+  }
   return cleanRecord;
 }
 
@@ -3401,16 +3479,33 @@ export async function deleteWorkspaceSubdoc(wsId, subcol, docId, { isDemoMode = 
   }
 
   const ref = doc(db, 'webapp_workspaces', wsId, subcol, docId);
-  await setDoc(
-    ref,
-    {
-      active: false,
-      status: 'cancelled',
-      deletedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true }
-  );
+  try {
+    await withActionTimeout(
+      setDoc(
+        ref,
+        {
+          active: false,
+          status: 'cancelled',
+          deletedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ),
+      { timeoutMs: 20000, action: `delete_${subcol}` }
+    );
+  } catch (err) {
+    if (!err?.isTimeout && !err?.errorRecord) {
+      const rec = captureSessionError({
+        category: 'firestore',
+        error: err,
+        action: `delete_${subcol}`,
+      });
+      try {
+        if (err && typeof err === 'object') err.errorRecord = rec;
+      } catch {}
+    }
+    throw err;
+  }
 }
 
 export async function createBookingWithDepositTransaction({ user, wsId, booking = {}, isDemoMode = false }) {
@@ -3469,26 +3564,44 @@ export async function createBookingWithDepositTransaction({ user, wsId, booking 
   }
 
   const bookingRef = doc(db, 'webapp_workspaces', wsId, 'bookings', bookingId);
-  await runTransaction(db, async (tx) => {
-    const bSnap = await tx.get(bookingRef);
-    tx.set(
-      bookingRef,
-      {
-        ...savedBooking,
-        updatedAt: serverTimestamp(),
-        ...(!bSnap.exists() ? { createdAt: serverTimestamp() } : {}),
-      },
-      { merge: true }
+  try {
+    await withActionTimeout(
+      runTransaction(db, async (tx) => {
+        const bSnap = await tx.get(bookingRef);
+        tx.set(
+          bookingRef,
+          {
+            ...savedBooking,
+            updatedAt: serverTimestamp(),
+            ...(!bSnap.exists() ? { createdAt: serverTimestamp() } : {}),
+          },
+          { merge: true }
+        );
+        if (depositTxn) {
+          const txnRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', depositTxn.id);
+          tx.set(txnRef, {
+            ...depositTxn,
+            staffId: booking?.staffId || user.uid,
+            createdAt: serverTimestamp(),
+          });
+        }
+      }),
+      { timeoutMs: 20000, action: 'create_booking', tab: 'bookings' }
     );
-    if (depositTxn) {
-      const txnRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', depositTxn.id);
-      tx.set(txnRef, {
-        ...depositTxn,
-        staffId: booking?.staffId || user.uid,
-        createdAt: serverTimestamp(),
+  } catch (err) {
+    if (!err?.isTimeout && !err?.errorRecord) {
+      const rec = captureSessionError({
+        category: 'firestore',
+        error: err,
+        action: 'create_booking',
+        tab: 'bookings',
       });
+      try {
+        if (err && typeof err === 'object') err.errorRecord = rec;
+      } catch {}
     }
-  });
+    throw err;
+  }
 
   return { booking: savedBooking, depositTxn };
 }
@@ -3537,7 +3650,7 @@ export function playPosSuccessChime() {
   }
 }
 
-async function callCarrierApi(user, path, { method = 'GET', body, carrierLabel = 'Viettel Post' } = {}) {
+async function callCarrierApi(user, path, { method = 'GET', body, carrierLabel = 'Viettel Post', timeoutMs = 20000 } = {}) {
   if (!user || typeof user.getIdToken !== 'function') {
     throw new Error(`Vui lòng đăng nhập lại để sử dụng kết nối ${carrierLabel}.`);
   }
@@ -3545,28 +3658,72 @@ async function callCarrierApi(user, path, { method = 'GET', body, carrierLabel =
   const headers = {
     Authorization: `Bearer ${token}`,
   };
-  const fetchOpts = { method, headers };
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), Math.max(1000, Number(timeoutMs) || 20000)) : null;
+  const fetchOpts = { method, headers, ...(controller ? { signal: controller.signal } : {}) };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     fetchOpts.body = JSON.stringify(body);
   }
-  const resp = await fetch(`/api${path}`, fetchOpts);
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok || data?.ok === false) {
-    const rawMsg = data?.message || data?.error || `HTTP_${resp.status}`;
-    const friendlyMsg = /another machine/i.test(String(rawMsg))
-      ? 'Viettel Post báo tài khoản này đang đăng nhập ở máy hoặc trình duyệt khác nên Token vừa bị thu hồi. Hãy dùng tab Đăng nhập lấy Token 1 năm hoặc lấy lại Token mới trên viettelpost.vn.'
-      : isCleanVietnameseMessage(data?.message)
-      ? String(data.message).trim()
-      : translateAppError({ message: rawMsg, status: resp.status, code: data?.error || '' });
-    const err = new Error(friendlyMsg);
-    err.status = resp.status;
-    err.code = data?.error || '';
-    err.rawMessage = rawMsg;
-    err.data = data;
+  const actionName = `${String(method || 'GET').toUpperCase()} /api${path}`;
+  try {
+    const resp = await fetch(`/api${path}`, fetchOpts);
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data?.ok === false) {
+      const rawMsg = data?.message || data?.error || `HTTP_${resp.status}`;
+      const friendlyMsg = /another machine/i.test(String(rawMsg))
+        ? 'Viettel Post báo tài khoản này đang đăng nhập ở máy hoặc trình duyệt khác nên Token vừa bị thu hồi. Hãy dùng tab Đăng nhập lấy Token 1 năm hoặc lấy lại Token mới trên viettelpost.vn.'
+        : isCleanVietnameseMessage(data?.message)
+        ? String(data.message).trim()
+        : translateAppError({ message: rawMsg, status: resp.status, code: data?.error || '' });
+      const err = new Error(friendlyMsg);
+      err.status = resp.status;
+      err.code = data?.error || '';
+      err.rawMessage = rawMsg;
+      err.data = data;
+      err.errorRecord = captureSessionError({
+        category: 'http_api',
+        httpStatus: resp.status,
+        error: err,
+        rawError: rawMsg,
+        friendlyError: friendlyMsg,
+        action: actionName,
+      });
+      throw err;
+    }
+    return data;
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      const timeoutErr = new Error(translateAppError('DEADLINE_EXCEEDED'));
+      timeoutErr.code = 'deadline-exceeded';
+      timeoutErr.isTimeout = true;
+      timeoutErr.rawMessage = `DEADLINE_EXCEEDED: ${actionName}`;
+      timeoutErr.errorRecord =
+        err.errorRecord ||
+        captureSessionError({
+          category: 'timeout',
+          error: timeoutErr,
+          rawError: timeoutErr.rawMessage,
+          friendlyError: timeoutErr.message,
+          action: actionName,
+        });
+      throw timeoutErr;
+    }
+    if (!err?.errorRecord) {
+      const rec = captureSessionError({
+        category: 'http_api',
+        httpStatus: err?.status || null,
+        error: err,
+        action: actionName,
+      });
+      try {
+        if (err && typeof err === 'object') err.errorRecord = rec;
+      } catch {}
+    }
     throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  return data;
 }
 
 export async function getVtpConfig(user, wsId) {
@@ -5604,4 +5761,412 @@ export async function createTripManifestTransaction({
     txnEntry,
     logEntry,
   };
+}
+
+// =========================================================================
+// Unified TCK-XXXXXX Support & Auto Error Ticket Helpers (XV.1 - XV.3)
+// =========================================================================
+
+const SUPPORT_TICKET_CATEGORY_LABELS = {
+  bug_save_load: 'Lỗi không lưu / treo tải',
+  bug_data_sync: 'Lệch số / lệch kho',
+  bug_shipping: 'Lỗi kết nối ĐVVC',
+  feature_feedback: 'Đánh giá tuần & Góp ý cải tiến',
+};
+
+const VALID_TICKET_SOURCES = new Set([
+  'one_tap_error',
+  'error_boundary',
+  'pos_drawer',
+  'chat_center',
+]);
+
+export async function createSupportErrorTicket({
+  user,
+  wsId = '',
+  workspace = null,
+  shopBrand = null,
+  preset = null,
+  roleMode = 'owner',
+  ticketCategory = 'bug_save_load',
+  subject = '',
+  description = '',
+  errorRecord = null,
+  screenshotDataUrl = '',
+  source = 'one_tap_error',
+  attachLatestError = true,
+} = {}) {
+  if (!user?.uid) {
+    throw new Error('AUTH_REQUIRED');
+  }
+
+  const effectiveErr =
+    errorRecord && typeof errorRecord === 'object'
+      ? errorRecord
+      : attachLatestError
+      ? getLatestSessionError()
+      : null;
+
+  const nowMs = Date.now();
+  const ticketId = `TCK-${String(Math.floor(100000 + Math.random() * 900000))}`;
+  const msgId = `MSG-${String(nowMs).slice(-6)}`;
+  const cleanCategory = SUPPORT_TICKET_CATEGORY_LABELS[ticketCategory]
+    ? ticketCategory
+    : 'bug_save_load';
+  const catLabel = SUPPORT_TICKET_CATEGORY_LABELS[cleanCategory];
+  const cleanSource = VALID_TICKET_SOURCES.has(source) ? source : 'one_tap_error';
+  const safeRoleMode = ['owner', 'manager', 'staff', 'guest'].includes(roleMode)
+    ? roleMode
+    : 'owner';
+
+  const resolvedWsId = String(wsId || effectiveErr?.wsId || '').trim().slice(0, 128);
+  const shopCodeVal = String(workspace?.shopCode || effectiveErr?.shopCode || '')
+    .trim()
+    .slice(0, 32);
+  const shopNameVal = String(
+    shopBrand?.shopName || workspace?.shopName || effectiveErr?.shopName || ''
+  )
+    .trim()
+    .slice(0, 200);
+  const contactPhoneVal = String(
+    workspace?.phone || shopBrand?.phone || effectiveErr?.customerPhone || ''
+  )
+    .trim()
+    .slice(0, 40);
+  const contactEmailVal = String(
+    formatUserIdentity(user?.email) || effectiveErr?.customerEmail || ''
+  )
+    .trim()
+    .slice(0, 150);
+  const senderName =
+    String(formatUserIdentity(user?.displayName || user?.email) || 'Chủ cửa hàng')
+      .trim()
+      .slice(0, 120) || 'Chủ cửa hàng';
+  const currentHost =
+    typeof window !== 'undefined' && window.location
+      ? String(window.location.host || '').slice(0, 120)
+      : String(effectiveErr?.currentHost || '').slice(0, 120);
+  const resolvedAppVersion = String(effectiveErr?.appVersion || CORE_VERSION || 'v2.1.0').slice(
+    0,
+    32
+  );
+
+  const hasErrContent = Boolean(
+    effectiveErr &&
+      (effectiveErr.rawError ||
+        effectiveErr.friendlyError ||
+        effectiveErr.action ||
+        effectiveErr.tab)
+  );
+  const parsedHttpStatus = Number(effectiveErr?.httpStatus);
+  const validHttpStatus =
+    Number.isInteger(parsedHttpStatus) && parsedHttpStatus >= 100 && parsedHttpStatus <= 599
+      ? Math.floor(parsedHttpStatus)
+      : null;
+
+  const errorContext = hasErrContent
+    ? {
+        rawError: String(effectiveErr.rawError || effectiveErr.friendlyError || '')
+          .trim()
+          .slice(0, 1000),
+        friendlyError: String(effectiveErr.friendlyError || '').trim().slice(0, 300),
+        stack: String(effectiveErr.stack || '').trim().slice(0, 800),
+        tab: String(effectiveErr.tab || '').trim().slice(0, 64),
+        action: String(effectiveErr.action || '').trim().slice(0, 100),
+        httpStatus: validHttpStatus,
+        timestampMs:
+          Number.isFinite(Number(effectiveErr.timestampMs)) && Number(effectiveErr.timestampMs) > 0
+            ? Math.floor(Number(effectiveErr.timestampMs))
+            : nowMs,
+      }
+    : null;
+
+  const fingerprint = String(
+    effectiveErr?.fingerprint ||
+      (errorContext
+        ? computeErrorFingerprint({
+            category: effectiveErr?.category || 'runtime',
+            action: errorContext.action,
+            tab: errorContext.tab,
+            httpStatus: errorContext.httpStatus,
+            rawError: errorContext.rawError,
+          })
+        : '')
+  )
+    .trim()
+    .slice(0, 128);
+
+  const cleanScreenshot = sanitizeScreenshotDataUrl(
+    screenshotDataUrl || effectiveErr?.screenshotDataUrl || '',
+    250000
+  );
+
+  const rawSubjectText = String(subject || '')
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
+  const rawDescText = String(description || '').trim();
+  const autoIssueTitle =
+    rawSubjectText ||
+    (errorContext
+      ? errorContext.friendlyError || errorContext.rawError || 'Sự cố kỹ thuật'
+      : rawDescText || 'Yêu cầu hỗ trợ kỹ thuật');
+  const encodedSubject = (
+    autoIssueTitle.startsWith('[') ? autoIssueTitle : `[${catLabel}] ${autoIssueTitle}`
+  )
+    .replace(/[\r\n]+/g, ' ')
+    .slice(0, 240);
+
+  const contextLines = [
+    rawDescText || (errorContext ? errorContext.friendlyError || errorContext.rawError : autoIssueTitle),
+    `[Ngữ cảnh: ${shopNameVal || 'Cửa hàng'}${shopCodeVal ? ` (${shopCodeVal})` : ''} • Ngành: ${preset?.name || workspace?.industry || 'core'} • Vai trò: ${safeRoleMode} • Phiên bản: ${resolvedAppVersion}${currentHost ? ` • Nguồn: ${currentHost}` : ''}]`,
+  ];
+  const fullMessageText = contextLines.filter(Boolean).join('\n\n').slice(0, 2000);
+
+  // Primary path: POST /api/webapp/support-tickets (persists + sends Admin alert email)
+  if (typeof user.getIdToken === 'function' && typeof fetch === 'function') {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+    try {
+      const token = await user.getIdToken();
+      const apiBody = {
+        ticketId,
+        wsId: resolvedWsId,
+        shopCode: shopCodeVal,
+        shopName: shopNameVal,
+        contactPhone: contactPhoneVal,
+        contactEmail: contactEmailVal,
+        roleMode: safeRoleMode,
+        appVersion: resolvedAppVersion,
+        currentHost,
+        ticketCategory: cleanCategory,
+        subject: encodedSubject,
+        description: fullMessageText,
+        source: cleanSource,
+        ...(fingerprint ? { fingerprint } : {}),
+        ...(errorContext ? { errorContext } : {}),
+        ...(cleanScreenshot ? { screenshotDataUrl: cleanScreenshot } : {}),
+      };
+      const resp = await fetch('/api/webapp/support-tickets', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(apiBody),
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data?.ok !== false) {
+        return {
+          ok: true,
+          ticketId: data?.ticketId || ticketId,
+          ticket: data?.ticket || null,
+          emailSent: Boolean(data?.emailSent),
+          emailSuppressed: Boolean(data?.emailSuppressed),
+          via: 'api',
+        };
+      }
+      if (resp.status === 401) {
+        throw new Error('AUTH_REQUIRED');
+      }
+      if (resp.status === 400) {
+        const apiErr = new Error(data?.message || data?.error || 'HTTP_400');
+        apiErr.status = 400;
+        apiErr.code = data?.error || '';
+        throw apiErr;
+      }
+      // 404/405/5xx fall through cleanly to Firestore fallback
+    } catch (apiErr) {
+      if (apiErr?.message === 'AUTH_REQUIRED' || apiErr?.status === 400) {
+        throw apiErr;
+      }
+      // Network/local dev without backend rewrite: fallback to Firestore setDoc
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  // Fallback path: Direct Firestore write (with permission-denied stripped retry)
+  const basePayload = {
+    id: ticketId,
+    uid: user.uid,
+    wsId: resolvedWsId,
+    shopCode: shopCodeVal,
+    shopName: shopNameVal,
+    contactPhone: contactPhoneVal,
+    contactEmail: contactEmailVal,
+    roleMode: safeRoleMode,
+    appVersion: resolvedAppVersion,
+    subject: encodedSubject,
+    status: 'Mới tiếp nhận',
+    messages: [
+      {
+        id: msgId,
+        senderRole: 'customer',
+        senderName,
+        text: fullMessageText,
+        createdAtMs: nowMs,
+      },
+    ],
+    lastMessageAtMs: nowMs,
+    lastSenderRole: 'customer',
+    unreadByAdmin: true,
+    unreadByCustomer: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const fullPayload = {
+    ...basePayload,
+    ticketCategory: cleanCategory,
+    ...(currentHost ? { currentHost } : {}),
+    source: cleanSource,
+    ...(fingerprint ? { fingerprint } : {}),
+    ...(errorContext ? { errorContext } : {}),
+    ...(cleanScreenshot ? { screenshotDataUrl: cleanScreenshot } : {}),
+  };
+
+  try {
+    await withActionTimeout(
+      setDoc(doc(db, 'webapp_support_tickets', ticketId), fullPayload),
+      { timeoutMs: 20000, action: 'create_support_ticket', tab: errorContext?.tab || 'support' }
+    );
+  } catch (primaryErr) {
+    const codeStr = String(primaryErr?.code || primaryErr?.message || '').toLowerCase();
+    if (codeStr.includes('permission') || codeStr.includes('insufficient')) {
+      const errSummary = errorContext
+        ? `\n\n[Lỗi kỹ thuật: ${errorContext.tab || 'app'}/${errorContext.action || 'unknown'} • ${errorContext.rawError.slice(0, 240)}]`
+        : '';
+      const strippedText = `${fullMessageText}${errSummary}`.slice(0, 2000);
+      await withActionTimeout(
+        setDoc(doc(db, 'webapp_support_tickets', ticketId), {
+          ...basePayload,
+          subject: encodedSubject.slice(0, 200),
+          messages: [
+            {
+              ...basePayload.messages[0],
+              text: strippedText,
+            },
+          ],
+        }),
+        { timeoutMs: 20000, action: 'create_support_ticket_fallback', tab: errorContext?.tab || 'support' }
+      );
+    } else {
+      throw primaryErr;
+    }
+  }
+
+  return {
+    ok: true,
+    ticketId,
+    ticket: fullPayload,
+    emailSent: false,
+    emailSuppressed: false,
+    via: 'firestore',
+  };
+}
+
+export async function replySupportTicket({
+  ticketId,
+  user,
+  wsId = '',
+  senderName = '',
+  text = '',
+  existingMessages = null,
+  currentStatus = '',
+} = {}) {
+  if (!user?.uid) {
+    throw new Error('AUTH_REQUIRED');
+  }
+  const cleanTicketId = String(ticketId || '').trim();
+  const cleanText = String(text || '').trim().slice(0, 2000);
+  if (!cleanTicketId || !cleanText) {
+    throw new Error('EMPTY_REPLY');
+  }
+
+  const nowMs = Date.now();
+  const cleanSenderName =
+    String(senderName || formatUserIdentity(user?.displayName || user?.email) || 'Chủ cửa hàng')
+      .trim()
+      .slice(0, 120) || 'Chủ cửa hàng';
+
+  const nextMsg = {
+    id: `MSG-${String(nowMs).slice(-6)}`,
+    senderRole: 'customer',
+    senderName: cleanSenderName,
+    text: cleanText,
+    createdAtMs: nowMs,
+  };
+
+  let prevMessages = Array.isArray(existingMessages) ? existingMessages : null;
+  let prevStatus = String(currentStatus || '').trim();
+  const ticketRef = doc(db, 'webapp_support_tickets', cleanTicketId);
+
+  try {
+    if (!prevMessages || !prevStatus) {
+      const snap = await getDoc(ticketRef);
+      if (snap.exists()) {
+        const d = snap.data() || {};
+        if (!prevMessages) prevMessages = Array.isArray(d.messages) ? d.messages : [];
+        if (!prevStatus) prevStatus = String(d.status || 'Mới tiếp nhận');
+      }
+    }
+    const nextStatus =
+      prevStatus === 'Đã hoàn tất' ? 'Mới tiếp nhận' : prevStatus || 'Mới tiếp nhận';
+
+    await setDoc(
+      ticketRef,
+      {
+        messages: [...(prevMessages || []), nextMsg],
+        status: nextStatus,
+        lastMessageAtMs: nowMs,
+        lastSenderRole: 'customer',
+        unreadByAdmin: true,
+        unreadByCustomer: false,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    return {
+      ok: true,
+      ticketId: cleanTicketId,
+      message: nextMsg,
+      status: nextStatus,
+      via: 'firestore',
+    };
+  } catch (err) {
+    const codeStr = String(err?.code || err?.message || '').toLowerCase();
+    if (
+      (codeStr.includes('permission') || codeStr.includes('insufficient')) &&
+      typeof user.getIdToken === 'function' &&
+      typeof fetch === 'function'
+    ) {
+      const token = await user.getIdToken();
+      const resp = await fetch('/api/webapp/support-tickets/reply', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ticketId: cleanTicketId,
+          wsId: String(wsId || '').trim(),
+          senderName: cleanSenderName,
+          text: cleanText,
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data?.ok !== false) {
+        return {
+          ok: true,
+          ticketId: cleanTicketId,
+          message: data?.message || nextMsg,
+          status: data?.status || 'Mới tiếp nhận',
+          via: 'api',
+        };
+      }
+      throw new Error(data?.message || data?.error || `HTTP_${resp.status}`);
+    }
+    throw err;
+  }
 }

@@ -77,6 +77,7 @@ import {
   computeLaundryLineTotal,
   computeRentalAvailability,
   computeUtilityMeterReading,
+  createSupportErrorTicket,
   formatGoldWeightLabel,
   isRentalStudioIndustry,
   normalizeContractMilestones,
@@ -99,6 +100,11 @@ import {
 } from '../services/industryPresets';
 import { getProductVisual, getShopTheme } from '../services/shopTheme';
 import { translateAppError } from '../services/errorMessages';
+import {
+  captureCompressedScreenshot,
+  captureSessionError,
+  getLatestSessionError,
+} from '../services/errorTelemetry';
 import {
   clearPosInvoicesDraft,
   readPosInvoicesDraft,
@@ -123,6 +129,14 @@ import {
 import ReceiptModal from '../components/ReceiptModal';
 import FilterDropdown from '../components/FilterDropdown';
 import SaasSelect from '../components/SaaSSelect';
+import SupportTicketFields from '../components/SupportTicketFields';
+
+const POS_TICKET_CATEGORY_OPTIONS = [
+  { value: 'bug_save_load', label: 'Lỗi không lưu / treo tải' },
+  { value: 'bug_data_sync', label: 'Lệch số / lệch kho' },
+  { value: 'bug_shipping', label: 'Lỗi kết nối ĐVVC' },
+  { value: 'feature_feedback', label: 'Đánh giá tuần & Góp ý cải tiến' },
+];
 
 const MANUAL_DELIVERY_CARRIERS = [
   'Tự giao',
@@ -730,12 +744,31 @@ export default function PosPage({
   const latestScannerContextRef = useRef({});
   const [vietqrPaidNotice, setVietqrPaidNotice] = useState(null);
   const [toast, setToast] = useState('');
+  const [posToastErrorRecord, setPosToastErrorRecord] = useState(null);
+  const [posToastTicketState, setPosToastTicketState] = useState({
+    sending: false,
+    sentTicketId: '',
+    errorMsg: '',
+  });
+  const posToastSendingRef = useRef(false);
   const toastTimerRef = useRef(null);
-  const showPosToast = (message, durationMs = 4000) => {
+
+  const showPosToast = (message, durationMs = 4000, errorRecord = null) => {
     setToast(message);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setPosToastErrorRecord(errorRecord || null);
+    posToastSendingRef.current = false;
+    setPosToastTicketState({ sending: false, sentTicketId: '', errorMsg: '' });
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
     if (message && durationMs > 0) {
-      toastTimerRef.current = setTimeout(() => setToast(''), durationMs);
+      toastTimerRef.current = setTimeout(() => {
+        if (posToastSendingRef.current) return;
+        setToast('');
+        setPosToastErrorRecord(null);
+        setPosToastTicketState({ sending: false, sentTicketId: '', errorMsg: '' });
+      }, durationMs);
     }
   };
   useEffect(() => {
@@ -743,6 +776,203 @@ export default function PosPage({
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  // Internal SideDrawer for POS "Báo lỗi & Góp ý" (no Manager Passcode, zero centered modal)
+  const [feedbackDrawerOpen, setFeedbackDrawerOpen] = useState(false);
+  const [posTicketCategory, setPosTicketCategory] = useState(POS_TICKET_CATEGORY_OPTIONS[0].value);
+  const [posTicketSubject, setPosTicketSubject] = useState('');
+  const [posTicketDetail, setPosTicketDetail] = useState('');
+  const [posTicketAttachError, setPosTicketAttachError] = useState(() => Boolean(getLatestSessionError()));
+  const [posTicketAttachScreenshot, setPosTicketAttachScreenshot] = useState(false);
+  const [posTicketScreenshot, setPosTicketScreenshot] = useState('');
+  const [posTicketCapturing, setPosTicketCapturing] = useState(false);
+  const [posTicketSubmitting, setPosTicketSubmitting] = useState(false);
+  const [posTicketError, setPosTicketError] = useState('');
+  const [posTicketSuccess, setPosTicketSuccess] = useState('');
+
+  const handleOpenPosFeedbackDrawer = async () => {
+    setSupportOpen(false);
+    setPosTicketError('');
+    setPosTicketSuccess('');
+    setPosTicketCapturing(true);
+    let capturedShot = '';
+    try {
+      if (typeof window !== 'undefined') {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      capturedShot = await captureCompressedScreenshot();
+    } catch {
+      capturedShot = '';
+    } finally {
+      setPosTicketCapturing(false);
+    }
+    const latestErr = getLatestSessionError();
+    const resolvedShot = capturedShot || latestErr?.screenshotDataUrl || '';
+    setPosTicketScreenshot(resolvedShot);
+    setPosTicketAttachScreenshot(Boolean(resolvedShot));
+    setPosTicketAttachError(Boolean(latestErr));
+    setFeedbackDrawerOpen(true);
+  };
+
+  const handleSubmitPosFeedback = async (e) => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (posTicketSubmitting) return;
+    const cleanSubject = String(posTicketSubject || '').trim();
+    const cleanDetail = String(posTicketDetail || '').trim();
+    const latestErr = posTicketAttachError ? getLatestSessionError() : null;
+
+    if (!cleanSubject && !cleanDetail && !latestErr) {
+      setPosTicketError('Vui lòng nhập tiêu đề hoặc mô tả chi tiết vấn đề cần gửi.');
+      return;
+    }
+    if (!user?.uid) {
+      setPosTicketError(
+        'Bạn đang dùng chế độ Dùng thử chưa đăng nhập. Vui lòng đăng nhập để gửi báo lỗi hoặc nhắn Zalo 0938.134.576.'
+      );
+      return;
+    }
+
+    setPosTicketSubmitting(true);
+    setPosTicketError('');
+    setPosTicketSuccess('');
+    try {
+      const result = await createSupportErrorTicket({
+        user,
+        wsId: wsId || '',
+        workspace,
+        shopBrand,
+        preset,
+        roleMode,
+        ticketCategory: posTicketCategory,
+        subject: cleanSubject,
+        description: cleanDetail,
+        errorRecord: latestErr,
+        screenshotDataUrl: posTicketAttachScreenshot ? posTicketScreenshot : '',
+        source: 'pos_drawer',
+        attachLatestError: Boolean(latestErr),
+      });
+      if (!result?.ok || !result?.ticketId) {
+        throw new Error('TICKET_CREATE_FAILED');
+      }
+      setPosTicketSubject('');
+      setPosTicketDetail('');
+      setPosTicketScreenshot('');
+      setPosTicketAttachScreenshot(false);
+      setPosTicketSuccess(`Đã gửi báo lỗi (${result.ticketId})`);
+      showPosToast(`Đã gửi báo lỗi (${result.ticketId})`, 4500);
+    } catch (err) {
+      setPosTicketError(
+        `${translateAppError(err, 'Không thể gửi báo lỗi.')} Liên hệ Zalo 0938.134.576.`
+      );
+    } finally {
+      setPosTicketSubmitting(false);
+    }
+  };
+
+  const handleSendPosToastErrorTicket = async () => {
+    if (posToastSendingRef.current || !posToastErrorRecord) return;
+    if (!user?.uid) {
+      setPosToastTicketState({
+        sending: false,
+        sentTicketId: '',
+        errorMsg:
+          'Vui lòng đăng nhập tài khoản để gửi báo lỗi tự động, hoặc nhắn Zalo 0938.134.576.',
+      });
+      return;
+    }
+    posToastSendingRef.current = true;
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setPosToastTicketState({ sending: true, sentTicketId: '', errorMsg: '' });
+    try {
+      const shot =
+        posToastErrorRecord.screenshotDataUrl || (await captureCompressedScreenshot());
+      const res = await createSupportErrorTicket({
+        user,
+        wsId: wsId || '',
+        workspace,
+        shopBrand,
+        preset,
+        roleMode,
+        ticketCategory: 'bug_save_load',
+        errorRecord: posToastErrorRecord,
+        screenshotDataUrl: shot,
+        source: 'one_tap_error',
+        attachLatestError: true,
+      });
+      posToastSendingRef.current = false;
+      if (res?.ok && res?.ticketId) {
+        setPosToastTicketState({
+          sending: false,
+          sentTicketId: res.ticketId,
+          errorMsg: '',
+        });
+      } else {
+        setPosToastTicketState({
+          sending: false,
+          sentTicketId: '',
+          errorMsg: 'Chưa gửi được báo lỗi. Liên hệ Zalo 0938.134.576.',
+        });
+      }
+    } catch (err) {
+      posToastSendingRef.current = false;
+      setPosToastTicketState({
+        sending: false,
+        sentTicketId: '',
+        errorMsg: `${translateAppError(err, 'Chưa gửi được báo lỗi.')} Liên hệ Zalo 0938.134.576.`,
+      });
+    }
+  };
+
+  const renderPosToastBanner = () => {
+    if (!toast) return null;
+    const isErr = Boolean(posToastErrorRecord);
+    return (
+      <div
+        role={isErr ? 'alert' : 'status'}
+        className={`border-l-2 pl-3 py-1 text-[11px] space-y-1.5 ${
+          isErr ? 'border-rose-500 text-rose-700' : 'border-amber-500 text-slate-900'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <span className="font-medium leading-snug">{toast}</span>
+          <button
+            type="button"
+            aria-label="Đóng thông báo"
+            onClick={() => showPosToast('', 0)}
+            className="p-0.5 rounded text-slate-400 hover:text-slate-700 shrink-0"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+        {isErr && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {posToastTicketState.sentTicketId ? (
+              <span className="text-[11px] font-semibold text-slate-900">
+                Đã gửi báo lỗi ({posToastTicketState.sentTicketId})
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={posToastTicketState.sending}
+                onClick={handleSendPosToastErrorTicket}
+                className="h-7 px-2.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold disabled:opacity-50 transition"
+              >
+                {posToastTicketState.sending ? 'Đang gửi báo lỗi...' : 'Gửi báo lỗi cho kỹ thuật'}
+              </button>
+            )}
+            {posToastTicketState.errorMsg && (
+              <span className="text-[11px] font-normal text-rose-600">
+                {posToastTicketState.errorMsg}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
   const [lastOrder, setLastOrder] = useState(null);
   const [lastOrderDocType, setLastOrderDocType] = useState('');
   const [lastOrderAutoPrint, setLastOrderAutoPrint] = useState(false);
@@ -1635,7 +1865,13 @@ export default function PosPage({
         3500
       );
     } catch (err) {
-      showPosToast(translateAppError(err, 'Không thể check-in thẻ hội viên / liệu trình.'), 4000);
+      const rec = captureSessionError({
+        category: err?.isTimeout ? 'timeout' : 'firestore',
+        error: err,
+        action: 'pos_checkin_package',
+        tab: 'pos',
+      });
+      showPosToast(translateAppError(err, 'Không thể check-in thẻ hội viên / liệu trình.'), 6500, rec);
     } finally {
       setCheckInBusyPkgId('');
     }
@@ -2396,10 +2632,15 @@ export default function PosPage({
       }
       setShiftOpenNote('');
       setShiftDrawerOpen(false);
-      setToast(`Đã mở ca ${id} thành công.`);
-      setTimeout(() => setToast(''), 2800);
+      showPosToast(`Đã mở ca ${id} thành công.`, 2800);
     } catch (err) {
-      setToast(`Không thể mở ca: ${translateAppError(err)}`);
+      const rec = captureSessionError({
+        category: err?.isTimeout ? 'timeout' : 'firestore',
+        error: err,
+        action: 'pos_open_shift',
+        tab: 'pos',
+      });
+      showPosToast(`Không thể mở ca: ${translateAppError(err)}`, 6500, rec);
     } finally {
       setShiftBusy(false);
     }
@@ -2437,10 +2678,15 @@ export default function PosPage({
       setShiftCloseNote('');
       setConfirmCloseShiftOpen(false);
       setShiftDrawerOpen(false);
-      setToast(`Đã chốt ca ${activeShift.id} (Lệch két: ${formatVnd(diff)}).`);
-      setTimeout(() => setToast(''), 3200);
+      showPosToast(`Đã chốt ca ${activeShift.id} (Lệch két: ${formatVnd(diff)}).`, 3200);
     } catch (err) {
-      setToast(`Không thể chốt ca: ${translateAppError(err)}`);
+      const rec = captureSessionError({
+        category: err?.isTimeout ? 'timeout' : 'firestore',
+        error: err,
+        action: 'pos_close_shift',
+        tab: 'pos',
+      });
+      showPosToast(`Không thể chốt ca: ${translateAppError(err)}`, 6500, rec);
     } finally {
       setShiftBusy(false);
     }
@@ -2645,8 +2891,7 @@ export default function PosPage({
 
   const handleAddInvoiceTab = () => {
     if (invoices.length >= 10) {
-      setToast('Tối đa 10 hóa đơn giữ song song.');
-      setTimeout(() => setToast(''), 2500);
+      showPosToast('Tối đa 10 hóa đơn giữ song song.', 2500);
       return;
     }
     const seq = invoiceSeqRef.current++;
@@ -3216,31 +3461,34 @@ export default function PosPage({
       const lockDmy = securityConfig?.lockBeforeDate
         ? securityConfig.lockBeforeDate.split('-').reverse().join('/')
         : '';
-      setToast(`Kỳ dữ liệu trước ngày ${lockDmy} đã được khóa sổ kế toán.`);
+      showPosToast(`Kỳ dữ liệu trước ngày ${lockDmy} đã được khóa sổ kế toán.`, 4500);
       return;
     }
     if (utilityMeterEnabled && !utilityMeterComputed.valid) {
-      setToast(utilityMeterComputed.error || 'Chỉ số Điện – Nước mới phải lớn hơn hoặc bằng chỉ số cũ.');
+      showPosToast(
+        utilityMeterComputed.error || 'Chỉ số Điện – Nước mới phải lớn hơn hoặc bằng chỉ số cũ.',
+        4500
+      );
       return;
     }
     const isDelivery = posMode === 'delivery';
     const finalPaymentMethod = isDelivery ? effectiveDeliveryPayMethod : paymentMethod;
 
     if (finalPaymentMethod === 'debt' && !customerName.trim() && !customerPhone.trim()) {
-      setToast('Vui lòng nhập Tên hoặc SĐT khách hàng để lưu sổ Ghi nợ.');
+      showPosToast('Vui lòng nhập Tên hoặc SĐT khách hàng để lưu sổ Ghi nợ.', 4500);
       return;
     }
     const hasSessionCartItem = cart.some(
       (it) => it && (it.isSessionRedeem || resolveProductSessionCount(it) >= 2)
     );
     if (hasSessionCartItem && !customerName.trim() && !customerPhone.trim()) {
-      setToast('Vui lòng chọn hoặc nhập Tên / SĐT khách hàng để lưu Thẻ liệu trình / Gói buổi.');
+      showPosToast('Vui lòng chọn hoặc nhập Tên / SĐT khách hàng để lưu Thẻ liệu trình / Gói buổi.', 4500);
       return;
     }
     if (isDelivery) {
       const phoneDigits = customerPhone.replace(/\D/g, '');
       if (!/^0?\d{9,10}$/.test(phoneDigits)) {
-        setToast('Vui lòng nhập Số điện thoại người nhận hợp lệ (9–11 chữ số) cho đơn giao hàng.');
+        showPosToast('Vui lòng nhập Số điện thoại người nhận hợp lệ (9–11 chữ số) cho đơn giao hàng.', 4500);
         return;
       }
       const hasStructuredAddr = Boolean(
@@ -3252,7 +3500,7 @@ export default function PosPage({
         String(shippingAddress || '').trim() && !String(shippingProvince || '').trim()
       );
       if (!hasStructuredAddr && !hasLegacyAddr) {
-        setToast('Vui lòng chọn Tỉnh/Thành, Phường/Xã và nhập địa chỉ chi tiết cho đơn giao hàng.');
+        showPosToast('Vui lòng chọn Tỉnh/Thành, Phường/Xã và nhập địa chỉ chi tiết cho đơn giao hàng.', 4500);
         return;
       }
     }
@@ -3262,10 +3510,11 @@ export default function PosPage({
     if (!canCreateOrder(ordersCount, limits, weeklyOrdersCount)) {
       if (user?.uid) await trackQuotaHitTelemetry(user.uid);
       const hitWeekly = limits?.weeklyOrders && limits.weeklyOrders !== -1 && weeklyOrdersCount >= limits.weeklyOrders;
-      setToast(
+      showPosToast(
         hitWeekly
           ? `Bạn đã đạt hạn mức ${limits.weeklyOrders} đơn/tuần của gói hiện tại. Vui lòng nâng cấp gói để tiếp tục bán hàng.`
-          : 'Bạn đã dùng hết hạn mức đơn hàng tháng này. Vui lòng nâng cấp gói để tiếp tục bán hàng.'
+          : 'Bạn đã dùng hết hạn mức đơn hàng tháng này. Vui lòng nâng cấp gói để tiếp tục bán hàng.',
+        5000
       );
       return;
     }
@@ -3283,7 +3532,7 @@ export default function PosPage({
 
     savingRef.current = true;
     setSaving(true);
-    setToast('');
+    showPosToast('', 0);
     try {
       const codIso = (() => {
         const s = String(expectedCodDate || '').trim();
@@ -3551,9 +3800,16 @@ export default function PosPage({
               carrierPushError: errMsg,
             }).catch(() => {});
           }
+          const pushErrRec = captureSessionError({
+            category: pushErr?.isTimeout ? 'timeout' : 'http_api',
+            error: pushErr,
+            action: `pos_push_${pushTarget.key || 'carrier'}`,
+            tab: 'pos',
+          });
           showPosToast(
             `Đã lưu đơn ${orderId}, nhưng đẩy ${pushTarget.label} thất bại: ${errMsg}`,
-            8000
+            8000,
+            pushErrRec
           );
         }
       }
@@ -3705,9 +3961,19 @@ export default function PosPage({
     } catch (err) {
       if (err?.message === 'QUOTA_EXCEEDED_ORDERS' || err?.code === 'QUOTA_EXCEEDED_ORDERS') {
         if (user?.uid) await trackQuotaHitTelemetry(user.uid);
-        setToast(translateAppError(err));
+        showPosToast(translateAppError(err), 5000);
       } else {
-        setToast(translateAppError(err, 'Không thể lưu đơn hàng, vui lòng thử lại.'));
+        const rec = captureSessionError({
+          category: err?.isTimeout ? 'timeout' : 'firestore',
+          error: err,
+          action: 'pos_checkout',
+          tab: 'pos',
+        });
+        showPosToast(
+          translateAppError(err, 'Không thể lưu đơn hàng, vui lòng thử lại.'),
+          7000,
+          rec
+        );
       }
     } finally {
       savingRef.current = false;
@@ -3722,7 +3988,7 @@ export default function PosPage({
       const lockDmy = securityConfig?.lockBeforeDate
         ? securityConfig.lockBeforeDate.split('-').reverse().join('/')
         : '';
-      setToast(`Kỳ dữ liệu trước ngày ${lockDmy} đã được khóa sổ kế toán.`);
+      showPosToast(`Kỳ dữ liệu trước ngày ${lockDmy} đã được khóa sổ kế toán.`, 4500);
       return;
     }
     setSaving(true);
@@ -3757,7 +4023,17 @@ export default function PosPage({
       setLastOrderDocType('');
       setLastOrder({ ...pq, id: orderId, paymentMethod: 'vietqr', note: noteText });
     } catch (err) {
-      setToast(translateAppError(err, 'Không thể xác nhận Tạm Thu QR, vui lòng thử lại.'));
+      const rec = captureSessionError({
+        category: err?.isTimeout ? 'timeout' : 'firestore',
+        error: err,
+        action: 'pos_confirm_pending_qr',
+        tab: 'pos',
+      });
+      showPosToast(
+        translateAppError(err, 'Không thể xác nhận Tạm Thu QR, vui lòng thử lại.'),
+        7000,
+        rec
+      );
     } finally {
       setSaving(false);
     }
@@ -4141,7 +4417,13 @@ export default function PosPage({
                                   const dataUrl = await compressSampleImageToDataUrl(f, MAX_SAMPLE_IMAGE_CHARS);
                                   updateItemField(rowKey, { sampleImageUrl: dataUrl });
                                 } catch (err) {
-                                  showPosToast(translateAppError(err, 'Không thể nén ảnh mẫu.'), 3500);
+                                  const rec = captureSessionError({
+                                    category: 'runtime',
+                                    error: err,
+                                    action: 'pos_compress_sample_image',
+                                    tab: 'pos',
+                                  });
+                                  showPosToast(translateAppError(err, 'Không thể nén ảnh mẫu.'), 5500, rec);
                                 }
                               }}
                             />
@@ -4340,7 +4622,13 @@ export default function PosPage({
                               const dataUrl = await compressSampleImageToDataUrl(f, MAX_SAMPLE_IMAGE_CHARS);
                               updateItemField(rowKey, { sampleImageUrl: dataUrl });
                             } catch (err) {
-                              showPosToast(translateAppError(err, 'Không thể nén ảnh mẫu.'), 3500);
+                              const rec = captureSessionError({
+                                category: 'runtime',
+                                error: err,
+                                action: 'pos_compress_sample_image',
+                                tab: 'pos',
+                              });
+                              showPosToast(translateAppError(err, 'Không thể nén ảnh mẫu.'), 5500, rec);
                             }
                           }}
                         />
@@ -5065,7 +5353,13 @@ export default function PosPage({
                     const dataUrl = await compressSampleImageToDataUrl(f, MAX_SAMPLE_IMAGE_CHARS);
                     updateActiveInvoice({ sampleImageUrl: dataUrl, giftCardEnabled: true });
                   } catch (err) {
-                    showPosToast(translateAppError(err, 'Không thể tải ảnh mẫu.'), 3500);
+                    const rec = captureSessionError({
+                      category: 'runtime',
+                      error: err,
+                      action: 'pos_compress_sample_image',
+                      tab: 'pos',
+                    });
+                    showPosToast(translateAppError(err, 'Không thể tải ảnh mẫu.'), 5500, rec);
                   }
                 }}
               />
@@ -5670,19 +5964,14 @@ export default function PosPage({
                   </span>
                   <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)]">Trực tiếp</span>
                 </a>
-                {onOpenFeedback && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSupportOpen(false);
-                      onOpenFeedback();
-                    }}
-                    className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                  >
-                    <MessageSquarePlus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span>Báo lỗi &amp; Góp ý</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handleOpenPosFeedbackDrawer}
+                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
+                >
+                  <MessageSquarePlus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>Báo lỗi &amp; Góp ý</span>
+                </button>
                 <div className="my-1 border-t border-slate-100" />
                 <a
                   href="https://www.ultraviewer.net/vi/download.html"
@@ -6070,11 +6359,7 @@ export default function PosPage({
               </div>
               <div className="p-3.5 border-t border-slate-200 bg-slate-50/60 space-y-2.5 shrink-0">
                 {renderTotalsSummary()}
-                {toast && (
-                  <div className="border-l-2 border-amber-500 pl-3 py-1 text-[11px] text-slate-900">
-                    {toast}
-                  </div>
-                )}
+                {renderPosToastBanner()}
                 <button
                   type="button"
                   disabled={!cart.length || saving}
@@ -6480,11 +6765,7 @@ export default function PosPage({
                   {/* Step 1: Bottom Freeze ONLY 3-line Totals + Proceed CTA */}
                   <div className="border-t border-slate-200 p-3 space-y-2.5 bg-slate-50/40 shrink-0">
                     {renderTotalsSummary()}
-                    {toast && (
-                      <div className="border-l-2 border-amber-500 pl-3 py-1 text-[11px] text-slate-900">
-                        {toast}
-                      </div>
-                    )}
+                    {renderPosToastBanner()}
                     <button
                       type="button"
                       disabled={!cart.length || saving}
@@ -6543,11 +6824,7 @@ export default function PosPage({
                         </div>
                       )}
                     </div>
-                    {toast && (
-                      <div className="border-l-2 border-amber-500 pl-3 py-1 text-[11px] text-slate-900">
-                        {toast}
-                      </div>
-                    )}
+                    {renderPosToastBanner()}
                     <button
                       type="button"
                       disabled={!cart.length || saving}
@@ -6804,11 +7081,7 @@ export default function PosPage({
               </div>
 
               <div className="p-3.5 border-t border-slate-200 bg-slate-50/60 space-y-2 shrink-0">
-                {toast && (
-                  <div className="border-l-2 border-amber-500 pl-3 py-1 text-[11px] text-slate-900">
-                    {toast}
-                  </div>
-                )}
+                {renderPosToastBanner()}
                 <button
                   type="button"
                   disabled={!cart.length || saving}
@@ -8263,6 +8536,126 @@ export default function PosPage({
               </button>
             </div>
           </div>
+        </div>
+      </SideDrawer>
+
+      <SideDrawer
+        open={feedbackDrawerOpen}
+        onClose={() => {
+          if (!posTicketSubmitting) setFeedbackDrawerOpen(false);
+        }}
+        title="Báo lỗi & Góp ý"
+        subtitle="Gửi Ticket cho kỹ thuật kèm lỗi gần nhất và ảnh màn hình POS"
+        widthClass="max-w-lg"
+        onSubmit={handleSubmitPosFeedback}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={posTicketSubmitting}
+              onClick={() => setFeedbackDrawerOpen(false)}
+              className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-slate-700"
+            >
+              Đóng
+            </button>
+            <button
+              type="submit"
+              disabled={
+                posTicketSubmitting ||
+                (!posTicketSubject.trim() &&
+                  !posTicketDetail.trim() &&
+                  !(posTicketAttachError && Boolean(getLatestSessionError())))
+              }
+              className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            >
+              <MessageSquarePlus className="w-3.5 h-3.5" strokeWidth={1.6} />
+              <span>{posTicketSubmitting ? 'Đang gửi...' : 'Gửi báo lỗi'}</span>
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="pos-ticket-category"
+              className="block text-xs font-semibold text-slate-800"
+            >
+              Phân loại vấn đề
+            </label>
+            <SaasSelect
+              value={posTicketCategory}
+              onChange={setPosTicketCategory}
+              options={POS_TICKET_CATEGORY_OPTIONS}
+              size="md"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="pos-ticket-subject"
+              className="block text-xs font-semibold text-slate-800"
+            >
+              Tiêu đề vấn đề
+            </label>
+            <input
+              id="pos-ticket-subject"
+              type="text"
+              value={posTicketSubject}
+              onChange={(e) => setPosTicketSubject(e.target.value)}
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="pos-ticket-detail"
+              className="block text-xs font-semibold text-slate-800"
+            >
+              Mô tả chi tiết
+            </label>
+            <textarea
+              id="pos-ticket-detail"
+              rows={3}
+              value={posTicketDetail}
+              onChange={(e) => setPosTicketDetail(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+            />
+          </div>
+
+          <SupportTicketFields
+            idPrefix="pos-drawer-ticket"
+            attachLatestError={posTicketAttachError}
+            onToggleAttachLatestError={setPosTicketAttachError}
+            attachScreenshot={posTicketAttachScreenshot}
+            onToggleAttachScreenshot={setPosTicketAttachScreenshot}
+            screenshotDataUrl={posTicketScreenshot}
+            onScreenshotChange={setPosTicketScreenshot}
+            capturingScreenshot={posTicketCapturing}
+            onRecaptureScreenshot={async () => {
+              setPosTicketCapturing(true);
+              try {
+                const shot = await captureCompressedScreenshot();
+                if (shot) {
+                  setPosTicketScreenshot(shot);
+                  setPosTicketAttachScreenshot(true);
+                }
+              } finally {
+                setPosTicketCapturing(false);
+              }
+            }}
+          />
+
+          {posTicketSuccess && (
+            <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1.5 text-xs text-slate-900 font-medium">
+              {posTicketSuccess}
+            </div>
+          )}
+
+          {posTicketError && (
+            <div className="border-l-2 border-rose-500 pl-3 py-1.5 text-xs text-rose-700">
+              {posTicketError}
+            </div>
+          )}
         </div>
       </SideDrawer>
 

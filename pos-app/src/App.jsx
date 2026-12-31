@@ -54,6 +54,7 @@ import {
   claimPendingEntitlement,
   claimShopSlug,
   createBookingWithDepositTransaction,
+  createSupportErrorTicket,
   deleteWorkspaceSubdoc,
   ensureWorkspaceAndSeed,
   ensureWorkspaceShopCode,
@@ -116,6 +117,13 @@ import WeeklyFeedbackModal from './components/WeeklyFeedbackModal';
 import WhatsNewModal from './components/WhatsNewModal';
 import { buildBlankWorkspaceState, isDemoRecord, isDemoRecordId, isSoftDeletedRecord } from './services/setupProgress';
 import { translateAppError } from './services/errorMessages';
+import {
+  captureCompressedScreenshot,
+  captureSessionError,
+  getLatestSessionError,
+  installApiFetchObserver,
+  registerErrorContextProvider,
+} from './services/errorTelemetry';
 import { Agentation } from 'agentation';
 
 if (typeof window !== 'undefined') {
@@ -127,17 +135,73 @@ const APP_VERSION = CORE_VERSION;
 class TabErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, errorMsg: '' };
+    this.state = {
+      hasError: false,
+      errorMsg: '',
+      errorRecord: null,
+      sending: false,
+      sentTicketId: '',
+      sendError: '',
+    };
+    this.handleSendBoundaryError = this.handleSendBoundaryError.bind(this);
   }
   static getDerivedStateFromError(err) {
     return {
       hasError: true,
       errorMsg: translateAppError(err, 'Có lỗi nhỏ khi tải mục này. Vui lòng thử lại.'),
+      sending: false,
+      sentTicketId: '',
+      sendError: '',
     };
+  }
+  componentDidCatch(error, errorInfo) {
+    const rec = captureSessionError({
+      category: 'render_boundary',
+      error,
+      componentStack: errorInfo?.componentStack || '',
+      tab: this.props.tabKey || 'app',
+      action: 'TabErrorBoundary',
+    });
+    this.setState({ errorRecord: rec });
+    try {
+      this.props.onCaptureError?.(error, errorInfo, rec);
+    } catch {}
   }
   componentDidUpdate(prevProps) {
     if (prevProps.tabKey !== this.props.tabKey && this.state.hasError) {
-      this.setState({ hasError: false, errorMsg: '' });
+      this.setState({
+        hasError: false,
+        errorMsg: '',
+        errorRecord: null,
+        sending: false,
+        sentTicketId: '',
+        sendError: '',
+      });
+    }
+  }
+  async handleSendBoundaryError() {
+    if (this.state.sending || this.state.sentTicketId) return;
+    if (typeof this.props.onSendErrorTicket !== 'function') return;
+    this.setState({ sending: true, sendError: '' });
+    try {
+      const shot =
+        this.state.errorRecord?.screenshotDataUrl || (await captureCompressedScreenshot());
+      const res = await this.props.onSendErrorTicket(this.state.errorRecord, shot);
+      if (res?.ok && res?.ticketId) {
+        this.setState({ sending: false, sentTicketId: res.ticketId, sendError: '' });
+      } else {
+        this.setState({
+          sending: false,
+          sendError:
+            res?.error ||
+            'Chưa gửi được báo lỗi tự động. Vui lòng liên hệ Zalo 0938.134.576.',
+        });
+      }
+    } catch (err) {
+      this.setState({
+        sending: false,
+        sendError: `${translateAppError(err, 'Chưa gửi được báo lỗi.')} Liên hệ Zalo 0938.134.576.`,
+      });
     }
   }
   render() {
@@ -145,17 +209,46 @@ class TabErrorBoundary extends React.Component {
       return (
         <div className="p-8 text-center space-y-3">
           <div className="text-sm font-bold text-slate-900">Có lỗi nhỏ khi tải mục này</div>
-          <div className="text-xs text-slate-600">{this.state.errorMsg}</div>
-          <button
-            type="button"
-            onClick={() => {
-              this.setState({ hasError: false, errorMsg: '' });
-              this.props.onReset?.();
-            }}
-            className="h-9 px-4 rounded-lg bg-slate-900 text-white text-xs font-semibold"
-          >
-            Quay về Trang chủ
-          </button>
+          <div className="text-xs text-slate-600 max-w-md mx-auto">{this.state.errorMsg}</div>
+          <div className="flex items-center justify-center gap-2 flex-wrap pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                this.setState({
+                  hasError: false,
+                  errorMsg: '',
+                  errorRecord: null,
+                  sending: false,
+                  sentTicketId: '',
+                  sendError: '',
+                });
+                this.props.onReset?.();
+              }}
+              className="h-9 px-4 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+            >
+              Quay về Trang chủ
+            </button>
+            {typeof this.props.onSendErrorTicket === 'function' && (
+              this.state.sentTicketId ? (
+                <span className="h-9 px-3 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold inline-flex items-center gap-1.5">{/* // semantic-status */}
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />{/* // semantic-status */}
+                  <span>Đã gửi báo lỗi ({this.state.sentTicketId})</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={this.state.sending}
+                  onClick={this.handleSendBoundaryError}
+                  className="h-9 px-4 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold disabled:opacity-50 transition"
+                >
+                  {this.state.sending ? 'Đang gửi báo lỗi...' : 'Gửi báo lỗi cho kỹ thuật'}
+                </button>
+              )
+            )}
+          </div>
+          {this.state.sendError && (
+            <div className="text-xs text-rose-600 max-w-md mx-auto">{this.state.sendError}</div>
+          )}
         </div>
       );
     }
@@ -437,7 +530,12 @@ export default function App() {
   const [telemetryWeeklyLoaded, setTelemetryWeeklyLoaded] = useState(false);
   const syncedOwnerVerifiedEmailRef = useRef('');
   const [staffAccessDeniedMsg, setStaffAccessDeniedMsg] = useState('');
-  const [globalToast, setGlobalToast] = useState({ text: '', tone: 'success' });
+  const [globalToast, setGlobalToast] = useState({ text: '', tone: 'success', errorRecord: null, durationMs: 3500 });
+  const [toastTicketState, setToastTicketState] = useState({ sending: false, sentTicketId: '', errorMsg: '' });
+  const toastTimerRef = useRef(null);
+  const toastHoveredRef = useRef(false);
+  const toastSendingRef = useRef(false);
+  const showGlobalToastRef = useRef(null);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine !== false : true
   );
@@ -655,8 +753,7 @@ export default function App() {
       setIsOnline(true);
       if (wasOfflineRef.current) {
         wasOfflineRef.current = false;
-        setGlobalToast({ text: 'Đã có mạng trở lại — Đang đồng bộ dữ liệu...', tone: 'info' });
-        setTimeout(() => setGlobalToast({ text: '', tone: 'success' }), 3500);
+        showGlobalToastRef.current?.('Đã có mạng trở lại — Đang đồng bộ dữ liệu...', 'info');
       }
     };
     window.addEventListener('offline', handleOffline);
@@ -2265,11 +2362,10 @@ export default function App() {
             error: translateAppError(data?.error || data?.message, 'Không thể gửi email xác minh lúc này.'),
           };
         }
-        setGlobalToast({
-          text: data?.mode === 'link' ? 'Đã tạo liên kết xác minh Gmail!' : 'Đã gửi email xác minh! Vui lòng kiểm tra hộp thư.',
-          tone: 'success',
-        });
-        setTimeout(() => setGlobalToast({ text: '', tone: 'success' }), 3500);
+        showGlobalToastRef.current?.(
+          data?.mode === 'link' ? 'Đã tạo liên kết xác minh Gmail!' : 'Đã gửi email xác minh! Vui lòng kiểm tra hộp thư.',
+          'success'
+        );
         return {
           ok: true,
           mode: data?.mode || 'email',
@@ -2281,8 +2377,7 @@ export default function App() {
     }
     try {
       await sendEmailVerification(user);
-      setGlobalToast({ text: 'Đã gửi email xác minh! Vui lòng kiểm tra hộp thư.', tone: 'success' });
-      setTimeout(() => setGlobalToast({ text: '', tone: 'success' }), 3500);
+      showGlobalToastRef.current?.('Đã gửi email xác minh! Vui lòng kiểm tra hộp thư.', 'success');
       return { ok: true, mode: 'firebase_auth', verificationLink: '' };
     } catch (err) {
       return { ok: false, error: translateAppError(err, 'Không thể gửi email xác minh lúc này.') };
@@ -2488,16 +2583,25 @@ export default function App() {
       } else if (prevLocalSnapshot !== null) {
         saveDemoSubcollection(localScopeKey, subcol, prevLocalSnapshot);
       }
+      const errRec =
+        err?.errorRecord ||
+        captureSessionError({
+          category: err?.isTimeout ? 'timeout' : 'firestore',
+          error: err,
+          tab: tab || 'app',
+          action: `handleSaveSubdoc:${subcol}`,
+        });
       reportClientError?.({
         uid: user?.uid || '',
         email: user?.email || '',
         page: tab || 'app',
         action: 'handleSaveSubdoc',
-        message: err?.message || String(err || ''),
+        message: errRec.rawError || err?.message || String(err || ''),
       });
       showGlobalToast?.(
         translateAppError(err, 'Không thể lưu dữ liệu lên hệ thống. Vui lòng thử lại.'),
-        'error'
+        'error',
+        { errorRecord: errRec }
       );
       throw err;
     }
@@ -2550,16 +2654,25 @@ export default function App() {
       if (prevLocalSnapshot !== null) {
         saveDemoSubcollection(localScopeKey, subcol, prevLocalSnapshot);
       }
+      const errRec =
+        err?.errorRecord ||
+        captureSessionError({
+          category: err?.isTimeout ? 'timeout' : 'firestore',
+          error: err,
+          tab: tab || 'app',
+          action: `handleDeleteSubdoc:${subcol}`,
+        });
       reportClientError?.({
         uid: user?.uid || '',
         email: user?.email || '',
         page: tab || 'app',
         action: 'handleDeleteSubdoc',
-        message: err?.message || String(err || ''),
+        message: errRec.rawError || err?.message || String(err || ''),
       });
       showGlobalToast?.(
         translateAppError(err, 'Không thể xóa dữ liệu. Vui lòng thử lại.'),
-        'error'
+        'error',
+        { errorRecord: errRec }
       );
       throw err;
     }
@@ -2933,10 +3046,151 @@ export default function App() {
     logAudit('SECURITY', 'Thiết bị đăng nhập', `Đăng xuất từ xa thiết bị ${sessId}`);
   };
 
-  const showGlobalToast = (text, tone = 'success') => {
-    if (!text) return;
-    setGlobalToast({ text, tone });
-    setTimeout(() => setGlobalToast({ text: '', tone: 'success' }), 3000);
+  const scheduleToastAutoDismiss = (ms) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    if (!ms || ms <= 0) return;
+    toastTimerRef.current = setTimeout(() => {
+      if (toastHoveredRef.current || toastSendingRef.current) return;
+      setGlobalToast({ text: '', tone: 'success', errorRecord: null, durationMs: 3500 });
+      setToastTicketState({ sending: false, sentTicketId: '', errorMsg: '' });
+    }, ms);
+  };
+
+  const showGlobalToast = (text, tone = 'success', opts = {}) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    if (!text) {
+      toastSendingRef.current = false;
+      setToastTicketState({ sending: false, sentTicketId: '', errorMsg: '' });
+      setGlobalToast({ text: '', tone: 'success', errorRecord: null, durationMs: 3500 });
+      return;
+    }
+    let resolvedErrorRecord = null;
+    if (tone === 'error' && !opts?.skipReport) {
+      if (opts?.errorRecord) {
+        resolvedErrorRecord = opts.errorRecord;
+      } else {
+        const latest = getLatestSessionError();
+        if (latest && Date.now() - (Number(latest.timestampMs) || 0) <= 5000) {
+          resolvedErrorRecord = latest;
+        }
+      }
+    }
+    const durationMs = Number.isFinite(Number(opts?.durationMs))
+      ? Number(opts.durationMs)
+      : tone === 'error' && resolvedErrorRecord
+      ? 8500
+      : 3500;
+    toastSendingRef.current = false;
+    setToastTicketState({ sending: false, sentTicketId: '', errorMsg: '' });
+    setGlobalToast({ text, tone, errorRecord: resolvedErrorRecord, durationMs });
+    if (!toastHoveredRef.current) {
+      scheduleToastAutoDismiss(durationMs);
+    }
+  };
+  showGlobalToastRef.current = showGlobalToast;
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const telemetryUserRef = useRef(user);
+  telemetryUserRef.current = user;
+  const telemetryTabRef = useRef(tab);
+  telemetryTabRef.current = tab;
+  const errorContextRef = useRef({});
+  errorContextRef.current = {
+    wsId: wsId || '',
+    shopCode: workspace?.shopCode || '',
+    shopName: resolvedShopName || shopBrand?.shopName || workspace?.shopName || '',
+    customerPhone: workspace?.phone || shopBrand?.phone || '',
+    customerEmail: formatUserIdentity(user?.email) || '',
+    roleMode: roleMode || (user ? 'owner' : 'guest'),
+    tab: tab || 'app',
+    appVersion: APP_VERSION,
+  };
+
+  useEffect(() => {
+    const unregisterCtx = registerErrorContextProvider(() => errorContextRef.current);
+    const uninstallFetch = installApiFetchObserver({
+      getCurrentUser: () => telemetryUserRef.current,
+      onApiError: (errRec, meta) => {
+        if (meta?.isExpectedGuestProbe) return;
+        const u = telemetryUserRef.current;
+        if (u?.uid && errRec?.rawError) {
+          reportClientError({
+            uid: u.uid,
+            email: u.email || '',
+            page: errRec.tab || telemetryTabRef.current || 'app',
+            action: errRec.action || 'http_api',
+            message: errRec.rawError,
+          });
+        }
+        showGlobalToastRef.current?.(
+          errRec?.friendlyError || 'Lỗi kết nối máy chủ. Vui lòng thử lại.',
+          'error',
+          { errorRecord: errRec }
+        );
+      },
+    });
+    return () => {
+      unregisterCtx?.();
+      uninstallFetch?.();
+    };
+  }, []);
+
+  const handleSendOneTapErrorTicket = async (errorRecord = null, explicitScreenshot = '') => {
+    if (!user?.uid) {
+      return {
+        ok: false,
+        error: 'Vui lòng đăng nhập tài khoản để gửi báo lỗi tự động, hoặc nhắn Zalo 0938.134.576.',
+      };
+    }
+    try {
+      const shot =
+        explicitScreenshot ||
+        errorRecord?.screenshotDataUrl ||
+        (await captureCompressedScreenshot());
+      return await createSupportErrorTicket({
+        user,
+        wsId,
+        workspace,
+        shopBrand,
+        preset,
+        roleMode,
+        ticketCategory: 'bug_save_load',
+        errorRecord,
+        screenshotDataUrl: shot,
+        source: errorRecord?.category === 'render_boundary' ? 'error_boundary' : 'one_tap_error',
+        attachLatestError: true,
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        error: `${translateAppError(err, 'Chưa gửi được báo lỗi.')} Liên hệ Zalo 0938.134.576.`,
+      };
+    }
+  };
+
+  const handleBoundaryCaptureError = (error, errorInfo, rec) => {
+    if (!user?.uid) return;
+    reportClientError({
+      uid: user.uid,
+      email: user.email || '',
+      page: tab || 'app',
+      action: 'render_boundary',
+      message: rec?.rawError || error?.message || String(error || ''),
+    });
   };
 
   const allNavItems = useMemo(
@@ -3082,26 +3336,68 @@ export default function App() {
   }, [tab, user, roleMode, canEnterManagement, rolePermissions, hiddenNavSet, preset, industryId, businessTypes, navPrefs, managementPriorityTabs, enableKitchenFlow]);
 
   useEffect(() => {
-    if (!user?.uid) return undefined;
-    const onUnhandled = (ev) => {
-      const msg = ev?.reason?.message || ev?.message || String(ev?.reason || '');
-      if (msg) {
+    if (typeof window === 'undefined') return undefined;
+    const isBenignNoise = (msg) => /ResizeObserver loop/i.test(String(msg || ''));
+    const onUnhandledRejection = (ev) => {
+      const reason = ev?.reason;
+      const msg = reason?.message || String(reason || '');
+      if (!msg || isBenignNoise(msg)) return;
+      const rec = captureSessionError({
+        category: 'unhandled_rejection',
+        error: reason || msg,
+        tab: telemetryTabRef.current || 'app',
+        action: 'unhandledrejection',
+      });
+      const u = telemetryUserRef.current;
+      if (u?.uid) {
         reportClientError({
-          uid: user.uid,
-          email: user.email || '',
-          page: tab,
-          action: 'runtime_error',
-          message: msg,
+          uid: u.uid,
+          email: u.email || '',
+          page: telemetryTabRef.current || 'app',
+          action: 'unhandledrejection',
+          message: rec.rawError || msg,
         });
       }
+      showGlobalToastRef.current?.(
+        rec.friendlyError || 'Có sự cố bất ngờ vừa xảy ra.',
+        'error',
+        { errorRecord: rec }
+      );
     };
-    window.addEventListener('unhandledrejection', onUnhandled);
-    window.addEventListener('error', onUnhandled);
+    const onWindowError = (ev) => {
+      const errObj = ev?.error || ev?.message || '';
+      const msg = ev?.error?.message || ev?.message || String(errObj || '');
+      if (!msg || isBenignNoise(msg)) return;
+      const rec = captureSessionError({
+        category: 'runtime',
+        error: errObj,
+        rawError: msg,
+        tab: telemetryTabRef.current || 'app',
+        action: 'window_onerror',
+      });
+      const u = telemetryUserRef.current;
+      if (u?.uid) {
+        reportClientError({
+          uid: u.uid,
+          email: u.email || '',
+          page: telemetryTabRef.current || 'app',
+          action: 'window_onerror',
+          message: rec.rawError || msg,
+        });
+      }
+      showGlobalToastRef.current?.(
+        rec.friendlyError || 'Có sự cố bất ngờ vừa xảy ra.',
+        'error',
+        { errorRecord: rec }
+      );
+    };
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    window.addEventListener('error', onWindowError);
     return () => {
-      window.removeEventListener('unhandledrejection', onUnhandled);
-      window.removeEventListener('error', onUnhandled);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+      window.removeEventListener('error', onWindowError);
     };
-  }, [user?.uid, user?.email, tab]);
+  }, []);
 
   useEffect(() => {
     if (!user || staffSession || previewTier) return;
@@ -3528,8 +3824,7 @@ export default function App() {
     const triggerAutoRelock = () => {
       setPosUnlocked(false);
       setTab('pos');
-      setGlobalToast({ text: 'Đã tự động khóa lại quầy POS do không thao tác.', tone: 'info' });
-      setTimeout(() => setGlobalToast({ text: '', tone: 'success' }), 3500);
+      showGlobalToast('Đã tự động khóa lại quầy POS do không thao tác.', 'info');
     };
 
     const resetTimer = () => {
@@ -3842,7 +4137,19 @@ export default function App() {
       }
     } catch (err) {
       if (!dismissed) {
-        showGlobalToast(translateAppError(err, 'Chưa gửi được đánh giá. Vui lòng thử lại sau.'), 'error');
+        const errRec =
+          err?.errorRecord ||
+          captureSessionError({
+            category: err?.isTimeout ? 'timeout' : 'firestore',
+            error: err,
+            tab: tab || 'app',
+            action: 'handleSubmitWeeklyFeedback',
+          });
+        showGlobalToast(
+          translateAppError(err, 'Chưa gửi được đánh giá. Vui lòng thử lại sau.'),
+          'error',
+          { errorRecord: errRec }
+        );
       }
     } finally {
       setWeeklyFeedbackSubmitting(false);
@@ -4247,16 +4554,25 @@ export default function App() {
       saveWorkspaceSubdoc(wsId, 'partners', rec, { isDemoMode: false }).catch((err) => {
         setPartners(prevPartners);
         writeGuestJson(cacheKey, Array.isArray(prevCached) ? prevCached : prevPartners);
+        const errRec =
+          err?.errorRecord ||
+          captureSessionError({
+            category: err?.isTimeout ? 'timeout' : 'firestore',
+            error: err,
+            tab: tab || 'app',
+            action: 'handleLocalPartnerSave',
+          });
         reportClientError?.({
           uid: user?.uid || '',
           email: user?.email || '',
           page: tab || 'app',
           action: 'handleLocalPartnerSave',
-          message: err?.message || String(err || ''),
+          message: errRec.rawError || err?.message || String(err || ''),
         });
         showGlobalToast?.(
           translateAppError(err, 'Không thể lưu thông tin khách hàng / đối tác.'),
-          'error'
+          'error',
+          { errorRecord: errRec }
         );
       });
     }
@@ -4286,16 +4602,25 @@ export default function App() {
       ).catch((err) => {
         setPartners(prevPartners);
         writeGuestJson(cacheKey, Array.isArray(prevCached) ? prevCached : prevPartners);
+        const errRec =
+          err?.errorRecord ||
+          captureSessionError({
+            category: err?.isTimeout ? 'timeout' : 'firestore',
+            error: err,
+            tab: tab || 'app',
+            action: 'handleLocalPartnerDelete',
+          });
         reportClientError?.({
           uid: user?.uid || '',
           email: user?.email || '',
           page: tab || 'app',
           action: 'handleLocalPartnerDelete',
-          message: err?.message || String(err || ''),
+          message: errRec.rawError || err?.message || String(err || ''),
         });
         showGlobalToast?.(
           translateAppError(err, 'Không thể ngừng giao dịch đối tác.'),
-          'error'
+          'error',
+          { errorRecord: errRec }
         );
       });
     }
@@ -4339,7 +4664,19 @@ export default function App() {
         setShowFeedback(false);
       }, 1500);
     } catch (err) {
-      showGlobalToast(translateAppError(err, 'Chưa gửi được góp ý. Vui lòng thử lại.'), 'error');
+      const errRec =
+        err?.errorRecord ||
+        captureSessionError({
+          category: err?.isTimeout ? 'timeout' : 'firestore',
+          error: err,
+          tab: tab || 'app',
+          action: 'handleSendFeedback',
+        });
+      showGlobalToast(
+        translateAppError(err, 'Chưa gửi được góp ý. Vui lòng thử lại.'),
+        'error',
+        { errorRecord: errRec }
+      );
     } finally {
       setFbSubmitting(false);
     }
@@ -4400,9 +4737,18 @@ export default function App() {
           : 'Đã đồng bộ Food App — chưa có đơn mới.';
       showGlobalToast(res?.message || defaultMsg, 'success');
     } catch (err) {
+      const errRec =
+        err?.errorRecord ||
+        captureSessionError({
+          category: err?.isTimeout ? 'timeout' : 'http_api',
+          error: err,
+          tab: tab || 'app',
+          action: 'handleSyncFoodApp',
+        });
       showGlobalToast(
         translateAppError(err, 'Không thể đồng bộ đơn Food App lúc này.'),
-        'error'
+        'error',
+        { errorRecord: errRec }
       );
     } finally {
       setIsSyncingFoodApp(false);
@@ -4710,11 +5056,17 @@ export default function App() {
 
       {tab === 'pos' ? (
         <div className="flex-1 min-h-0 w-full overflow-hidden flex flex-col bg-white">
-          <TabErrorBoundary tabKey={tab} onReset={() => setTab(isPosLocked ? 'pos' : 'dashboard')}>
+          <TabErrorBoundary
+            tabKey={tab}
+            onReset={() => setTab(isPosLocked ? 'pos' : 'dashboard')}
+            onCaptureError={handleBoundaryCaptureError}
+            onSendErrorTicket={handleSendOneTapErrorTicket}
+          >
             <PosPage
               user={user}
               wsId={wsId}
               workspace={workspaceWithPromos}
+              coreVersion={versionInfo?.currentCoreVer || APP_VERSION}
               products={products}
               orders={orders}
               partners={partners}
@@ -4867,7 +5219,12 @@ export default function App() {
         </div>
       ) : tab === 'kitchen' ? (
         <div className="flex-1 min-h-0 flex overflow-hidden">
-          <TabErrorBoundary tabKey="kitchen" onReset={() => setTab(roleMode === 'kitchen' ? 'kitchen' : 'pos')}>
+          <TabErrorBoundary
+            tabKey="kitchen"
+            onReset={() => setTab(roleMode === 'kitchen' ? 'kitchen' : 'pos')}
+            onCaptureError={handleBoundaryCaptureError}
+            onSendErrorTicket={handleSendOneTapErrorTicket}
+          >
             <KitchenPage
               kitchenTickets={kitchenTickets}
               workspace={workspace}
@@ -5070,7 +5427,12 @@ export default function App() {
                   : 'overflow-y-auto p-4 sm:p-5 pb-20 lg:pb-5 space-y-4'
               }`}
             >
-          <TabErrorBoundary tabKey={tab} onReset={() => setTab(isPosLocked ? 'pos' : 'dashboard')}>
+          <TabErrorBoundary
+            tabKey={tab}
+            onReset={() => setTab(isPosLocked ? 'pos' : 'dashboard')}
+            onCaptureError={handleBoundaryCaptureError}
+            onSendErrorTicket={handleSendOneTapErrorTicket}
+          >
           {tab === 'chat_center' && (
             <ChatCenterPage
               user={user}
@@ -6848,7 +7210,21 @@ export default function App() {
 
       {globalToast?.text && (
         <div
-          className={`fixed bottom-4 right-4 z-50 rounded-xl border bg-white shadow-lg px-4 py-2.5 text-xs font-semibold flex items-center gap-2 ${
+          role="status"
+          onMouseEnter={() => {
+            toastHoveredRef.current = true;
+            if (toastTimerRef.current) {
+              clearTimeout(toastTimerRef.current);
+              toastTimerRef.current = null;
+            }
+          }}
+          onMouseLeave={() => {
+            toastHoveredRef.current = false;
+            if (!toastSendingRef.current && globalToast.durationMs) {
+              scheduleToastAutoDismiss(globalToast.tone === 'error' ? 5000 : 2500);
+            }
+          }}
+          className={`fixed bottom-4 right-4 z-50 max-w-md rounded-xl border bg-white shadow-lg px-4 py-2.5 text-xs flex flex-col gap-1.5 ${
             globalToast.tone === 'error'
               ? 'border-rose-200 text-rose-700'
               : globalToast.tone === 'info'
@@ -6856,16 +7232,84 @@ export default function App() {
               : 'border-emerald-200 text-emerald-700' // semantic-status
           }`}
         >
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              globalToast.tone === 'error'
-                ? 'bg-rose-500'
-                : globalToast.tone === 'info'
-                ? 'bg-[var(--fdl-primary)]'
-                : 'bg-emerald-500' // semantic-status
-            }`}
-          />
-          <span>{globalToast.text}</span>
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-center gap-2 font-semibold leading-snug pt-0.5">
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  globalToast.tone === 'error'
+                    ? 'bg-rose-500'
+                    : globalToast.tone === 'info'
+                    ? 'bg-[var(--fdl-primary)]'
+                    : 'bg-emerald-500' // semantic-status
+                }`}
+              />
+              <span>{globalToast.text}</span>
+            </div>
+            <button
+              type="button"
+              aria-label="Đóng thông báo"
+              onClick={() => showGlobalToast('')}
+              className="p-0.5 rounded text-slate-400 hover:text-slate-700 shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {globalToast.tone === 'error' && Boolean(globalToast.errorRecord) && (
+            <div className="flex items-center gap-2 flex-wrap pl-3.5">
+              {toastTicketState.sentTicketId ? (
+                <span className="text-[11px] font-semibold text-emerald-700">{/* // semantic-status */}
+                  Đã gửi báo lỗi ({toastTicketState.sentTicketId})
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={toastTicketState.sending}
+                  onClick={async () => {
+                    if (toastSendingRef.current) return;
+                    toastSendingRef.current = true;
+                    if (toastTimerRef.current) {
+                      clearTimeout(toastTimerRef.current);
+                      toastTimerRef.current = null;
+                    }
+                    setToastTicketState({ sending: true, sentTicketId: '', errorMsg: '' });
+                    const rec =
+                      globalToast.errorRecord ||
+                      captureSessionError({
+                        category: 'runtime',
+                        rawError: globalToast.text,
+                        friendlyError: globalToast.text,
+                        tab: tab || 'app',
+                        action: 'toast_error_report',
+                      });
+                    const res = await handleSendOneTapErrorTicket(rec);
+                    toastSendingRef.current = false;
+                    if (res?.ok && res?.ticketId) {
+                      setToastTicketState({
+                        sending: false,
+                        sentTicketId: res.ticketId,
+                        errorMsg: '',
+                      });
+                      scheduleToastAutoDismiss(4500);
+                    } else {
+                      setToastTicketState({
+                        sending: false,
+                        sentTicketId: '',
+                        errorMsg: res?.error || 'Chưa gửi được báo lỗi. Nhắn Zalo 0938.134.576.',
+                      });
+                    }
+                  }}
+                  className="h-7 px-2.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold disabled:opacity-50 transition"
+                >
+                  {toastTicketState.sending ? 'Đang gửi báo lỗi...' : 'Gửi báo lỗi cho kỹ thuật'}
+                </button>
+              )}
+              {toastTicketState.errorMsg && (
+                <span className="text-[11px] font-normal text-rose-600">
+                  {toastTicketState.errorMsg}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       )}
 

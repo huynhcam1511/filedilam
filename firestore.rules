@@ -83,14 +83,20 @@ rules_version = '2';
 //       Read/Update/Delete: admin only; Create: denied (server-written only).
 //   - webapp_support_tickets/{ticketId}: 2-way customer support tickets (ID = ^TCK-\d{6}$).
 //       Fields: id, uid (immutable), wsId (immutable), shopCode, shopName, contactPhone, contactEmail,
-//               roleMode, appVersion, ticketCategory, currentHost, subject (1..240),
-//               status ('Mới tiếp nhận'|'Đang xử lý'|'Đã hoàn tất'),
+//               roleMode, appVersion, ticketCategory, currentHost,
+//               source ('one_tap_error'|'error_boundary'|'pos_drawer'|'chat_center', optional, immutable),
+//               fingerprint (string <= 128, optional, immutable),
+//               errorContext (bounded 7-key map, optional, immutable),
+//               screenshotDataUrl (bounded jpeg/png/webp base64 data URL <= 250000, optional, immutable),
+//               subject (1..240), status ('Mới tiếp nhận'|'Đang xử lý'|'Đã hoàn tất'),
 //               messages (list 1..100), lastMessageAtMs (int), lastSenderRole ('customer'|'admin'),
 //               unreadByAdmin (bool), unreadByCustomer (bool), createdAt (immutable), updatedAt.
 //       Read: Admin or ticket uid / active workspace member.
 //       Create: Authenticated owner/member (status='Mới tiếp nhận', customer message).
 //       Update: Admin (full workflow) or ticket uid / active member (mark read or append customer reply).
 //       Delete: Admin only.
+//   - webapp_ticket_alert_dedup/{dedupId}: Server-only ticket alert anti-spam & lease markers.
+//       Read/Write: denied (Admin SDK only).
 //   - webapp_staff_invites/{inviteEmail}: Staff/Manager invite doc (ID = lowercase staff Gmail).
 //       Fields: ownerUid (string, required, immutable), workspaceId (string, required),
 //               email (string, required, matches inviteEmail), role ('staff' | 'manager', required),
@@ -592,6 +598,23 @@ service cloud.firestore {
              (msg.createdAtMs is int || msg.createdAtMs is float) && msg.createdAtMs > 0;
     }
 
+    function isValidSupportTicketErrorContext(ctx) {
+      return ctx is map &&
+             ctx.keys().hasOnly(['rawError', 'friendlyError', 'stack', 'tab', 'action', 'httpStatus', 'timestampMs']) &&
+             (!('rawError' in ctx) || (ctx.rawError is string && ctx.rawError.size() <= 1000)) &&
+             (!('friendlyError' in ctx) || (ctx.friendlyError is string && ctx.friendlyError.size() <= 300)) &&
+             (!('stack' in ctx) || (ctx.stack is string && ctx.stack.size() <= 800)) &&
+             (!('tab' in ctx) || (ctx.tab is string && ctx.tab.size() <= 64)) &&
+             (!('action' in ctx) || (ctx.action is string && ctx.action.size() <= 100)) &&
+             (!('httpStatus' in ctx) || ctx.httpStatus == null || (ctx.httpStatus is int && ctx.httpStatus >= 100 && ctx.httpStatus <= 599)) &&
+             (!('timestampMs' in ctx) || (ctx.timestampMs is int && ctx.timestampMs > 0));
+    }
+
+    function isOptionalTicketFieldUnchanged(prev, data, field) {
+      return (!(field in prev) && !(field in data)) ||
+             ((field in prev) && (field in data) && data[field] == prev[field]);
+    }
+
     function isValidSupportTicketBase(ticketId, data) {
       return hasRequiredFields([
                'id', 'uid', 'wsId', 'subject', 'status',
@@ -602,6 +625,7 @@ service cloud.firestore {
                'id', 'uid', 'wsId', 'shopCode', 'shopName',
                'contactPhone', 'contactEmail', 'roleMode', 'appVersion',
                'ticketCategory', 'currentHost',
+               'source', 'fingerprint', 'errorContext', 'screenshotDataUrl',
                'subject', 'status', 'messages', 'lastMessageAtMs',
                'lastSenderRole', 'unreadByAdmin', 'unreadByCustomer',
                'createdAt', 'updatedAt'
@@ -618,6 +642,14 @@ service cloud.firestore {
              (!('appVersion' in data) || (data.appVersion is string && data.appVersion.size() <= 32)) &&
              (!('ticketCategory' in data) || (data.ticketCategory is string && data.ticketCategory.size() <= 64)) &&
              (!('currentHost' in data) || (data.currentHost is string && data.currentHost.size() <= 120)) &&
+             (!('source' in data) || (data.source is string && data.source in ['one_tap_error', 'error_boundary', 'pos_drawer', 'chat_center'])) &&
+             (!('fingerprint' in data) || (data.fingerprint is string && data.fingerprint.size() <= 128)) &&
+             (!('errorContext' in data) || isValidSupportTicketErrorContext(data.errorContext)) &&
+             (!('screenshotDataUrl' in data) || (
+               data.screenshotDataUrl is string &&
+               data.screenshotDataUrl.size() <= 250000 &&
+               (data.screenshotDataUrl == '' || data.screenshotDataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+             )) &&
              data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240 &&
              data.status is string && data.status in ['Mới tiếp nhận', 'Đang xử lý', 'Đã hoàn tất'] &&
              data.messages is list && data.messages.size() >= 1 && data.messages.size() <= 100 &&
@@ -648,6 +680,10 @@ service cloud.firestore {
              data.uid == prev.uid &&
              data.wsId == prev.wsId &&
              data.subject == prev.subject &&
+             isOptionalTicketFieldUnchanged(prev, data, 'source') &&
+             isOptionalTicketFieldUnchanged(prev, data, 'fingerprint') &&
+             isOptionalTicketFieldUnchanged(prev, data, 'errorContext') &&
+             isOptionalTicketFieldUnchanged(prev, data, 'screenshotDataUrl') &&
              (!('createdAt' in prev) || data.createdAt == prev.createdAt) &&
              (data.status == prev.status || (prev.status == 'Đã hoàn tất' && data.status == 'Mới tiếp nhận')) &&
              prev.messages is list &&
@@ -986,6 +1022,11 @@ service cloud.firestore {
                          (resource.data.wsId is string && resource.data.wsId.size() > 0 && isActiveWorkspaceMember(resource.data.wsId))
                        ) && isValidSupportTicketCustomerUpdate(ticketId, resource.data, request.resource.data));
       allow delete: if isAdmin();
+    }
+
+    // 6c. Server-only ticket alert anti-spam & lease markers (Admin SDK only)
+    match /webapp_ticket_alert_dedup/{dedupId} {
+      allow read, write: if false;
     }
 
     // 7. Web App catalog (module versions, industry presets)

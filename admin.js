@@ -14422,6 +14422,21 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     return { raw: s, label: 'Mới', text: '#b45309', dot: '#f59e0b', bg: '#fffbeb', border: '#fde68a' };
   }
 
+  function getSafeTicketScreenshotUrl(rawUrl) {
+    const val = String(rawUrl || '').trim();
+    if (!val || val.length > 250000) return '';
+    return /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(val) ? val : '';
+  }
+
+  function openWaTicketScreenshotLightbox(rawUrl) {
+    const safeUrl = getSafeTicketScreenshotUrl(rawUrl);
+    const lb = document.getElementById('waTicketScreenshotLightbox');
+    const lbImg = document.getElementById('waTicketScreenshotLightboxImg');
+    if (!safeUrl || !lb || !lbImg) return;
+    lbImg.src = safeUrl;
+    lb.style.display = 'flex';
+  }
+
   function renderSupportTicketsTable() {
     const body = document.getElementById('waTicketsBody');
     const sumEl = document.getElementById('waTicketCountSummary');
@@ -14441,6 +14456,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         if (catInfo.key !== catFilter) return false;
       }
       if (!kw) return true;
+      const ec = t.errorContext && typeof t.errorContext === 'object' ? t.errorContext : {};
       return (
         String(t.id || '').toLowerCase().includes(kw) ||
         String(t.subject || '').toLowerCase().includes(kw) ||
@@ -14448,7 +14464,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         String(t.shopCode || '').toLowerCase().includes(kw) ||
         String(t.contactPhone || '').toLowerCase().includes(kw) ||
         String(t.contactEmail || '').toLowerCase().includes(kw) ||
-        String(t.currentHost || '').toLowerCase().includes(kw)
+        String(t.currentHost || '').toLowerCase().includes(kw) ||
+        String(t.fingerprint || '').toLowerCase().includes(kw) ||
+        String(ec.rawError || '').toLowerCase().includes(kw) ||
+        String(ec.tab || '').toLowerCase().includes(kw) ||
+        String(ec.action || '').toLowerCase().includes(kw)
       );
     });
 
@@ -14472,6 +14492,11 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const shopTitle = [t.shopCode, t.shopName].filter(Boolean).join(' — ') || 'Cửa hàng';
       const contactLine = [formatAdminUserIdentity(t.contactPhone || ''), formatAdminUserIdentity(t.contactEmail || '')].filter(Boolean).join(' • ') || t.uid;
       const metaBits = [t.appVersion, t.currentHost].filter(Boolean).join(' • ');
+      const ec = t.errorContext && typeof t.errorContext === 'object' ? t.errorContext : null;
+      const errBits = ec ? [ec.tab, ec.action, ec.httpStatus ? `HTTP ${ec.httpStatus}` : ''].filter(Boolean).join(' • ') : '';
+      const rawErrSnippet = ec && ec.rawError ? String(ec.rawError).slice(0, 120) : '';
+      const safeShot = getSafeTicketScreenshotUrl(t.screenshotDataUrl);
+      const hasErrBlock = Boolean(errBits || rawErrSnippet);
       return `
         <tr>
           <td style="white-space:nowrap; vertical-align:top;">
@@ -14487,6 +14512,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
               <span class="wa-ticket-cat-pill" style="background:${catInfo.bg}; color:${catInfo.color}; border-color:${catInfo.border};">${escapeHtml(catInfo.label)}</span>
               ${t.unreadByAdmin ? '<span style="font-size:0.70rem; font-weight:700; color:#dc2626;">• Chưa đọc</span>' : ''}
+              ${safeShot ? `<img src="${safeShot}" alt="Ảnh lỗi" class="wa-ticket-row-thumb btn-wa-ticket-thumb" data-id="${escapeHtml(t.id)}" title="Bấm để phóng to ảnh màn hình" />` : ''}
             </div>
             <div class="wa-ticket-row-title" style="word-break:break-word;">
               ${escapeHtml(catInfo.cleanSubject)}
@@ -14494,6 +14520,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
             <div class="wa-ticket-row-sub" style="font-size:0.76rem; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
               ${lastMsg.senderRole === 'admin' ? 'CSKH: ' : 'Khách: '}${escapeHtml(lastMsg.text || '-')}
             </div>
+            ${hasErrBlock ? `<div class="wa-ticket-row-err">${errBits ? `<b>${escapeHtml(errBits)}</b>` : ''}${errBits && rawErrSnippet ? ' — ' : ''}${rawErrSnippet ? escapeHtml(rawErrSnippet) : ''}</div>` : ''}
           </td>
           <td style="white-space:nowrap; vertical-align:top;">
             <span class="wa-ticket-status-pill" style="color:${stMeta.text}; background:${stMeta.bg}; border-color:${stMeta.border};" title="${escapeHtml(stMeta.raw)}">
@@ -14507,6 +14534,48 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         </tr>
       `;
     }).join('');
+  }
+
+  function renderWaTicketErrorDetail(ticket) {
+    const wrap = document.getElementById('waTicketErrorDetailWrap');
+    if (!wrap) return;
+    if (!ticket) {
+      wrap.style.display = 'none';
+      wrap.innerHTML = '';
+      return;
+    }
+    const ec = ticket.errorContext && typeof ticket.errorContext === 'object' ? ticket.errorContext : {};
+    const safeShot = getSafeTicketScreenshotUrl(ticket.screenshotDataUrl);
+    const hasErrFields = Boolean(
+      ec.rawError || ec.friendlyError || ec.stack || ec.tab || ec.action || ec.httpStatus !== undefined && ec.httpStatus !== null
+    );
+    if (!hasErrFields && !safeShot) {
+      wrap.style.display = 'none';
+      wrap.innerHTML = '';
+      return;
+    }
+    const metaParts = [
+      ec.tab ? `<span><b>Tab:</b> ${escapeHtml(ec.tab)}</span>` : '',
+      ec.action ? `<span><b>Thao tác:</b> ${escapeHtml(ec.action)}</span>` : '',
+      ec.httpStatus !== undefined && ec.httpStatus !== null ? `<span><b>HTTP:</b> ${escapeHtml(String(ec.httpStatus))}</span>` : '',
+      ticket.fingerprint ? `<span><b>Fingerprint:</b> <span class="font-mono">${escapeHtml(ticket.fingerprint)}</span></span>` : '',
+    ].filter(Boolean);
+
+    wrap.innerHTML = `
+      <div class="wa-ticket-error-head">
+        <span>Ngữ cảnh lỗi &amp; Ảnh màn hình đính kèm</span>
+        ${ticket.source ? `<span class="font-mono" style="font-weight:600; font-size:0.70rem;">${escapeHtml(ticket.source)}</span>` : ''}
+      </div>
+      ${metaParts.length ? `<div class="wa-ticket-error-meta">${metaParts.join(' &bull; ')}</div>` : ''}
+      ${ec.rawError ? `<pre class="wa-ticket-error-pre">${escapeHtml(ec.rawError)}</pre>` : ''}
+      ${ec.stack ? `<details class="wa-ticket-stack-details"><summary>Xem Stack trace rút gọn</summary><pre class="wa-ticket-stack-pre">${escapeHtml(ec.stack)}</pre></details>` : ''}
+      ${safeShot ? `<div><img id="waTicketScreenshotImg" src="${safeShot}" alt="Ảnh chụp màn hình lỗi" class="wa-ticket-screenshot-img" title="Bấm để xem kích thước đầy đủ" /></div>` : ''}
+    `;
+    wrap.style.display = 'flex';
+    const shotImg = document.getElementById('waTicketScreenshotImg');
+    if (shotImg) {
+      shotImg.addEventListener('click', () => openWaTicketScreenshotLightbox(safeShot));
+    }
   }
 
   function renderWaTicketMessages(ticket) {
@@ -14588,6 +14657,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       statusSel.value = ticket.status || 'Mới tiếp nhận';
       syncSaasSelect(statusSel);
     }
+    renderWaTicketErrorDetail(ticket);
     renderWaTicketMessages(ticket);
     drawer.style.display = 'flex';
   }
@@ -14601,23 +14671,37 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     if (supportTicketsUnsub || typeof firebase === 'undefined' || !firebase.firestore) return;
     try {
       const db = firebase.firestore();
-      supportTicketsUnsub = db.collection('webapp_support_tickets').limit(100).onSnapshot(
-        (snap) => {
-          const rows = [];
-          snap.forEach((doc) => rows.push({ id: doc.id, ...doc.data() }));
-          rows.sort((a, b) => (Number(b.lastMessageAtMs) || 0) - (Number(a.lastMessageAtMs) || 0));
-          cachedSupportTickets = rows;
-          updateSidebarFeedbackBadge();
-          renderSupportTicketsTable();
-          const openId = document.getElementById('waTicketDrawerId')?.value;
-          const drawer = document.getElementById('waTicketDrawer');
-          if (openId && drawer && drawer.style.display === 'flex') {
-            const refreshed = cachedSupportTickets.find((x) => x.id === openId);
-            if (refreshed) renderWaTicketMessages(refreshed);
+      const applyTicketSnap = (snap) => {
+        const rows = [];
+        snap.forEach((doc) => rows.push({ id: doc.id, ...doc.data() }));
+        rows.sort((a, b) => (Number(b.lastMessageAtMs) || 0) - (Number(a.lastMessageAtMs) || 0));
+        cachedSupportTickets = rows;
+        updateSidebarFeedbackBadge();
+        renderSupportTicketsTable();
+        const openId = document.getElementById('waTicketDrawerId')?.value;
+        const drawer = document.getElementById('waTicketDrawer');
+        if (openId && drawer && drawer.style.display === 'flex') {
+          const refreshed = cachedSupportTickets.find((x) => x.id === openId);
+          if (refreshed) {
+            renderWaTicketErrorDetail(refreshed);
+            renderWaTicketMessages(refreshed);
           }
-        },
-        () => {}
-      );
+        }
+      };
+      supportTicketsUnsub = db.collection('webapp_support_tickets')
+        .orderBy('lastMessageAtMs', 'desc')
+        .limit(100)
+        .onSnapshot(
+          applyTicketSnap,
+          () => {
+            try {
+              if (typeof supportTicketsUnsub === 'function') supportTicketsUnsub();
+            } catch {}
+            supportTicketsUnsub = db.collection('webapp_support_tickets')
+              .limit(100)
+              .onSnapshot(applyTicketSnap, () => {});
+          }
+        );
     } catch {}
   }
 
@@ -14629,7 +14713,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const [fbSnap, supportSnap, ticketsSnap] = await Promise.all([
         db.collection('webapp_feedback').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_feedback').limit(100).get()),
         db.collection('webapp_support_requests').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_support_requests').limit(100).get().catch(() => null)),
-        db.collection('webapp_support_tickets').limit(100).get().catch(() => null),
+        db.collection('webapp_support_tickets').orderBy('lastMessageAtMs', 'desc').limit(100).get().catch(() => db.collection('webapp_support_tickets').limit(100).get().catch(() => null)),
       ]);
       const fbBody = document.getElementById('waFeedbackBody');
       const fbSummaryEl = document.getElementById('waFeedbackCountSummary');
@@ -14917,6 +15001,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       } catch (err) {
         if (typeof showToast === 'function') showToast('Lỗi cập nhật yêu cầu hỗ trợ: ' + (err.message || err), true);
       }
+      return;
+    }
+
+    const thumbBtn = e.target.closest('.btn-wa-ticket-thumb');
+    if (thumbBtn) {
+      const t = cachedSupportTickets.find((x) => x.id === thumbBtn.dataset.id);
+      if (t) openWaTicketScreenshotLightbox(t.screenshotDataUrl);
       return;
     }
 
@@ -15412,6 +15503,15 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   document.getElementById('btnCloseWaTicketDrawer')?.addEventListener('click', closeWaTicketDrawer);
   document.getElementById('waTicketDrawer')?.addEventListener('click', (ev) => {
     if (ev.target && ev.target.id === 'waTicketDrawer') closeWaTicketDrawer();
+  });
+  document.getElementById('btnCloseWaTicketLightbox')?.addEventListener('click', () => {
+    const lb = document.getElementById('waTicketScreenshotLightbox');
+    if (lb) lb.style.display = 'none';
+  });
+  document.getElementById('waTicketScreenshotLightbox')?.addEventListener('click', (ev) => {
+    if (ev.target && ev.target.id === 'waTicketScreenshotLightbox') {
+      ev.currentTarget.style.display = 'none';
+    }
   });
   document.getElementById('waTicketQuickReplies')?.addEventListener('click', (ev) => {
     const tplBtn = ev.target.closest('.wa-ticket-tpl-btn');

@@ -17,6 +17,10 @@ import {
   User,
 } from 'lucide-react';
 import { formatUserIdentity } from '../services/quota';
+import {
+  captureCompressedScreenshot,
+  setPendingSupportScreenshot,
+} from '../services/errorTelemetry';
 import { isGenericOrOtherPresetShopName } from '../services/shopTheme';
 import { canAccessNavTab } from './SidebarNav';
 import SaaSSelect from './SaaSSelect';
@@ -306,11 +310,20 @@ export default function TopNavBar({
                 </a>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     setSupportOpen(false);
                     try {
                       sessionStorage.setItem('fdl_chat_center_tab', 'tickets');
                       localStorage.setItem('fdl_chat_center_tab', 'tickets');
+                    } catch {}
+                    try {
+                      if (typeof window !== 'undefined') {
+                        await new Promise((resolve) => setTimeout(resolve, 25));
+                      }
+                      const shot = await captureCompressedScreenshot();
+                      if (shot) {
+                        setPendingSupportScreenshot(shot);
+                      }
                     } catch {}
                     if (typeof window !== 'undefined') {
                       window.dispatchEvent(new CustomEvent('fdl:open-chat-ticket'));

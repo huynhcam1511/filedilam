@@ -42,6 +42,16 @@ import {
   answerHelpQuestion,
 } from '../services/helpAssistant';
 import { formatUserIdentity } from '../services/quota';
+import { translateAppError } from '../services/errorMessages';
+import {
+  captureCompressedScreenshot,
+  consumePendingSupportScreenshot,
+  getLatestSessionError,
+  sanitizeScreenshotDataUrl,
+  subscribeSessionError,
+} from '../services/errorTelemetry';
+import { createSupportErrorTicket, replySupportTicket } from '../services/posStore';
+import SupportTicketFields from '../components/SupportTicketFields';
 
 const CHANNELS = [
   {
@@ -233,6 +243,11 @@ export default function ChatCenterPage({
         sessionStorage.removeItem('fdl_chat_center_tab');
         localStorage.removeItem('fdl_chat_center_tab');
       } catch {}
+      const pending = consumePendingSupportScreenshot();
+      if (pending) {
+        setScreenshotDataUrl(pending);
+        setAttachScreenshot(true);
+      }
       setActiveChannelId('support');
       setSelectedTicketId(null);
     };
@@ -295,6 +310,39 @@ export default function ChatCenterPage({
   const [ticketSuccessMsg, setTicketSuccessMsg] = useState('');
   const [creatingTicket, setCreatingTicket] = useState(false);
   const [sendingReply, setSendingReply] = useState(false);
+
+  const initialShotRef = useRef(null);
+  if (initialShotRef.current === null) {
+    initialShotRef.current =
+      consumePendingSupportScreenshot() || getLatestSessionError()?.screenshotDataUrl || '';
+  }
+  const [latestSessionError, setLatestSessionError] = useState(() => getLatestSessionError());
+  const [attachLatestError, setAttachLatestError] = useState(() => Boolean(getLatestSessionError()));
+  const [screenshotDataUrl, setScreenshotDataUrl] = useState(initialShotRef.current);
+  const [attachScreenshot, setAttachScreenshot] = useState(Boolean(initialShotRef.current));
+  const [capturingScreenshot, setCapturingScreenshot] = useState(false);
+
+  useEffect(() => {
+    return subscribeSessionError((rec) => {
+      setLatestSessionError(rec || null);
+      if (rec) {
+        setAttachLatestError(true);
+        if (rec.screenshotDataUrl) {
+          setScreenshotDataUrl((prev) => prev || rec.screenshotDataUrl);
+          setAttachScreenshot(true);
+        }
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (activeChannelId !== 'support') return;
+    const pending = consumePendingSupportScreenshot();
+    if (pending) {
+      setScreenshotDataUrl(pending);
+      setAttachScreenshot(true);
+    }
+  }, [activeChannelId, navSeq]);
 
   const feedEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -441,14 +489,15 @@ export default function ChatCenterPage({
     }
   };
 
-  // Create TCK-XXXXXX in webapp_support_tickets with category & undeployed-rules fallback
+  // Create TCK-XXXXXX in webapp_support_tickets via unified backend/Firestore helper
   const handleCreateSupportTicket = async (rawSubject = '', rawDetail = '') => {
     if (creatingTicket) return;
     const catMeta = TICKET_CATEGORIES.find((c) => c.id === ticketCategory) || TICKET_CATEGORIES[0];
     const cleanSubject = String(rawSubject || ticketSubjectInput || '').trim();
     const cleanDetail = String(rawDetail || ticketDetailInput || '').trim();
     const primaryIssue = cleanSubject || cleanDetail;
-    if (!primaryIssue) {
+    const attachedErr = attachLatestError ? latestSessionError : null;
+    if (!primaryIssue && !attachedErr) {
       setTicketError('Vui lòng nhập mô tả ngắn hoặc chi tiết vấn đề cần báo lỗi / góp ý.');
       return;
     }
@@ -463,89 +512,51 @@ export default function ChatCenterPage({
     setTicketError('');
     setTicketSuccessMsg('');
     try {
-      const nowMs = Date.now();
-      const ticketId = `TCK-${String(Math.floor(100000 + Math.random() * 900000))}`;
-      const msgId = `MSG-${String(nowMs).slice(-6)}`;
-      const senderName = formatUserIdentity(user?.displayName || user?.email) || 'Chủ cửa hàng';
       const safeRoleMode = ['owner', 'manager', 'staff', 'guest'].includes(context?.roleMode)
         ? context.roleMode
         : 'owner';
-
       const resolvedWorkspace = workspace || context?.workspace || {};
       const resolvedShopBrand = shopBrand || context?.shopBrand || {};
       const resolvedCoreVersion = coreVersion || context?.coreVersion || 'v2.1.0';
-      const currentHost =
-        typeof window !== 'undefined' ? String(window.location.host || '').slice(0, 120) : '';
-      const shopCodeVal = String(resolvedWorkspace?.shopCode || '').slice(0, 32);
-      const shopNameVal = String(
-        resolvedShopBrand?.shopName || resolvedWorkspace?.shopName || ''
-      ).slice(0, 200);
-      const encodedSubject = `[${catMeta.label}] ${primaryIssue}`.slice(0, 240);
-      const bodyParts = [
+      const resolvedPreset = context?.preset || null;
+
+      const combinedDesc =
         cleanSubject && cleanDetail && cleanSubject !== cleanDetail
           ? `${cleanSubject}\n\n${cleanDetail}`
-          : cleanDetail || cleanSubject,
-        `[Ngữ cảnh: ${shopNameVal || 'Cửa hàng'}${shopCodeVal ? ` (${shopCodeVal})` : ''} • Vai trò: ${safeRoleMode} • Phiên bản: ${resolvedCoreVersion}${currentHost ? ` • Nguồn: ${currentHost}` : ''}]`,
-      ];
-      const fullMessageText = bodyParts.filter(Boolean).join('\n\n').slice(0, 2000);
+          : cleanDetail || cleanSubject;
 
-      const basePayload = {
-        id: ticketId,
-        uid: user.uid,
+      const result = await createSupportErrorTicket({
+        user,
         wsId: wsId || '',
-        shopCode: shopCodeVal,
-        shopName: shopNameVal,
-        contactPhone: String(resolvedWorkspace?.phone || resolvedShopBrand?.phone || '').slice(0, 40),
-        contactEmail: String(formatUserIdentity(user?.email) || '').slice(0, 150),
+        workspace: resolvedWorkspace,
+        shopBrand: resolvedShopBrand,
+        preset: resolvedPreset,
         roleMode: safeRoleMode,
-        appVersion: String(resolvedCoreVersion).slice(0, 32),
-        subject: encodedSubject,
-        status: 'Mới tiếp nhận',
-        messages: [
-          {
-            id: msgId,
-            senderRole: 'customer',
-            senderName: senderName.slice(0, 120),
-            text: fullMessageText,
-            createdAtMs: nowMs,
-          },
-        ],
-        lastMessageAtMs: nowMs,
-        lastSenderRole: 'customer',
-        unreadByAdmin: true,
-        unreadByCustomer: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-
-      const fullPayload = {
-        ...basePayload,
         ticketCategory: catMeta.id,
-        ...(currentHost ? { currentHost } : {}),
-      };
+        subject: primaryIssue,
+        description: combinedDesc,
+        errorRecord: attachedErr
+          ? { ...attachedErr, appVersion: attachedErr.appVersion || resolvedCoreVersion }
+          : null,
+        screenshotDataUrl: attachScreenshot ? screenshotDataUrl : '',
+        source: 'chat_center',
+        attachLatestError: Boolean(attachedErr),
+      });
 
-      try {
-        await setDoc(doc(db, 'webapp_support_tickets', ticketId), fullPayload);
-      } catch (primaryErr) {
-        const msgStr = String(primaryErr?.code || primaryErr?.message || '').toLowerCase();
-        if (msgStr.includes('permission') || msgStr.includes('insufficient')) {
-          await setDoc(doc(db, 'webapp_support_tickets', ticketId), {
-            ...basePayload,
-            subject: encodedSubject.slice(0, 200),
-          });
-        } else {
-          throw primaryErr;
-        }
+      if (!result?.ok || !result?.ticketId) {
+        throw new Error('TICKET_CREATE_FAILED');
       }
 
       setTicketSubjectInput('');
       setTicketDetailInput('');
       setInputText('');
-      setTicketSuccessMsg(`Đã gửi Ticket ${ticketId} (${catMeta.label}).`);
-      setSelectedTicketId(ticketId);
+      setScreenshotDataUrl('');
+      setAttachScreenshot(false);
+      setTicketSuccessMsg(`Đã gửi Ticket ${result.ticketId} (${catMeta.label}).`);
+      setSelectedTicketId(result.ticketId);
     } catch (err) {
       setTicketError(
-        `Không thể tạo Ticket hỗ trợ (${err?.message || 'Lỗi kết nối'}). Bạn có thể nhắn trực tiếp Zalo 0938.134.576.`
+        `${translateAppError(err, 'Không thể tạo Ticket hỗ trợ.')} Bạn có thể nhắn trực tiếp Zalo 0938.134.576.`
       );
     } finally {
       setCreatingTicket(false);
@@ -559,31 +570,19 @@ export default function ChatCenterPage({
     setSendingReply(true);
     setTicketError('');
     try {
-      const nowMs = Date.now();
       const senderName = formatUserIdentity(user?.displayName || user?.email) || 'Chủ cửa hàng';
-      const existingMessages = Array.isArray(selectedTicket.messages) ? selectedTicket.messages : [];
-      const nextMsg = {
-        id: `MSG-${String(nowMs).slice(-6)}`,
-        senderRole: 'customer',
-        senderName: senderName.slice(0, 120),
+      await replySupportTicket({
+        ticketId: selectedTicket.id,
+        user,
+        wsId: wsId || selectedTicket.wsId || '',
+        senderName,
         text: clean,
-        createdAtMs: nowMs,
-      };
-      const nextStatus =
-        selectedTicket.status === 'Đã hoàn tất' ? 'Mới tiếp nhận' : selectedTicket.status;
-
-      await updateDoc(doc(db, 'webapp_support_tickets', selectedTicket.id), {
-        messages: [...existingMessages, nextMsg],
-        status: nextStatus,
-        lastMessageAtMs: nowMs,
-        lastSenderRole: 'customer',
-        unreadByAdmin: true,
-        unreadByCustomer: false,
-        updatedAt: serverTimestamp(),
+        existingMessages: Array.isArray(selectedTicket.messages) ? selectedTicket.messages : [],
+        currentStatus: selectedTicket.status,
       });
       setInputText('');
     } catch (err) {
-      setTicketError(`Không gửi được phản hồi: ${err?.message || 'Vui lòng thử lại'}`);
+      setTicketError(`Không gửi được phản hồi: ${translateAppError(err, 'Vui lòng thử lại')}`);
     } finally {
       setSendingReply(false);
     }
@@ -1051,38 +1050,67 @@ export default function ChatCenterPage({
                     </div>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                      <label htmlFor="chat-ticket-subject" className="block text-[11px] font-medium text-slate-700 mb-1">
                         Tiêu đề vấn đề *
                       </label>
                       <input
+                        id="chat-ticket-subject"
                         type="text"
                         value={ticketSubjectInput}
                         onChange={(e) => setTicketSubjectInput(e.target.value)}
-                        placeholder="VD: Bấm lưu đơn hàng bị xoay vòng hoặc góp ý tính năng..."
-                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                        className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                      <label htmlFor="chat-ticket-detail" className="block text-[11px] font-medium text-slate-700 mb-1">
                         Mô tả chi tiết
                       </label>
                       <textarea
+                        id="chat-ticket-detail"
                         rows={3}
                         value={ticketDetailInput}
                         onChange={(e) => setTicketDetailInput(e.target.value)}
-                        placeholder="Ghi rõ màn hình đang thao tác, mã đơn/sản phẩm liên quan hoặc nội dung góp ý..."
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                       />
                     </div>
+
+                    <SupportTicketFields
+                      idPrefix="chat-center-ticket"
+                      attachLatestError={attachLatestError}
+                      onToggleAttachLatestError={setAttachLatestError}
+                      attachScreenshot={attachScreenshot}
+                      onToggleAttachScreenshot={setAttachScreenshot}
+                      screenshotDataUrl={screenshotDataUrl}
+                      onScreenshotChange={setScreenshotDataUrl}
+                      capturingScreenshot={capturingScreenshot}
+                      onRecaptureScreenshot={async () => {
+                        setCapturingScreenshot(true);
+                        try {
+                          const shot = await captureCompressedScreenshot();
+                          if (shot) {
+                            setScreenshotDataUrl(shot);
+                            setAttachScreenshot(true);
+                          }
+                        } finally {
+                          setCapturingScreenshot(false);
+                        }
+                      }}
+                    />
+
                     <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
                       <span className="text-[11px] font-light text-slate-700">
                         Tự động đính kèm mã shop, phiên bản &amp; tên miền nguồn.
                       </span>
                       <button
                         type="button"
-                        disabled={creatingTicket || (!ticketSubjectInput.trim() && !ticketDetailInput.trim())}
+                        disabled={
+                          creatingTicket ||
+                          (!ticketSubjectInput.trim() &&
+                            !ticketDetailInput.trim() &&
+                            !(attachLatestError && latestSessionError))
+                        }
                         onClick={() => handleCreateSupportTicket()}
                         className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
                       >
@@ -1197,6 +1225,27 @@ export default function ChatCenterPage({
                     {selectedTicket.shopCode ? ` (${selectedTicket.shopCode})` : ''}
                   </div>
                 </div>
+
+                {(selectedTicket.errorContext?.rawError || sanitizeScreenshotDataUrl(selectedTicket.screenshotDataUrl, 250000)) && (
+                  <div className="border-l-2 border-amber-500 pl-3 py-1.5 space-y-1.5 text-[11px]">
+                    {selectedTicket.errorContext?.rawError && (
+                      <div className="font-mono text-slate-700 break-words">
+                        <span className="font-semibold text-slate-900">
+                          {selectedTicket.errorContext.tab || 'app'}
+                          {selectedTicket.errorContext.action ? ` • ${selectedTicket.errorContext.action}` : ''}:
+                        </span>{' '}
+                        {selectedTicket.errorContext.rawError}
+                      </div>
+                    )}
+                    {sanitizeScreenshotDataUrl(selectedTicket.screenshotDataUrl, 250000) && (
+                      <img
+                        src={sanitizeScreenshotDataUrl(selectedTicket.screenshotDataUrl, 250000)}
+                        alt="Ảnh chụp màn hình đã đính kèm"
+                        className="w-36 h-20 object-cover rounded-lg border border-slate-200"
+                      />
+                    )}
+                  </div>
+                )}
 
                 {ticketError && (
                   <div className="border-l-2 border-rose-500 pl-3 py-1.5 text-xs text-rose-700">

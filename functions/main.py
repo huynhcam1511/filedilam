@@ -1274,6 +1274,374 @@ def _send_smtp_html_email(to_email: str, subject: str, html_body: str, plain_bod
         return False
 
 
+ERROR_ALERT_COOLDOWN_SECONDS = 900
+TICKET_ALERT_LEASE_MS = 30_000
+_VALID_TICKET_SOURCES = ("one_tap_error", "error_boundary", "pos_drawer", "chat_center")
+_VALID_TICKET_ROLES = ("owner", "manager", "staff", "guest")
+_VALID_TICKET_CATEGORIES = ("bug_save_load", "bug_data_sync", "bug_shipping", "feature_feedback", "general")
+_SCREENSHOT_DATA_URL_RE = re.compile(r"^data:image/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$", re.IGNORECASE)
+_SIMPLE_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
+def _strip_header_crlf(val: str) -> str:
+    return re.sub(r"[\r\n]+", " ", str(val or "")).strip()
+
+
+def _is_valid_email_addr(val: str) -> bool:
+    s = str(val or "").strip()
+    if not s or "\r" in s or "\n" in s or len(s) > 150:
+        return False
+    return bool(_SIMPLE_EMAIL_RE.match(s))
+
+
+def _sanitize_screenshot_data_url(raw_val) -> tuple:
+    raw = str(raw_val or "").strip()
+    if not raw or len(raw) > 250_000:
+        return "", "", b""
+    m = _SCREENSHOT_DATA_URL_RE.match(raw)
+    if not m:
+        return "", "", b""
+    ext = m.group(1).lower()
+    subtype = "jpeg" if ext == "jpg" else ext
+    b64_part = m.group(2)
+    try:
+        decoded = base64.b64decode(b64_part, validate=True)
+    except Exception:
+        return "", "", b""
+    if not decoded or len(decoded) > 200_000:
+        return "", "", b""
+    return raw, subtype, decoded
+
+
+def _sanitize_error_context(raw_ctx, now_ms: int) -> dict:
+    if not isinstance(raw_ctx, dict) or not raw_ctx:
+        return {}
+    raw_err = str(raw_ctx.get("rawError") or "")[:1000]
+    friendly_err = str(raw_ctx.get("friendlyError") or "")[:300]
+    stack_str = str(raw_ctx.get("stack") or "")[:800]
+    tab_str = _strip_header_crlf(str(raw_ctx.get("tab") or ""))[:64]
+    action_str = _strip_header_crlf(str(raw_ctx.get("action") or ""))[:100]
+    http_status_raw = raw_ctx.get("httpStatus")
+    http_status = None
+    if isinstance(http_status_raw, (int, float)) and not isinstance(http_status_raw, bool):
+        st_int = int(http_status_raw)
+        if 100 <= st_int <= 599:
+            http_status = st_int
+    ts_raw = raw_ctx.get("timestampMs")
+    ts_ms = int(now_ms)
+    if isinstance(ts_raw, (int, float)) and not isinstance(ts_raw, bool) and int(ts_raw) > 0:
+        ts_ms = int(ts_raw)
+    if not any([raw_err, friendly_err, stack_str, tab_str, action_str, http_status is not None]):
+        return {}
+    return {
+        "rawError": raw_err,
+        "friendlyError": friendly_err,
+        "stack": stack_str,
+        "tab": tab_str,
+        "action": action_str,
+        "httpStatus": http_status,
+        "timestampMs": ts_ms,
+    }
+
+
+def _compute_ticket_fingerprint(error_ctx: dict, explicit_fp: str, ticket_category: str, subject: str) -> str:
+    clean_fp = _strip_header_crlf(explicit_fp)[:128]
+    if clean_fp:
+        return clean_fp
+    err_ctx = error_ctx if isinstance(error_ctx, dict) else {}
+    raw_err = str(err_ctx.get("rawError") or "").strip().lower()
+    if raw_err:
+        norm = re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<uuid>", raw_err)
+        norm = re.sub(r"\b(tck|pos|ord|bok|stk|txn|deb)-\d+\b", r"\1-<id>", norm)
+        norm = re.sub(r"https?://\S+", "<url>", norm)
+        norm = re.sub(r"\d{4,}", "<num>", norm)[:120]
+    else:
+        norm = _strip_header_crlf(subject).lower()[:120]
+    seed = f"{err_ctx.get('action') or ''}|{err_ctx.get('tab') or ''}|{err_ctx.get('httpStatus') or ''}|{ticket_category}|{norm}"
+    digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()[:12].upper()
+    return f"FP-{digest}"
+
+
+def _verify_support_ticket_ws_access(db_conn, caller_uid: str, ws_id: str, caller_email: str = ""):
+    clean_ws = str(ws_id or "").strip()
+    if not clean_ws:
+        return "", {}, None
+    ws_doc = db_conn.collection("webapp_workspaces").document(clean_ws).get()
+    if ws_doc.exists:
+        ws_data = ws_doc.to_dict() or {}
+        owner_uid = str(ws_data.get("ownerUid") or "").strip()
+        if owner_uid == caller_uid:
+            return clean_ws, ws_data, None
+        cmap_doc = db_conn.collection("staffWorkspaceMap").document(caller_uid).get()
+        if cmap_doc.exists:
+            cmap = cmap_doc.to_dict() or {}
+            if cmap.get("wsId") == clean_ws and cmap.get("active") is True:
+                return clean_ws, ws_data, None
+        norm_email = str(caller_email or "").strip().lower()
+        staff_emails = [str(e).strip().lower() for e in (ws_data.get("staffEmails") or []) if str(e).strip()]
+        if norm_email and norm_email in staff_emails:
+            return clean_ws, ws_data, None
+        return clean_ws, ws_data, json_response({"ok": False, "error": "FORBIDDEN"}, 403)
+    if clean_ws.startswith(f"{caller_uid}_"):
+        return clean_ws, {}, None
+    return clean_ws, {}, json_response({"ok": False, "error": "FORBIDDEN"}, 403)
+
+
+def _send_smtp_ticket_alert_email(
+    to_email: str,
+    subject: str,
+    html_body: str,
+    plain_body: str = "",
+    img_subtype: str = "",
+    img_bytes: bytes = b"",
+) -> bool:
+    if not _is_valid_email_addr(to_email):
+        return False
+    if not SMTP_USER or not SMTP_PASS:
+        return False
+    try:
+        clean_subject = _strip_header_crlf(subject)[:200] or "[File Đi Làm] Cảnh báo Ticket lỗi mới"
+        alt_part = MIMEMultipart("alternative")
+        alt_part.attach(MIMEText(str(plain_body or ""), "plain", "utf-8"))
+        alt_part.attach(MIMEText(str(html_body or ""), "html", "utf-8"))
+
+        if img_bytes and img_subtype:
+            msg = MIMEMultipart("related")
+            msg.attach(alt_part)
+            img_part = MIMEImage(img_bytes, _subtype=img_subtype)
+            img_part.add_header("Content-ID", "<ticket-screenshot>")
+            img_part.add_header("Content-Disposition", "inline", filename=f"screenshot.{img_subtype}")
+            msg.attach(img_part)
+        else:
+            msg = alt_part
+
+        msg["Subject"] = clean_subject
+        msg["From"] = f'"File Đi Làm" <{SMTP_USER}>'
+        msg["To"] = str(to_email).strip()
+        msg["Reply-To"] = SMTP_USER
+        msg["Date"] = email_utils.formatdate(localtime=True)
+        msg["Message-ID"] = email_utils.make_msgid(domain="gmail.com")
+
+        server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15)
+        server.login(SMTP_USER, SMTP_PASS)
+        server.sendmail(SMTP_USER, [str(to_email).strip()], msg.as_string())
+        server.quit()
+        return True
+    except Exception as exc:
+        print(f"[Ticket Alert SMTP] Failed sending to {to_email}: {exc}")
+        return False
+
+
+def _maybe_send_admin_ticket_alert(db_conn, ticket_doc: dict, description: str = "") -> tuple:
+    if not isinstance(ticket_doc, dict):
+        return False, False
+
+    cfg = {}
+    try:
+        cfg_doc = db_conn.collection("webapp_config").document("pos").get()
+        if cfg_doc.exists:
+            cfg = cfg_doc.to_dict() or {}
+    except Exception:
+        cfg = {}
+
+    raw_alert_email = str(cfg.get("adminAlertEmail") or "").strip()
+    to_email = raw_alert_email if _is_valid_email_addr(raw_alert_email) else ADMIN_NOTIFICATION_EMAIL
+
+    raw_cooldown = cfg.get("errorAlertCooldownSeconds")
+    cooldown_sec = ERROR_ALERT_COOLDOWN_SECONDS
+    if isinstance(raw_cooldown, (int, float)) and not isinstance(raw_cooldown, bool):
+        cooldown_sec = max(60, int(raw_cooldown))
+    cooldown_ms = cooldown_sec * 1000
+
+    ticket_id = str(ticket_doc.get("id") or "").strip()
+    shop_key = str(ticket_doc.get("wsId") or ticket_doc.get("shopCode") or ticket_doc.get("uid") or "unknown").strip()
+    fp = str(ticket_doc.get("fingerprint") or "").strip() or "FP-DEFAULT"
+    dedup_key = hashlib.sha256(f"{shop_key}|{fp}".encode("utf-8")).hexdigest()
+    dedup_ref = db_conn.collection("webapp_ticket_alert_dedup").document(dedup_key)
+
+    now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    lease_token = secrets.token_hex(8)
+
+    @firestore.transactional
+    def _acquire_lease(tx):
+        snap = dedup_ref.get(transaction=tx)
+        cur = snap.to_dict() if snap.exists else {}
+        last_sent_ms = int(cur.get("lastSentAtMs") or 0)
+        sending_until_ms = int(cur.get("sendingUntilMs") or 0)
+        cur_suppressed = int(cur.get("suppressedCount") or 0)
+
+        if last_sent_ms > 0 and (now_ms - last_sent_ms) < cooldown_ms:
+            tx.set(dedup_ref, {
+                "shopKey": shop_key,
+                "fingerprint": fp,
+                "suppressedCount": cur_suppressed + 1,
+                "latestTicketId": ticket_id,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+            return False, True, cur_suppressed + 1
+
+        if sending_until_ms > now_ms:
+            tx.set(dedup_ref, {
+                "shopKey": shop_key,
+                "fingerprint": fp,
+                "suppressedCount": cur_suppressed + 1,
+                "latestTicketId": ticket_id,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+            return False, True, cur_suppressed + 1
+
+        tx.set(dedup_ref, {
+            "shopKey": shop_key,
+            "fingerprint": fp,
+            "sendingUntilMs": now_ms + TICKET_ALERT_LEASE_MS,
+            "leaseToken": lease_token,
+            "latestTicketId": ticket_id,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+        return True, False, cur_suppressed
+
+    try:
+        should_send, email_suppressed, prev_suppressed = _acquire_lease(db_conn.transaction())
+    except Exception as exc:
+        print(f"[Ticket Alert] Failed acquiring lease for {ticket_id}: {exc}")
+        return False, False
+
+    if not should_send:
+        return False, email_suppressed
+
+    err_ctx = ticket_doc.get("errorContext") if isinstance(ticket_doc.get("errorContext"), dict) else {}
+    shop_name = str(ticket_doc.get("shopName") or "Cửa hàng Web App").strip()
+    shop_code = str(ticket_doc.get("shopCode") or "").strip()
+    ws_id = str(ticket_doc.get("wsId") or "").strip()
+    contact_phone = str(ticket_doc.get("contactPhone") or "").strip()
+    contact_email = str(ticket_doc.get("contactEmail") or "").strip()
+    role_mode = str(ticket_doc.get("roleMode") or "").strip()
+    app_version = str(ticket_doc.get("appVersion") or "").strip()
+    current_host = str(ticket_doc.get("currentHost") or "").strip()
+    ticket_cat = str(ticket_doc.get("ticketCategory") or "general").strip()
+    source_str = str(ticket_doc.get("source") or "one_tap_error").strip()
+    subject_text = _strip_header_crlf(str(ticket_doc.get("subject") or "Báo lỗi hệ thống"))
+    raw_err = str(err_ctx.get("rawError") or "").strip()
+    stack_str = str(err_ctx.get("stack") or "").strip()
+    tab_str = str(err_ctx.get("tab") or "").strip()
+    action_str = str(err_ctx.get("action") or "").strip()
+    http_status = err_ctx.get("httpStatus")
+    desc_text = str(description or "").strip()
+
+    _, img_subtype, img_bytes = _sanitize_screenshot_data_url(ticket_doc.get("screenshotDataUrl") or "")
+    has_screenshot = bool(img_bytes and img_subtype)
+
+    email_subject = _strip_header_crlf(f"[CẢNH BÁO LỖI {ticket_id}] {shop_name} — {subject_text}")[:200]
+    suppressed_note_html = (
+        f"<p style='margin:8px 0;padding:8px 12px;background:#fffbeb;border-left:3px solid #f59e0b;color:#92400e;font-size:13px;'>"
+        f"Đã gộp/chặn <b>{int(prev_suppressed)}</b> cảnh báo trùng lặp trong kỳ trước cho nhóm lỗi <code>{escape(fp)}</code>.</p>"
+        if prev_suppressed > 0 else ""
+    )
+    screenshot_html = (
+        "<div style='margin-top:16px;'>"
+        "<div style='font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;'>Ảnh chụp màn hình đính kèm:</div>"
+        "<img src='cid:ticket-screenshot' alt='Screenshot' style='max-width:100%;border:1px solid #cbd5e1;border-radius:8px;display:block;' />"
+        "</div>"
+        if has_screenshot else ""
+    )
+    error_block_html = ""
+    if raw_err or stack_str or tab_str or action_str or http_status is not None:
+        error_block_html = (
+            "<div style='margin-top:14px;padding:12px 14px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;'>"
+            "<div style='font-size:13px;font-weight:700;color:#991b1b;margin-bottom:6px;'>Chi tiết kỹ thuật tự động thu thập:</div>"
+            f"<div style='font-size:12.5px;color:#334155;line-height:1.5;'>"
+            f"<b>Tab:</b> {escape(tab_str or '-')} &bull; <b>Action:</b> {escape(action_str or '-')}"
+            f"{f' &bull; <b>HTTP:</b> {int(http_status)}' if http_status is not None else ''}"
+            f" &bull; <b>Fingerprint:</b> <code>{escape(fp)}</code>"
+            "</div>"
+            + (f"<pre style='margin:8px 0 0;padding:8px;background:#ffffff;border:1px solid #fecaca;border-radius:6px;font-size:12px;color:#7f1d1d;white-space:pre-wrap;word-break:break-word;'>{escape(raw_err)}</pre>" if raw_err else "")
+            + (f"<pre style='margin:8px 0 0;padding:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:11px;color:#475569;white-space:pre-wrap;word-break:break-word;'>{escape(stack_str)}</pre>" if stack_str else "")
+            + "</div>"
+        )
+
+    html_body = f"""<!DOCTYPE html>
+<html><body style="margin:0;padding:16px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;">
+  <div style="max-width:620px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:20px 24px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding-bottom:12px;margin-bottom:14px;">
+      <div>
+        <div style="font-size:16px;font-weight:700;color:#0f172a;">Ticket Hỗ trợ / Báo lỗi mới: {escape(ticket_id)}</div>
+        <div style="font-size:12.5px;color:#64748b;margin-top:2px;">Nguồn: {escape(source_str)} &bull; Phân loại: {escape(ticket_cat)}</div>
+      </div>
+    </div>
+    {suppressed_note_html}
+    <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px;">
+      <tr><td style="padding:4px 0;color:#64748b;width:130px;">Cửa hàng:</td><td style="padding:4px 0;font-weight:600;">{escape(shop_name)} {f'({escape(shop_code)})' if shop_code else ''}</td></tr>
+      <tr><td style="padding:4px 0;color:#64748b;">Workspace ID:</td><td style="padding:4px 0;font-family:monospace;">{escape(ws_id or '-')}</td></tr>
+      <tr><td style="padding:4px 0;color:#64748b;">Liên hệ khách:</td><td style="padding:4px 0;">{escape(contact_phone or '-')} &bull; {escape(contact_email or '-')}</td></tr>
+      <tr><td style="padding:4px 0;color:#64748b;">Vai trò / Phiên bản:</td><td style="padding:4px 0;">{escape(role_mode or '-')} &bull; {escape(app_version or '-')} &bull; {escape(current_host or '-')}</td></tr>
+      <tr><td style="padding:4px 0;color:#64748b;">Chủ đề:</td><td style="padding:4px 0;font-weight:600;">{escape(subject_text)}</td></tr>
+    </table>
+    {f"<div style='padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;'>{escape(desc_text)}</div>" if desc_text else ""}
+    {error_block_html}
+    {screenshot_html}
+    <div style="margin-top:18px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:12.5px;color:#475569;">
+      Xử lý trực tiếp tại <a href="https://filedilam.web.app/admin" target="_blank" style="color:#059669;font-weight:600;">Trang Quản Trị /admin</a>.
+    </div>
+  </div>
+</body></html>"""
+
+    plain_body = (
+        f"Ticket moi: {ticket_id}\n"
+        f"Cua hang: {shop_name} ({shop_code}) | wsId: {ws_id}\n"
+        f"Lien he: {contact_phone} | {contact_email}\n"
+        f"Nguon: {source_str} | Tab: {tab_str} | Action: {action_str} | HTTP: {http_status}\n"
+        f"Fingerprint: {fp}\n"
+        f"Chu de: {subject_text}\n"
+        f"Mo ta: {desc_text}\n"
+        f"Loi goc: {raw_err}\n"
+    )
+
+    sent = False
+    try:
+        sent = _send_smtp_ticket_alert_email(
+            to_email,
+            email_subject,
+            html_body,
+            plain_body,
+            img_subtype=img_subtype,
+            img_bytes=img_bytes,
+        )
+    except Exception as exc:
+        print(f"[Ticket Alert] SMTP exception for {ticket_id}: {exc}")
+        sent = False
+
+    if sent:
+        try:
+            sent_at_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+            dedup_ref.set({
+                "lastSentAtMs": sent_at_ms,
+                "suppressedCount": 0,
+                "sendingUntilMs": 0,
+                "leaseToken": "",
+                "latestTicketId": ticket_id,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+        except Exception as exc:
+            print(f"[Ticket Alert] Failed committing sent state for {ticket_id}: {exc}")
+        return True, False
+
+    try:
+        @firestore.transactional
+        def _release_lease(tx):
+            snap = dedup_ref.get(transaction=tx)
+            cur = snap.to_dict() if snap.exists else {}
+            if cur.get("leaseToken") == lease_token:
+                tx.set(dedup_ref, {
+                    "sendingUntilMs": 0,
+                    "leaseToken": "",
+                    "updatedAt": firestore.SERVER_TIMESTAMP,
+                }, merge=True)
+        _release_lease(db_conn.transaction())
+    except Exception as exc:
+        print(f"[Ticket Alert] Failed releasing lease for {ticket_id}: {exc}")
+    return False, False
+
+
 def send_webapp_activation_email(customer_email, customer_name, order_id, webapp_items, order_data=None):
     """Gửi email xác nhận thanh toán & hướng dẫn kích hoạt gói Web App SaaS (tách biệt hoàn toàn với Google Sheets)."""
     if not customer_email or "@" not in customer_email or not webapp_items:
@@ -6001,6 +6369,220 @@ def api(req: https_fn.Request) -> https_fn.Response:
         except Exception as e:
             print(f"[WebApp Support Request Email] Lỗi gửi mail: {e}")
         return json_response({"ok": True, "id": req_id, "phone": clean_phone})
+
+    elif path == "/webapp/support-tickets" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            data = {}
+
+        raw_ws_id = str(data.get("wsId") or "").strip()[:128]
+        ws_id, ws_data, ws_err = _verify_support_ticket_ws_access(db, caller_uid, raw_ws_id, caller_email)
+        if ws_err is not None:
+            return ws_err
+
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        tickets_col = db.collection("webapp_support_tickets")
+        raw_tid = str(data.get("ticketId") or data.get("id") or "").strip().upper()
+        ticket_id = ""
+        if re.match(r"^TCK-\d{6}$", raw_tid):
+            if not tickets_col.document(raw_tid).get().exists:
+                ticket_id = raw_tid
+        if not ticket_id:
+            for _ in range(10):
+                cand = f"TCK-{secrets.randbelow(900000) + 100000}"
+                if not tickets_col.document(cand).get().exists:
+                    ticket_id = cand
+                    break
+            if not ticket_id:
+                ticket_id = f"TCK-{str(now_ms)[-6:]}"
+
+        raw_source = str(data.get("source") or "one_tap_error").strip()
+        source = raw_source if raw_source in _VALID_TICKET_SOURCES else "one_tap_error"
+
+        raw_role = str(data.get("roleMode") or "owner").strip().lower()
+        role_mode = raw_role if raw_role in _VALID_TICKET_ROLES else "owner"
+
+        raw_cat = str(data.get("ticketCategory") or "bug_save_load").strip()
+        ticket_category = raw_cat if raw_cat in _VALID_TICKET_CATEGORIES else (raw_cat[:64] or "general")
+
+        owner_profile = ws_data.get("ownerProfile") if isinstance(ws_data.get("ownerProfile"), dict) else {}
+        shop_code = _strip_header_crlf(str(data.get("shopCode") or ws_data.get("shopCode") or ""))[:32]
+        shop_name = _strip_header_crlf(str(data.get("shopName") or ws_data.get("shopName") or ws_data.get("name") or ""))[:200]
+        contact_phone = _strip_header_crlf(str(data.get("contactPhone") or owner_profile.get("phone") or ""))[:40]
+        contact_email = _strip_header_crlf(str(data.get("contactEmail") or owner_profile.get("linkedEmail") or caller_email or ""))[:150]
+        app_version = _strip_header_crlf(str(data.get("appVersion") or ""))[:32]
+        current_host = _strip_header_crlf(str(data.get("currentHost") or getattr(req, "host", "") or ""))[:120]
+
+        error_ctx = _sanitize_error_context(data.get("errorContext"), now_ms)
+        subject_raw = _strip_header_crlf(str(data.get("subject") or ""))
+        if not subject_raw:
+            fallback_title = error_ctx.get("friendlyError") or error_ctx.get("rawError") or "Báo lỗi kỹ thuật"
+            subject_raw = f"Báo lỗi hệ thống: {fallback_title}"
+        subject = subject_raw[:240]
+
+        fingerprint = _compute_ticket_fingerprint(
+            error_ctx,
+            str(data.get("fingerprint") or ""),
+            ticket_category,
+            subject,
+        )
+        clean_screenshot, _, _ = _sanitize_screenshot_data_url(data.get("screenshotDataUrl") or "")
+
+        raw_desc = str(data.get("description") or data.get("message") or data.get("text") or "").strip()
+        if not raw_desc:
+            parts = []
+            if error_ctx.get("tab") or error_ctx.get("action"):
+                parts.append(f"Vị trí: {error_ctx.get('tab') or '-'} / {error_ctx.get('action') or '-'}")
+            if error_ctx.get("friendlyError"):
+                parts.append(f"Thông báo: {error_ctx.get('friendlyError')}")
+            if error_ctx.get("rawError"):
+                parts.append(f"Lỗi gốc: {error_ctx.get('rawError')}")
+            raw_desc = "\n".join(parts) or subject
+        msg_text = raw_desc[:2000]
+
+        sender_name = _strip_header_crlf(
+            str(data.get("senderName") or caller.get("name") or contact_email or contact_phone or "Chủ cửa hàng")
+        )[:120] or "Chủ cửa hàng"
+        msg_id = f"MSG-{str(now_ms)[-6:]}"
+        first_msg = {
+            "id": msg_id,
+            "senderRole": "customer",
+            "senderName": sender_name,
+            "text": msg_text,
+            "createdAtMs": now_ms,
+        }
+
+        ticket_doc = {
+            "id": ticket_id,
+            "uid": caller_uid,
+            "wsId": ws_id,
+            "shopCode": shop_code,
+            "shopName": shop_name,
+            "contactPhone": contact_phone,
+            "contactEmail": contact_email,
+            "roleMode": role_mode,
+            "appVersion": app_version,
+            "ticketCategory": ticket_category,
+            "currentHost": current_host,
+            "subject": subject,
+            "status": "Mới tiếp nhận",
+            "source": source,
+            "fingerprint": fingerprint,
+            "screenshotDataUrl": clean_screenshot,
+            "messages": [first_msg],
+            "lastMessageAtMs": now_ms,
+            "lastSenderRole": "customer",
+            "unreadByAdmin": True,
+            "unreadByCustomer": False,
+        }
+        if error_ctx:
+            ticket_doc["errorContext"] = error_ctx
+
+        firestore_doc = {
+            **ticket_doc,
+            "createdAt": firestore.SERVER_TIMESTAMP,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        }
+        tickets_col.document(ticket_id).set(firestore_doc)
+
+        if error_ctx.get("rawError"):
+            try:
+                err_id = f"ERR-{ticket_id}-{now_ms}"
+                db.collection("webapp_errors").document(err_id).set({
+                    "uid": caller_uid,
+                    "appId": "pos",
+                    "email": contact_email[:150],
+                    "page": str(error_ctx.get("tab") or "pos")[:100],
+                    "action": str(error_ctx.get("action") or source)[:100],
+                    "message": str(error_ctx.get("rawError") or "")[:1000],
+                    "status": "new",
+                    "ticketId": ticket_id,
+                    "createdAt": firestore.SERVER_TIMESTAMP,
+                })
+            except Exception as log_exc:
+                print(f"[Support Ticket] Non-blocking webapp_errors write failed: {log_exc}")
+
+        email_sent, email_suppressed = _maybe_send_admin_ticket_alert(db, ticket_doc, description=msg_text)
+        return json_response({
+            "ok": True,
+            "ticketId": ticket_id,
+            "ticket": ticket_doc,
+            "emailSent": bool(email_sent),
+            "emailSuppressed": bool(email_suppressed),
+        })
+
+    elif path == "/webapp/support-tickets/reply" and method == "POST":
+        caller = require_user(req)
+        if not caller or not caller.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        caller_uid = str(caller["uid"]).strip()
+        caller_email = str(caller.get("email") or "").strip().lower()
+        data = req.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            data = {}
+
+        ticket_id = str(data.get("ticketId") or data.get("id") or "").strip().upper()
+        if not re.match(r"^TCK-\d{6}$", ticket_id):
+            return json_response({"ok": False, "error": "INVALID_TICKET_ID"}, 400)
+
+        reply_text = str(data.get("text") or data.get("message") or "").strip()[:2000]
+        if not reply_text:
+            return json_response({"ok": False, "error": "EMPTY_REPLY"}, 400)
+
+        doc_ref = db.collection("webapp_support_tickets").document(ticket_id)
+        doc_snap = doc_ref.get()
+        if not doc_snap.exists:
+            return json_response({"ok": False, "error": "TICKET_NOT_FOUND"}, 404)
+
+        ticket_data = doc_snap.to_dict() or {}
+        ticket_uid = str(ticket_data.get("uid") or "").strip()
+        ticket_ws_id = str(ticket_data.get("wsId") or "").strip()
+        has_access = (ticket_uid == caller_uid)
+        if not has_access and ticket_ws_id:
+            _, _, ws_err = _verify_support_ticket_ws_access(db, caller_uid, ticket_ws_id, caller_email)
+            has_access = (ws_err is None)
+        if not has_access:
+            return json_response({"ok": False, "error": "FORBIDDEN"}, 403)
+
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        existing_msgs = list(ticket_data.get("messages") or [])
+        if len(existing_msgs) >= 100:
+            existing_msgs = existing_msgs[-99:]
+
+        sender_name = _strip_header_crlf(
+            str(data.get("senderName") or caller.get("name") or ticket_data.get("contactEmail") or "Chủ cửa hàng")
+        )[:120] or "Chủ cửa hàng"
+        new_msg = {
+            "id": f"MSG-{str(now_ms)[-6:]}",
+            "senderRole": "customer",
+            "senderName": sender_name,
+            "text": reply_text,
+            "createdAtMs": now_ms,
+        }
+        next_msgs = existing_msgs + [new_msg]
+        cur_status = str(ticket_data.get("status") or "Mới tiếp nhận").strip()
+        next_status = "Mới tiếp nhận" if cur_status == "Đã hoàn tất" else cur_status
+
+        doc_ref.update({
+            "messages": next_msgs,
+            "status": next_status,
+            "lastMessageAtMs": now_ms,
+            "lastSenderRole": "customer",
+            "unreadByAdmin": True,
+            "unreadByCustomer": False,
+            "updatedAt": firestore.SERVER_TIMESTAMP,
+        })
+        return json_response({
+            "ok": True,
+            "ticketId": ticket_id,
+            "status": next_status,
+            "message": new_msg,
+        })
 
     elif path == "/webapp/resolve-login" and method == "POST":
         data = req.get_json(silent=True) or {}
