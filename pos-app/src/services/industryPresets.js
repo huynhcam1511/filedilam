@@ -7,7 +7,12 @@ const BASE_L1_LABELS = {
   enableShifts: true,
   hasBom: true,
   enableSessionPackages: false,
+  enableKitchenFlow: false,
   enableTicketFlow: false,
+  enableGiftCard: false,
+  enableContractMilestones: false,
+  enableUtilityMeter: false,
+  enableVehicleTracking: false,
 };
 
 export const INDUSTRY_CATEGORIES_L1 = [
@@ -35,6 +40,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định lượng & Giá vốn',
     enableChannel: false,
     enableShipping: false,
+    enableKitchenFlow: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -60,6 +66,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định lượng Món ăn (BOM)',
     enableChannel: false,
     enableShipping: false,
+    enableKitchenFlow: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -85,6 +92,8 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Công thức Làm bánh (BOM)',
     enableChannel: false,
     enableShipping: false,
+    enableKitchenFlow: true,
+    enableGiftCard: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -161,6 +170,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Combo / Set đóng gói',
     enableChannel: true,
     enableShipping: true,
+    enableGiftCard: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -346,6 +356,8 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: false,
     enableTicketFlow: true,
+    enableGiftCard: true,
+    enableContractMilestones: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -371,6 +383,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định lượng Cắm hoa & Phụ liệu',
     enableChannel: true,
     enableShipping: true,
+    enableGiftCard: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -425,6 +438,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: false,
     enableTicketFlow: true,
+    enableVehicleTracking: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -479,6 +493,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định mức Vật tư (BOM)',
     enableChannel: false,
     enableShipping: false,
+    enableContractMilestones: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -507,6 +522,8 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định mức Vật tư thi công',
     enableChannel: false,
     enableShipping: false,
+    enableGiftCard: true,
+    enableContractMilestones: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -535,6 +552,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Combo Tiền phòng & Tiện ích',
     enableChannel: false,
     enableShipping: false,
+    enableUtilityMeter: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -714,6 +732,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định mức Nguyên liệu (BOM)',
     enableChannel: true,
     enableShipping: true,
+    enableContractMilestones: true,
   },
   {
     ...BASE_L1_LABELS,
@@ -768,6 +787,7 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: false,
     enableSessionPackages: true,
+    enableContractMilestones: true,
   },
 ];
 
@@ -1424,7 +1444,12 @@ export function getIndustryPreset(industryId) {
     enableChannel: resolvedBase === 'fashion' || resolvedBase === 'ecom' || resolvedBase === 'retail_general',
     enableShipping: resolvedBase === 'fashion' || resolvedBase === 'ecom' || resolvedBase === 'retail_general',
     enableSessionPackages: false,
+    enableKitchenFlow: false,
     enableTicketFlow: false,
+    enableGiftCard: false,
+    enableContractMilestones: false,
+    enableUtilityMeter: false,
+    enableVehicleTracking: false,
     hasBom,
     shortDesc,
     ...base,
@@ -1490,22 +1515,74 @@ export function resolveIndustryPreset(industryId, customIndustryName = '') {
   return applyCustom({ ...L1_PRESET_MAP.retail_fnb, l1Id: 'retail_fnb' });
 }
 
-export function getDefaultBusinessTypesForIndustry(industryId) {
-  const norm = normalizeIndustryId(industryId);
-  if (['retail_fnb', 'coffee_tea', 'restaurant', 'central_kitchen'].includes(norm)) {
-    return ['commerce', 'production'];
-  }
-  if (['grocery', 'fashion', 'ecom', 'cosmetics', 'pharmacy', 'electronics', 'mom_baby'].includes(norm)) {
-    return ['commerce'];
-  }
-  if (['spa_salon', 'garage', 'rental', 'wedding', 'hotel_homestay', 'clinic', 'transport'].includes(norm)) {
-    return ['service', 'commerce'];
-  }
-  if (['construction', 'interior', 'workshop'].includes(norm)) {
-    const preset = resolveIndustryPreset(norm);
-    return preset.hasBom ? ['commerce', 'production'] : ['commerce', 'service'];
-  }
+export function getDefaultBusinessTypesForIndustry(_industryId) {
   return ['commerce', 'production', 'service'];
+}
+
+export const INDUSTRY_POS_FEATURE_KEYS = [
+  'enableKitchenFlow',
+  'enableTicketFlow',
+  'enableGiftCard',
+  'enableContractMilestones',
+  'enableUtilityMeter',
+  'enableVehicleTracking',
+];
+
+const L1_POS_FEATURE_DEFAULTS = Object.fromEntries(
+  INDUSTRY_CATEGORIES_L1.map((l1) => [
+    l1.id,
+    {
+      enableKitchenFlow: Boolean(l1.enableKitchenFlow),
+      enableTicketFlow: Boolean(l1.enableTicketFlow),
+      enableGiftCard: Boolean(l1.enableGiftCard),
+      enableContractMilestones: Boolean(l1.enableContractMilestones),
+      enableUtilityMeter: Boolean(l1.enableUtilityMeter),
+      enableVehicleTracking: Boolean(l1.enableVehicleTracking),
+    },
+  ])
+);
+
+export function resolveIndustryPosFeatures(preset, workspace = null) {
+  const rawId = preset?.l1Id || preset?.id || workspace?.industryId || workspace?.industry || '';
+  const cleanRaw = String(rawId || '').trim().toLowerCase();
+  const l2Match = INDUSTRY_CATALOG_L2_MAP[cleanRaw];
+  const normalized = l2Match?.l1Id || UI_MERGED_INDUSTRY_ALIAS[cleanRaw] || normalizeIndustryId(cleanRaw);
+  const resolvedL1Id = L1_POS_FEATURE_DEFAULTS[normalized]
+    ? normalized
+    : L1_POS_FEATURE_DEFAULTS[UI_MERGED_INDUSTRY_ALIAS[normalized]]
+    ? UI_MERGED_INDUSTRY_ALIAS[normalized]
+    : L1_PRESET_MAP[normalized]?.id || '';
+  const defaults = L1_POS_FEATURE_DEFAULTS[resolvedL1Id] || {
+    enableKitchenFlow: Boolean(preset?.enableKitchenFlow),
+    enableTicketFlow: Boolean(preset?.enableTicketFlow),
+    enableGiftCard: Boolean(preset?.enableGiftCard),
+    enableContractMilestones: Boolean(preset?.enableContractMilestones),
+    enableUtilityMeter: Boolean(preset?.enableUtilityMeter),
+    enableVehicleTracking: Boolean(preset?.enableVehicleTracking),
+  };
+
+  const toggles =
+    workspace?.posFeatureToggles && typeof workspace.posFeatureToggles === 'object'
+      ? workspace.posFeatureToggles
+      : {};
+
+  const pickFlag = (key) => {
+    if (typeof toggles[key] === 'boolean') return toggles[key];
+    if (key === 'enableKitchenFlow' && typeof workspace?.enableKitchenFlow === 'boolean') {
+      return workspace.enableKitchenFlow;
+    }
+    if (typeof preset?.[key] === 'boolean') return preset[key];
+    return Boolean(defaults[key]);
+  };
+
+  return {
+    enableKitchenFlow: pickFlag('enableKitchenFlow'),
+    enableTicketFlow: pickFlag('enableTicketFlow'),
+    enableGiftCard: pickFlag('enableGiftCard'),
+    enableContractMilestones: pickFlag('enableContractMilestones'),
+    enableUtilityMeter: pickFlag('enableUtilityMeter'),
+    enableVehicleTracking: pickFlag('enableVehicleTracking'),
+  };
 }
 
 export function resolveWorkspaceBusinessTypes(workspace) {

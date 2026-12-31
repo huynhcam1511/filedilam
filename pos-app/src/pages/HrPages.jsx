@@ -159,6 +159,29 @@ function hasStaffLogin(emp) {
   return Boolean(emp?.loginEnabled && (emp?.loginPhone || emp?.loginEmail || emp?.authUid));
 }
 
+function resolveEmpSystemRole(emp) {
+  if (!emp) return 'staff';
+  if (emp.systemRoleId) return String(emp.systemRoleId);
+  if (emp.defaultPortal === 'kitchen') return 'kitchen';
+  return emp.accessRole === 'manager' ? 'manager' : 'staff';
+}
+
+function resolveEmpRoleLabel(sysRoleId, customRoles = []) {
+  if (sysRoleId === 'manager') return 'Quản lý';
+  if (sysRoleId === 'kitchen') return 'Bếp / Pha chế';
+  if (sysRoleId === 'service_staff') return 'Phục vụ / KTV';
+  if (sysRoleId === 'staff') return 'Thu ngân';
+  const matched = (customRoles || []).find((r) => r?.id === sysRoleId);
+  return matched?.name || 'Thu ngân';
+}
+
+function resolveFirestoreAccessRole(sysRoleId, customRoles = []) {
+  if (sysRoleId === 'manager') return 'manager';
+  const matched = (customRoles || []).find((r) => r?.id === sysRoleId);
+  if (matched?.baseTemplate === 'manager') return 'manager';
+  return 'staff';
+}
+
 /**
  * NHÓM NHÂN SỰ 1: HỒ SƠ NHÂN VIÊN (EMP- + TÀI KHOẢN SĐT/MẬT KHẨU) & LỊCH CA THEO TUẦN THỰC TẾ
  */
@@ -183,6 +206,13 @@ const BUILTIN_SYSTEM_ROLES = [
     description: 'Nhân viên phục vụ, kỹ thuật viên làm dịch vụ & theo dõi lịch hẹn',
     system: true,
     baseTemplate: 'staff',
+  },
+  {
+    id: 'kitchen',
+    name: 'Bếp / Pha chế',
+    description: 'Nhận phiếu món tại Cổng Bếp / Bar, cập nhật trạng thái chế biến & báo xong món',
+    system: true,
+    baseTemplate: 'kitchen',
   },
 ];
 
@@ -299,6 +329,10 @@ export function HrStaffPage({
         manage_bookings: true,
         ...(rolePermissions?.service_staff || {}),
       },
+      kitchen: {
+        ...DEFAULT_ROLE_PERMISSIONS.kitchen,
+        ...(rolePermissions?.kitchen || {}),
+      },
     };
     const customList = Array.isArray(roles) && roles.length > 0 ? roles : localRolesFallback;
     customList.forEach((r) => {
@@ -400,7 +434,7 @@ export function HrStaffPage({
     }
     const roleLabel =
       allRolesList.find((r) => r.id === roleKey)?.name ||
-      (roleKey === 'manager' ? 'Quản lý' : roleKey === 'service_staff' ? 'Phục vụ / KTV' : 'Thu ngân');
+      resolveEmpRoleLabel(roleKey, effectiveCustomRoles);
     onLogAudit?.('UPDATE', 'Vai trò & Phân quyền', `Cập nhật quyền "${permKey}" cho vai trò ${roleLabel}`);
     showToastMsg(`Đã cập nhật quyền cho vai trò ${roleLabel}.`);
   };
@@ -561,6 +595,7 @@ export function HrStaffPage({
     loginEnabled: false,
     password: '',
     accessRole: 'staff',
+    systemRoleId: 'staff',
     branchIds: [defaultBranchId],
   });
 
@@ -603,6 +638,7 @@ export function HrStaffPage({
       loginEnabled: false,
       password: '',
       accessRole: 'staff',
+      systemRoleId: 'staff',
       branchIds: [defaultBranchId],
     });
     setDrawerOpen(true);
@@ -653,6 +689,7 @@ export function HrStaffPage({
       loginEnabled: hasStaffLogin(emp),
       password: '',
       accessRole: emp.accessRole === 'manager' ? 'manager' : 'staff',
+      systemRoleId: resolveEmpSystemRole(emp),
       branchIds: empBranches,
     });
     setDrawerOpen(true);
@@ -709,7 +746,8 @@ export function HrStaffPage({
     editingEmp &&
       hasStaffLogin(editingEmp) &&
       form.loginEnabled &&
-      (editingEmp.accessRole || 'staff') === form.accessRole
+      (editingEmp.accessRole || 'staff') === form.accessRole &&
+      resolveEmpSystemRole(editingEmp) === (form.systemRoleId || form.accessRole)
   );
   const loginBlocked = Boolean(form.loginEnabled && !loginQuotaCheck.ok && !isKeepingExistingLogin);
 
@@ -768,6 +806,10 @@ export function HrStaffPage({
     const salaryType = form.salaryType === 'hourly' || form.salaryType === 'monthly' ? form.salaryType : 'shift';
     const cleanStartDate = parseDmyStrict(form.startDate) || form.startDate.trim() || getTodayDmy();
 
+    const targetAccessRole = form.accessRole === 'manager' ? 'manager' : 'staff';
+    const targetSystemRoleId = form.systemRoleId || targetAccessRole;
+    const targetDefaultPortal = targetSystemRoleId === 'kitchen' ? 'kitchen' : 'pos';
+
     let apiAccountFields = {};
 
     if (user?.uid && wsId) {
@@ -780,7 +822,9 @@ export function HrStaffPage({
               staffId: targetStaffId,
               name: form.name.trim(),
               phone: cleanPhone,
-              accessRole: form.accessRole === 'manager' ? 'manager' : 'staff',
+              accessRole: targetAccessRole,
+              systemRoleId: targetSystemRoleId,
+              defaultPortal: targetDefaultPortal,
               branchIds: targetBranches,
               password: form.password,
             });
@@ -799,7 +843,9 @@ export function HrStaffPage({
               action: 'update',
               name: form.name.trim(),
               phone: cleanPhone,
-              accessRole: form.accessRole === 'manager' ? 'manager' : 'staff',
+              accessRole: targetAccessRole,
+              systemRoleId: targetSystemRoleId,
+              defaultPortal: targetDefaultPortal,
               branchIds: targetBranches,
             });
             apiAccountFields = {
@@ -862,7 +908,7 @@ export function HrStaffPage({
       isDemo: editingEmp?.isDemo !== undefined ? editingEmp.isDemo : false,
       name: form.name.trim(),
       phone: cleanPhone || form.phone.trim(),
-      role: form.role.trim() || (form.accessRole === 'manager' ? 'Quản lý' : 'Thu ngân'),
+      role: form.role.trim() || resolveEmpRoleLabel(targetSystemRoleId, effectiveCustomRoles),
       salaryType,
       payPerShift: Math.max(0, Number(form.payPerShift) || 0),
       hourlyRate: Math.max(0, Number(form.hourlyRate) || 0),
@@ -877,7 +923,9 @@ export function HrStaffPage({
       idCard: form.idCard.trim(),
       bankCode: form.bankCode.trim(),
       bankAcc: form.bankAcc.trim(),
-      accessRole: form.accessRole === 'manager' ? 'manager' : 'staff',
+      accessRole: targetAccessRole,
+      systemRoleId: targetSystemRoleId,
+      defaultPortal: targetDefaultPortal,
       branchIds: targetBranches,
       loginEnabled: Boolean(form.loginEnabled),
       ...(form.loginEnabled
@@ -955,6 +1003,8 @@ export function HrStaffPage({
                 name: String(resetPwdEmp.name || '').trim() || 'Nhân viên',
                 phone: cleanPhone,
                 accessRole: resetPwdEmp.accessRole === 'manager' ? 'manager' : 'staff',
+                systemRoleId: resolveEmpSystemRole(resetPwdEmp),
+                defaultPortal: resolveEmpSystemRole(resetPwdEmp) === 'kitchen' ? 'kitchen' : 'pos',
                 branchIds: targetBranches,
                 password: resetPwdValue,
               });
@@ -1255,48 +1305,10 @@ export function HrStaffPage({
             <div className="inline-flex items-center gap-2">
               <span className="font-light text-slate-900">Mã cửa hàng:</span>
               <span className="font-mono font-semibold text-slate-900">{shopCodeValue || 'Chưa cấp'}</span>
-              {shopCodeValue && (
-                <button
-                  type="button"
-                  onClick={() => handleCopyCode('shopCode', shopCodeValue)}
-                  className="h-6 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1 transition"
-                >
-                  {copiedKey === 'shopCode' ? (
-                    <>
-                      <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
-                      <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3 text-slate-500" />
-                      <span>Sao chép</span>
-                    </>
-                  )}
-                </button>
-              )}
             </div>
             <div className="inline-flex items-center gap-2">
               <span className="font-light text-slate-900">Mã Chủ cửa hàng:</span>
               <span className="font-mono font-semibold text-slate-900">{ownerCodeValue || 'Chưa cấp'}</span>
-              {ownerCodeValue && (
-                <button
-                  type="button"
-                  onClick={() => handleCopyCode('ownerCode', ownerCodeValue)}
-                  className="h-6 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1 transition"
-                >
-                  {copiedKey === 'ownerCode' ? (
-                    <>
-                      <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
-                      <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3 text-slate-500" />
-                      <span>Sao chép</span>
-                    </>
-                  )}
-                </button>
-              )}
             </div>
           </div>
           <MobileListView
@@ -1306,7 +1318,9 @@ export function HrStaffPage({
             {filteredStaff.map((emp) => {
               const empHasLogin = hasStaffLogin(emp);
               const empLocked = Boolean(emp.accountLocked);
-              const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
+              const empSysRole = resolveEmpSystemRole(emp);
+              const empSysRoleLabel = resolveEmpRoleLabel(empSysRole, effectiveCustomRoles);
+              const cleanLoginId = empHasLogin ? formatUserIdentity(emp.loginPhone || emp.loginEmail) : '';
               const isCancelled =
                 emp.status === 'cancelled' ||
                 emp.active === false ||
@@ -1326,16 +1340,14 @@ export function HrStaffPage({
                       {isCancelled ? 'Đã hủy' : isInactive ? 'Nghỉ việc' : 'Đang làm'}
                     </span>
                   }
-                  subtitle={`${emp.id} • ${cleanIdentity || emp.phone || 'Chưa có SĐT'}`}
+                  subtitle={`${emp.id} • ${emp.phone || cleanLoginId || 'Chưa có SĐT'}`}
                   rightBottom={
                     isCancelled
                       ? 'Đã hủy'
                       : empLocked
                       ? 'Đã khóa TK'
                       : empHasLogin
-                      ? emp.accessRole === 'manager'
-                        ? 'Quản lý'
-                        : 'Thu ngân'
+                      ? `${empSysRoleLabel} (${cleanLoginId || 'Đã cấp TK'})`
                       : 'Chưa cấp TK'
                   }
                 />
@@ -1369,7 +1381,7 @@ export function HrStaffPage({
                 const weekSlots = Object.values(activeWeekRoster || {}).filter((n) => n === emp.name).length;
                 const empHasLogin = hasStaffLogin(emp);
                 const empLocked = Boolean(emp.accountLocked);
-                const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
+                const cleanIdentity = empHasLogin ? formatUserIdentity(emp.loginPhone || emp.loginEmail) : '';
                 const empSalaryType = emp.salaryType === 'hourly' || emp.salaryType === 'monthly' ? emp.salaryType : 'shift';
                 const primaryRate =
                   empSalaryType === 'hourly'
@@ -1386,7 +1398,8 @@ export function HrStaffPage({
                 const isInactive = isCancelled || emp.status === 'inactive';
                 const menuOpen = openMenuId === emp.id;
                 const isExpanded = expandedStaffId === emp.id;
-                const empRole = emp.accessRole === 'manager' ? 'manager' : 'staff';
+                const empRole = resolveEmpSystemRole(emp);
+                const empRoleLabel = resolveEmpRoleLabel(empRole, effectiveCustomRoles);
                 const empBranchNames = (
                   Array.isArray(emp.branchIds) && emp.branchIds.length > 0
                     ? emp.branchIds
@@ -1450,7 +1463,7 @@ export function HrStaffPage({
                                 empLocked ? 'bg-rose-500' : 'bg-[var(--fdl-primary)]'
                               }`}
                             />
-                            <span>{emp.accessRole === 'manager' ? 'Quản lý' : 'Thu ngân'}</span>
+                            <span>{empRoleLabel}</span>
                             <span className={`text-[11px] ${empLocked ? 'text-rose-600' : 'text-[var(--fdl-primary-text)]'}`}>
                               • {empLocked ? 'Đã khóa' : 'Đang hoạt động'}
                             </span>
@@ -1647,62 +1660,85 @@ export function HrStaffPage({
                               </div>
                               <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
                                 <span className="font-light text-slate-900">Mã cửa hàng</span>
-                                <span className="inline-flex items-center gap-1.5">
-                                  <span className="font-mono font-semibold text-slate-900">{shopCodeValue || 'Chưa cấp'}</span>
-                                  {shopCodeValue && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopyCode(`exp_shop_${emp.id}`, shopCodeValue)}
-                                      className="h-6 px-1.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1"
-                                    >
-                                      {copiedKey === `exp_shop_${emp.id}` ? (
-                                        <>
-                                          <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
-                                          <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
-                                        </>
-                                      ) : (
-                                        <Copy className="w-3 h-3 text-slate-500" />
-                                      )}
-                                    </button>
-                                  )}
-                                </span>
+                                <span className="font-mono font-semibold text-slate-900">{shopCodeValue || 'Chưa cấp'}</span>
                               </div>
                               <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
                                 <span className="font-light text-slate-900">Mã Chủ cửa hàng</span>
-                                <span className="inline-flex items-center gap-1.5">
-                                  <span className="font-mono font-semibold text-slate-900">{ownerCodeValue || 'Chưa cấp'}</span>
-                                  {ownerCodeValue && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopyCode(`exp_own_${emp.id}`, ownerCodeValue)}
-                                      className="h-6 px-1.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700 inline-flex items-center gap-1"
-                                    >
-                                      {copiedKey === `exp_own_${emp.id}` ? (
-                                        <>
-                                          <Check className="w-3 h-3 text-[var(--fdl-primary-text)]" />
-                                          <span className="text-[var(--fdl-primary-text)]">Đã chép</span>
-                                        </>
-                                      ) : (
-                                        <Copy className="w-3 h-3 text-slate-500" />
-                                      )}
-                                    </button>
-                                  )}
-                                </span>
+                                <span className="font-mono font-semibold text-slate-900">{ownerCodeValue || 'Chưa cấp'}</span>
                               </div>
                               <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
                                 <span className="font-light text-slate-900">Tên hiển thị</span>
                                 <span className="font-semibold text-slate-900 text-right">{emp.name}</span>
                               </div>
                               <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
-                                <span className="font-light text-slate-900">SĐT / Tài khoản</span>
+                                <span className="font-light text-slate-900">Số điện thoại</span>
                                 <span className="font-mono font-medium text-slate-900 text-right">
-                                  {cleanIdentity || emp.phone || 'Chưa cấp TK'}
+                                  {emp.phone || '—'}
+                                </span>
+                              </div>
+                              <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
+                                <span className="font-light text-slate-900">Tài khoản đăng nhập</span>
+                                <span className="inline-flex items-center gap-2 text-right">
+                                  {empHasLogin ? (
+                                    <span className="font-mono font-medium text-slate-900">
+                                      {cleanIdentity || 'Đã cấp TK'}
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <span className="font-medium text-slate-500">Chưa cấp TK</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditDrawer(emp)}
+                                        className="h-6 px-2 rounded border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[11px] font-semibold text-[var(--fdl-primary-text)] transition whitespace-nowrap"
+                                      >
+                                        Cấp tài khoản &amp; mật khẩu
+                                      </button>
+                                    </>
+                                  )}
+                                </span>
+                              </div>
+                              <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
+                                <span className="font-light text-slate-900">Gmail liên kết</span>
+                                <span className="inline-flex items-center gap-1.5 text-right min-w-0">
+                                  <span className="font-mono font-medium text-slate-900 truncate max-w-[180px]" title={emp.linkedEmail || ''}>
+                                    {emp.linkedEmail || 'Chưa liên kết'}
+                                  </span>
+                                  {emp.linkedEmail && emp.linkedEmailVerified && (
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)] shrink-0">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                                      <span>Đã xác thực</span>
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                              <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
+                                <span className="font-light text-slate-900">Mật khẩu đăng nhập</span>
+                                <span className="inline-flex items-center gap-2 text-right">
+                                  <span className={`font-medium ${empHasLogin ? 'text-slate-900' : 'text-slate-500'}`}>
+                                    {empHasLogin ? 'Đã thiết lập' : 'Chưa cấp'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (!empHasLogin) {
+                                        openEditDrawer(emp);
+                                        return;
+                                      }
+                                      setResetPwdEmp(emp);
+                                      setResetPwdValue('');
+                                      setResetPwdShow(false);
+                                      setResetPwdError('');
+                                    }}
+                                    className="h-6 px-2 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition whitespace-nowrap"
+                                  >
+                                    Đổi / Cấp lại
+                                  </button>
                                 </span>
                               </div>
                               <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
                                 <span className="font-light text-slate-900">Vai trò hệ thống</span>
                                 <span className="font-medium text-slate-900 text-right">
-                                  {empRole === 'manager' ? 'Quản lý' : 'Thu ngân'} ({emp.role || 'Nhân viên'})
+                                  {empRoleLabel} • {emp.role || 'Nhân viên'}
                                 </span>
                               </div>
                               <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
@@ -1751,7 +1787,7 @@ export function HrStaffPage({
                                 <div className="text-xs font-medium text-slate-900">
                                   Ma trận quyền cho vai trò:{' '}
                                   <strong className="font-semibold text-[var(--fdl-primary-text)]">
-                                    {empRole === 'manager' ? 'Quản lý' : 'Thu ngân'}
+                                    {empRoleLabel}
                                   </strong>
                                 </div>
                                 <span className="text-[11px] font-light text-slate-900">
@@ -1921,7 +1957,9 @@ export function HrStaffPage({
             {filteredStaff.map((emp) => {
               const empHasLogin = hasStaffLogin(emp);
               const empLocked = Boolean(emp.accountLocked);
-              const cleanIdentity = formatUserIdentity(emp.loginPhone || emp.loginEmail || emp.phone);
+              const empSysRole = resolveEmpSystemRole(emp);
+              const empSysRoleLabel = resolveEmpRoleLabel(empSysRole, effectiveCustomRoles);
+              const cleanLoginId = empHasLogin ? formatUserIdentity(emp.loginPhone || emp.loginEmail) : '';
               const isCancelled =
                 emp.status === 'cancelled' ||
                 emp.active === false ||
@@ -1941,16 +1979,14 @@ export function HrStaffPage({
                       {isCancelled ? 'Đã hủy' : isInactive ? 'Nghỉ việc' : 'Đang làm'}
                     </span>
                   }
-                  subtitle={`${emp.id} • ${cleanIdentity || emp.phone || 'Chưa có SĐT'}`}
+                  subtitle={`${emp.id} • ${emp.phone || cleanLoginId || 'Chưa có SĐT'}`}
                   rightBottom={
                     isCancelled
                       ? 'Đã hủy'
                       : empLocked
                       ? 'Đã khóa TK'
                       : empHasLogin
-                      ? emp.accessRole === 'manager'
-                        ? 'Quản lý'
-                        : 'Thu ngân'
+                      ? empSysRoleLabel
                       : 'Chưa cấp TK'
                   }
                 />
@@ -2031,7 +2067,7 @@ export function HrStaffPage({
                   emp.status !== 'cancelled' &&
                   !emp.deletedAt &&
                   !emp.deletedAtMs &&
-                  (emp.accessRole || 'staff') === r.id
+                  resolveEmpSystemRole(emp) === r.id
               ).length;
               return (
                 <div
@@ -2281,12 +2317,20 @@ export function HrStaffPage({
               <label className="block text-xs font-medium text-slate-700 mb-1">Vai trò hệ thống</label>
               <SaaSSelect
                 size="md"
-                value={form.accessRole}
-                onChange={(val) => setForm((f) => ({ ...f, accessRole: val }))}
+                value={form.systemRoleId || form.accessRole}
+                onChange={(val) => {
+                  const mappedAccess = resolveFirestoreAccessRole(val, effectiveCustomRoles);
+                  setForm((f) => ({
+                    ...f,
+                    systemRoleId: val,
+                    accessRole: mappedAccess,
+                  }));
+                }}
                 options={[
                   { value: 'staff', label: 'Thu ngân' },
                   { value: 'manager', label: 'Quản lý' },
                   { value: 'service_staff', label: 'Phục vụ / KTV' },
+                  { value: 'kitchen', label: 'Bếp / Pha chế' },
                   ...effectiveCustomRoles.map((r) => ({ value: r.id, label: r.name })),
                 ]}
               />

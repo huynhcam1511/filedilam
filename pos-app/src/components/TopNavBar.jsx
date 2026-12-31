@@ -354,7 +354,7 @@ export default function TopNavBar({
                   className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
                   <MessageSquarePlus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span>Báo lỗi &amp; Góp ý (TCK-)</span>
+                  <span>Báo lỗi &amp; Góp ý</span>
                 </button>
                 <div className="my-1 border-t border-slate-100" />
                 <a

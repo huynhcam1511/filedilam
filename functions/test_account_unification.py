@@ -217,11 +217,19 @@ class _MockFirestoreDB:
         return _MockTransaction(self)
 
 
+class _FakeProviderEntry:
+    def __init__(self, provider_id, email=""):
+        self.provider_id = provider_id
+        self.email = email
+
+
 class _FakeAuthUser:
-    def __init__(self, uid, email, display_name=""):
+    def __init__(self, uid, email, display_name="", provider_data=None, email_verified=False):
         self.uid = uid
         self.email = email
         self.display_name = display_name
+        self.provider_data = list(provider_data or [])
+        self.email_verified = bool(email_verified)
 
 
 class _FakeFormDict:
@@ -344,11 +352,27 @@ def _import_main_with_stubs(mock_db, auth_users_by_uid, token_map):
             u.display_name = kwargs["display_name"]
         return u
 
+    def create_user(**kwargs):
+        new_uid = f"uid_created_{len(auth_users_by_uid) + 1}"
+        u = _FakeAuthUser(
+            new_uid,
+            kwargs.get("email", ""),
+            kwargs.get("display_name", ""),
+            email_verified=bool(kwargs.get("email_verified", False)),
+        )
+        auth_users_by_uid[new_uid] = u
+        return u
+
+    def revoke_refresh_tokens(uid):
+        return None
+
     auth_mod = sys.modules["firebase_admin.auth"]
     auth_mod.verify_id_token = verify_id_token
     auth_mod.get_user = get_user
     auth_mod.get_user_by_email = get_user_by_email
     auth_mod.update_user = update_user
+    auth_mod.create_user = create_user
+    auth_mod.revoke_refresh_tokens = revoke_refresh_tokens
 
     firestore_mod = sys.modules["firebase_admin.firestore"]
     firestore_mod.client = lambda: mock_db
@@ -369,6 +393,8 @@ def _import_main_with_stubs(mock_db, auth_users_by_uid, token_map):
     main_mod.auth.get_user = get_user
     main_mod.auth.get_user_by_email = get_user_by_email
     main_mod.auth.update_user = update_user
+    main_mod.auth.create_user = create_user
+    main_mod.auth.revoke_refresh_tokens = revoke_refresh_tokens
     return main_mod
 
 
@@ -644,6 +670,235 @@ class TestAccountUnificationXI3(unittest.TestCase):
         self.assertTrue(op["linkedEmailVerified"])
         self.assertEqual(op["linkedEmailVerifiedFor"], "minhanh@gmail.com")
         self.assertEqual(op["phone"], "0912345678")
+
+    def test_phone_user_linking_google_provider_auto_verifies_email(self):
+        self.auth_users["uid_phone"].provider_data = [
+            _FakeProviderEntry("password", "0938134576@phone.filedilam.vn"),
+            _FakeProviderEntry("google.com", "chumoi@gmail.com"),
+        ]
+        req = _FakeHttpReq(
+            path="/webapp/account-profile",
+            method="POST",
+            headers={"Authorization": "Bearer phone-token"},
+            body={
+                "wsId": "uid_phone_pos",
+                "displayName": "Chủ Quán SĐT",
+                "linkedEmail": "chumoi@gmail.com",
+                "phone": "0938134576",
+            },
+        )
+        resp = self.main.api(req)
+        self.assertEqual(resp.status, 200)
+        data = json.loads(resp.get_data())
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["profile"]["linkedEmailVerified"])
+        self.assertEqual(data["profile"]["linkedEmailVerifiedFor"], "chumoi@gmail.com")
+
+        op = self.db.store["webapp_workspaces"]["uid_phone_pos"]["ownerProfile"]
+        self.assertTrue(op["linkedEmailVerified"])
+        self.assertEqual(op["linkedEmailVerifiedFor"], "chumoi@gmail.com")
+
+        alias = self.db.store["accountAliases"][_email_alias_id("chumoi@gmail.com")]
+        self.assertEqual(alias["uid"], "uid_phone")
+        self.assertTrue(alias["linkedEmailVerified"])
+
+    def test_resolve_login_returns_email_verified_status_for_emails(self):
+        # 1. Alias with linkedEmailVerified = False -> emailVerified: False
+        self.db.store["accountAliases"][_email_alias_id("chuquan@gmail.com")]["linkedEmailVerified"] = False
+        req_unverified = _FakeHttpReq(
+            path="/webapp/resolve-login",
+            method="POST",
+            body={"identifier": "ChuQuan@gmail.com"},
+        )
+        resp_unverified = self.main.api(req_unverified)
+        self.assertEqual(resp_unverified.status, 200)
+        self.assertEqual(json.loads(resp_unverified.get_data()), {
+            "ok": True,
+            "authEmail": "0938134576@phone.filedilam.vn",
+            "emailVerified": False,
+            "aliasType": "email",
+        })
+
+        # 2. Alias with linkedEmailVerified = True -> emailVerified: True
+        self.db.store["accountAliases"][_email_alias_id("chuquan@gmail.com")]["linkedEmailVerified"] = True
+        resp_verified = self.main.api(req_unverified)
+        self.assertEqual(resp_verified.status, 200)
+        self.assertEqual(json.loads(resp_verified.get_data()), {
+            "ok": True,
+            "authEmail": "0938134576@phone.filedilam.vn",
+            "emailVerified": True,
+            "aliasType": "email",
+        })
+
+        # 3. Direct Firebase Auth user without alias: unverified vs verified
+        self.auth_users["uid_unverified_direct"] = _FakeAuthUser(
+            "uid_unverified_direct", "chuamo@gmail.com", "Chưa Mở", email_verified=False
+        )
+        resp_direct_unverified = self.main.api(_FakeHttpReq(
+            path="/webapp/resolve-login",
+            method="POST",
+            body={"identifier": "chuamo@gmail.com"},
+        ))
+        self.assertEqual(resp_direct_unverified.status, 200)
+        self.assertEqual(json.loads(resp_direct_unverified.get_data()), {
+            "ok": True,
+            "authEmail": "chuamo@gmail.com",
+            "emailVerified": False,
+            "aliasType": "email",
+        })
+
+        self.auth_users["uid_google"].email_verified = True
+        resp_direct_verified = self.main.api(_FakeHttpReq(
+            path="/webapp/resolve-login",
+            method="POST",
+            body={"identifier": "minhanh@gmail.com"},
+        ))
+        self.assertEqual(resp_direct_verified.status, 200)
+        self.assertEqual(json.loads(resp_direct_verified.get_data()), {
+            "ok": True,
+            "authEmail": "minhanh@gmail.com",
+            "emailVerified": True,
+            "aliasType": "email",
+        })
+
+    def test_resend_email_verification_guards_rate_limit_and_zero_link_leak(self):
+        from datetime import datetime, timezone
+
+        # 1. Already verified -> 400 ALREADY_VERIFIED
+        self.db.store["accountAliases"][_email_alias_id("chuquan@gmail.com")]["linkedEmailVerified"] = True
+        resp_already = self.main.api(_FakeHttpReq(
+            path="/webapp/resend-email-verification",
+            method="POST",
+            body={"email": "chuquan@gmail.com"},
+        ))
+        self.assertEqual(resp_already.status, 400)
+        self.assertEqual(json.loads(resp_already.get_data())["error"], "ALREADY_VERIFIED")
+
+        # Prepare unverified account
+        self.db.store["accountAliases"][_email_alias_id("chuquan@gmail.com")]["linkedEmailVerified"] = False
+        self.db.store["webapp_workspaces"]["uid_phone_pos"]["ownerProfile"]["linkedEmailVerified"] = False
+
+        # 2. SMTP not configured -> 503 SMTP_NOT_CONFIGURED and NO verificationLink / dev_link
+        orig_user = self.main.SMTP_USER
+        orig_pass = self.main.SMTP_PASS
+        orig_sender = self.main._send_email_verification_email
+        try:
+            self.main.SMTP_USER = ""
+            self.main.SMTP_PASS = ""
+            resp_no_smtp = self.main.api(_FakeHttpReq(
+                path="/webapp/resend-email-verification",
+                method="POST",
+                body={"email": "chuquan@gmail.com"},
+            ))
+            self.assertEqual(resp_no_smtp.status, 503)
+            data_no_smtp = json.loads(resp_no_smtp.get_data())
+            self.assertEqual(data_no_smtp["error"], "SMTP_NOT_CONFIGURED")
+            self.assertNotIn("verificationLink", data_no_smtp)
+            self.assertNotEqual(data_no_smtp.get("mode"), "dev_link")
+
+            # 3. SMTP configured -> 200 email_sent, no verificationLink leaked
+            sent_calls = []
+            self.main.SMTP_USER = "noreply@filedilam.vn"
+            self.main.SMTP_PASS = "secret"
+            self.main._send_email_verification_email = lambda to_em, link, name="": (
+                sent_calls.append((to_em, link, name)) or True
+            )
+            resp_sent = self.main.api(_FakeHttpReq(
+                path="/webapp/resend-email-verification",
+                method="POST",
+                body={"email": "chuquan@gmail.com"},
+            ))
+            self.assertEqual(resp_sent.status, 200)
+            data_sent = json.loads(resp_sent.get_data())
+            self.assertTrue(data_sent["ok"])
+            self.assertEqual(data_sent["mode"], "email_sent")
+            self.assertNotIn("verificationLink", data_sent)
+            self.assertEqual(len(sent_calls), 1)
+            self.assertEqual(sent_calls[0][0], "chuquan@gmail.com")
+
+            # 4. Immediate resend within 60s -> 429 RATE_LIMITED
+            resp_rate = self.main.api(_FakeHttpReq(
+                path="/webapp/resend-email-verification",
+                method="POST",
+                body={"email": "chuquan@gmail.com"},
+            ))
+            self.assertEqual(resp_rate.status, 429)
+            data_rate = json.loads(resp_rate.get_data())
+            self.assertEqual(data_rate["error"], "RATE_LIMITED")
+            self.assertNotIn("verificationLink", data_rate)
+        finally:
+            self.main.SMTP_USER = orig_user
+            self.main.SMTP_PASS = orig_pass
+            self.main._send_email_verification_email = orig_sender
+
+    def test_staff_account_kitchen_role_preserves_access_role_and_sets_portal(self):
+        req_post = _FakeHttpReq(
+            path="/webapp/staff-account",
+            method="POST",
+            headers={"Authorization": "Bearer phone-token"},
+            body={
+                "wsId": "uid_phone_pos",
+                "staffId": "EMP-KITCHEN1",
+                "name": "Bếp Trưởng",
+                "phone": "0911222333",
+                "accessRole": "staff",
+                "systemRoleId": "kitchen",
+                "defaultPortal": "kitchen",
+                "branchIds": ["KHO-100001"],
+                "password": "password123",
+            },
+        )
+        resp_post = self.main.api(req_post)
+        self.assertEqual(resp_post.status, 200)
+        data_post = json.loads(resp_post.get_data())
+        self.assertTrue(data_post["ok"])
+        self.assertEqual(data_post["accessRole"], "staff")
+        self.assertEqual(data_post["systemRoleId"], "kitchen")
+        self.assertEqual(data_post["defaultPortal"], "kitchen")
+
+        staff_uid = data_post["staffUid"]
+        staff_doc = self.db.store["webapp_workspaces/uid_phone_pos/staff"]["EMP-KITCHEN1"]
+        self.assertEqual(staff_doc["accessRole"], "staff")
+        self.assertEqual(staff_doc["systemRoleId"], "kitchen")
+        self.assertEqual(staff_doc["defaultPortal"], "kitchen")
+
+        smap = self.db.store["staffWorkspaceMap"][staff_uid]
+        self.assertEqual(smap["role"], "staff")
+        self.assertEqual(smap["systemRoleId"], "kitchen")
+        self.assertEqual(smap["defaultPortal"], "kitchen")
+
+        ws = self.db.store["webapp_workspaces"]["uid_phone_pos"]
+        self.assertEqual(ws["staffRoles"][staff_uid], "staff")
+        self.assertEqual(ws["staffPortals"][staff_uid], "kitchen")
+
+        # PATCH back to POS Thu ngân
+        req_patch = _FakeHttpReq(
+            path="/webapp/staff-account",
+            method="PATCH",
+            headers={"Authorization": "Bearer phone-token"},
+            body={
+                "wsId": "uid_phone_pos",
+                "staffId": "EMP-KITCHEN1",
+                "action": "update",
+                "accessRole": "staff",
+                "systemRoleId": "staff",
+                "defaultPortal": "pos",
+                "branchIds": ["KHO-100001"],
+            },
+        )
+        resp_patch = self.main.api(req_patch)
+        self.assertEqual(resp_patch.status, 200)
+        data_patch = json.loads(resp_patch.get_data())
+        self.assertEqual(data_patch["systemRoleId"], "staff")
+        self.assertEqual(data_patch["defaultPortal"], "pos")
+        self.assertEqual(
+            self.db.store["staffWorkspaceMap"][staff_uid]["defaultPortal"],
+            "pos",
+        )
+        self.assertEqual(
+            self.db.store["webapp_workspaces"]["uid_phone_pos"]["staffPortals"][staff_uid],
+            "pos",
+        )
 
 
 if __name__ == "__main__":

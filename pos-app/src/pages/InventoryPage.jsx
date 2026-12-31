@@ -32,15 +32,24 @@ import { translateAppError } from '../services/errorMessages';
 import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
 import {
   addOrMergeLot,
+  addSerialsToProduct,
   deductLotsFefo,
   formatExpiryDmy,
   generateVariantMatrix,
   getExpiryAlertMeta,
   getNearestExpiryLot,
   normalizeExpiryIso,
+  parseSerialBatchInput,
+  removeInStockSerials,
   sortLotsFefo,
   sumVariantStocks,
 } from '../services/inventoryLots';
+import {
+  GOLD_PURITY_OPTIONS,
+  computeBranchStockTotal,
+  formatGoldWeightLabel,
+  resolveProductBranchStocks,
+} from '../services/posStore';
 
 const fmtVndInput = (val) => {
   const n = Number(String(val ?? '').replace(/[^\d]/g, ''));
@@ -96,16 +105,19 @@ function MoneyInput({ value, onChange, readOnly = false, placeholder = '0', clas
 import { encryptText } from '../services/crypto';
 import { getProductVisual, resizeImageToDataUrl } from '../services/shopTheme';
 import {
+  computeRentalAvailability,
   deleteWorkspaceCompletely,
   deleteWorkspaceSubdoc,
   generateRecordId,
+  isRentalStudioIndustry,
   saveWorkspaceSubdoc,
   trackQuotaHitTelemetry,
 } from '../services/posStore';
 
-function ProductThumbnail({ product }) {
+function ProductThumbnail({ product, large = false }) {
   const src = product?.imageUrl || product?.image || '';
   const [imgError, setImgError] = useState(false);
+  const sizeClass = large ? 'w-12 h-12 rounded-lg' : 'w-9 h-9 rounded-md';
 
   useEffect(() => {
     setImgError(false);
@@ -117,7 +129,7 @@ function ProductThumbnail({ product }) {
         src={src}
         alt={product?.displayName || product?.name || ''}
         onError={() => setImgError(true)}
-        className="w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0"
+        className={`${sizeClass} object-cover border border-slate-200 shrink-0`}
       />
     );
   }
@@ -126,7 +138,7 @@ function ProductThumbnail({ product }) {
   if (visual.colorHex) {
     return (
       <div
-        className="w-9 h-9 rounded-md border border-slate-200 flex items-center justify-center text-xs font-semibold shrink-0"
+        className={`${sizeClass} border border-slate-200 flex items-center justify-center text-xs font-semibold shrink-0`}
         style={{ backgroundColor: `${visual.colorHex}18`, color: visual.colorHex }}
         title={product?.displayName || product?.name || ''}
       >
@@ -137,7 +149,7 @@ function ProductThumbnail({ product }) {
 
   return (
     <div
-      className="w-9 h-9 rounded-md bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center text-xs font-semibold shrink-0"
+      className={`${sizeClass} bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center text-xs font-semibold shrink-0`}
       title={product?.displayName || product?.name || ''}
     >
       {visual.initials}
@@ -583,6 +595,144 @@ function VariantsMatrixEditor({
   );
 }
 
+function SerialWarrantyEditor({
+  trackSerial,
+  onToggleTrackSerial,
+  warrantyMonths,
+  onChangeWarrantyMonths,
+  serials = [],
+  onChangeSerials,
+  batchInput = '',
+  onChangeBatchInput,
+}) {
+  const safeSerials = Array.isArray(serials) ? serials : [];
+  const inStockCount = safeSerials.filter((s) => s && (s.status || 'in_stock') === 'in_stock').length;
+  const soldCount = safeSerials.filter((s) => s && s.status === 'sold').length;
+  const rentedCount = safeSerials.filter((s) => s && s.status === 'rented').length;
+
+  const handleAddBatch = () => {
+    const parsed = parseSerialBatchInput(batchInput);
+    if (parsed.length === 0) return;
+    const next = addSerialsToProduct(safeSerials, parsed, {
+      warrantyMonths: Math.max(0, Number(warrantyMonths) || 0),
+    });
+    onChangeSerials(next);
+    onChangeBatchInput?.('');
+    if (!trackSerial) onToggleTrackSerial?.(true);
+  };
+
+  return (
+    <div className="pt-3 border-t border-slate-100 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <label className="flex items-center gap-2 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={Boolean(trackSerial)}
+            onChange={(e) => onToggleTrackSerial(e.target.checked)}
+            className="accent-[var(--fdl-primary)] w-4 h-4"
+          />
+          <span className="text-xs font-semibold text-slate-900">
+            Theo dõi IMEI / Serial &amp; Bảo hành
+          </span>
+        </label>
+        {safeSerials.length > 0 && (
+          <span className="text-xs font-medium text-slate-600 tabular-nums">
+            Sẵn bán: {inStockCount} • Đã bán: {soldCount}{rentedCount > 0 ? ` • Đang thuê: ${rentedCount}` : ''}
+          </span>
+        )}
+      </div>
+
+      {(trackSerial || safeSerials.length > 0 || Number(warrantyMonths) > 0) && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-12 gap-2 items-end">
+            <div className="col-span-5">
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">Bảo hành (tháng)</label>
+              <input
+                type="number"
+                min="0"
+                max="120"
+                value={warrantyMonths ?? ''}
+                onChange={(e) => onChangeWarrantyMonths?.(e.target.value)}
+                placeholder="VD: 12"
+                className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-base md:text-xs tabular-nums"
+              />
+            </div>
+            <div className="col-span-7 flex items-end justify-end">
+              <button
+                type="button"
+                onClick={handleAddBatch}
+                disabled={!String(batchInput || '').trim()}
+                className="h-8 px-3 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40"
+              >
+                <Plus className="w-3 h-3" /> Thêm IMEI / Serial
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+              Nhập hàng loạt IMEI / Serial (cách nhau bằng dấu phẩy hoặc xuống dòng)
+            </label>
+            <textarea
+              rows={2}
+              value={batchInput}
+              onChange={(e) => onChangeBatchInput?.(e.target.value)}
+              placeholder={'VD: SN-1001, SN-1002\nhoặc mỗi dòng 1 mã IMEI'}
+              className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-base md:text-xs font-mono"
+            />
+          </div>
+
+          {safeSerials.length === 0 ? (
+            <div className="text-[11px] font-light text-slate-900">
+              Chưa có mã IMEI / Serial nào. Dán danh sách mã ở trên hoặc nhập khi tạo phiếu Nhập kho.
+            </div>
+          ) : (
+            <div className="max-h-44 overflow-auto divide-y divide-slate-100 border-t border-slate-100">
+              {safeSerials.map((s) => {
+                const st = s.status || 'in_stock';
+                const statusLabel =
+                  st === 'sold' ? 'Đã bán' : st === 'rented' ? 'Đang thuê' : 'Sẵn bán';
+                const statusTone =
+                  st === 'sold'
+                    ? 'text-slate-600'
+                    : st === 'rented'
+                    ? 'text-amber-700'
+                    : 'text-[var(--fdl-primary-text)]';
+                return (
+                  <div key={s.code} className="py-1.5 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-mono font-semibold text-slate-900">{s.code}</span>
+                      {s.orderId && (
+                        <span className="ml-2 text-[11px] text-slate-500">
+                          {s.orderId}
+                          {s.warrantyExpiresAt ? ` • BH đến ${formatExpiryDmy(s.warrantyExpiresAt)}` : ''}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className={`text-[11px] font-semibold ${statusTone}`}>{statusLabel}</span>
+                      {st === 'in_stock' && (
+                        <button
+                          type="button"
+                          title="Xóa mã IMEI / Serial"
+                          onClick={() => onChangeSerials(removeInStockSerials(safeSerials, { codes: [s.code] }))}
+                          className="p-1 rounded text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function InventoryPage({
   mode = 'commerce', // 'commerce' | 'materials'
   isLoading = false,
@@ -693,6 +843,7 @@ export default function InventoryPage({
   const [query, setQuery] = useState('');
   const [stockKindFilter, setStockKindFilter] = useState('all'); // 'all' | 'prd' | 'sem' | 'mat'
   const [expiryFilter, setExpiryFilter] = useState('ALL'); // 'ALL' | 'expired' | 'expiring_soon' | 'ok'
+  const [rentalFilter, setRentalFilter] = useState('ALL'); // 'ALL' | 'rented'
   const [statusFilter, setStatusFilter] = useState('active'); // 'active' | 'cancelled' | 'all'
   const [drawerMode, setDrawerMode] = useState(null); // null | 'product' | 'edit' | 'settings' | 'recipe' | 'waste' | 'prep' | 'stocktake'
   const [prepTargetId, setPrepTargetId] = useState('');
@@ -732,8 +883,33 @@ export default function InventoryPage({
   const [editVariants, setEditVariants] = useState([]);
   const [editTrackExpiry, setEditTrackExpiry] = useState(false);
   const [editLots, setEditLots] = useState([]);
+  const [editTrackSerial, setEditTrackSerial] = useState(false);
+  const [editWarrantyMonths, setEditWarrantyMonths] = useState('');
+  const [editSerials, setEditSerials] = useState([]);
+  const [editSerialBatchInput, setEditSerialBatchInput] = useState('');
   const [editMatrixSizes, setEditMatrixSizes] = useState('');
   const [editMatrixColors, setEditMatrixColors] = useState('');
+  const [editBranchStocks, setEditBranchStocks] = useState({});
+  const [editGoldWeightChi, setEditGoldWeightChi] = useState('');
+  const [editGoldPurity, setEditGoldPurity] = useState('');
+  const [editCraftFee, setEditCraftFee] = useState('');
+  const warehouseOptions = useMemo(() => {
+    const activeWh = (Array.isArray(catalogs?.warehouses) ? catalogs.warehouses : []).filter(
+      (w) => w && w.active !== false && w.status !== 'cancelled' && !w.deletedAt && !w.deletedAtMs
+    );
+    return activeWh.length ? activeWh : [{ id: 'KHO-100001', name: 'Kho chính cửa hàng' }];
+  }, [catalogs]);
+  const formatBranchStockBreakdown = (prod) => {
+    if (!prod?.branchStocks || typeof prod.branchStocks !== 'object') return '';
+    const entries = Object.entries(prod.branchStocks).filter(([k]) => Boolean(k));
+    if (entries.length === 0) return '';
+    return entries
+      .map(([whId, qty]) => {
+        const wh = warehouseOptions.find((w) => w.id === whId);
+        return `${wh?.name || whId}: ${Number(qty) || 0}`;
+      })
+      .join(' • ');
+  };
   const [recipeTarget, setRecipeTarget] = useState(null);
   const [recipeIsMaterial, setRecipeIsMaterial] = useState(false);
   const [recipeRows, setRecipeRows] = useState([]);
@@ -810,9 +986,16 @@ export default function InventoryPage({
       deductMode: kind === 'MAT' ? 'recipe' : 'finished',
       trackExpiry: false,
       lots: [],
+      trackSerial: false,
+      warrantyMonths: '',
+      serials: [],
+      serialBatchInput: '',
       variants: [],
       matrixSizes: '',
       matrixColors: '',
+      goldWeightChi: '',
+      goldPurity: '',
+      craftFee: '',
     };
   }, [isMaterialsMode, catalogCategoryOptions, unitOptions]);
 
@@ -860,9 +1043,17 @@ export default function InventoryPage({
   const cDeductMode = createDraft.deductMode || 'finished';
   const cTrackExpiry = Boolean(createDraft.trackExpiry);
   const cLots = Array.isArray(createDraft.lots) ? createDraft.lots : [];
+  const cTrackSerial = Boolean(createDraft.trackSerial);
+  const cWarrantyMonths = createDraft.warrantyMonths ?? '';
+  const cSerials = Array.isArray(createDraft.serials) ? createDraft.serials : [];
+  const cSerialBatchInput = createDraft.serialBatchInput || '';
   const cVariants = Array.isArray(createDraft.variants) ? createDraft.variants : [];
   const cMatrixSizes = createDraft.matrixSizes || '';
   const cMatrixColors = createDraft.matrixColors || '';
+  const cGoldWeightChi = createDraft.goldWeightChi ?? '';
+  const cGoldPurity = createDraft.goldPurity || '';
+  const cCraftFee = createDraft.craftFee ?? '';
+  const isJewelryIndustry = preset?.id === 'jewelry_watch';
   const todayIso = getTodayKey();
 
   const [shopName, setShopName] = useState(workspace?.shopName || '');
@@ -956,17 +1147,43 @@ export default function InventoryPage({
     setEditVariants(loadedVariants);
     setEditTrackExpiry(Boolean(prod.trackExpiry || loadedLots.length > 0));
     setEditLots(loadedLots);
+    const loadedSerials = Array.isArray(prod.serials) ? prod.serials.map((s) => ({ ...s })) : [];
+    setEditTrackSerial(Boolean(prod.trackSerial || loadedSerials.length > 0 || Number(prod.warrantyMonths) > 0));
+    setEditWarrantyMonths(Number(prod.warrantyMonths) > 0 ? String(prod.warrantyMonths) : '');
+    setEditSerials(loadedSerials);
+    setEditSerialBatchInput('');
     setEditMatrixSizes(
       Array.from(new Set(loadedVariants.map((v) => String(v.size || '').trim()).filter(Boolean))).join(', ')
     );
     setEditMatrixColors(
       Array.from(new Set(loadedVariants.map((v) => String(v.color || '').trim()).filter(Boolean))).join(', ')
     );
+    const hasBranchMap = Boolean(
+      (prod.branchStocks && Object.keys(prod.branchStocks).length > 0) || warehouseOptions.length > 1
+    );
+    if (hasBranchMap) {
+      const resolved = resolveProductBranchStocks(prod, warehouseOptions[0]?.id || 'KHO-100001');
+      warehouseOptions.forEach((w) => {
+        if (resolved[w.id] === undefined) resolved[w.id] = 0;
+      });
+      setEditBranchStocks(resolved);
+    } else {
+      setEditBranchStocks({});
+    }
+    setEditGoldWeightChi(Number(prod.goldWeightChi) > 0 ? String(prod.goldWeightChi) : '');
+    setEditGoldPurity(prod.goldPurity ? String(prod.goldPurity) : '');
+    setEditCraftFee(Number(prod.craftFee) > 0 ? String(prod.craftFee) : '');
     setEditPhotoError('');
     setShowEditTier2(
       Boolean(
         prod.trackExpiry ||
           loadedLots.length > 0 ||
+          prod.trackSerial ||
+          loadedSerials.length > 0 ||
+          Number(prod.warrantyMonths) > 0 ||
+          Number(prod.goldWeightChi) > 0 ||
+          prod.goldPurity ||
+          Number(prod.craftFee) > 0 ||
           loadedVariants.some((v) => v.size || v.color || v.stock !== undefined)
       )
     );
@@ -1041,14 +1258,35 @@ export default function InventoryPage({
     const { isMat } = getKindFlags(editTarget);
     const cleanVariants = isMat ? [] : normalizeEditableVariants(editVariants);
     const cleanLots = normalizeEditableLots(editLots);
+    const parsedWarrantyMonths = isMat ? 0 : Math.max(0, Math.floor(Number(editWarrantyMonths) || 0));
+    const mergedSerials = isMat
+      ? []
+      : addSerialsToProduct(editSerials, parseSerialBatchInput(editSerialBatchInput), {
+          warrantyMonths: parsedWarrantyMonths,
+        });
     const parsedSessionCount = isMat
       ? 0
       : Math.max(0, Math.min(200, Math.floor(Number(sessionCount) || 0)));
     const parsedSessionValidity = isMat
       ? 0
       : Math.max(0, Math.floor(Number(sessionValidityDays) || 0));
+    const hasBranchEntries =
+      editBranchStocks &&
+      typeof editBranchStocks === 'object' &&
+      Object.keys(editBranchStocks).length > 0 &&
+      (warehouseOptions.length > 1 || Boolean(editTarget?.branchStocks));
+    const cleanBranchStocks = hasBranchEntries
+      ? Object.fromEntries(
+          Object.entries(editBranchStocks).map(([k, v]) => [
+            k,
+            Math.max(0, Math.round((Number(v) || 0) * 10000) / 10000),
+          ])
+        )
+      : null;
     const resolvedStock = hasVariantMatrixStock(cleanVariants)
       ? sumVariantStocks(cleanVariants)
+      : cleanBranchStocks
+      ? computeBranchStockTotal(cleanBranchStocks)
       : Number(stock) || 0;
     const patch = {
       name: name.trim(),
@@ -1062,6 +1300,7 @@ export default function InventoryPage({
       wholesalePrice: Number(wholesalePrice) || 0,
       cost: Number(cost) || 0,
       stock: resolvedStock,
+      ...(cleanBranchStocks ? { branchStocks: cleanBranchStocks } : {}),
       minStock: minStock === '' ? 5 : Math.max(0, Number(minStock) || 0),
       maxStock: maxStock === '' ? 100 : Math.max(0, Number(maxStock) || 0),
       allowDirectSale: isMat ? false : Boolean(allowDirectSale),
@@ -1074,7 +1313,13 @@ export default function InventoryPage({
       isOutOfStock: editOutOfStock,
       trackExpiry: Boolean(editTrackExpiry || cleanLots.length > 0),
       lots: cleanLots,
+      trackSerial: !isMat && Boolean(editTrackSerial || mergedSerials.length > 0 || parsedWarrantyMonths > 0),
+      warrantyMonths: parsedWarrantyMonths,
+      serials: mergedSerials,
       variants: cleanVariants,
+      goldWeightChi: !isMat ? Math.max(0, Math.round((Number(editGoldWeightChi) || 0) * 1000) / 1000) : 0,
+      goldPurity: !isMat ? String(editGoldPurity || '').trim() : '',
+      craftFee: !isMat ? Math.max(0, Math.round(Number(editCraftFee) || 0)) : 0,
     };
     if (typeof onLocalProductPatch === 'function') {
       onLocalProductPatch(editTarget.id, patch);
@@ -1761,6 +2006,17 @@ export default function InventoryPage({
     }
   };
 
+  const isRentalStudio = useMemo(() => isRentalStudioIndustry(preset), [preset]);
+  const rentalAvailability = useMemo(
+    () => computeRentalAvailability(products, orders),
+    [products, orders]
+  );
+  const hasAnyRentedItems = useMemo(
+    () => Object.values(rentalAvailability.byProductId || {}).some((info) => info.rentedQty > 0),
+    [rentalAvailability]
+  );
+  const showRentalMode = !isMaterialsMode && (isRentalStudio || hasAnyRentedItems);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter((p) => {
@@ -1789,6 +2045,10 @@ export default function InventoryPage({
           (stockKindFilter === 'mfg' && isManufactured) ||
           (stockKindFilter === 'combo' && isCombo);
         if (!matchComTab) return false;
+        if (showRentalMode && rentalFilter === 'rented') {
+          const rInfo = rentalAvailability.byProductId[p.id];
+          if (!rInfo || rInfo.rentedQty <= 0) return false;
+        }
       }
 
       if (expiryFilter !== 'ALL') {
@@ -1809,7 +2069,7 @@ export default function InventoryPage({
         (p.category || '').toLowerCase().includes(q);
       return matchQ;
     });
-  }, [products, query, stockKindFilter, expiryFilter, statusFilter, isMaterialsMode, todayIso]);
+  }, [products, query, stockKindFilter, expiryFilter, rentalFilter, showRentalMode, rentalAvailability, statusFilter, isMaterialsMode, todayIso]);
 
   const semiFinishedItems = useMemo(
     () =>
@@ -1910,6 +2170,12 @@ export default function InventoryPage({
     const isManufacturedOrCombo = cItemKind === 'PRD' && cleanRecipe.length > 0;
     const cleanVariants = cItemKind !== 'MAT' ? normalizeEditableVariants(cVariants) : [];
     const cleanLots = normalizeEditableLots(cLots);
+    const parsedWarrantyMonths = cItemKind === 'MAT' ? 0 : Math.max(0, Math.floor(Number(cWarrantyMonths) || 0));
+    const mergedCreateSerials = cItemKind === 'MAT'
+      ? []
+      : addSerialsToProduct(cSerials, parseSerialBatchInput(cSerialBatchInput), {
+          warrantyMonths: parsedWarrantyMonths,
+        });
     const hasMatrixStock = hasVariantMatrixStock(cleanVariants);
     const finalInitialStock = isManufacturedOrCombo
       ? 0
@@ -1948,7 +2214,13 @@ export default function InventoryPage({
       createdAtMs: Date.now(),
       trackExpiry: Boolean(cTrackExpiry || cleanLots.length > 0),
       lots: cleanLots,
+      trackSerial: cItemKind !== 'MAT' && Boolean(cTrackSerial || mergedCreateSerials.length > 0 || parsedWarrantyMonths > 0),
+      warrantyMonths: parsedWarrantyMonths,
+      serials: mergedCreateSerials,
       variants: cleanVariants,
+      goldWeightChi: cItemKind !== 'MAT' ? Math.max(0, Math.round((Number(cGoldWeightChi) || 0) * 1000) / 1000) : 0,
+      goldPurity: cItemKind !== 'MAT' ? String(cGoldPurity || '').trim() : '',
+      craftFee: cItemKind !== 'MAT' ? Math.max(0, Math.round(Number(cCraftFee) || 0)) : 0,
       ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe, deductMode: cDeductMode } : {}),
       note: cProdNote.trim(),
       imageUrl: cImageUrl || '',
@@ -2186,6 +2458,17 @@ export default function InventoryPage({
                   { value: 'ok', label: 'Còn hạn' },
                 ]}
               />
+              {showRentalMode && (
+                <FilterDropdown
+                  label="Cho thuê"
+                  value={rentalFilter}
+                  onChange={setRentalFilter}
+                  options={[
+                    { value: 'ALL', label: 'Tất cả kho' },
+                    { value: 'rented', label: 'Đang cho thuê' },
+                  ]}
+                />
+              )}
             </>
           )}
           {!isMaterialsMode && activeTab === 'price_books' && (
@@ -2445,6 +2728,9 @@ export default function InventoryPage({
             });
             const lowCount = kpiSource.filter((p) => Number(p.stock ?? 0) <= Number(p.minStock ?? 5)).length;
             const totalVal = kpiSource.reduce((s, p) => s + (Number(p.cost) || 0) * Math.max(0, Number(p.stock) || 0), 0);
+            const totalRentedQty = showRentalMode
+              ? kpiSource.reduce((s, p) => s + (rentalAvailability.byProductId[p.id]?.rentedQty || 0), 0)
+              : 0;
             return (
               <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
                 <div className="px-5 py-3">
@@ -2455,11 +2741,13 @@ export default function InventoryPage({
                 </div>
                 <div className="px-5 py-3">
                   <p className="text-[11px] font-light text-slate-900">
-                    {isMaterialsMode ? 'Nguyên liệu' : 'Đang bán trên POS'}
+                    {isMaterialsMode ? 'Nguyên liệu' : showRentalMode ? 'Đang cho thuê' : 'Đang bán trên POS'}
                   </p>
                   <p className="text-base font-bold font-heading text-[var(--fdl-primary-text)] tabular-nums mt-0.5">
                     {isMaterialsMode
                       ? `${kpiSource.filter((p) => p.isMaterial || String(p.id || '').startsWith('MAT-')).length} NL`
+                      : showRentalMode
+                      ? `${totalRentedQty} đang thuê`
                       : `${kpiSource.filter((p) => !p.isOutOfStock).length} SP`}
                   </p>
                 </div>
@@ -2496,6 +2784,20 @@ export default function InventoryPage({
             const activeVarCount = Array.isArray(p.variants)
               ? p.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled').length
               : 0;
+            const rentalInfo = rentalAvailability.byProductId[p.id];
+            const firstHolder = rentalInfo?.holders?.[0];
+            const rentalSub =
+              rentalInfo && rentalInfo.rentedQty > 0 && firstHolder
+                ? ` • Đang thuê ${rentalInfo.rentedQty}: ${firstHolder.customerName} (${firstHolder.orderId}${firstHolder.returnDate ? ` • Trả ${firstHolder.returnDate}` : ''})`
+                : '';
+            const branchBreakdown = formatBranchStockBreakdown(p);
+            const goldBadge = [
+              p.goldPurity ? `Vàng ${p.goldPurity}` : '',
+              Number(p.goldWeightChi) > 0 ? formatGoldWeightLabel(p.goldWeightChi) : '',
+              Number(p.craftFee) > 0 ? `Công ${formatVnd(p.craftFee)}` : '',
+            ]
+              .filter(Boolean)
+              .join(' • ');
             return (
               <MobileListRow
                 key={p.id}
@@ -2503,12 +2805,14 @@ export default function InventoryPage({
                 onClick={() => openEditDrawer(p)}
                 title={p.displayName || p.name}
                 rightTop={formatVnd(p.price)}
-                subtitle={`${p.id} • ${p.category || 'Sản phẩm'}${expiryDmy ? ` • HSD: ${expiryDmy}` : ''}${activeVarCount > 0 ? ` • ${activeVarCount} biến thể` : ''}`}
+                subtitle={`${p.id} • ${p.category || 'Sản phẩm'}${goldBadge ? ` • ${goldBadge}` : ''}${expiryDmy ? ` • HSD: ${expiryDmy}` : ''}${activeVarCount > 0 ? ` • ${activeVarCount} biến thể` : ''}${branchBreakdown ? ` • ${branchBreakdown}` : ''}${rentalSub}`}
                 rightBottom={
                   isCancelled
                     ? 'Đã hủy'
                     : p.isOutOfStock
                     ? 'Tạm hết'
+                    : showRentalMode && rentalInfo
+                    ? `Còn ${rentalInfo.availableQty}/${rentalInfo.totalOwned}`
                     : `Tồn: ${Number(p.stock) || 0}`
                 }
               />
@@ -2535,6 +2839,8 @@ export default function InventoryPage({
               const activeVariants = Array.isArray(p.variants)
                 ? p.variants.filter((v) => v && v.active !== false && v.status !== 'cancelled')
                 : [];
+              const rentalInfo = rentalAvailability.byProductId[p.id];
+              const rentalHolders = rentalInfo?.holders || [];
               return (
               <tr
                 key={p.id}
@@ -2549,7 +2855,7 @@ export default function InventoryPage({
                 </td>
                 <td className="px-3.5 py-2.5 text-[13px] font-normal text-slate-900">
                   <div className="flex items-center gap-2.5">
-                    <ProductThumbnail product={p} />
+                    <ProductThumbnail product={p} large={isRentalStudio} />
                     <div>
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-medium text-slate-900">{p.displayName || p.name}</span>
@@ -2606,11 +2912,46 @@ export default function InventoryPage({
                           {activeVariants.length > 3 ? ` +${activeVariants.length - 3}` : ''}
                         </div>
                       )}
+                      {Array.isArray(p.serials) && p.serials.length > 0 && (
+                        <div className="text-[11px] font-light text-slate-900 tabular-nums">
+                          Serial/IMEI sẵn bán: {p.serials.filter((s) => s && (s.status || 'in_stock') === 'in_stock').length}/{p.serials.length}
+                          {Number(p.warrantyMonths) > 0 ? ` • BH ${p.warrantyMonths} tháng` : ''}
+                        </div>
+                      )}
+                      {(p.goldPurity || Number(p.goldWeightChi) > 0 || Number(p.craftFee) > 0) && (
+                        <div className="text-[11px] font-light text-[var(--fdl-primary-text)] tabular-nums">
+                          {[
+                            p.goldPurity ? `Tuổi vàng: ${p.goldPurity}` : '',
+                            Number(p.goldWeightChi) > 0 ? `Trọng lượng: ${formatGoldWeightLabel(p.goldWeightChi)}` : '',
+                            Number(p.craftFee) > 0 ? `Tiền công: ${formatVnd(p.craftFee)}` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </div>
+                      )}
                       {preset?.enableRecipe && (p.isMaterial || (Array.isArray(p.recipe) && p.recipe.length > 0)) && (
                         <div className="text-[11px] font-light text-slate-900">
                           {p.isMaterial
                             ? (preset?.id === 'ecom' ? 'Vật tư / Nguyên liệu đóng gói' : 'Nguyên liệu (ẩn quầy bán)')
                             : `${preset?.id === 'ecom' ? 'Combo đóng gói' : 'Định lượng'}: ${p.recipe.length} thành phần`}
+                        </div>
+                      )}
+                      {rentalHolders.length > 0 && (
+                        <div className="mt-0.5 space-y-0.5">
+                          {rentalHolders.slice(0, 2).map((h, idx) => (
+                            <div key={`${h.orderId}_${idx}`} className="text-[11px] font-medium text-amber-700 flex items-center gap-1.5 flex-wrap">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                              <span>
+                                Đang thuê {h.qty}: {h.customerName} ({h.orderId}
+                                {h.returnDate ? ` • Trả ${h.returnDate}` : ''})
+                              </span>
+                            </div>
+                          ))}
+                          {rentalHolders.length > 2 && (
+                            <div className="text-[11px] font-light text-slate-900">
+                              +{rentalHolders.length - 2} đơn thuê khác
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2633,10 +2974,33 @@ export default function InventoryPage({
                         </span>
                       );
                     }
+                    if (showRentalMode && rentalInfo && !p.isMaterial && !p.isSemiFinished) {
+                      const availQty = rentalInfo.availableQty;
+                      const totalOwned = rentalInfo.totalOwned;
+                      return (
+                        <div>
+                          <span className={p.isOutOfStock ? 'text-slate-400 line-through' : availQty <= 0 ? 'text-rose-600' : availQty <= 2 ? 'text-amber-600' : 'text-slate-900'}>
+                            {p.isOutOfStock ? 'Tạm hết' : `Còn ${availQty}/${totalOwned}`}
+                          </span>
+                          {rentalInfo.rentedQty > 0 && (
+                            <div className="text-[11px] font-light text-amber-700">
+                              Đang thuê {rentalInfo.rentedQty}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
                     return (
-                      <span className={p.isOutOfStock ? 'text-slate-400 line-through' : Number(p.stock ?? 0) <= 5 ? 'text-rose-500' : 'text-slate-900'}>
-                        {p.isOutOfStock ? 'Tạm hết' : (p.stock ?? 0)}
-                      </span>
+                      <div>
+                        <span className={p.isOutOfStock ? 'text-slate-400 line-through' : Number(p.stock ?? 0) <= 5 ? 'text-rose-500' : 'text-slate-900'}>
+                          {p.isOutOfStock ? 'Tạm hết' : (p.stock ?? 0)}
+                        </span>
+                        {p.branchStocks && Object.keys(p.branchStocks).length > 0 && (
+                          <div className="text-[11px] font-light text-slate-600 mt-0.5 max-w-[200px] ml-auto truncate" title={formatBranchStockBreakdown(p)}>
+                            {formatBranchStockBreakdown(p)}
+                          </div>
+                        )}
+                      </div>
                     );
                   })()}
                 </td>
@@ -3478,6 +3842,43 @@ export default function InventoryPage({
             />
           </div>
         </div>
+        {cItemKind !== 'MAT' && isJewelryIndustry && (
+          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Trọng lượng (chỉ)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={cGoldWeightChi}
+                onChange={(e) => updateCreateDraft({ goldWeightChi: e.target.value })}
+                placeholder="VD: 1.5"
+                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Tuổi vàng</label>
+              <SaasSelect
+                size="md"
+                value={cGoldPurity}
+                onChange={(v) => updateCreateDraft({ goldPurity: v })}
+                options={[
+                  { value: '', label: 'Chọn tuổi vàng' },
+                  ...GOLD_PURITY_OPTIONS.map((gp) => ({ value: gp, label: gp })),
+                ]}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Tiền công (đ)</label>
+              <MoneyInput
+                value={cCraftFee}
+                onChange={(v) => updateCreateDraft({ craftFee: v })}
+                placeholder="0"
+                className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
+              />
+            </div>
+          </div>
+        )}
         {cItemKind !== 'MAT' && (
           <label className="flex items-center justify-between gap-2.5 pt-3 border-t border-slate-100 cursor-pointer">
             <span className="text-xs font-semibold text-slate-900">Cho phép bán trực tiếp tại POS</span>
@@ -3583,6 +3984,44 @@ export default function InventoryPage({
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
                 />
               </div>
+
+              {cItemKind !== 'MAT' && !isJewelryIndustry && (
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Trọng lượng (chỉ)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={cGoldWeightChi}
+                      onChange={(e) => updateCreateDraft({ goldWeightChi: e.target.value })}
+                      placeholder="VD: 1.5"
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tuổi vàng</label>
+                    <SaasSelect
+                      size="md"
+                      value={cGoldPurity}
+                      onChange={(v) => updateCreateDraft({ goldPurity: v })}
+                      options={[
+                        { value: '', label: 'Không áp dụng' },
+                        ...GOLD_PURITY_OPTIONS.map((gp) => ({ value: gp, label: gp })),
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tiền công (đ)</label>
+                    <MoneyInput
+                      value={cCraftFee}
+                      onChange={(v) => updateCreateDraft({ craftFee: v })}
+                      placeholder="0"
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
+                    />
+                  </div>
+                </div>
+              )}
 
               {cItemKind !== 'MAT' && (
                 <div className="grid grid-cols-2 gap-2.5">
@@ -3808,6 +4247,19 @@ export default function InventoryPage({
                   variantPlaceholder={preset?.variantPlaceholder || 'VD: Size M / Trắng'}
                 />
               )}
+
+              {cItemKind !== 'MAT' && (
+                <SerialWarrantyEditor
+                  trackSerial={cTrackSerial}
+                  onToggleTrackSerial={(val) => updateCreateDraft({ trackSerial: val })}
+                  warrantyMonths={cWarrantyMonths}
+                  onChangeWarrantyMonths={(val) => updateCreateDraft({ warrantyMonths: val })}
+                  serials={cSerials}
+                  onChangeSerials={(nextSerials) => updateCreateDraft({ serials: nextSerials })}
+                  batchInput={cSerialBatchInput}
+                  onChangeBatchInput={(val) => updateCreateDraft({ serialBatchInput: val })}
+                />
+              )}
             </div>
           )}
         </div>
@@ -3912,8 +4364,25 @@ export default function InventoryPage({
       >
         {(() => {
           const { isMat: editIsMat } = getKindFlags(editTarget);
+          const editRentalInfo = editTarget?.id ? rentalAvailability.byProductId[editTarget.id] : null;
           return (
             <>
+              {editRentalInfo && editRentalInfo.holders.length > 0 && (
+                <div className="border-l-2 border-amber-500 pl-3 py-1 space-y-1">
+                  <div className="text-xs font-semibold text-slate-900">
+                    Đang cho thuê: Còn {editRentalInfo.availableQty}/{editRentalInfo.totalOwned} (đang xuất {editRentalInfo.rentedQty})
+                  </div>
+                  <div className="space-y-0.5">
+                    {editRentalInfo.holders.map((h, idx) => (
+                      <div key={`${h.orderId}_${idx}`} className="text-[11px] font-light text-slate-900">
+                        <span className="font-mono font-medium">{h.orderId}</span> • {h.customerName}
+                        {h.customerPhone ? ` (${h.customerPhone})` : ''} • SL {h.qty}
+                        {h.returnDate ? ` • Hẹn trả: ${h.returnTime ? `${h.returnTime} ` : ''}${h.returnDate}` : ''}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Tên sản phẩm *</label>
                 <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs" />
@@ -3967,9 +4436,48 @@ export default function InventoryPage({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Tồn kho</label>
-                  <input type="number" value={stock} onChange={(e) => setStock(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums" />
+                  <input
+                    type="number"
+                    value={stock}
+                    readOnly={Object.keys(editBranchStocks || {}).length > 0 && (warehouseOptions.length > 1 || Boolean(editTarget?.branchStocks))}
+                    onChange={(e) => setStock(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                  />
                 </div>
               </div>
+              {Object.keys(editBranchStocks || {}).length > 0 && (warehouseOptions.length > 1 || Boolean(editTarget?.branchStocks)) && (
+                <div className="pt-2.5 border-t border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-800">Tồn kho theo từng chi nhánh / kho</span>
+                    <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">
+                      Tổng: {computeBranchStockTotal(editBranchStocks)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {Array.from(new Set([...warehouseOptions.map((w) => w.id), ...Object.keys(editBranchStocks || {})])).map((whId) => {
+                      const wh = warehouseOptions.find((w) => w.id === whId);
+                      return (
+                        <div key={whId} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
+                          <span className="text-[11px] font-medium text-slate-700 truncate">{wh?.name || whId}</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={editBranchStocks[whId] ?? 0}
+                            onChange={(e) => {
+                              const val = Math.max(0, Number(e.target.value) || 0);
+                              const nextMap = { ...editBranchStocks, [whId]: val };
+                              setEditBranchStocks(nextMap);
+                              setStock(String(computeBranchStockTotal(nextMap)));
+                            }}
+                            className="w-24 h-8 px-2 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Mã vạch (Barcode)</label>
@@ -3995,6 +4503,43 @@ export default function InventoryPage({
                   />
                 </div>
               </div>
+              {!editIsMat && isJewelryIndustry && (
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Trọng lượng (chỉ)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={editGoldWeightChi}
+                      onChange={(e) => setEditGoldWeightChi(e.target.value)}
+                      placeholder="VD: 1.5"
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tuổi vàng</label>
+                    <SaasSelect
+                      size="md"
+                      value={editGoldPurity}
+                      onChange={setEditGoldPurity}
+                      options={[
+                        { value: '', label: 'Chọn tuổi vàng' },
+                        ...GOLD_PURITY_OPTIONS.map((gp) => ({ value: gp, label: gp })),
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tiền công (đ)</label>
+                    <MoneyInput
+                      value={editCraftFee}
+                      onChange={setEditCraftFee}
+                      placeholder="0"
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
+                    />
+                  </div>
+                </div>
+              )}
               {!editIsMat && (
                 <label className="flex items-center justify-between gap-2.5 pt-3 border-t border-slate-100 cursor-pointer">
                   <span className="text-xs font-semibold text-slate-900">Cho phép bán trực tiếp tại POS</span>
@@ -4104,6 +4649,43 @@ export default function InventoryPage({
                         className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs"
                       />
                     </div>
+                    {!editIsMat && !isJewelryIndustry && (
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Trọng lượng (chỉ)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={editGoldWeightChi}
+                            onChange={(e) => setEditGoldWeightChi(e.target.value)}
+                            placeholder="VD: 1.5"
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Tuổi vàng</label>
+                          <SaasSelect
+                            size="md"
+                            value={editGoldPurity}
+                            onChange={setEditGoldPurity}
+                            options={[
+                              { value: '', label: 'Không áp dụng' },
+                              ...GOLD_PURITY_OPTIONS.map((gp) => ({ value: gp, label: gp })),
+                            ]}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">Tiền công (đ)</label>
+                          <MoneyInput
+                            value={editCraftFee}
+                            onChange={setEditCraftFee}
+                            placeholder="0"
+                            className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-semibold tabular-nums"
+                          />
+                        </div>
+                      </div>
+                    )}
                     {!editIsMat && (
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
@@ -4198,6 +4780,18 @@ export default function InventoryPage({
                         baseCost={cost}
                         baseSku={sku}
                         variantPlaceholder={preset?.variantPlaceholder || 'VD: Size M / Trắng'}
+                      />
+                    )}
+                    {!editIsMat && (
+                      <SerialWarrantyEditor
+                        trackSerial={editTrackSerial}
+                        onToggleTrackSerial={setEditTrackSerial}
+                        warrantyMonths={editWarrantyMonths}
+                        onChangeWarrantyMonths={setEditWarrantyMonths}
+                        serials={editSerials}
+                        onChangeSerials={setEditSerials}
+                        batchInput={editSerialBatchInput}
+                        onChangeBatchInput={setEditSerialBatchInput}
                       />
                     )}
                   </div>

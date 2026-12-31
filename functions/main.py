@@ -2263,6 +2263,22 @@ def _alias_key_email(email_lower: str) -> str:
 def _alias_key_phone(phone_digits: str) -> str:
     return f"phone:{str(phone_digits or '').strip()}"
 
+def _is_auth_user_email_verified(user_rec, target_email: str) -> bool:
+    if user_rec is None:
+        return False
+    norm_target = str(target_email or "").strip().lower()
+    if not norm_target:
+        return False
+    auth_em = str(getattr(user_rec, "email", "") or "").strip().lower()
+    if getattr(user_rec, "email_verified", False) is True and auth_em == norm_target:
+        return True
+    for prov in (getattr(user_rec, "provider_data", None) or []):
+        if str(getattr(prov, "provider_id", "") or "").strip().lower() == "google.com":
+            prov_em = str(getattr(prov, "email", "") or "").strip().lower()
+            if prov_em == norm_target:
+                return True
+    return False
+
 def _mask_email(email_str: str) -> str:
     em = str(email_str or "").strip().lower()
     local, sep, domain = em.partition("@")
@@ -4321,6 +4337,69 @@ def require_user(req):
     except Exception:
         return None
 
+def _normalize_booking_date_parts(raw_date):
+    s = str(raw_date or "").strip()
+    if not s:
+        return None, None, None
+    iso_m = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})$", s)
+    dmy_m = re.match(r"^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$", s)
+    try:
+        if iso_m:
+            y, m, d = int(iso_m.group(1)), int(iso_m.group(2)), int(iso_m.group(3))
+        elif dmy_m:
+            d, m, y = int(dmy_m.group(1)), int(dmy_m.group(2)), int(dmy_m.group(3))
+        else:
+            return None, None, None
+        dt = datetime(y, m, d).date()
+        return dt.strftime("%Y-%m-%d"), dt.strftime("%d/%m/%Y"), dt
+    except Exception:
+        return None, None, None
+
+
+def _normalize_booking_time_str(raw_time):
+    s = str(raw_time or "").strip()
+    m = re.match(r"^(\d{1,2}):(\d{2})$", s)
+    if not m:
+        return ""
+    hh, mm = int(m.group(1)), int(m.group(2))
+    if hh < 0 or hh > 23 or mm < 0 or mm > 59:
+        return ""
+    return f"{hh:02d}:{mm:02d}"
+
+
+def _sanitize_public_image_url(raw_url, max_len=150000):
+    val = str(raw_url or "").strip()
+    if not val or len(val) > max_len:
+        return ""
+    if re.match(r"^(https?://|data:image/)", val, re.IGNORECASE):
+        return val
+    return ""
+
+
+def _resolve_public_booking_shop(db, shop_code, shop_slug):
+    clean_code = str(shop_code or "").strip()
+    clean_slug = str(shop_slug or "").strip().lower()
+    if clean_code:
+        if not re.match(r"^[A-Za-z0-9]{10}$", clean_code):
+            return None, {}
+        snap = db.collection("shop_codes").document(clean_code).get()
+        if not snap.exists:
+            return None, {}
+        meta = snap.to_dict() or {}
+        ws_id = str(meta.get("wsId") or "").strip()
+        return (ws_id or None), meta
+    if clean_slug:
+        if not re.match(r"^[a-z0-9-]{1,100}$", clean_slug):
+            return None, {}
+        snap = db.collection("shop_slugs").document(clean_slug).get()
+        if not snap.exists:
+            return None, {}
+        meta = snap.to_dict() or {}
+        ws_id = str(meta.get("wsId") or "").strip()
+        return (ws_id or None), meta
+    return None, {}
+
+
 @https_fn.on_request()
 def api(req: https_fn.Request) -> https_fn.Response:
     db = get_db()
@@ -5802,19 +5881,203 @@ def api(req: https_fn.Request) -> https_fn.Response:
         identifier = str(data.get("identifier") or "").strip()
         if not identifier:
             return json_response({"ok": False})
-        alias_doc = None
         if "@" in identifier:
-            alias_doc = db.collection("accountAliases").document(_alias_key_email(identifier.lower())).get()
-        else:
-            digits = normalize_vietnam_phone(identifier)
-            if digits:
-                alias_doc = db.collection("accountAliases").document(_alias_key_phone(digits)).get()
-        if alias_doc and alias_doc.exists:
-            ad = alias_doc.to_dict() or {}
-            auth_email = str(ad.get("authEmail") or "").strip().lower()
-            if auth_email and ad.get("active", True) is not False:
-                return json_response({"ok": True, "authEmail": auth_email})
+            norm_email = identifier.lower()
+            alias_doc = db.collection("accountAliases").document(_alias_key_email(norm_email)).get()
+            if alias_doc and alias_doc.exists:
+                ad = alias_doc.to_dict() or {}
+                if ad.get("active", True) is False:
+                    return json_response({"ok": False})
+                auth_email = str(ad.get("authEmail") or "").strip().lower()
+                alias_uid = str(ad.get("uid") or "").strip()
+                email_verified = ad.get("linkedEmailVerified") is True
+                if alias_uid and (not email_verified or not auth_email):
+                    try:
+                        u_rec = auth.get_user(alias_uid)
+                        if not auth_email:
+                            auth_email = str(getattr(u_rec, "email", "") or "").strip().lower()
+                        if not email_verified and _is_auth_user_email_verified(u_rec, norm_email):
+                            email_verified = True
+                    except Exception:
+                        pass
+                if auth_email:
+                    return json_response({
+                        "ok": True,
+                        "authEmail": auth_email,
+                        "emailVerified": bool(email_verified),
+                        "aliasType": "email",
+                    })
+                return json_response({"ok": False})
+            try:
+                u_rec = auth.get_user_by_email(norm_email)
+                resolved_auth_email = str(getattr(u_rec, "email", "") or norm_email).strip().lower()
+                email_verified = _is_auth_user_email_verified(u_rec, norm_email)
+                return json_response({
+                    "ok": True,
+                    "authEmail": resolved_auth_email,
+                    "emailVerified": bool(email_verified),
+                    "aliasType": "email",
+                })
+            except Exception:
+                return json_response({"ok": False})
+        digits = normalize_vietnam_phone(identifier)
+        if digits:
+            alias_doc = db.collection("accountAliases").document(_alias_key_phone(digits)).get()
+            if alias_doc and alias_doc.exists:
+                ad = alias_doc.to_dict() or {}
+                auth_email = str(ad.get("authEmail") or "").strip().lower()
+                if auth_email and ad.get("active", True) is not False:
+                    return json_response({"ok": True, "authEmail": auth_email})
         return json_response({"ok": False})
+
+    elif path == "/webapp/resend-email-verification" and method == "POST":
+        data = req.get_json(silent=True) or {}
+        target_email = str(data.get("email") or "").strip().lower()[:150]
+        if not _is_valid_real_email(target_email) or target_email.endswith("@phone.filedilam.vn"):
+            return json_response({
+                "ok": False,
+                "error": "INVALID_EMAIL",
+                "message": "Vui lòng nhập địa chỉ Gmail hợp lệ để gửi lại email xác thực.",
+            }, 400)
+
+        alias_snap = db.collection("accountAliases").document(_alias_key_email(target_email)).get()
+        alias_data = alias_snap.to_dict() if alias_snap.exists else {}
+        if alias_snap.exists and alias_data.get("active", True) is False:
+            alias_data = {}
+
+        uid = str(alias_data.get("uid") or "").strip()
+        auth_user = None
+        if uid:
+            try:
+                auth_user = auth.get_user(uid)
+            except Exception:
+                auth_user = None
+        if auth_user is None:
+            try:
+                auth_user = auth.get_user_by_email(target_email)
+                if auth_user is not None:
+                    uid = str(auth_user.uid).strip()
+            except Exception:
+                auth_user = None
+
+        if not uid or auth_user is None:
+            return json_response({
+                "ok": False,
+                "error": "ACCOUNT_NOT_FOUND",
+                "message": "Không tìm thấy tài khoản tương ứng với Gmail này.",
+            }, 404)
+
+        ws_id = ""
+        ws_owner_profile = {}
+        try:
+            ws_snaps = list(db.collection("webapp_workspaces").where("ownerUid", "==", uid).limit(1).stream())
+            if ws_snaps:
+                ws_id = ws_snaps[0].id
+                ws_owner_profile = (ws_snaps[0].to_dict() or {}).get("ownerProfile") or {}
+            else:
+                smap = db.collection("staffWorkspaceMap").document(uid).get()
+                if smap.exists:
+                    smap_d = smap.to_dict() or {}
+                    if smap_d.get("active", True) is True and smap_d.get("wsId"):
+                        ws_id = str(smap_d["wsId"]).strip()
+        except Exception:
+            pass
+
+        ent_verified = False
+        try:
+            ent_snap = db.collection("webapp_entitlements").document(uid).get()
+            if ent_snap.exists:
+                ed = ent_snap.to_dict() or {}
+                if (
+                    str(ed.get("linkedEmail") or "").strip().lower() == target_email
+                    and ed.get("linkedEmailVerified") is True
+                    and str(ed.get("linkedEmailVerifiedFor") or "").strip().lower() == target_email
+                ):
+                    ent_verified = True
+        except Exception:
+            pass
+
+        op_verified = bool(
+            isinstance(ws_owner_profile, dict)
+            and str(ws_owner_profile.get("linkedEmail") or "").strip().lower() == target_email
+            and ws_owner_profile.get("linkedEmailVerified") is True
+            and str(ws_owner_profile.get("linkedEmailVerifiedFor") or "").strip().lower() == target_email
+        )
+        already_verified = (
+            alias_data.get("linkedEmailVerified") is True
+            or _is_auth_user_email_verified(auth_user, target_email)
+            or op_verified
+            or ent_verified
+        )
+        if already_verified:
+            return json_response({
+                "ok": False,
+                "error": "ALREADY_VERIFIED",
+                "message": "Gmail này đã được xác thực trước đó. Bạn có thể đăng nhập ngay.",
+            }, 400)
+
+        now = datetime.now(timezone.utc)
+        try:
+            recent_snaps = list(
+                db.collection("webapp_email_verifications")
+                .where("uid", "==", uid)
+                .where("email", "==", target_email)
+                .stream()
+            )
+            for r_snap in recent_snaps:
+                rd = r_snap.to_dict() or {}
+                created_dt = parse_to_utc_datetime(rd.get("createdAt"))
+                if created_dt and (now - created_dt).total_seconds() < 60:
+                    return json_response({
+                        "ok": False,
+                        "error": "RATE_LIMITED",
+                        "message": "Bạn vừa gửi yêu cầu xác thực. Vui lòng đợi 60 giây trước khi gửi lại.",
+                    }, 429)
+        except Exception:
+            pass
+
+        if not SMTP_USER or not SMTP_PASS:
+            return json_response({
+                "ok": False,
+                "error": "SMTP_NOT_CONFIGURED",
+                "message": "Máy chủ chưa cấu hình gửi email. Vui lòng bấm Đăng nhập với Google.",
+            }, 503)
+
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        db.collection("webapp_email_verifications").document(token_hash).set({
+            "uid": uid,
+            "workspaceId": ws_id,
+            "email": target_email,
+            "expiresAt": now + timedelta(minutes=30),
+            "used": False,
+            "source": "resend_login",
+            "createdAt": now,
+        })
+
+        req_host = str(req.headers.get("X-Forwarded-Host") or req.host or "").strip()
+        if req_host.startswith("localhost") or req_host.startswith("127.0.0.1"):
+            base_url = f"http://{req_host}"
+        elif "filedilam" in req_host and "cloudfunctions.net" not in req_host:
+            base_url = f"https://{req_host}"
+        else:
+            base_url = "https://filedilam.web.app"
+        verify_link = f"{base_url}/api/webapp/confirm-email-verification?token={urllib.parse.quote(raw_token)}"
+
+        display_name = str(getattr(auth_user, "display_name", "") or "").strip()
+        sent = _send_email_verification_email(target_email, verify_link, display_name)
+        if not sent:
+            return json_response({
+                "ok": False,
+                "error": "FAILED_TO_SEND_EMAIL",
+                "message": "Không thể gửi email xác thực lúc này. Vui lòng thử lại sau.",
+            }, 500)
+
+        return json_response({
+            "ok": True,
+            "mode": "email_sent",
+            "maskedEmail": _mask_email(target_email),
+        })
 
     elif path == "/webapp/forgot-password" and method == "POST":
         data = req.get_json(silent=True) or {}
@@ -6038,6 +6301,13 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 print(f"[Account Profile] Auth update_user failed for {uid}: {exc}")
 
         resolved_display_name = display_name or str(getattr(auth_user, "display_name", "") or "")
+        google_linked_emails = set()
+        for prov in (getattr(auth_user, "provider_data", None) or []):
+            if str(getattr(prov, "provider_id", "") or "").strip().lower() == "google.com":
+                prov_email = str(getattr(prov, "email", "") or "").strip().lower()
+                if _is_valid_real_email(prov_email):
+                    google_linked_emails.add(prov_email)
+
         next_linked_verified = False
         next_linked_verified_for = ""
         if is_owner and ws_ref is not None:
@@ -6049,7 +6319,10 @@ def api(req: https_fn.Request) -> https_fn.Response:
             if linked_email and linked_email == old_linked_email and prev_verified and prev_verified_for == linked_email:
                 next_linked_verified = True
                 next_linked_verified_for = linked_email
-            elif linked_email and is_real_auth_email and linked_email == token_email and caller.get("email_verified") is True:
+            elif linked_email and (
+                (is_real_auth_email and linked_email == token_email and caller.get("email_verified") is True)
+                or (linked_email in google_linked_emails)
+            ):
                 next_linked_verified = True
                 next_linked_verified_for = linked_email
             else:
@@ -6066,6 +6339,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
             if linked_email and linked_email == old_linked_email and prev_verified and prev_verified_for == linked_email:
                 next_linked_verified = True
                 next_linked_verified_for = linked_email
+            elif linked_email and linked_email in google_linked_emails:
+                next_linked_verified = True
+                next_linked_verified_for = linked_email
         else:
             ent_snap_pre = db.collection("webapp_entitlements").document(uid).get()
             if ent_snap_pre.exists:
@@ -6074,6 +6350,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 if linked_email and linked_email == old_linked_email and bool(ed_pre.get("linkedEmailVerified")) and str(ed_pre.get("linkedEmailVerifiedFor") or "").strip().lower() == linked_email:
                     next_linked_verified = True
                     next_linked_verified_for = linked_email
+            if not next_linked_verified and linked_email and linked_email in google_linked_emails:
+                next_linked_verified = True
+                next_linked_verified_for = linked_email
 
         profile_out = {
             "displayName": resolved_display_name,
@@ -6149,6 +6428,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
             "authEmail": auth_email,
             "hasRealEmail": has_real_email,
             "linkedEmail": effective_alias_linked_email,
+            "linkedEmailVerified": next_linked_verified,
             "active": True,
             "updatedAt": now,
         }
@@ -6428,6 +6708,10 @@ def api(req: https_fn.Request) -> https_fn.Response:
             if not digits:
                 return json_response({"error": "INVALID_PHONE"}, 400)
             access_role = "manager" if str(data.get("accessRole") or "").strip().lower() == "manager" else "staff"
+            raw_sys_role = str(data.get("systemRoleId") or "").strip()[:64]
+            system_role_id = raw_sys_role or access_role
+            raw_portal = str(data.get("defaultPortal") or "").strip().lower()
+            default_portal = "kitchen" if (system_role_id == "kitchen" or raw_portal == "kitchen") else "pos"
             raw_branches = data.get("branchIds")
             branch_ids = [str(b).strip()[:64] for b in raw_branches if str(b).strip()][:20] if isinstance(raw_branches, list) else ["BR-001"]
             if not branch_ids:
@@ -6513,6 +6797,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "ownerUid": owner_uid,
                 "staffId": staff_id,
                 "role": access_role,
+                "systemRoleId": system_role_id,
+                "defaultPortal": default_portal,
                 "branchIds": branch_ids,
                 "phone": digits,
                 "active": True,
@@ -6535,6 +6821,7 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "staffEmails": firestore.ArrayUnion([synth_email]),
                 "staffUids": firestore.ArrayUnion([staff_uid]),
                 "staffRoles": {staff_uid: access_role},
+                "staffPortals": {staff_uid: default_portal},
                 "updatedAt": firestore.SERVER_TIMESTAMP,
             }, merge=True)
 
@@ -6547,6 +6834,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "loginPhone": digits,
                 "loginEmail": synth_email,
                 "accessRole": access_role,
+                "systemRoleId": system_role_id,
+                "defaultPortal": default_portal,
                 "branchIds": branch_ids,
                 "accountLocked": False,
                 "provisionedBy": "admin_api",
@@ -6562,6 +6851,9 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 "staffId": staff_id,
                 "loginPhone": digits,
                 "loginEmail": synth_email,
+                "accessRole": access_role,
+                "systemRoleId": system_role_id,
+                "defaultPortal": default_portal,
             })
 
         # PATCH /api/webapp/staff-account
@@ -6628,6 +6920,10 @@ def api(req: https_fn.Request) -> https_fn.Response:
 
         if action == "update":
             next_role = "manager" if str(data.get("accessRole") or staff_data.get("accessRole") or "staff").strip().lower() == "manager" else "staff"
+            raw_sys_role = str(data.get("systemRoleId") or staff_data.get("systemRoleId") or "").strip()[:64]
+            next_sys_role = raw_sys_role or next_role
+            raw_portal = str(data.get("defaultPortal") or "").strip().lower()
+            next_portal = "kitchen" if (next_sys_role == "kitchen" or raw_portal == "kitchen") else "pos"
             if next_role == "manager" and staff_data.get("accessRole") != "manager":
                 existing_staff_docs = list(ws_ref.collection("staff").stream())
                 used_managers = sum(
@@ -6654,24 +6950,34 @@ def api(req: https_fn.Request) -> https_fn.Response:
                     print(f"[Staff Account] update display_name failed for {staff_uid}: {exc}")
             smap_ref.set({
                 "role": next_role,
+                "systemRoleId": next_sys_role,
+                "defaultPortal": next_portal,
                 "branchIds": next_branches,
                 "updatedAt": firestore.SERVER_TIMESTAMP,
             }, merge=True)
             st_patch = {
                 "accessRole": next_role,
+                "systemRoleId": next_sys_role,
+                "defaultPortal": next_portal,
                 "branchIds": next_branches,
                 "updatedAt": firestore.SERVER_TIMESTAMP,
             }
             if next_name:
                 st_patch["name"] = next_name
             staff_ref.set(st_patch, merge=True)
-            ws_ref.set({"staffRoles": {staff_uid: next_role}, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+            ws_ref.set({
+                "staffRoles": {staff_uid: next_role},
+                "staffPortals": {staff_uid: next_portal},
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
             return json_response({
                 "ok": True,
                 "action": "update",
                 "staffId": staff_id,
                 "staffUid": staff_uid,
                 "accessRole": next_role,
+                "systemRoleId": next_sys_role,
+                "defaultPortal": next_portal,
                 "branchIds": next_branches,
             })
 
@@ -6692,6 +6998,296 @@ def api(req: https_fn.Request) -> https_fn.Response:
             ws_remove["staffEmails"] = firestore.ArrayRemove([staff_login_email])
         ws_ref.update(ws_remove)
         return json_response({"ok": True, "action": "revoke", "staffId": staff_id, "staffUid": staff_uid})
+
+    elif path == "/webapp/public-booking" and method == "GET":
+        shop_code = str(req.args.get("s") or req.args.get("shopCode") or "").strip()
+        shop_slug = str(req.args.get("shop") or req.args.get("shopSlug") or "").strip()
+        raw_date = str(req.args.get("date") or "").strip()
+
+        filter_iso_date = None
+        if raw_date:
+            filter_iso_date, _, _ = _normalize_booking_date_parts(raw_date)
+            if not filter_iso_date:
+                return json_response({"error": "INVALID_DATE"}, 400)
+
+        ws_id, shop_meta = _resolve_public_booking_shop(db, shop_code, shop_slug)
+        if not ws_id:
+            return json_response({"error": "SHOP_NOT_FOUND"}, 404)
+
+        ws_ref = db.collection("webapp_workspaces").document(ws_id)
+        ws_snap = ws_ref.get()
+        ws_data = ws_snap.to_dict() if ws_snap.exists else {}
+        if not isinstance(ws_data, dict):
+            ws_data = {}
+
+        shop_name = str(
+            ws_data.get("shopName")
+            or ws_data.get("name")
+            or shop_meta.get("shopName")
+            or "Cửa hàng"
+        ).strip()[:200]
+        tagline = str(
+            ws_data.get("tagline")
+            or shop_meta.get("tagline")
+            or ""
+        ).strip()[:200]
+        logo_url = _sanitize_public_image_url(
+            ws_data.get("logoUrl") or shop_meta.get("logoUrl") or "",
+            max_len=400000,
+        )
+
+        services = []
+        for p_doc in ws_ref.collection("products").stream():
+            pd = p_doc.to_dict() or {}
+            pid = str(pd.get("id") or p_doc.id).strip()
+            if not pid:
+                continue
+            if pd.get("deletedAt") or pd.get("deletedAtMs") or pd.get("active") is False or pd.get("status") == "cancelled":
+                continue
+            if pd.get("isMaterial") or pd.get("isSemiFinished") or pd.get("isOutOfStock"):
+                continue
+            if pd.get("allowDirectSale") is False:
+                continue
+            if pid.upper().startswith("MAT-") or pid.upper().startswith("SEM-"):
+                continue
+            try:
+                price_val = max(0, int(round(float(pd.get("price") or 0))))
+            except (TypeError, ValueError):
+                price_val = 0
+            services.append({
+                "id": pid,
+                "name": str(pd.get("displayName") or pd.get("name") or "").strip()[:200],
+                "price": price_val,
+                "unit": str(pd.get("unit") or "").strip()[:40],
+                "category": str(pd.get("category") or "").strip()[:80],
+                "imageUrl": _sanitize_public_image_url(pd.get("imageUrl") or pd.get("image") or "", max_len=150000),
+            })
+
+        booked_slots = []
+        for b_doc in ws_ref.collection("bookings").stream():
+            bd = b_doc.to_dict() or {}
+            if bd.get("deletedAt") or bd.get("deletedAtMs") or bd.get("active") is False:
+                continue
+            st = str(bd.get("status") or "confirmed").strip().lower()
+            if st == "cancelled":
+                continue
+            b_iso, _, _ = _normalize_booking_date_parts(
+                bd.get("bookingDateIso") or bd.get("bookingDate") or bd.get("dateStr") or bd.get("date")
+            )
+            b_time = _normalize_booking_time_str(
+                bd.get("bookingTime") or bd.get("timeStr") or bd.get("time")
+            )
+            if not b_iso or not b_time:
+                continue
+            if filter_iso_date and b_iso != filter_iso_date:
+                continue
+            booked_slots.append({
+                "date": b_iso,
+                "time": b_time,
+            })
+
+        return json_response({
+            "ok": True,
+            "shopName": shop_name,
+            "tagline": tagline,
+            "logoUrl": logo_url,
+            "services": services,
+            "bookedSlots": booked_slots,
+        })
+
+    elif path == "/webapp/public-booking" and method == "POST":
+        data = req.get_json(silent=True) or {}
+        if not isinstance(data, dict):
+            return json_response({"error": "INVALID_BODY"}, 400)
+
+        shop_code = str(data.get("s") or data.get("shopCode") or "").strip()
+        shop_slug = str(data.get("shop") or data.get("shopSlug") or "").strip()
+        ws_id, _ = _resolve_public_booking_shop(db, shop_code, shop_slug)
+        if not ws_id:
+            return json_response({"error": "SHOP_NOT_FOUND"}, 404)
+
+        customer_name = str(data.get("customerName") or "").strip()[:120]
+        if not customer_name:
+            return json_response({"error": "MISSING_CUSTOMER_NAME"}, 400)
+
+        norm_phone = normalize_vietnam_phone(str(data.get("customerPhone") or "").strip())
+        if not norm_phone:
+            return json_response({"error": "INVALID_PHONE"}, 400)
+
+        iso_date, dmy_date, date_obj = _normalize_booking_date_parts(
+            data.get("bookingDate") or data.get("date")
+        )
+        now_vn = datetime.now(timezone.utc) + timedelta(hours=7)
+        today_vn = now_vn.date()
+        now_vn_hm = now_vn.strftime("%H:%M")
+        if not iso_date or not date_obj or date_obj < today_vn:
+            return json_response({"error": "INVALID_BOOKING_DATE"}, 400)
+
+        clean_time = _normalize_booking_time_str(data.get("bookingTime") or data.get("time"))
+        if not clean_time:
+            return json_response({"error": "INVALID_BOOKING_TIME"}, 400)
+        if date_obj == today_vn and clean_time < now_vn_hm:
+            return json_response({"error": "INVALID_BOOKING_TIME"}, 400)
+
+        clean_note = str(data.get("note") or "").strip()[:500]
+        ws_ref = db.collection("webapp_workspaces").document(ws_id)
+        bookings_col = ws_ref.collection("bookings")
+
+        raw_items = data.get("items")
+        if not isinstance(raw_items, list):
+            raw_service_ids = data.get("serviceIds")
+            if isinstance(raw_service_ids, list):
+                raw_items = [{"id": sid, "qty": 1} for sid in raw_service_ids]
+            else:
+                raw_items = []
+
+        products_by_id = {}
+        for p_doc in ws_ref.collection("products").stream():
+            pd = p_doc.to_dict() or {}
+            pid = str(pd.get("id") or p_doc.id).strip()
+            if not pid:
+                continue
+            if pd.get("deletedAt") or pd.get("deletedAtMs") or pd.get("active") is False or pd.get("status") == "cancelled":
+                continue
+            if pd.get("isMaterial") or pd.get("isSemiFinished") or pd.get("isOutOfStock"):
+                continue
+            if pd.get("allowDirectSale") is False:
+                continue
+            products_by_id[pid] = pd
+
+        resolved_items = []
+        estimated_total = 0
+        for entry in raw_items[:20]:
+            if isinstance(entry, str):
+                pid = entry.strip()
+                qty = 1
+            elif isinstance(entry, dict):
+                pid = str(entry.get("id") or entry.get("productId") or "").strip()
+                try:
+                    qty = max(1, min(20, int(entry.get("qty") or 1)))
+                except (TypeError, ValueError):
+                    qty = 1
+            else:
+                continue
+            if not pid or pid not in products_by_id:
+                continue
+            pd = products_by_id[pid]
+            try:
+                price_val = max(0, int(round(float(pd.get("price") or 0))))
+            except (TypeError, ValueError):
+                price_val = 0
+            item_name = str(pd.get("displayName") or pd.get("name") or pid).strip()[:200]
+            resolved_items.append({
+                "id": pid,
+                "productId": pid,
+                "name": item_name,
+                "price": price_val,
+                "qty": qty,
+            })
+            estimated_total += price_val * qty
+
+        slot_lock_id = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"{ws_id}__{iso_date}__{clean_time.replace(':', '')}")[:240]
+        slot_lock_ref = db.collection("public_booking_slots").document(slot_lock_id)
+        transaction = db.transaction()
+
+        @firestore.transactional
+        def _create_public_booking_tx(tx):
+            slot_lock_snap = slot_lock_ref.get(transaction=tx)
+            try:
+                booking_snaps = list(bookings_col.stream(transaction=tx))
+            except TypeError:
+                booking_snaps = list(bookings_col.stream())
+
+            active_booking_ids = set()
+            pending_public_total = 0
+            pending_for_phone = 0
+            for b_doc in booking_snaps:
+                bd = b_doc.to_dict() or {}
+                if bd.get("deletedAt") or bd.get("deletedAtMs") or bd.get("active") is False:
+                    continue
+                st = str(bd.get("status") or "confirmed").strip().lower()
+                if st == "cancelled":
+                    continue
+                active_booking_ids.add(str(bd.get("id") or b_doc.id).strip())
+                b_iso, _, _ = _normalize_booking_date_parts(
+                    bd.get("bookingDateIso") or bd.get("bookingDate") or bd.get("dateStr") or bd.get("date")
+                )
+                b_time = _normalize_booking_time_str(
+                    bd.get("bookingTime") or bd.get("timeStr") or bd.get("time")
+                )
+                if b_iso == iso_date and b_time == clean_time:
+                    return {"error": "SLOT_ALREADY_BOOKED", "status": 409}
+                if st == "pending" and bd.get("source") == "public_booking":
+                    pending_public_total += 1
+                    if normalize_vietnam_phone(str(bd.get("customerPhone") or "")) == norm_phone:
+                        pending_for_phone += 1
+
+            if slot_lock_snap.exists:
+                lock_data = slot_lock_snap.to_dict() or {}
+                locked_bid = str(lock_data.get("bookingId") or "").strip()
+                if locked_bid and locked_bid in active_booking_ids:
+                    return {"error": "SLOT_ALREADY_BOOKED", "status": 409}
+
+            if pending_for_phone >= 3:
+                return {"error": "TOO_MANY_PENDING_BOOKINGS", "status": 429}
+            if pending_public_total >= 50:
+                return {"error": "BOOKING_QUEUE_FULL", "status": 429}
+
+            booking_id = ""
+            for _ in range(8):
+                cand = f"BOK-{secrets.randbelow(900000) + 100000}"
+                if not bookings_col.document(cand).get(transaction=tx).exists:
+                    booking_id = cand
+                    break
+            if not booking_id:
+                booking_id = f"BOK-{secrets.randbelow(900000) + 100000}"
+
+            booking_doc = {
+                "id": booking_id,
+                "customerId": "",
+                "customerName": customer_name,
+                "customerPhone": norm_phone,
+                "bookingDate": dmy_date,
+                "bookingDateIso": iso_date,
+                "bookingTime": clean_time,
+                "staffId": "",
+                "staffName": "",
+                "status": "pending",
+                "source": "public_booking",
+                "items": resolved_items,
+                "estimatedTotal": estimated_total,
+                "depositAmount": 0,
+                "depositMethod": "cash",
+                "note": clean_note,
+                "active": True,
+                "isDemo": False,
+                "createdAt": firestore.SERVER_TIMESTAMP,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            }
+            tx.set(bookings_col.document(booking_id), booking_doc)
+            tx.set(slot_lock_ref, {
+                "wsId": ws_id,
+                "bookingId": booking_id,
+                "date": iso_date,
+                "time": clean_time,
+                "updatedAt": firestore.SERVER_TIMESTAMP,
+            })
+            return {"ok": True, "bookingId": booking_id}
+
+        tx_result = _create_public_booking_tx(transaction)
+        if tx_result.get("error"):
+            return json_response({"error": tx_result["error"]}, int(tx_result.get("status") or 400))
+        booking_id = tx_result["bookingId"]
+
+        return json_response({
+            "ok": True,
+            "bookingId": booking_id,
+            "status": "pending",
+            "bookingDate": dmy_date,
+            "bookingDateIso": iso_date,
+            "bookingTime": clean_time,
+            "estimatedTotal": estimated_total,
+        }, 201)
 
     elif path == "/reviews" and method == "POST":
         user = require_user(req)

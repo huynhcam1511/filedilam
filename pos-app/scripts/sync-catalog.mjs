@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { INDUSTRY_CATEGORIES_L1, getL2IndustriesByL1 } from '../src/services/industryPresets.js';
 import { PLAN_PRICING, PLAN_LIMITS } from '../src/services/quota.js';
 import { SEEDED_INDUSTRY_KEYS } from '../src/services/demoData.js';
+import { VN_PROVINCES } from '../src/services/vnProvinces.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,6 +30,12 @@ const receiptModalSrc = readSrcSafe('components/ReceiptModal.jsx');
 const inventoryLotsSrc = readSrcSafe('services/inventoryLots.js');
 const inventoryPageSrc = readSrcSafe('pages/InventoryPage.jsx');
 const coreOpsSrc = readSrcSafe('pages/CoreOperationsPages.jsx');
+const shippingExcelSrc = readSrcSafe('services/shippingExcel.js');
+const ordersPageSrc = readSrcSafe('pages/OrdersPage.jsx');
+const extraPagesSrc = readSrcSafe('pages/ExtraPages.jsx');
+const cashbookPageSrc = readSrcSafe('pages/CashbookPage.jsx');
+const dashboardPageSrc = readSrcSafe('pages/DashboardPage.jsx');
+const bookingsPageSrc = readSrcSafe('pages/BookingsPage.jsx');
 
 const VERIFIED_CAPABILITY_BY_SLUG = {
   in_tach_tem_tung_ly_combo_50x30:
@@ -37,6 +44,9 @@ const VERIFIED_CAPABILITY_BY_SLUG = {
     quotaSrc.includes('expandOrderItemsToLabels') && quotaSrc.includes('50x30'),
   dong_bo_don_food_app_grab_shopee:
     posStoreSrc.includes('getFoodApp') || posStoreSrc.includes('foodApp'),
+  dong_bo_don_san_tmdt_shopee_tiktok:
+    shippingExcelSrc.includes('parseEcommerceOrdersExcel') &&
+    ordersPageSrc.includes('parseEcommerceOrdersExcel'),
   the_lieu_trinh_hoi_vien:
     sessionPkgSrc.includes('applySessionCheckoutToPackages'),
   phieu_nhan_hen_tra:
@@ -66,6 +76,83 @@ const VERIFIED_CAPABILITY_BY_SLUG = {
     posStoreSrc.includes('deductVariantStock') &&
     posPageSrc.includes('selectedVariantSize') &&
     posPageSrc.includes('selectedVariantColor'),
+  ho_so_tai_kham_nhac_lich_hen:
+    extraPagesSrc.includes('nextFollowUpDate') &&
+    posStoreSrc.includes('saveCustomerFollowUp') &&
+    dashboardPageSrc.includes('dueFollowUpCustomers') &&
+    bookingsPageSrc.includes('prefillCustomer'),
+  imei_serial_bao_hanh:
+    inventoryLotsSrc.includes('allocateSerials') &&
+    inventoryLotsSrc.includes('restoreSerials') &&
+    inventoryPageSrc.includes('SerialWarrantyEditor') &&
+    posPageSrc.includes('selectedSerialIds') &&
+    ordersPageSrc.includes('lookupWarrantyRecords') &&
+    receiptModalSrc.includes('selectedSerials'),
+  quan_ly_hop_dong_tien_do:
+    ordersPageSrc.includes('contractMilestones') &&
+    posPageSrc.includes('contractMilestones') &&
+    posStoreSrc.includes('recordContractMilestonePayment') &&
+    cashbookPageSrc.includes('contract_milestone'),
+  lenh_san_xuat_theo_me_chia_cn:
+    coreOpsSrc.includes('MFG-') &&
+    coreOpsSrc.includes('TRF-') &&
+    inventoryPageSrc.includes('branchStocks') &&
+    posStoreSrc.includes('createBranchTransferTransaction'),
+  anh_mau_thanh_pham_thiep_chuc:
+    posPageSrc.includes('sampleImageUrl') &&
+    ordersPageSrc.includes('sampleImageUrl') &&
+    receiptModalSrc.includes('giftCardNote'),
+  diem_danh_check_in_the_hoi_vien:
+    sessionPkgSrc.includes('recordSessionCheckIn') &&
+    posStoreSrc.includes('checkInCustomerPackageTransaction') &&
+    extraPagesSrc.includes('handleOneTapCheckIn') &&
+    posPageSrc.includes('handleInstantCheckInPackage'),
+  giao_hang_nhieu_dot_bang_ke:
+    ordersPageSrc.includes('deliveryBatches') &&
+    posStoreSrc.includes('recordOrderDeliveryBatch') &&
+    shippingExcelSrc.includes('exportDeliveryBatchManifest'),
+  chot_chi_so_dien_nuoc:
+    posPageSrc.includes('utilityMeterReading') && ordersPageSrc.includes('electricStart'),
+  bien_so_xe_nhac_bao_duong:
+    extraPagesSrc.includes('vehiclePlate') && posPageSrc.includes('vehiclePlate'),
+  nhac_lich_lay_do_giat_theo_can:
+    posPageSrc.includes('laundryWeightKg') && ordersPageSrc.includes('laundryWeightKg'),
+  bang_ke_chuyen_xe:
+    ordersPageSrc.includes('TRP-') && cashbookPageSrc.includes('tripManifestId'),
+  quan_ly_trong_luong_tuoi_vang:
+    inventoryPageSrc.includes('goldPurity') && receiptModalSrc.includes('goldWeightChi'),
+};
+
+const REQUIRED_ONBOARDING_CAPS = {
+  retail_fnb: ['in_tach_tem_tung_ly_combo_50x30', 'dong_bo_don_food_app_grab_shopee', 'man_hinh_bep_bar'],
+  restaurant: ['tach_gop_ban_phieu_bep', 'dong_bo_don_food_app_grab_shopee', 'man_hinh_bep_bar'],
+  central_kitchen: ['quan_ly_so_lo_hsd', 'in_tach_tem_tung_ly_combo_50x30'],
+  retail_general: ['dong_bo_don_san_tmdt_shopee_tiktok', 'in_tem_ma_vach_tem_gia_50x30'],
+  spa_salon: ['the_lieu_trinh_hoi_vien'],
+  medical_clinic: ['the_lieu_trinh_hoi_vien'],
+  wedding: ['phieu_nhan_hen_tra', 'phieu_thue_dat_coc'],
+  equipment_rental: ['phieu_nhan_hen_tra', 'phieu_thue_dat_coc'],
+  sports_fitness: ['the_lieu_trinh_hoi_vien'],
+  education_tutoring: ['the_lieu_trinh_hoi_vien'],
+  books_stationery: ['in_tem_ma_vach_tem_gia_50x30', 'dong_bo_don_san_tmdt_shopee_tiktok'],
+  laundry_cleaning: ['phieu_nhan_hen_tra'],
+  pharmacy: ['quan_ly_so_lo_hsd', 'in_tem_ma_vach_tem_gia_50x30', 'ho_so_tai_kham_nhac_lich_hen'],
+  fashion: ['quan_ly_size_mau_bien_the', 'dong_bo_don_san_tmdt_shopee_tiktok', 'in_tem_ma_vach_tem_gia_50x30', 'lenh_san_xuat_theo_me_chia_cn'],
+  electronics: ['imei_serial_bao_hanh'],
+  jewelry_watch: ['imei_serial_bao_hanh', 'quan_ly_trong_luong_tuoi_vang'],
+  rental: ['phieu_thue_dat_coc', 'chot_chi_so_dien_nuoc'],
+  transport: ['bang_ke_chuyen_xe', 'giao_hang_nhieu_dot_bang_ke'],
+  garage: ['bien_so_xe_nhac_bao_duong', 'ho_so_tai_kham_nhac_lich_hen'],
+  construction: ['quan_ly_hop_dong_tien_do', 'giao_hang_nhieu_dot_bang_ke'],
+  interior: ['quan_ly_hop_dong_tien_do', 'anh_mau_thanh_pham_thiep_chuc'],
+  flower_gift: ['anh_mau_thanh_pham_thiep_chuc', 'lenh_san_xuat_theo_me_chia_cn'],
+  textile_garment: ['quan_ly_size_mau_bien_the', 'lenh_san_xuat_theo_me_chia_cn'],
+  manufacturing_craft: ['lenh_san_xuat_theo_me_chia_cn', 'quan_ly_hop_dong_tien_do'],
+  grocery: ['quan_ly_so_lo_hsd', 'lenh_san_xuat_theo_me_chia_cn'],
+  seafood_fresh: ['quan_ly_so_lo_hsd', 'giao_hang_nhieu_dot_bang_ke'],
+  beauty_cosmetics: ['quan_ly_so_lo_hsd', 'dong_bo_don_san_tmdt_shopee_tiktok', 'ho_so_tai_kham_nhac_lich_hen'],
+  mom_baby: ['quan_ly_so_lo_hsd', 'dong_bo_don_san_tmdt_shopee_tiktok', 'ho_so_tai_kham_nhac_lich_hen'],
+  pet_agri: ['quan_ly_so_lo_hsd', 'ho_so_tai_kham_nhac_lich_hen'],
 };
 
 const CORE_BASE_MODULES = [
@@ -104,7 +191,7 @@ const INDUSTRY_SPECIAL_FEATURES = {
     { name: 'Màn hình bếp / Bar', status: 'done' },
   ],
   central_kitchen: [
-    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'plan' },
+    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'done' },
     { name: 'Quản lý Số lô & HSD', status: 'done' },
     { name: 'In tách tem từng ly (Combo 50x30)', status: 'done' },
   ],
@@ -117,97 +204,97 @@ const INDUSTRY_SPECIAL_FEATURES = {
     { name: 'Quản lý Số lô & HSD', status: 'done' },
   ],
   retail_general: [
-    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
+    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'done' },
     { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
   ],
   fashion: [
     { name: 'Quản lý Size / Màu & Biến thể', status: 'done' },
-    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
+    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'done' },
     { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
   ],
   beauty_cosmetics: [
     { name: 'Quản lý Số lô & HSD', status: 'done' },
-    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
+    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'done' },
   ],
   mom_baby: [
     { name: 'Quản lý Số lô & HSD', status: 'done' },
-    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
+    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'done' },
   ],
   pharmacy: [
     { name: 'Quản lý Số lô & HSD', status: 'done' },
     { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
   ],
   medical_clinic: [
-    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'plan' },
+    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'done' },
   ],
   spa_salon: [
-    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'plan' },
+    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'done' },
   ],
   wedding: [
     { name: 'Phiếu thuê & Đặt cọc', status: 'done' },
-    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'plan' },
-    { name: 'Ảnh mẫu thành phẩm & Thiệp chúc', status: 'plan' },
+    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'done' },
+    { name: 'Ảnh mẫu thành phẩm & Thiệp chúc', status: 'done' },
   ],
   flower_gift: [
-    { name: 'Ảnh mẫu thành phẩm & Thiệp chúc', status: 'plan' },
-    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'plan' },
+    { name: 'Ảnh mẫu thành phẩm & Thiệp chúc', status: 'done' },
+    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'done' },
   ],
   electronics: [
-    { name: 'IMEI / Serial & Bảo hành', status: 'plan' },
+    { name: 'IMEI / Serial & Bảo hành', status: 'done' },
   ],
   garage: [
-    { name: 'Biển số xe & Nhắc bảo dưỡng', status: 'plan' },
-    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'plan' },
+    { name: 'Biển số xe & Nhắc bảo dưỡng', status: 'done' },
+    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'done' },
   ],
   transport: [
-    { name: 'Bảng kê chuyến xe', status: 'plan' },
-    { name: 'Giao hàng nhiều đợt & Bảng kê', status: 'plan' },
+    { name: 'Bảng kê chuyến xe', status: 'done' },
+    { name: 'Giao hàng nhiều đợt & Bảng kê', status: 'done' },
   ],
   construction: [
-    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'plan' },
-    { name: 'Giao hàng nhiều đợt & Bảng kê', status: 'plan' },
+    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'done' },
+    { name: 'Giao hàng nhiều đợt & Bảng kê', status: 'done' },
   ],
   interior: [
-    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'plan' },
-    { name: 'Ảnh mẫu thành phẩm & Thiệp chúc', status: 'plan' },
+    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'done' },
+    { name: 'Ảnh mẫu thành phẩm & Thiệp chúc', status: 'done' },
   ],
   rental: [
     { name: 'Phiếu thuê & Đặt cọc', status: 'done' },
-    { name: 'Chốt chỉ số Điện – Nước', status: 'plan' },
+    { name: 'Chốt chỉ số Điện – Nước', status: 'done' },
   ],
   equipment_rental: [
     { name: 'Phiếu thuê & Đặt cọc', status: 'done' },
-    { name: 'IMEI / Serial & Bảo hành', status: 'plan' },
+    { name: 'IMEI / Serial & Bảo hành', status: 'done' },
   ],
   sports_fitness: [
-    { name: 'Điểm danh & Check-in Thẻ hội viên', status: 'plan' },
+    { name: 'Điểm danh & Check-in Thẻ hội viên', status: 'done' },
   ],
   books_stationery: [
     { name: 'In tem mã vạch & Tem giá (50x30)', status: 'done' },
-    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'plan' },
+    { name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)', status: 'done' },
   ],
   jewelry_watch: [
-    { name: 'IMEI / Serial & Bảo hành', status: 'plan' },
-    { name: 'Quản lý Trọng lượng & Tuổi vàng', status: 'plan' },
+    { name: 'IMEI / Serial & Bảo hành', status: 'done' },
+    { name: 'Quản lý Trọng lượng & Tuổi vàng', status: 'done' },
   ],
   pet_agri: [
-    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'plan' },
+    { name: 'Hồ sơ tái khám / Nhắc lịch hẹn', status: 'done' },
     { name: 'Quản lý Số lô & HSD', status: 'done' },
   ],
   textile_garment: [
     { name: 'Quản lý Size / Màu & Biến thể', status: 'done' },
-    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'plan' },
+    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'done' },
   ],
   manufacturing_craft: [
-    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'plan' },
-    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'plan' },
+    { name: 'Lệnh sản xuất theo mẻ & Chia CN', status: 'done' },
+    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'done' },
   ],
   laundry_cleaning: [
-    { name: 'Nhắc lịch lấy đồ & Giặt theo cân', status: 'plan' },
+    { name: 'Nhắc lịch lấy đồ & Giặt theo cân', status: 'done' },
   ],
   education_tutoring: [
-    { name: 'Điểm danh & Check-in Thẻ hội viên', status: 'plan' },
-    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'plan' },
+    { name: 'Điểm danh & Check-in Thẻ hội viên', status: 'done' },
+    { name: 'Quản lý Hợp đồng & Tiến độ', status: 'done' },
   ],
 };
 
@@ -371,6 +458,11 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     ? 'v1.0.0'
     : (planTogglesCount === 0 ? 'v2.2.0' : (doneTogglesCount >= 2 ? 'v2.1.0' : 'v2.0.0'));
 
+  const requiredCaps = REQUIRED_ONBOARDING_CAPS[l1.id] || [];
+  const readyForOnboarding = Boolean(
+    hasDemoSeed && requiredCaps.every((cap) => Boolean(VERIFIED_CAPABILITY_BY_SLUG[cap]))
+  );
+
   return {
     id: l1.id,
     indCode: l1.indCode,
@@ -380,6 +472,7 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     version: computedVersion,
     unit: l1.unitDefault || 'Cái / Phần',
     hasDemoSeed,
+    readyForOnboarding,
     plusPrice: PLAN_PRICING.plus,
     proPrice: PLAN_PRICING.pro,
     fullPrice: PLAN_PRICING.pro * 12,
@@ -388,6 +481,12 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     businessTypes: ['commerce', 'production', 'service'],
     disabledModules: [],
     l2Names: l2Items.map((x) => x.name),
+    l2Items: l2Items.map((x) => ({
+      id: x.id,
+      name: x.name,
+      keywords: x.keywords || '',
+      unitDefault: x.unitDefault || l1.unitDefault || '',
+    })),
     doneFeatures,
     planFeatures,
     featureToggles,
@@ -462,6 +561,7 @@ const payload = {
   },
   industries: INDUSTRIES,
   seededIndustryKeys: SEEDED_INDUSTRY_KEYS,
+  provinces: VN_PROVINCES,
 };
 
 const banner = `/* AUTO-GENERATED FROM pos-app (SOURCE OF TRUTH) — DO NOT EDIT MANUALLY */\n`;

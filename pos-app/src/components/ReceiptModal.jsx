@@ -481,9 +481,21 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
       doc.productName ||
       items.map((it) => `${it.name}${it.qty > 1 ? ` (x${it.qty})` : ''}`).join(', ') ||
       'San pham / Thiet bi';
-    const warrantySerial = doc.serialNumber || doc.serialNo || doc.imei || '';
-    const warrantyPeriod = doc.warrantyMonths ? `${doc.warrantyMonths} thang` : (doc.warrantyPeriod || '12 thang');
-    const warrantyExpiry = doc.expiryDateStr || doc.warrantyExpiry || '';
+    const itemSerials = items
+      .flatMap((it) => (Array.isArray(it.selectedSerials) ? it.selectedSerials : []))
+      .filter(Boolean);
+    const warrantySerial = doc.serialNumber || doc.serialNo || doc.imei || itemSerials.join(', ');
+    const maxItemWarrantyMonths = items.reduce(
+      (maxM, it) => Math.max(maxM, Number(it.warrantyMonths) || 0),
+      0
+    );
+    const resolvedWarrantyMonths = Number(doc.warrantyMonths) || maxItemWarrantyMonths;
+    const warrantyPeriod = resolvedWarrantyMonths
+      ? `${resolvedWarrantyMonths} thang`
+      : doc.warrantyPeriod || '12 thang';
+    const itemExpiryRaw = items.find((it) => it.warrantyExpiresAt)?.warrantyExpiresAt || '';
+    const warrantyExpiry =
+      doc.expiryDateStr || doc.warrantyExpiry || (itemExpiryRaw ? formatDateOnlyVn(itemExpiryRaw) : '');
     const warrantyTerms = doc.condition || doc.warrantyTerms || doc.note || '';
     const warrantyPhone = doc.customerPhone || doc.phone || '';
     return [
@@ -518,7 +530,19 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
         ...(doc.returnTime || doc.returnDate
           ? [`Hen tra: ${[doc.returnTime, formatDateOnlyVn(doc.returnDate)].filter(Boolean).join(' ')}`]
           : []),
+        ...(Number(doc.laundryWeightKg) > 0 ? [`Tong khoi luong giat: ${doc.laundryWeightKg} kg`] : []),
         ...(doc.conditionNotes ? [`Tinh trang nhan: ${doc.conditionNotes}`] : []),
+      ]
+    : [];
+
+  const utilM = doc.utilityMeterReading && typeof doc.utilityMeterReading === 'object' ? doc.utilityMeterReading : null;
+  const utilityLines = utilM
+    ? [
+        line,
+        `CHOT CHI SO DIEN - NUOC (${utilM.monthKey || ''})`,
+        `Dien: ${utilM.electricStart ?? 0} -> ${utilM.electricEnd ?? 0} (${utilM.electricUsage ?? 0} kWh x ${formatVndAscii(utilM.electricRate)}) = ${formatVndAscii(utilM.electricAmount)}`.replace('->', '-'),
+        `Nuoc: ${utilM.waterStart ?? 0} -> ${utilM.waterEnd ?? 0} (${utilM.waterUsage ?? 0} m3 x ${formatVndAscii(utilM.waterRate)}) = ${formatVndAscii(utilM.waterAmount)}`.replace('->', '-'),
+        `Tong Dien - Nuoc: ${formatVndAscii(utilM.totalAmount)}`,
       ]
     : [];
 
@@ -585,13 +609,29 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
     ...items.map((it) => {
       const lineTotal = Math.max(
         0,
-        (Number(it.qty) || 0) * (Number(it.price) || 0) - (Number(it.itemDiscount) || 0)
+        Math.round((Number(it.qty) || 0) * (Number(it.price) || 0)) - (Number(it.itemDiscount) || 0)
       );
       const varLabel = formatItemVariantLabel(it);
       const varLine =
         varLabel && !String(it.name || '').includes(varLabel) ? `\n  Size/Mau: ${varLabel}` : '';
+      const goldParts = [
+        it.goldPurity ? `Tuoi vang: ${it.goldPurity}` : '',
+        Number(it.goldWeightChi) > 0 ? `TL: ${it.goldWeightChi} chi` : '',
+        Number(it.craftFee) > 0 ? `Tien cong: ${formatVndAscii(it.craftFee)}` : '',
+      ].filter(Boolean);
+      const goldLine = goldParts.length > 0 ? `\n  ${goldParts.join(' | ')}` : '';
+      const laundryLine = Number(it.laundryWeightKg) > 0 ? `\n  Khoi luong: ${it.laundryWeightKg} kg` : '';
+      const serialLine =
+        Array.isArray(it.selectedSerials) && it.selectedSerials.length > 0
+          ? `\n  Serial/IMEI: ${it.selectedSerials.join(', ')}`
+          : '';
+      const warrantyLine =
+        Number(it.warrantyMonths) > 0 || it.warrantyExpiresAt
+          ? `\n  Bao hanh: ${Number(it.warrantyMonths) || 0} thang${it.warrantyExpiresAt ? ` (den ${formatDateOnlyVn(it.warrantyExpiresAt)})` : ''}`
+          : '';
       const noteLine = it.note ? `\n  * ${it.note}` : '';
-      return `${it.name}${varLine}\n  ${it.qty} x ${formatVndAscii(it.price)} = ${formatVndAscii(lineTotal)}${noteLine}`;
+      const itemGiftLine = it.giftCardNote ? `\n  Thiep: ${it.giftCardNote}` : '';
+      return `${it.name}${varLine}${goldLine}${laundryLine}${serialLine}${warrantyLine}\n  ${it.qty} x ${formatVndAscii(it.price)} = ${formatVndAscii(lineTotal)}${noteLine}${itemGiftLine}`;
     }),
     line,
     `Tong so luong: ${totalQty} ${meta.itemUnit}`,
@@ -618,8 +658,12 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
         ]
       : []),
     ...ticketLines,
+    ...utilityLines,
     ...sessionLines,
     ...loyaltyLines,
+    ...(doc.giftCardNote
+      ? [line, 'THIEP CHUC / LOI NHAN', String(doc.giftCardNote).trim()]
+      : []),
     line,
     ...(meta.receiptFooter ? [meta.receiptFooter] : []),
     ...(meta.receiptWifi ? [`Wi-Fi: ${meta.receiptWifi}`] : []),
@@ -768,6 +812,56 @@ export function DocumentPrintPreview({
     ? srcDoc.sessionPackageSummary.filter((item) => item && typeof item === 'object')
     : [];
 
+  const renderGiftCardBlock = () => {
+    const orderNote = String(srcDoc.giftCardNote || '').trim();
+    const orderImg = String(srcDoc.sampleImageUrl || '').trim();
+    const itemNotes = (Array.isArray(srcDoc.items) ? srcDoc.items : [])
+      .filter((it) => it && (it.giftCardNote || it.sampleImageUrl))
+      .map((it, idx) => ({
+        key: it.id || idx,
+        name: it.name,
+        note: String(it.giftCardNote || '').trim(),
+        img: String(it.sampleImageUrl || '').trim(),
+      }));
+    if (!orderNote && !orderImg && itemNotes.length === 0) return null;
+    return (
+      <div className="py-2 my-2 border-y border-dashed border-slate-300 text-[11px] space-y-1.5 text-left">
+        <div className="font-bold text-slate-900 uppercase tracking-wide">
+          Thiệp chúc &amp; Ảnh mẫu thành phẩm
+        </div>
+        {orderImg && (
+          <div className="pt-0.5">
+            <img
+              src={orderImg}
+              alt="Ảnh mẫu thành phẩm"
+              className="w-24 h-24 rounded-lg object-cover border border-slate-200"
+            />
+          </div>
+        )}
+        {orderNote && (
+          <div className="text-slate-800 italic whitespace-pre-line">
+            &ldquo;{orderNote}&rdquo;
+          </div>
+        )}
+        {itemNotes.map((inote) => (
+          <div key={inote.key} className="flex items-start gap-2 pt-1">
+            {inote.img && (
+              <img
+                src={inote.img}
+                alt=""
+                className="w-10 h-10 rounded object-cover border border-slate-200 shrink-0"
+              />
+            )}
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-900">{inote.name}</div>
+              {inote.note && <div className="text-slate-700 italic">{inote.note}</div>}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   const renderTicketBlock = () => {
     if (!hasTicketBlock) return null;
     const ticketLabel = resolveTicketStatusLabel(srcDoc.ticketStatus);
@@ -797,6 +891,40 @@ export function DocumentPrintPreview({
             <span>{srcDoc.conditionNotes}</span>
           </div>
         )}
+        {Number(srcDoc.laundryWeightKg) > 0 && (
+          <div className="flex justify-between gap-2 tabular-nums">
+            <span className="text-slate-600">Tổng khối lượng cân:</span>
+            <span className="font-semibold text-slate-900">{srcDoc.laundryWeightKg} kg</span>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderUtilityMeterBlock = () => {
+    const um = srcDoc.utilityMeterReading;
+    if (!um || typeof um !== 'object') return null;
+    return (
+      <div className="py-2 my-2 border-y border-dashed border-slate-300 text-[11px] space-y-1 text-left">
+        <div className="font-bold text-slate-900 uppercase tracking-wide">
+          Chốt chỉ số Điện – Nước {um.monthKey ? `(${um.monthKey})` : ''}
+        </div>
+        <div className="flex justify-between gap-2 tabular-nums">
+          <span className="text-slate-600">
+            Điện ({um.electricStart ?? 0} - {um.electricEnd ?? 0} • {um.electricUsage ?? 0} kWh × {formatVnd(um.electricRate)}):
+          </span>
+          <span className="font-semibold text-slate-900">{formatVnd(um.electricAmount)}</span>
+        </div>
+        <div className="flex justify-between gap-2 tabular-nums">
+          <span className="text-slate-600">
+            Nước ({um.waterStart ?? 0} - {um.waterEnd ?? 0} • {um.waterUsage ?? 0} m³ × {formatVnd(um.waterRate)}):
+          </span>
+          <span className="font-semibold text-slate-900">{formatVnd(um.waterAmount)}</span>
+        </div>
+        <div className="flex justify-between gap-2 font-bold text-slate-900 tabular-nums pt-0.5 border-t border-slate-200">
+          <span>Tổng Điện – Nước:</span>
+          <span>{formatVnd(um.totalAmount)}</span>
+        </div>
       </div>
     );
   };
@@ -1168,6 +1296,7 @@ export function DocumentPrintPreview({
           </div>
         </div>
         {renderTicketBlock()}
+        {renderGiftCardBlock()}
         {renderSessionPackageBlock()}
         {renderLoyaltyBlock()}
         {renderFooter()}
@@ -1415,11 +1544,23 @@ export function DocumentPrintPreview({
       srcDoc.productName ||
       items.map((it) => `${it.name}${it.qty > 1 ? ` (x${it.qty})` : ''}`).join(', ') ||
       'Sản phẩm / Thiết bị';
-    const warrantySerial = srcDoc.serialNumber || srcDoc.serialNo || srcDoc.imei || '';
-    const warrantyPeriod = srcDoc.warrantyMonths
-      ? `${srcDoc.warrantyMonths} tháng`
+    const itemSerials = items
+      .flatMap((it) => (Array.isArray(it.selectedSerials) ? it.selectedSerials : []))
+      .filter(Boolean);
+    const warrantySerial = srcDoc.serialNumber || srcDoc.serialNo || srcDoc.imei || itemSerials.join(', ');
+    const maxItemWarrantyMonths = items.reduce(
+      (maxM, it) => Math.max(maxM, Number(it.warrantyMonths) || 0),
+      0
+    );
+    const resolvedWarrantyMonths = Number(srcDoc.warrantyMonths) || maxItemWarrantyMonths;
+    const warrantyPeriod = resolvedWarrantyMonths
+      ? `${resolvedWarrantyMonths} tháng`
       : srcDoc.warrantyPeriod || '12 tháng';
-    const warrantyExpiry = srcDoc.expiryDateStr || srcDoc.warrantyExpiry || '';
+    const itemExpiryRaw = items.find((it) => it.warrantyExpiresAt)?.warrantyExpiresAt || '';
+    const warrantyExpiry =
+      srcDoc.expiryDateStr ||
+      srcDoc.warrantyExpiry ||
+      (itemExpiryRaw ? formatDateOnlyVn(itemExpiryRaw) : '');
     const warrantyTerms =
       srcDoc.condition ||
       srcDoc.warrantyTerms ||
@@ -1706,6 +1847,14 @@ export function DocumentPrintPreview({
               {srcDoc.customerPhone ? ` (${srcDoc.customerPhone})` : ''}
             </div>
           )}
+          {srcDoc.vehiclePlate && (
+            <div className="font-mono">
+              <span className="font-sans font-semibold text-slate-900">Biển số xe:</span>{' '}
+              {srcDoc.vehiclePlate}
+              {srcDoc.vehicleModel ? ` (${srcDoc.vehicleModel})` : ''}
+              {Number(srcDoc.vehicleOdoKm) > 0 ? ` • ODO: ${Number(srcDoc.vehicleOdoKm).toLocaleString('vi-VN')} km` : ''}
+            </div>
+          )}
           {srcDoc.note && (
             <div>
               <span className="font-semibold text-slate-900">Ghi chú:</span> {srcDoc.note}
@@ -1729,8 +1878,10 @@ export function DocumentPrintPreview({
             {items.map((it, idx) => {
               const lineTotal = Math.max(
                 0,
-                (Number(it.qty) || 0) * (Number(it.price) || 0) - (Number(it.itemDiscount) || 0)
+                Math.round((Number(it.qty) || 0) * (Number(it.price) || 0)) - (Number(it.itemDiscount) || 0)
               );
+              const craftAmt = Math.max(0, Number(it.craftFee) || 0);
+              const goldOnlyUnit = craftAmt > 0 && Number(it.price) >= craftAmt ? Number(it.price) - craftAmt : 0;
               return (
                 <tr key={it.id || idx}>
                   <td className="py-2 px-2 text-slate-600 tabular-nums">{idx + 1}</td>
@@ -1739,6 +1890,34 @@ export function DocumentPrintPreview({
                     {formatItemVariantLabel(it) && !String(it.name || '').includes(formatItemVariantLabel(it)) && (
                       <div className="text-[11px] font-medium text-slate-700">
                         Size / Màu: {formatItemVariantLabel(it)}
+                      </div>
+                    )}
+                    {(it.goldPurity || Number(it.goldWeightChi) > 0 || craftAmt > 0) && (
+                      <div className="text-[11px] font-medium text-slate-700 tabular-nums">
+                        {[
+                          it.goldPurity ? `Tuổi vàng: ${it.goldPurity}` : '',
+                          Number(it.goldWeightChi) > 0 ? `Trọng lượng: ${it.goldWeightChi} chỉ` : '',
+                          goldOnlyUnit > 0 ? `Tiền vàng: ${formatVnd(goldOnlyUnit)}` : '',
+                          craftAmt > 0 ? `Tiền công: ${formatVnd(craftAmt)}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </div>
+                    )}
+                    {Number(it.laundryWeightKg) > 0 && (
+                      <div className="text-[11px] text-slate-700 tabular-nums">
+                        Cân nặng: {it.laundryWeightKg} kg
+                      </div>
+                    )}
+                    {Array.isArray(it.selectedSerials) && it.selectedSerials.length > 0 && (
+                      <div className="text-[11px] font-mono text-slate-700">
+                        Serial / IMEI: {it.selectedSerials.join(', ')}
+                      </div>
+                    )}
+                    {(Number(it.warrantyMonths) > 0 || it.warrantyExpiresAt) && (
+                      <div className="text-[11px] text-slate-600">
+                        Bảo hành {Number(it.warrantyMonths) || 0} tháng
+                        {it.warrantyExpiresAt ? ` (hết hạn ${formatDateOnlyVn(it.warrantyExpiresAt)})` : ''}
                       </div>
                     )}
                     {it.note && <div className="text-[11px] text-slate-600 italic">* {it.note}</div>}
@@ -1768,8 +1947,9 @@ export function DocumentPrintPreview({
             {items.map((it, idx) => {
               const lineTotal = Math.max(
                 0,
-                (Number(it.qty) || 0) * (Number(it.price) || 0) - (Number(it.itemDiscount) || 0)
+                Math.round((Number(it.qty) || 0) * (Number(it.price) || 0)) - (Number(it.itemDiscount) || 0)
               );
+              const craftAmt = Math.max(0, Number(it.craftFee) || 0);
               return (
                 <div key={it.id || idx} className="flex justify-between gap-2">
                   <div className="flex-1 min-w-0">
@@ -1779,6 +1959,32 @@ export function DocumentPrintPreview({
                     {formatItemVariantLabel(it) && !String(it.name || '').includes(formatItemVariantLabel(it)) && (
                       <div className="text-[11px] font-medium text-slate-700 pl-2">
                         Size / Màu: {formatItemVariantLabel(it)}
+                      </div>
+                    )}
+                    {(it.goldPurity || Number(it.goldWeightChi) > 0 || craftAmt > 0) && (
+                      <div className="text-[11px] text-slate-700 pl-2 tabular-nums">
+                        {[
+                          it.goldPurity ? `Vàng ${it.goldPurity}` : '',
+                          Number(it.goldWeightChi) > 0 ? `${it.goldWeightChi} chỉ` : '',
+                          craftAmt > 0 ? `Công: ${formatVnd(craftAmt)}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </div>
+                    )}
+                    {Number(it.laundryWeightKg) > 0 && (
+                      <div className="text-[11px] text-slate-700 pl-2 tabular-nums">
+                        Cân: {it.laundryWeightKg} kg
+                      </div>
+                    )}
+                    {Array.isArray(it.selectedSerials) && it.selectedSerials.length > 0 && (
+                      <div className="text-[11px] font-mono text-slate-700 pl-2">
+                        SN: {it.selectedSerials.join(', ')}
+                      </div>
+                    )}
+                    {(Number(it.warrantyMonths) > 0 || it.warrantyExpiresAt) && (
+                      <div className="text-[11px] text-slate-600 pl-2">
+                        BH {Number(it.warrantyMonths) || 0}T{it.warrantyExpiresAt ? ` (đến ${formatDateOnlyVn(it.warrantyExpiresAt)})` : ''}
                       </div>
                     )}
                     {it.note && <div className="text-[11px] text-slate-600 pl-2">- {it.note}</div>}
@@ -1811,8 +2017,9 @@ export function DocumentPrintPreview({
               {items.map((it, idx) => {
                 const lineTotal = Math.max(
                   0,
-                  (Number(it.qty) || 0) * (Number(it.price) || 0) - (Number(it.itemDiscount) || 0)
+                  Math.round((Number(it.qty) || 0) * (Number(it.price) || 0)) - (Number(it.itemDiscount) || 0)
                 );
+                const craftAmt = Math.max(0, Number(it.craftFee) || 0);
                 return (
                   <tr key={it.id || idx} className="border-b border-slate-300 align-top">
                     <td className="py-1 px-1 text-center border-r border-slate-700 tabular-nums">{idx + 1}</td>
@@ -1821,6 +2028,32 @@ export function DocumentPrintPreview({
                       {formatItemVariantLabel(it) && !String(it.name || '').includes(formatItemVariantLabel(it)) && (
                         <div className="text-[11px] text-slate-800 pl-1.5 leading-snug">
                           Size / Màu: {formatItemVariantLabel(it)}
+                        </div>
+                      )}
+                      {(it.goldPurity || Number(it.goldWeightChi) > 0 || craftAmt > 0) && (
+                        <div className="text-[11px] text-slate-800 pl-1.5 leading-snug tabular-nums">
+                          {[
+                            it.goldPurity ? `Vàng ${it.goldPurity}` : '',
+                            Number(it.goldWeightChi) > 0 ? `${it.goldWeightChi} chỉ` : '',
+                            craftAmt > 0 ? `Công ${formatVnd(craftAmt)}` : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </div>
+                      )}
+                      {Number(it.laundryWeightKg) > 0 && (
+                        <div className="text-[11px] text-slate-800 pl-1.5 leading-snug tabular-nums">
+                          Cân: {it.laundryWeightKg} kg
+                        </div>
+                      )}
+                      {Array.isArray(it.selectedSerials) && it.selectedSerials.length > 0 && (
+                        <div className="text-[11px] font-mono text-slate-800 pl-1.5 leading-snug">
+                          SN: {it.selectedSerials.join(', ')}
+                        </div>
+                      )}
+                      {(Number(it.warrantyMonths) > 0 || it.warrantyExpiresAt) && (
+                        <div className="text-[11px] text-slate-700 pl-1.5 leading-snug">
+                          BH {Number(it.warrantyMonths) || 0}T{it.warrantyExpiresAt ? ` (${formatDateOnlyVn(it.warrantyExpiresAt)})` : ''}
                         </div>
                       )}
                       {it.note && (
@@ -1917,6 +2150,8 @@ export function DocumentPrintPreview({
       </div>
 
       {renderTicketBlock()}
+      {renderUtilityMeterBlock()}
+      {renderGiftCardBlock()}
       {renderSessionPackageBlock()}
       {renderLoyaltyBlock()}
 

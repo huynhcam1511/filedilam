@@ -636,6 +636,13 @@ export default function SidebarNav({
                 />
                 <span className="truncate">Thiết lập</span>
               </span>
+              {versionInfo?.hasUpdate && (
+                <span
+                  aria-label="Có bản cập nhật mới"
+                  title="Có bản cập nhật mới"
+                  className="w-2 h-2 rounded-full bg-[var(--fdl-primary)] shrink-0"
+                />
+              )}
             </button>
           )}
           {(() => {

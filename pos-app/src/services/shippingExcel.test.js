@@ -26,6 +26,9 @@ import {
   formatZaloPhone,
   buildCarrierTrackingUrl,
   buildZaloOrderMessage,
+  computeOrderDeliveryProgress,
+  buildDeliveryBatchManifestWorkbook,
+  exportDeliveryBatchManifest,
 } from './shippingExcel.js';
 
 const xlsxLib = XLSX?.utils ? XLSX : XLSX?.default;
@@ -783,5 +786,72 @@ describe('shippingExcel service', () => {
     });
     assert.match(paidMsg, /Thông báo đơn hàng POS-100002:/);
     assert.match(paidMsg, /Tổng đơn: 150\.000đ \(Đã thanh toán\)/);
+  });
+
+  it('VI.7: computes multi-batch delivery progress and exports valid Excel manifests for batch & remaining items', () => {
+    const order = {
+      id: 'POS-700001',
+      customerName: 'Công ty Xây Dựng Minh Phát',
+      customerPhone: '0909888777',
+      shippingAddress: '88 Nguyễn Văn Linh, Q7, TP.HCM',
+      items: [
+        { id: 'PRD-001', name: 'Xi măng Hà Tiên', qty: 100, price: 92000 },
+        { id: 'PRD-002', name: 'Thép cuộn Phi 8', qty: 20, price: 450000 },
+      ],
+      deliveryBatches: [
+        {
+          id: 'DLV-100001',
+          batchNo: 1,
+          date: '30/12/2026',
+          driverName: 'Anh Tài xế 1',
+          note: 'Giao xe tải nhỏ trước',
+          items: [
+            { productId: 'PRD-001', name: 'Xi măng Hà Tiên', qty: 40 },
+            { productId: 'PRD-002', name: 'Thép cuộn Phi 8', qty: 8 },
+          ],
+        },
+      ],
+    };
+
+    const progress = computeOrderDeliveryProgress(order);
+    assert.equal(progress.totalOrdered, 120);
+    assert.equal(progress.totalDelivered, 48);
+    assert.equal(progress.totalRemaining, 72);
+    assert.equal(progress.isFullyDelivered, false);
+    assert.equal(progress.itemProgress[0].deliveredQty, 40);
+    assert.equal(progress.itemProgress[0].remainingQty, 60);
+    assert.equal(progress.itemProgress[1].deliveredQty, 8);
+    assert.equal(progress.itemProgress[1].remainingQty, 12);
+
+    // Export batch 1 manifest
+    const batchRes = exportDeliveryBatchManifest(order, order.deliveryBatches[0], {
+      shopBrand: { shopName: 'VLXD Minh Tâm' },
+      skipWrite: true,
+    });
+    assert.match(batchRes.fileName, /BangKe_GiaoHang_POS-700001_Dot1\.xlsx$/);
+    const batchBuf = xlsxLib.write(batchRes.workbook, { type: 'buffer', bookType: 'xlsx' });
+    const rereadBatch = xlsxLib.read(batchBuf, { type: 'buffer' });
+    assert.deepEqual(rereadBatch.SheetNames, ['Bảng kê giao hàng']);
+    const batchRows = xlsxLib.utils.sheet_to_json(rereadBatch.Sheets['Bảng kê giao hàng'], { header: 1, defval: '' });
+    assert.match(String(batchRows[0][0]), /^VLXD MINH TÂM/);
+    assert.equal(batchRows[1][1], 'POS-700001');
+    const xiMangRow = batchRows.find((r) => r[1] === 'PRD-001');
+    assert.ok(xiMangRow, 'Missing PRD-001 row in batch manifest');
+    assert.equal(xiMangRow[2], 'Xi măng Hà Tiên');
+    assert.equal(xiMangRow[4], 40);
+    assert.equal(xiMangRow[5], 60);
+
+    // Export remaining items manifest
+    const { workbook: remWb, fileName: remFile } = buildDeliveryBatchManifestWorkbook(order, 'remaining', {
+      shopBrand: { shopName: 'VLXD Minh Tâm' },
+    });
+    assert.match(remFile, /BangKe_GiaoHang_POS-700001_TonChuaGiao\.xlsx$/);
+    const remRows = xlsxLib.utils.sheet_to_json(remWb.Sheets['Bảng kê giao hàng'], { header: 1, defval: '' });
+    const rem1 = remRows.find((r) => r[1] === 'PRD-001');
+    const rem2 = remRows.find((r) => r[1] === 'PRD-002');
+    assert.equal(rem1[2], 'Xi măng Hà Tiên');
+    assert.equal(rem1[5], 60);
+    assert.equal(rem2[2], 'Thép cuộn Phi 8');
+    assert.equal(rem2[5], 12);
   });
 });

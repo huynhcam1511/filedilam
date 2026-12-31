@@ -12,11 +12,8 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db } from '../firebase';
 import { resolveIndustryPreset } from '../services/industryPresets';
 import IndustryPicker from './IndustryPicker';
-import { slugifyShopName } from '../services/quota';
 import { generateShopCode } from '../services/posStore';
 
 const SALUTATIONS = ['Anh', 'Chị', 'Bạn', 'Shop'];
@@ -57,6 +54,7 @@ export default function OnboardingModal({
   const [industryId, setIndustryId] = useState(() => {
     const clean = String(initialIndustryId || '').trim().toLowerCase();
     if (clean === 'custom') return 'custom';
+    if (clean === 'ecom') return 'retail_general';
     return clean && clean !== 'core' ? clean : 'retail_fnb';
   });
   const [customIndustryName, setCustomIndustryName] = useState(initialCustomIndustryName || '');
@@ -70,16 +68,10 @@ export default function OnboardingModal({
   const [mode, setMode] = useState('sample');
   const [shopName, setShopName] = useState(initialShopName || '');
   const [shopCode, setShopCode] = useState(() => generateShopCode());
-  const [slugStatus, setSlugStatus] = useState('idle'); // 'idle' | 'checking' | 'available' | 'owned' | 'taken' | 'error'
-  const [slugError, setSlugError] = useState('');
+  const [shopNameError, setShopNameError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const checkSeqRef = useRef(0);
 
   const cleanShopName = String(shopName || '').trim();
-  const derivedSlug = useMemo(
-    () => (cleanShopName ? slugifyShopName(cleanShopName) : ''),
-    [cleanShopName]
-  );
 
   useEffect(() => {
     if (!open) return;
@@ -89,14 +81,16 @@ export default function OnboardingModal({
     setPhone(initialPhone || '');
     setShopName(initialShopName || '');
     setShopCode(generateShopCode());
-    setSlugStatus('idle');
-    setSlugError('');
+    setShopNameError('');
     setSubmitting(false);
     const cleanInit = String(initialIndustryId || '').trim().toLowerCase();
+    const isLegacyEcomInit = cleanInit === 'ecom';
     const isCustomInit = cleanInit === 'custom' || (!cleanInit && Boolean(String(initialCustomIndustryName || '').trim()));
     const resolvedPreset = resolveIndustryPreset(cleanInit || 'retail_fnb', initialCustomIndustryName);
     const resolvedInd = isCustomInit
       ? 'custom'
+      : isLegacyEcomInit
+      ? 'retail_general'
       : cleanInit && cleanInit !== 'core'
       ? cleanInit
       : resolvedPreset.id && resolvedPreset.id !== 'core'
@@ -111,52 +105,12 @@ export default function OnboardingModal({
     );
     setOpenHours('07:00 – 22:00');
     setChannels(
-      resolvedInd === 'ecom'
-        ? ['Shopee', 'TikTok Shop', 'Zalo / Facebook', 'Giao hàng / COD']
+      isLegacyEcomInit || resolvedInd === 'retail_general'
+        ? ['Tại quầy (POS)', 'Shopee', 'TikTok Shop', 'Zalo / Facebook', 'Giao hàng / COD']
         : ['Tại quầy (POS)']
     );
     setMode('sample');
   }, [open, initialIndustryId, initialCustomIndustryName, initialBusinessTypes, initialOwnerName, initialPhone, initialShopName]);
-
-  useEffect(() => {
-    if (!open || step !== 3) return undefined;
-    if (!cleanShopName || !derivedSlug) {
-      setSlugStatus('idle');
-      setSlugError('');
-      return undefined;
-    }
-
-    const seq = ++checkSeqRef.current;
-    setSlugStatus('checking');
-    setSlugError('');
-
-    const timer = setTimeout(async () => {
-      try {
-        const snap = await getDoc(doc(db, 'shop_slugs', derivedSlug));
-        if (checkSeqRef.current !== seq) return;
-        if (snap.exists()) {
-          const data = snap.data() || {};
-          const currentUid = auth.currentUser?.uid || '';
-          if (currentUid && data.ownerUid === currentUid) {
-            setSlugStatus('owned');
-            setSlugError('');
-          } else {
-            setSlugStatus('taken');
-            setSlugError('Tên cửa hàng này đã được sử dụng, vui lòng chọn tên khác');
-          }
-        } else {
-          setSlugStatus('available');
-          setSlugError('');
-        }
-      } catch {
-        if (checkSeqRef.current !== seq) return;
-        setSlugStatus('error');
-        setSlugError('');
-      }
-    }, 350);
-
-    return () => clearTimeout(timer);
-  }, [open, step, cleanShopName, derivedSlug]);
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') return undefined;
@@ -183,64 +137,13 @@ export default function OnboardingModal({
   const handleFinish = async () => {
     if (submitting) return;
     if (!cleanShopName) {
-      setSlugStatus('taken');
-      setSlugError('Vui lòng nhập tên cửa hàng của bạn để tiếp tục.');
+      setShopNameError('Vui lòng nhập tên cửa hàng của bạn để tiếp tục.');
       return;
     }
 
     setSubmitting(true);
-    setSlugError('');
+    setShopNameError('');
     try {
-      const slug = derivedSlug || slugifyShopName(cleanShopName);
-      let existingSnap = null;
-      try {
-        existingSnap = await getDoc(doc(db, 'shop_slugs', slug));
-      } catch {
-        existingSnap = null;
-      }
-
-      const currentUid = auth.currentUser?.uid || '';
-      if (existingSnap && existingSnap.exists()) {
-        const data = existingSnap.data() || {};
-        if (!currentUid || data.ownerUid !== currentUid) {
-          setSlugStatus('taken');
-          setSlugError('Tên cửa hàng này đã được sử dụng, vui lòng chọn tên khác');
-          setSubmitting(false);
-          return;
-        }
-        setSlugStatus('owned');
-      } else if (currentUid) {
-        const resolvedInd = industryId || 'retail_fnb';
-        const computedWsId = `${currentUid}_pos${
-          resolvedInd && resolvedInd !== 'retail_fnb' && resolvedInd !== 'core'
-            ? `_${resolvedInd}`
-            : ''
-        }`;
-        try {
-          await setDoc(doc(db, 'shop_slugs', slug), {
-            slug,
-            ownerUid: currentUid,
-            wsId: computedWsId,
-            shopName: cleanShopName,
-            createdAt: serverTimestamp(),
-          });
-          setSlugStatus('owned');
-        } catch (writeErr) {
-          const code = writeErr?.code || '';
-          if (code === 'permission-denied' || code === 'already-exists') {
-            try {
-              const recheck = await getDoc(doc(db, 'shop_slugs', slug));
-              if (recheck.exists() && recheck.data()?.ownerUid !== currentUid) {
-                setSlugStatus('taken');
-                setSlugError('Tên cửa hàng này đã được sử dụng, vui lòng chọn tên khác');
-                setSubmitting(false);
-                return;
-              }
-            } catch {}
-          }
-        }
-      }
-
       const cleanCustomIndustryName = String(customIndustryName || '').trim();
       const finalIndustryId =
         industryId === 'custom' && !cleanCustomIndustryName
@@ -261,7 +164,6 @@ export default function OnboardingModal({
         channels: channels.length > 0 ? channels : ['Tại quầy (POS)'],
         mode,
         shopName: cleanShopName,
-        shopSlug: slug,
         shopCode,
       });
     } finally {
@@ -290,10 +192,14 @@ export default function OnboardingModal({
             ? businessTypes
             : ['commerce', 'production', 'service'],
         openHours: '07:00 – 22:00',
-        channels: ['Tại quầy (POS)'],
+        channels:
+          channels.length > 0
+            ? channels
+            : finalIndustryId === 'retail_general'
+            ? ['Tại quầy (POS)', 'Shopee', 'TikTok Shop', 'Zalo / Facebook', 'Giao hàng / COD']
+            : ['Tại quầy (POS)'],
         mode,
         shopName: resolvedName,
-        shopSlug: slugifyShopName(resolvedName),
         shopCode,
       });
     } finally {
@@ -760,11 +666,11 @@ export default function OnboardingModal({
                     value={shopName}
                     onChange={(e) => {
                       setShopName(e.target.value);
-                      if (slugError) setSlugError('');
+                      if (shopNameError) setShopNameError('');
                     }}
                     placeholder="VD: Tiệm Cà Phê Cam"
                     className={`w-full h-10 pl-9 pr-3 rounded-lg border bg-white text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none ${
-                      slugStatus === 'taken' || slugError
+                      shopNameError
                         ? 'border-rose-500 focus:border-rose-600'
                         : 'border-slate-200 focus:border-[var(--fdl-primary)]'
                     }`}
@@ -777,28 +683,10 @@ export default function OnboardingModal({
                       {`${typeof window !== 'undefined' && window.location?.host ? window.location.host : 'filedilam.web.app'}/?s=${shopCode}`}
                     </span>
                   </span>
-                  {slugStatus === 'checking' && (
-                    <span className="inline-flex items-center gap-1 text-slate-900 font-light">
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                      <span>Đang kiểm tra...</span>
-                    </span>
-                  )}
-                  {slugStatus === 'available' && (
-                    <span className="inline-flex items-center gap-1.5 text-[var(--fdl-primary-text)] font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                      <span>Tên miền hợp lệ &amp; khả dụng</span>
-                    </span>
-                  )}
-                  {slugStatus === 'owned' && (
-                    <span className="inline-flex items-center gap-1.5 text-[var(--fdl-primary-text)] font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                      <span>Tên miền hợp lệ (thuộc tài khoản của bạn)</span>
-                    </span>
-                  )}
                 </div>
-                {slugError && (
+                {shopNameError && (
                   <div className="border-l-2 border-rose-600 pl-2.5 py-0.5 text-xs font-medium text-rose-600">
-                    {slugError}
+                    {shopNameError}
                   </div>
                 )}
               </div>
@@ -962,7 +850,7 @@ export default function OnboardingModal({
             ) : (
               <button
                 type="button"
-                disabled={submitting || slugStatus === 'taken'}
+                disabled={submitting}
                 onClick={handleFinish}
                 className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shadow-xs"
               >

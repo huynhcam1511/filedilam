@@ -10,10 +10,10 @@ import {
   EyeOff,
   Store,
   X,
-  Zap,
 } from 'lucide-react';
 import { applyAuthPersistence, auth, googleProvider } from '../firebase';
 import { resolveShopCodeOrSlug } from '../services/posStore';
+import { buildThemeCssVars } from '../services/shopTheme';
 import { translateAppError } from '../services/errorMessages';
 
 function mapFirebaseAuthError(err) {
@@ -83,7 +83,9 @@ function normalizeLoginIdentifier(rawInput) {
   };
 }
 
-async function resolveAuthEmailAlias(identifier) {
+const UNVERIFIED_EMAIL_STORAGE_KEY = 'fdl_unverified_email_notice';
+
+async function resolveLoginIdentifierInfo(identifier) {
   try {
     const resp = await fetch('/api/webapp/resolve-login', {
       method: 'POST',
@@ -92,11 +94,16 @@ async function resolveAuthEmailAlias(identifier) {
     });
     const data = await resp.json().catch(() => ({}));
     if (resp.ok && data?.ok && data?.authEmail) {
-      return String(data.authEmail);
+      return {
+        ok: true,
+        authEmail: String(data.authEmail),
+        emailVerified: data.emailVerified,
+        aliasType: data.aliasType || '',
+      };
     }
-    return '';
+    return { ok: false, authEmail: '', emailVerified: undefined, aliasType: '' };
   } catch {
-    return '';
+    return { ok: false, authEmail: '', emailVerified: undefined, aliasType: '' };
   }
 }
 
@@ -109,6 +116,18 @@ export default function LoginPage({
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [unverifiedEmailNotice, setUnverifiedEmailNotice] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem(UNVERIFIED_EMAIL_STORAGE_KEY) || '';
+      if (saved) sessionStorage.removeItem(UNVERIFIED_EMAIL_STORAGE_KEY);
+      return saved;
+    } catch {
+      return '';
+    }
+  });
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState('');
+  const [resendError, setResendError] = useState('');
   const [rememberMe, setRememberMe] = useState(() => {
     try {
       const stored = localStorage.getItem('fdl_remember_login');
@@ -135,10 +154,6 @@ export default function LoginPage({
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotError, setForgotError] = useState('');
   const [forgotResult, setForgotResult] = useState(null); // { method, maskedEmail }
-
-  const [supportPhone, setSupportPhone] = useState('');
-  const [supportLoading, setSupportLoading] = useState(false);
-  const [supportFeedback, setSupportFeedback] = useState(null); // { type: 'success' | 'error', text: string }
 
   const cleanShopCode = String(shopCode || '').trim();
   const cleanShopSlug = String(shopSlug || '').trim();
@@ -215,7 +230,11 @@ export default function LoginPage({
   const handleGoogleLogin = async () => {
     setLoading(true);
     setError('');
+    setUnverifiedEmailNotice('');
+    setResendFeedback('');
+    setResendError('');
     try {
+      sessionStorage.removeItem(UNVERIFIED_EMAIL_STORAGE_KEY);
       localStorage.setItem('fdl_remember_login', rememberMe ? '1' : '0');
     } catch {}
     commitPostLoginPos();
@@ -245,7 +264,7 @@ export default function LoginPage({
             resp.status === 409
           ) {
             await signOut(auth).catch(() => {});
-            setError('Gmail này đã có tài khoản riêng — hãy đăng nhập Google để vào đúng shop.');
+            setError('Gmail này đang liên kết với một tài khoản SĐT — vui lòng đăng nhập bằng SĐT đó (hoặc vào Tài khoản của tôi để Liên kết Google).');
             setLoading(false);
           }
         } catch {}
@@ -276,9 +295,13 @@ export default function LoginPage({
 
     setLoading(true);
     setError('');
+    setUnverifiedEmailNotice('');
+    setResendFeedback('');
+    setResendError('');
     commitPostLoginPos();
 
     try {
+      sessionStorage.removeItem(UNVERIFIED_EMAIL_STORAGE_KEY);
       localStorage.setItem('fdl_remember_login', rememberMe ? '1' : '0');
       if (rememberMe) {
         localStorage.setItem('fdl_saved_login_id', String(identifier || '').trim());
@@ -287,23 +310,67 @@ export default function LoginPage({
       }
     } catch {}
 
+    let resolveRes = null;
+    if (parsed.kind === 'email') {
+      resolveRes = await resolveLoginIdentifierInfo(parsed.value);
+      if (resolveRes?.ok && resolveRes.emailVerified === false) {
+        setUnverifiedEmailNotice(parsed.value);
+        setLoading(false);
+        return;
+      }
+    }
+
+    const handlePostEmailSignIn = async (cred) => {
+      if (parsed.kind !== 'email' || !cred?.user) {
+        try {
+          sessionStorage.removeItem(UNVERIFIED_EMAIL_STORAGE_KEY);
+        } catch {}
+        return true;
+      }
+      const hasGoogleProvider = (cred.user.providerData || []).some(
+        (p) => String(p?.providerId || '').toLowerCase() === 'google.com'
+      );
+      if (!cred.user.emailVerified && resolveRes?.emailVerified !== true && !hasGoogleProvider) {
+        try {
+          sessionStorage.setItem(UNVERIFIED_EMAIL_STORAGE_KEY, parsed.value);
+        } catch {}
+        await signOut(auth).catch(() => {});
+        setUnverifiedEmailNotice(parsed.value);
+        setLoading(false);
+        return false;
+      }
+      try {
+        sessionStorage.removeItem(UNVERIFIED_EMAIL_STORAGE_KEY);
+      } catch {}
+      return true;
+    };
+
     try {
       await applyAuthPersistence(rememberMe);
-      await signInWithEmailAndPassword(auth, parsed.primaryAuthEmail, cleanPass);
+      const cred = await signInWithEmailAndPassword(auth, parsed.primaryAuthEmail, cleanPass);
+      await handlePostEmailSignIn(cred);
     } catch (err) {
       const code = String(err?.code || '').toLowerCase();
       if (
         code === 'auth/user-not-found' ||
         code === 'auth/invalid-credential' ||
-        code === 'auth/invalid-login-credentials'
+        code === 'auth/invalid-login-credentials' ||
+        code === 'auth/wrong-password'
       ) {
-        const resolvedEmail = await resolveAuthEmailAlias(parsed.value);
+        const fallbackRes = resolveRes || (await resolveLoginIdentifierInfo(parsed.value));
+        if (parsed.kind === 'email' && fallbackRes?.ok && fallbackRes.emailVerified === false) {
+          setUnverifiedEmailNotice(parsed.value);
+          setLoading(false);
+          return;
+        }
+        const resolvedEmail = fallbackRes?.ok ? fallbackRes.authEmail : '';
         if (
           resolvedEmail &&
           resolvedEmail.toLowerCase() !== parsed.primaryAuthEmail.toLowerCase()
         ) {
           try {
-            await signInWithEmailAndPassword(auth, resolvedEmail, cleanPass);
+            const retryCred = await signInWithEmailAndPassword(auth, resolvedEmail, cleanPass);
+            await handlePostEmailSignIn(retryCred);
             return;
           } catch (retryErr) {
             setError(mapFirebaseAuthError(retryErr));
@@ -314,6 +381,43 @@ export default function LoginPage({
       }
       setError(mapFirebaseAuthError(err));
       setLoading(false);
+    }
+  };
+
+  const handleResendEmailVerification = async () => {
+    const targetEmail = String(unverifiedEmailNotice || '').trim().toLowerCase();
+    if (!targetEmail || resendLoading) return;
+    setResendLoading(true);
+    setResendFeedback('');
+    setResendError('');
+    try {
+      const resp = await fetch('/api/webapp/resend-email-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: targetEmail }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data?.ok) {
+        setResendFeedback(
+          `Đã gửi lại email xác thực tới ${data.maskedEmail || targetEmail}. Vui lòng kiểm tra hộp thư (kể cả Spam).`
+        );
+      } else {
+        const code = String(data?.error || '').toUpperCase();
+        if (code === 'RATE_LIMITED') {
+          setResendError('Bạn vừa gửi yêu cầu xác thực. Vui lòng đợi 60 giây trước khi gửi lại.');
+        } else if (code === 'ALREADY_VERIFIED') {
+          setResendFeedback('Gmail này đã được xác thực. Bạn có thể đăng nhập lại ngay.');
+          setUnverifiedEmailNotice('');
+        } else if (code === 'SMTP_NOT_CONFIGURED') {
+          setResendError('Hệ thống tạm chưa gửi được email tự động. Bạn có thể bấm Đăng nhập với Google bên dưới để vào 1 chạm.');
+        } else {
+          setResendError(data?.message || 'Không thể gửi lại email xác thực lúc này. Vui lòng thử lại sau.');
+        }
+      }
+    } catch {
+      setResendError('Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.');
+    } finally {
+      setResendLoading(false);
     }
   };
 
@@ -370,113 +474,19 @@ export default function LoginPage({
     }
   };
 
-  const handleSupportSubmit = async () => {
-    setSupportFeedback(null);
-    const parsed = normalizeLoginIdentifier(supportPhone);
-    if (parsed.kind !== 'phone') {
-      setSupportFeedback({
-        type: 'error',
-        text: 'Vui lòng nhập số điện thoại Việt Nam hợp lệ (bắt đầu bằng 0 hoặc +84).',
-      });
-      return;
-    }
-
-    setSupportLoading(true);
-    try {
-      const resp = await fetch('/api/webapp/support-request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: parsed.value, source: 'login_page' }),
-      });
-      const contentType = resp.headers?.get?.('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        await resp.text().catch(() => '');
-        setSupportFeedback({
-          type: 'error',
-          text: 'Hệ thống gửi yêu cầu tự động chưa sẵn sàng trên môi trường này. Vui lòng nhắn Zalo 0938.134.576 để được hỗ trợ ngay.',
-        });
-        return;
-      }
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || data.ok === false) {
-        setSupportFeedback({
-          type: 'error',
-          text: translateAppError(
-            { code: data?.error, message: data?.message, status: resp.status },
-            'Không thể gửi yêu cầu lúc này. Vui lòng nhắn Zalo 0938.134.576.'
-          ),
-        });
-        return;
-      }
-      setSupportPhone('');
-      setSupportFeedback({
-        type: 'success',
-        text: `Đã nhận SĐT ${parsed.value}. CSKH File Đi Làm sẽ gọi lại hỗ trợ bạn sớm nhất!`,
-      });
-    } catch {
-      setSupportFeedback({
-        type: 'error',
-        text: 'Lỗi kết nối mạng. Vui lòng nhắn trực tiếp Zalo 0938.134.576 để được hỗ trợ ngay.',
-      });
-    } finally {
-      setSupportLoading(false);
-    }
-  };
-
-  const renderSupportCallbackBlock = (idPrefix) => (
-    <div className="pt-3 border-t border-slate-100 space-y-2">
-      <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-slate-900">
-        <span className="font-medium">
-          Bạn gặp khó khăn? Để lại SĐT để được hỗ trợ hoặc nhắn Zalo
-        </span>
+  const renderSupportCallbackBlock = () => (
+    <div className="pt-3 border-t border-slate-100">
+      <div className="flex items-center justify-between gap-2 flex-nowrap text-xs text-slate-900">
+        <span className="font-medium whitespace-nowrap">Cần hỗ trợ?</span>
         <a
           href="https://zalo.me/0938134576"
           target="_blank"
           rel="noopener noreferrer"
           className="font-semibold text-[var(--fdl-primary-text)] hover:underline whitespace-nowrap shrink-0"
         >
-          Zalo 0938.134.576
+          Nhắn Zalo 0938.134.576
         </a>
       </div>
-      <div className="flex items-center gap-2">
-        <input
-          id={`${idPrefix}-support-phone`}
-          type="tel"
-          autoComplete="tel"
-          value={supportPhone}
-          onChange={(e) => setSupportPhone(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              e.stopPropagation();
-              handleSupportSubmit();
-            }
-          }}
-          placeholder="Nhập SĐT để CSKH gọi lại"
-          disabled={supportLoading}
-          className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50"
-        />
-        <button
-          type="button"
-          onClick={handleSupportSubmit}
-          disabled={supportLoading}
-          className="h-9 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-60 text-[var(--fdl-primary-text)] text-xs font-semibold whitespace-nowrap shrink-0 transition"
-        >
-          {supportLoading ? 'Đang gửi...' : 'Gửi yêu cầu'}
-        </button>
-      </div>
-      {supportFeedback?.text && (
-        <div
-          role="status"
-          className={
-            supportFeedback.type === 'error'
-              ? 'border-l-2 border-red-600 pl-2.5 py-0.5 text-xs font-medium text-red-600 leading-relaxed'
-              : 'border-l-2 border-[var(--fdl-primary)] pl-2.5 py-0.5 text-xs font-medium text-slate-900 leading-relaxed'
-          }
-        >
-          {supportFeedback.text}
-        </div>
-      )}
     </div>
   );
 
@@ -668,7 +678,7 @@ export default function LoginPage({
       ? shopMeta.tagline
       : isShopScopedLogin
         ? 'Vào thẳng quầy bán hàng hoặc màn hình quản lý'
-        : 'Truy cập gian hàng để bán hàng, kiểm kho và theo dõi báo cáo Lãi / Lỗ thực tế.';
+        : 'Bán hàng nhanh, kiểm kho và xem Lãi / Lỗ thực tế.';
   const resolvedLogoUrl =
     (isShopScopedLogin && shopMeta?.found && shopMeta?.logoUrl) || '/assets/logo.jpg';
   const isExpiredCode = Boolean(
@@ -686,8 +696,12 @@ export default function LoginPage({
     }
   };
 
+  const defaultEmeraldVars = !isShopScopedLogin
+    ? buildThemeCssVars('emerald')
+    : undefined;
+
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div style={defaultEmeraldVars} className="min-h-screen bg-white flex flex-col">
       {/* Top Bar matching Wizard 2-column layout */}
       <header className="h-14 px-5 sm:px-8 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
         <a
@@ -710,6 +724,28 @@ export default function LoginPage({
           </span>
         </a>
 
+        <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-600" aria-label="Điều hướng chính">
+          <a
+            href="/"
+            onClick={handleCloseToHome}
+            className="hover:text-[var(--fdl-primary-text)] transition whitespace-nowrap"
+          >
+            Trang chủ
+          </a>
+          <a
+            href="/ecom"
+            className="hover:text-[var(--fdl-primary-text)] transition whitespace-nowrap"
+          >
+            Mẫu File Đi Làm
+          </a>
+          <a
+            href="/custom.html"
+            className="hover:text-[var(--fdl-primary-text)] transition whitespace-nowrap"
+          >
+            Thiết kế riêng
+          </a>
+        </nav>
+
         <button
           type="button"
           onClick={handleCloseToHome}
@@ -721,20 +757,30 @@ export default function LoginPage({
         </button>
       </header>
 
-      {/* Main 2-Column Editorial Body */}
-      <main className="flex-1 flex items-center justify-center px-4 sm:px-8 py-6 sm:py-10">
-        <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-14 items-center">
-          {/* Left Column: Clean Form */}
-          <div className="max-w-[440px] w-full mx-auto space-y-4">
+      {/* Main 2-Column Editorial Body — synced 1:1 with Trial Step 1 (.fdl-trial-grid) */}
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-7 py-5 sm:py-8">
+        <div className="max-w-[1200px] w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-11 items-center">
+          {/* Left Column: Clean Narrow Form */}
+          <div className="max-w-[420px] w-full mx-auto space-y-4">
             <div className="space-y-1.5">
-              <h1 className="text-2xl sm:text-[26px] font-bold font-heading text-slate-900 tracking-tight">
-                {isShopScopedLogin
-                  ? shopMetaLoading && !shopMeta
-                    ? 'Đang tải cửa hàng...'
-                    : resolvedShopName
-                  : 'Đăng nhập tài khoản'}
-              </h1>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+                <h1 className="text-2xl sm:text-[24px] font-bold font-heading text-slate-900 tracking-tight min-w-0">
+                  {isShopScopedLogin
+                    ? shopMetaLoading && !shopMeta
+                      ? 'Đang tải cửa hàng...'
+                      : resolvedShopName
+                    : 'Đăng nhập tài khoản'}
+                </h1>
+                <a
+                  href="/"
+                  onClick={handleCloseToHome}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline whitespace-nowrap shrink-0 transition"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                  <span>Về trang chủ File Đi Làm</span>
+                </a>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed sm:whitespace-nowrap">
                 {resolvedTagline}
               </p>
 
@@ -769,6 +815,37 @@ export default function LoginPage({
                   </div>
                 )}
 
+                {unverifiedEmailNotice && (
+                  <div
+                    role="status"
+                    className="border-l-2 border-amber-500 pl-3 py-1 space-y-2 text-xs text-slate-900 leading-relaxed"
+                  >
+                    <div className="font-medium text-slate-900">
+                      Gmail <strong className="font-mono">{unverifiedEmailNotice}</strong> chưa được xác thực nên chưa thể đăng nhập bằng mật khẩu. Vui lòng kiểm tra hộp thư để xác thực, hoặc bấm <strong>Đăng nhập với Google</strong> bên dưới để vào 1 chạm.
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={handleResendEmailVerification}
+                        disabled={resendLoading}
+                        className="h-8 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-60 text-xs font-semibold text-[var(--fdl-primary-text)] transition"
+                      >
+                        {resendLoading ? 'Đang gửi...' : 'Gửi lại email xác thực'}
+                      </button>
+                    </div>
+                    {resendFeedback && (
+                      <div className="text-xs font-medium text-[var(--fdl-primary-text)]">
+                        {resendFeedback}
+                      </div>
+                    )}
+                    {resendError && (
+                      <div className="text-xs font-medium text-red-600">
+                        {resendError}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <form
                   onSubmit={handleHybridLogin}
                   className="space-y-3.5"
@@ -781,7 +858,7 @@ export default function LoginPage({
                     disabled={loading}
                     className="w-full h-10 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center transition"
                   >
-                    {loading ? 'Đang đăng nhập...' : 'Đăng nhập vào Quầy Thu tiền (POS)'}
+                    {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
                   </button>
                 </form>
 
@@ -793,15 +870,20 @@ export default function LoginPage({
                   <div className="flex-grow border-t border-slate-200" />
                 </div>
 
-                <div className={typeof onEnterGuestTrial === 'function' ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'space-y-2.5'}>
+                <div className="space-y-2.5">
                   <button
                     type="button"
                     onClick={handleGoogleLogin}
                     disabled={loading}
-                    className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 font-semibold text-xs inline-flex items-center justify-center gap-2 transition"
+                    className="w-full h-10 px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 font-semibold text-[13px] inline-flex items-center justify-center gap-2.5 whitespace-nowrap shadow-xs transition"
                   >
-                    <Zap className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
-                    <span>{loading ? 'Đang kết nối...' : 'Đăng nhập Google'}</span>
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.37 24 12 24Z" />
+                      <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.37 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                    </svg>
+                    <span>{loading ? 'Đang kết nối...' : 'Đăng nhập với Google'}</span>
                   </button>
 
                   {typeof onEnterGuestTrial === 'function' && (
@@ -809,33 +891,20 @@ export default function LoginPage({
                       type="button"
                       onClick={() => onEnterGuestTrial()}
                       disabled={loading}
-                      className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1.5 transition"
+                      className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-xs font-semibold text-slate-700 inline-flex items-center justify-center whitespace-nowrap transition"
                     >
-                      <Store className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span>Dùng thử miễn phí</span>
                     </button>
                   )}
                 </div>
 
-                {renderSupportCallbackBlock(idPrefix)}
+                {renderSupportCallbackBlock()}
               </>
             )}
-
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-light text-slate-900">
-              <a
-                href="/"
-                onClick={handleCloseToHome}
-                className="inline-flex items-center gap-1 hover:underline font-medium transition"
-              >
-                <ArrowLeft className="w-3 h-3" />
-                <span>Về trang chủ File Đi Làm</span>
-              </a>
-              <span>Hỗ trợ: 0938.134.576</span>
-            </div>
           </div>
 
-          {/* Right Column: Visual Showcase (Desktop) */}
-          <div className="hidden lg:block relative h-[min(560px,calc(100dvh-120px))] rounded-2xl overflow-hidden bg-slate-900 border border-slate-200">
+          {/* Right Column: Visual Showcase (Desktop) — matched 1:1 with .fdl-trial-visual-col */}
+          <div className="hidden lg:block relative w-full h-[min(560px,calc(100dvh-116px))] rounded-2xl overflow-hidden bg-slate-900 border border-slate-200">
             <img
               src="/assets/hero-slide-ecom.jpg"
               alt="Bán hàng 0 giây, kiểm soát Lãi / Lỗ cùng File Đi Làm"

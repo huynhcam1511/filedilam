@@ -30,25 +30,27 @@ async function loadPosStoreWithMemoryFirestore() {
           }));
           b.onLoad({ filter: /^fbp$/, namespace: 's' }, () => ({
             contents: `
-              const store = globalThis.__fdlRegressFs;
+              const getStore = () => globalThis.__fdlRegressFs;
               export const doc = (_db, ...segs) => ({ path: segs.join('/'), id: segs[segs.length - 1] });
               export const collection = (_db, ...segs) => ({ path: segs.join('/') });
               export const getDoc = async (ref) => {
-                const d = store.get(ref.path);
+                const d = getStore().get(ref.path);
                 return { exists: () => d !== undefined, id: ref.id, ref, data: () => d };
               };
               export const setDoc = async (ref, data, opts) => {
+                const store = getStore();
                 if (opts && opts.merge && store.has(ref.path)) {
                   store.set(ref.path, { ...store.get(ref.path), ...data });
                 } else {
                   store.set(ref.path, { ...data });
                 }
               };
-              export const deleteDoc = async (ref) => { store.delete(ref.path); };
+              export const deleteDoc = async (ref) => { getStore().delete(ref.path); };
               export const query = (colRef, ...constraints) => ({ colRef, constraints });
               export const where = (field, op, val) => ({ type: 'where', field, op, val });
               export const limit = (n) => ({ type: 'limit', n });
               export const getDocs = async (q) => {
+                const store = getStore();
                 const prefix = (q.colRef ? q.colRef.path : q.path) + '/';
                 const wheres = (q.constraints || []).filter((c) => c.type === 'where');
                 const docs = [];
@@ -88,7 +90,16 @@ async function loadPosStoreWithMemoryFirestore() {
   return { mod, fsStore };
 }
 
-function runTrialWizardVm({ urlSearch = '' } = {}) {
+function loadSharedCatalogForVm() {
+  const code = fs.readFileSync(path.join(REPO_ROOT, 'shared-catalog.js'), 'utf8');
+  const ctx = { window: {} };
+  vm.runInNewContext(code, ctx, { filename: 'shared-catalog.js' });
+  return JSON.parse(JSON.stringify(ctx.window.FILEDILAM_SHARED_CATALOG));
+}
+
+function runTrialWizardVm({ urlSearch = '', mutateCatalog = null } = {}) {
+  const sharedCatalog = loadSharedCatalogForVm();
+  if (typeof mutateCatalog === 'function') mutateCatalog(sharedCatalog);
   const elements = new Map();
   const makeEl = (id, tag = 'div') => {
     const attrs = new Map();
@@ -134,6 +145,12 @@ function runTrialWizardVm({ urlSearch = '' } = {}) {
         if (!listeners.has(ev)) listeners.set(ev, []);
         listeners.get(ev).push(fn);
       },
+      dispatchEvent: (evObj) => {
+        const type = typeof evObj === 'string' ? evObj : evObj?.type;
+        (listeners.get(type) || []).forEach((fn) =>
+          fn({ preventDefault: () => {}, target: el, ...(typeof evObj === 'object' ? evObj : {}) })
+        );
+      },
       click: () =>
         (listeners.get('click') || []).forEach((fn) =>
           fn({ preventDefault: () => {}, target: el })
@@ -162,14 +179,14 @@ function runTrialWizardVm({ urlSearch = '' } = {}) {
     if (!elements.has(id)) elements.set(id, makeEl(id));
     return elements.get(id);
   };
-  const indCards = ['retail_fnb', 'fashion', 'grocery', 'ecom'].map((ind) => {
-    const c = makeEl(`card_${ind}`, 'button');
-    c.setAttribute('data-industry', ind);
-    return c;
-  });
-  const btypeCards = ['commerce', 'production', 'service'].map((bt) => {
-    const c = makeEl(`bt_${bt}`, 'button');
-    c.setAttribute('data-btype', bt);
+  const channelCards = [
+    'Tại quầy',
+    'Bán Online / Livestream / Sàn TMĐT',
+    'Khách sỉ / Đại lý',
+  ].map((ch, idx) => {
+    const c = makeEl(`channel_${idx}`, 'button');
+    c.setAttribute('data-channel', ch);
+    if (idx === 0) c.classList.add('is-checked');
     return c;
   });
   const stepSegs = [1, 2, 3, 4].map((s) => {
@@ -188,8 +205,7 @@ function runTrialWizardVm({ urlSearch = '' } = {}) {
     createElement: (tag) => makeEl(`c_${tag}_${elements.size}`, tag),
     querySelector: () => null,
     querySelectorAll: (sel) => {
-      if (sel === '#fdlTrialModal .fdl-trial-ind-card') return indCards;
-      if (sel === '#fdlTrialModal .fdl-btype-card') return btypeCards;
+      if (sel === '#fdlTrialChannelList .fdl-channel-card') return channelCards;
       if (sel === '#fdlTrialModal .fdl-trial-step-seg') return stepSegs;
       return [];
     },
@@ -200,6 +216,7 @@ function runTrialWizardVm({ urlSearch = '' } = {}) {
   };
   const mountedContexts = [];
   const windowStub = {
+    FILEDILAM_SHARED_CATALOG: sharedCatalog,
     location: { search: urlSearch, hash: '', pathname: '/', assign: () => {}, replace: () => {} },
     history: {
       replaceState: (_s, _t, u) => {
@@ -238,12 +255,17 @@ function runTrialWizardVm({ urlSearch = '' } = {}) {
     apps: [{ name: '[DEFAULT]' }],
     auth: () => authStub,
     firestore: () => ({
-      collection: () => ({
-        doc: () => ({
-          get: async () => ({ exists: false }),
-          set: async () => {},
-        }),
-      }),
+      collection: (colName) => {
+        if (colName === 'shop_slugs') {
+          throw new Error('shop_slugs must not be queried or written in Onboarding V.3');
+        }
+        return {
+          doc: () => ({
+            get: async () => ({ exists: false }),
+            set: async () => {},
+          }),
+        };
+      },
     }),
   };
 
@@ -286,11 +308,61 @@ function runTrialWizardVm({ urlSearch = '' } = {}) {
     decodeURIComponent,
   };
   vm.runInNewContext(mainScript, ctx, { filename: 'index.inline.js' });
-  return { window: windowStub, getEl, indCards, mountedContexts, getUser: () => curUser };
+  return { html, window: windowStub, getEl, channelCards, mountedContexts, getUser: () => curUser };
 }
 
-describe('R2 Regression — Guest Trial Đăng ký -> Step 2 industry switch must resolve target wsId', () => {
-  it('switches workspace from retail_fnb to fashion when signing up via Đăng ký from /?industry=retail_fnb', async () => {
+describe('R2 & Phase V Regression — 2-level Picker, 34 Provinces, No btype/shop_slugs & Safe ecom Preservation', () => {
+  it('removes .fdl-btype-card, fdlTrialSlugPreview/Status, shop_slugs, and syncs 34 provinces & readyForOnboarding', () => {
+    const vmInst = runTrialWizardVm({ urlSearch: '' });
+    assert.equal(vmInst.html.includes('fdl-btype-card'), false, 'Onboarding must remove .fdl-btype-card');
+    assert.equal(vmInst.html.includes('fdlTrialSlugPreview'), false, 'Onboarding must remove fdlTrialSlugPreview');
+    assert.equal(vmInst.html.includes('fdlTrialSlugStatus'), false, 'Onboarding must remove fdlTrialSlugStatus');
+    assert.equal(vmInst.html.includes('shop_slugs'), false, 'Onboarding must remove shop_slugs checks/writes');
+    assert.equal(vmInst.html.includes('MACRO_GROUPS'), false, 'Landing must remove static 3-column MACRO_GROUPS');
+
+    const provHtml = vmInst.getEl('fdlTrialProvinceSelect').innerHTML;
+    assert.match(provHtml, /TP\. Hồ Chí Minh/);
+    assert.match(provHtml, /Huế/);
+    assert.doesNotMatch(provHtml, /Bà Rịa - Vũng Tàu|Bình Dương/);
+
+    const l1Html = vmInst.getEl('fdlTrialL1Select').innerHTML;
+    assert.match(l1Html, /value="retail_fnb"/);
+    assert.match(l1Html, /value="retail_general"/);
+    for (const unlockedId of [
+      'fashion',
+      'electronics',
+      'rental',
+      'jewelry_watch',
+      'transport',
+      'garage',
+      'laundry_cleaning',
+    ]) {
+      assert.match(
+        l1Html,
+        new RegExp(`value="${unlockedId}"`),
+        `${unlockedId} must be present in Onboarding Step 2 once readyForOnboarding is true`
+      );
+    }
+    assert.doesNotMatch(l1Html, /value="ecom"/, 'ecom must be hidden from Onboarding Step 2 new-shop choices');
+
+    // Verify Onboarding filter logic excludes any readyForOnboarding: false entry cleanly
+    const filteredVm = runTrialWizardVm({
+      urlSearch: '',
+      mutateCatalog: (cat) => {
+        const target = cat.industries.find((x) => x.id === 'fashion');
+        if (target) target.readyForOnboarding = false;
+      },
+    });
+    const filteredL1Html = filteredVm.getEl('fdlTrialL1Select').innerHTML;
+    assert.doesNotMatch(
+      filteredL1Html,
+      /value="fashion"/,
+      'Onboarding Step 2 filter must exclude any L1 industry marked readyForOnboarding: false'
+    );
+    assert.match(filteredL1Html, /value="rental"/);
+  });
+
+  it('switches workspace from retail_fnb to retail_general via 2-level picker when signing up from /?industry=retail_fnb', async () => {
     const flush = () => new Promise((r) => setImmediate(r));
     const { mod: storeMod } = await loadPosStoreWithMemoryFirestore();
     const appSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/App.jsx'), 'utf8');
@@ -310,33 +382,60 @@ describe('R2 Regression — Guest Trial Đăng ký -> Step 2 industry switch mus
     const user = vmInst.getUser();
     assert.ok(user?.uid);
 
-    // If App.jsx's onAuthStateChanged does not defer while __FDL_TRIAL_WIZARD_ACTIVE__ is true,
-    // it fires immediately in Step 1 using ?industry=retail_fnb from window.location.search.
     const appDefersDuringWizard = /__FDL_TRIAL_WIZARD_ACTIVE__/.test(appSrc);
     if (!appDefersDuringWizard) {
       await storeMod.ensureWorkspaceAndSeed(user, 'retail_fnb', { explicitIndustry: true });
     }
 
-    // Step 2: User selects 'fashion' instead of 'retail_fnb'
-    vmInst.indCards.find((c) => c.getAttribute('data-industry') === 'fashion').click();
+    // Step 2: User selects L1 'retail_general' and toggles Online Sales Channel
+    const l1Select = vmInst.getEl('fdlTrialL1Select');
+    l1Select.value = 'retail_general';
+    l1Select.dispatchEvent('change');
+    vmInst.channelCards[1].click();
+
     // Step 3 -> Step 4 -> finishAndMount('pos')
-    vmInst.getEl('fdlTrialShopInput').value = 'Shop Thời Trang Mới';
+    vmInst.getEl('fdlTrialShopInput').value = 'Shop Hàng Trend Mới';
     vmInst.getEl('fdlStep3FinishBtn').click();
     await flush();
     vmInst.getEl('fdlFinishPosBtn').click();
 
     const mountedCtx = vmInst.mountedContexts.at(-1);
-    assert.equal(mountedCtx.industry, 'fashion');
+    assert.equal(mountedCtx.industry, 'retail_general');
+    assert.deepEqual(Array.from(mountedCtx.businessTypes), ['commerce', 'production', 'service']);
 
-    // Simulate App.jsx useEffect (lines 2998-3012) reconciling wsId from launchContext
     const resolvedWsId = await storeMod.ensureWorkspaceAndSeed(user, mountedCtx.industry, {
       explicitIndustry: Boolean(mountedCtx.explicitIndustry),
     });
 
     assert.equal(
       resolvedWsId,
-      `${user.uid}_pos_fashion`,
-      'Signing up from Guest Trial (/?industry=retail_fnb) and switching to fashion in Step 2 must mount uid_pos_fashion, not stay stuck on uid_pos'
+      `${user.uid}_pos_retail_general`,
+      'Signing up from Guest Trial (/?industry=retail_fnb) and switching to retail_general in Step 2 must mount uid_pos_retail_general'
     );
+  });
+
+  it('V.5: preserves existing {uid}_pos_ecom workspace even when resolved via retail_general or ?industry=ecom', async () => {
+    const { mod: storeMod, fsStore } = await loadPosStoreWithMemoryFirestore();
+    const legacyOwner = { uid: 'uid_legacy_ecom_58', email: 'huong@gmail.com', displayName: 'Thanh Hương' };
+    const legacyWsId = `${legacyOwner.uid}_pos_ecom`;
+    fsStore.set(`webapp_workspaces/${legacyWsId}`, {
+      ownerUid: legacyOwner.uid,
+      appId: 'pos',
+      industry: 'ecom',
+      industryId: 'ecom',
+      shopName: 'Kho Sỉ Kẽm Nhung Thanh Hương',
+      shopCode: 'v0hz9xbUnY',
+      demoCleared: true,
+    });
+
+    const resolvedFromRetailGeneral = await storeMod.ensureWorkspaceAndSeed(legacyOwner, 'retail_general', {
+      explicitIndustry: true,
+    });
+    assert.equal(resolvedFromRetailGeneral, legacyWsId);
+
+    const resolvedFromEcom = await storeMod.ensureWorkspaceAndSeed(legacyOwner, 'ecom', {
+      explicitIndustry: true,
+    });
+    assert.equal(resolvedFromEcom, legacyWsId);
   });
 });

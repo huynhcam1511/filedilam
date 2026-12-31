@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { computeOrderDeliveryProgress, getBatchItemKey } from './inventoryLots.js';
 
 const xlsxLib = XLSX?.utils ? XLSX : XLSX?.default;
 
@@ -1787,4 +1788,146 @@ export function buildZaloOrderMessage(order = {}, shopName = '') {
   }
   lines.push('Cảm ơn anh/chị đã ủng hộ!');
   return lines.join('\n');
+}
+
+// ===============================================================
+// VI.7 — Multi-Batch Delivery Progress & Manifest Excel Export
+// ===============================================================
+
+export { computeOrderDeliveryProgress };
+
+export function buildDeliveryBatchManifestWorkbook(order = {}, batchOrMode = 'all', options = {}) {
+  const progress = computeOrderDeliveryProgress(order);
+  const targetBatch =
+    batchOrMode && typeof batchOrMode === 'object' ? batchOrMode : null;
+  const mode = targetBatch ? 'batch' : batchOrMode === 'remaining' ? 'remaining' : 'all';
+
+  const shopName = String(options?.shopName || options?.shopBrand?.shopName || '').trim();
+  const orderId = String(order?.id || '').trim();
+  const customerName = String(order?.customerName || 'Khách hàng').trim();
+  const customerPhone = String(order?.customerPhone || '').trim();
+  const shippingAddress = String(order?.shippingAddress || '').replace(/[\r\n]+/g, ', ').trim();
+
+  const batchTitle = targetBatch
+    ? `BẢNG KÊ GIAO HÀNG — ĐỢT ${targetBatch.batchNo || 1}`
+    : mode === 'remaining'
+    ? 'BẢNG KÊ HÀNG TỒN CHƯA GIAO'
+    : 'BẢNG KÊ TỔNG HỢP GIAO HÀNG NHIỀU ĐỢT';
+
+  const batchMap = new Map();
+  if (targetBatch && Array.isArray(targetBatch.items)) {
+    targetBatch.items.forEach((bit) => {
+      const k = getBatchItemKey(bit);
+      if (k) batchMap.set(k, (batchMap.get(k) || 0) + Math.max(0, Number(bit.qty) || 0));
+    });
+  }
+
+  const rows = [
+    [shopName ? `${shopName.toUpperCase()} — ${batchTitle}` : batchTitle],
+    ['Mã đơn hàng:', orderId, 'Ngày đơn:', String(order?.dateStr || order?.date || '')],
+    ['Khách hàng:', customerName, 'SĐT:', customerPhone],
+    ['Địa chỉ giao:', shippingAddress || 'Tại cửa hàng'],
+  ];
+
+  if (targetBatch) {
+    rows.push([
+      `Đợt giao số ${targetBatch.batchNo || 1}:`,
+      String(targetBatch.date || ''),
+      'Tài xế / Người giao:',
+      String(targetBatch.driverName || ''),
+    ]);
+    if (targetBatch.note) {
+      rows.push(['Ghi chú chuyến:', String(targetBatch.note)]);
+    }
+  } else {
+    rows.push([
+      'Tổng SL đặt:',
+      progress.totalOrdered,
+      'Đã giao / Còn lại:',
+      `${progress.totalDelivered} / ${progress.totalRemaining}`,
+    ]);
+  }
+
+  rows.push([]);
+  rows.push([
+    'STT',
+    'Mã hàng',
+    'Tên hàng hóa',
+    'SL đặt',
+    targetBatch ? 'SL giao đợt này' : 'Đã giao lũy kế',
+    'Còn lại chưa giao',
+    'Ghi chú',
+  ]);
+
+  const rowsData =
+    mode === 'remaining'
+      ? progress.itemProgress.filter((it) => it.remainingQty > 0)
+      : progress.itemProgress;
+
+  rowsData.forEach((it, idx) => {
+    const thisQty = targetBatch
+      ? batchMap.get(it.key) ?? batchMap.get(it.productId) ?? 0
+      : it.deliveredQty;
+    if (targetBatch && thisQty <= 0) return;
+    rows.push([
+      idx + 1,
+      it.productId,
+      it.variantName ? `${it.name} (${it.variantName})` : it.name,
+      it.orderedQty,
+      thisQty,
+      it.remainingQty,
+      it.remainingQty <= 0 ? 'Đã giao đủ' : `Còn ${it.remainingQty}`,
+    ]);
+  });
+
+  if (!targetBatch && progress.batches.length > 0) {
+    rows.push([]);
+    rows.push(['LỊCH SỬ CÁC ĐỢT GIAO HÀNG']);
+    rows.push(['Đợt', 'Mã chuyến', 'Ngày giao', 'Người giao', 'Chi tiết hàng hóa', 'Ghi chú']);
+    progress.batches.forEach((b) => {
+      const summary = (Array.isArray(b.items) ? b.items : [])
+        .filter((x) => Number(x.qty) > 0)
+        .map((x) => `${x.name || x.productId} x${x.qty}`)
+        .join(', ');
+      rows.push([
+        `Đợt ${b.batchNo || ''}`,
+        String(b.id || ''),
+        String(b.date || ''),
+        String(b.driverName || ''),
+        summary,
+        String(b.note || ''),
+      ]);
+    });
+  }
+
+  const wb = xlsxLib.utils.book_new();
+  const ws = xlsxLib.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [
+    { wch: 16 },
+    { wch: 14 },
+    { wch: 32 },
+    { wch: 14 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 24 },
+  ];
+  xlsxLib.utils.book_append_sheet(wb, ws, 'Bảng kê giao hàng');
+
+  const safeOrder = orderId.replace(/[^A-Za-z0-9_-]/g, '') || 'DonHang';
+  const suffix = targetBatch
+    ? `Dot${targetBatch.batchNo || 1}`
+    : mode === 'remaining'
+    ? 'TonChuaGiao'
+    : 'TongHop';
+  const fileName = `BangKe_GiaoHang_${safeOrder}_${suffix}.xlsx`;
+
+  return { workbook: wb, fileName };
+}
+
+export function exportDeliveryBatchManifest(order = {}, batchOrMode = 'all', options = {}) {
+  const { workbook, fileName } = buildDeliveryBatchManifestWorkbook(order, batchOrMode, options);
+  if (typeof xlsxLib?.writeFile === 'function' && options?.skipWrite !== true) {
+    xlsxLib.writeFile(workbook, fileName);
+  }
+  return { workbook, fileName };
 }

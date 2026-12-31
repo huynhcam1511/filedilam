@@ -89,6 +89,17 @@ export async function hashManagerPasscode(passcode, wsId = 'demo') {
   return hex;
 }
 
+function constantTimeHexEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 export async function verifyManagerPasscode(passcode, wsId = 'demo', expectedHash = '') {
   const cleanCode = String(passcode ?? '');
   const cleanExpected = String(expectedHash ?? '').trim().toLowerCase();
@@ -96,13 +107,18 @@ export async function verifyManagerPasscode(passcode, wsId = 'demo', expectedHas
     return false;
   }
   try {
-    const actualHex = await hashManagerPasscode(cleanCode, wsId);
-    if (actualHex.length !== cleanExpected.length) return false;
-    let diff = 0;
-    for (let i = 0; i < actualHex.length; i += 1) {
-      diff |= actualHex.charCodeAt(i) ^ cleanExpected.charCodeAt(i);
+    const normalizedWsId = String(wsId || 'demo') || 'demo';
+    const actualHex = await hashManagerPasscode(cleanCode, normalizedWsId);
+    if (constantTimeHexEqual(actualHex, cleanExpected)) {
+      return true;
     }
-    return diff === 0;
+    if (normalizedWsId !== 'demo') {
+      const demoFallbackHex = await hashManagerPasscode(cleanCode, 'demo');
+      if (constantTimeHexEqual(demoFallbackHex, cleanExpected)) {
+        return true;
+      }
+    }
+    return false;
   } catch {
     return false;
   }

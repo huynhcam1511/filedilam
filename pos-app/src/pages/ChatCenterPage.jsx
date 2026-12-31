@@ -46,16 +46,16 @@ import { formatUserIdentity } from '../services/quota';
 const CHANNELS = [
   {
     id: 'assistant',
-    name: 'Hỗ trợ nhanh (2 tầng)',
-    subtitle: 'Tầng 1: Trợ lý AI • Tầng 2: Zalo 0938.134.576',
-    badge: '2 tầng',
+    name: 'Hỗ trợ nhanh',
+    subtitle: 'Trợ lý AI • Zalo 0938.134.576',
+    badge: 'Trợ lý AI',
     icon: MessageSquareText,
   },
   {
     id: 'support',
-    name: 'Báo lỗi & Góp ý (TCK-)',
+    name: 'Báo lỗi & Góp ý',
     subtitle: 'Gửi Ticket phân loại & theo dõi phản hồi 2 chiều',
-    badge: 'Ticket TCK-',
+    badge: 'Ticket',
     icon: Ticket,
   },
   {
@@ -757,7 +757,7 @@ export default function ChatCenterPage({
             Trung tâm Hỗ trợ &amp; Báo lỗi
           </h1>
           <p className="text-[11px] font-light text-slate-900 truncate">
-            Hỗ trợ nhanh 2 tầng (Trợ lý AI / Zalo 0938.134.576) và Gửi Ticket báo lỗi / góp ý
+            Hỗ trợ nhanh (Trợ lý AI / Zalo 0938.134.576) và Gửi Ticket báo lỗi / góp ý
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -945,7 +945,7 @@ export default function ChatCenterPage({
                     <div className="space-y-0.5 min-w-0">
                       <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
                         <Headphones className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" strokeWidth={1.6} />
-                        <span>Tầng 2 — Hỗ trợ 1-1 cùng Chuyên viên</span>
+                        <span>Hỗ trợ 1-1 cùng Chuyên viên</span>
                       </div>
                       <p className="text-[11px] font-light text-slate-900">
                         Trợ lý AI chưa giải quyết được vấn đề? Nhắn Zalo hoặc gọi trực tiếp để được hỗ trợ ngay.
@@ -1015,7 +1015,7 @@ export default function ChatCenterPage({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div>
                       <div className="text-xs font-semibold text-slate-900">
-                        Gửi Ticket Báo lỗi &amp; Góp ý cải tiến (TCK-)
+                        Gửi Ticket Báo lỗi &amp; Góp ý cải tiến
                       </div>
                       <p className="text-[11px] font-light text-slate-900 mt-0.5">
                         Chọn đúng phân loại để đội kỹ thuật tiếp nhận và phản hồi 2 chiều ngay trong hộp thư này.
@@ -1087,7 +1087,7 @@ export default function ChatCenterPage({
                         className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
                       >
                         <Ticket className="w-3.5 h-3.5" strokeWidth={1.6} />
-                        <span>{creatingTicket ? 'Đang gửi Ticket...' : 'Gửi Ticket (TCK-)'}</span>
+                        <span>{creatingTicket ? 'Đang gửi Ticket...' : 'Gửi Ticket'}</span>
                       </button>
                     </div>
                   </div>

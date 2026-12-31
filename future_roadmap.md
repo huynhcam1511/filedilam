@@ -105,3 +105,12 @@ Tài liệu này ghi nhận các hạng mục nâng cao **ngoài phạm vi phát
   - **Nhập Hóa đơn đầu vào từ file XML / Excel tải từ `hoadondientu.gdt.gov.vn`:** Bóc tách MST nhà cung cấp, mặt hàng, tiền hàng, VAT từ file XML để tạo nhanh phiếu Nhập kho / Phiếu chi (tránh rủi ro bị chặn CAPTCHA khi crawl trực tiếp).
 - **Nhóm kết nối đối tác pháp lý (Add-on gói Pro / Hoa hồng đại lý):**
   - Kết nối API tổ chức phát hành Hóa đơn điện tử được Tổng cục Thuế cấp phép (MISA meInvoice, Viettel S-Invoice, VNPT, EasyInvoice...) + Chữ ký số của HKD (kết hợp Mục 3 *Hóa đơn điện tử* ở trên).
+
+## 12. Chiến lược Phễu Link-in-Bio TikTok & Giao diện `/ecom` kiểu App Store + POS 2 cột
+- **Giai đoạn hiện tại (giữ dòng tiền tự nuôi):** Tiếp tục chạy TikTok Ads vào `/ecom` bán Google Sheets có sẵn; chỉ tắt dần các sản phẩm Apps Script cũ sau khi Trục 1 đã có tệp khách ổn định.
+- **Trang Link-in-Bio tổng hợp cho TikTok (khi Trục 1 vững):**
+  - **Tầng trên (ưu tiên):** **Trục 1 — Web App Quản lý Bán hàng & Kho** (hiển thị các ngành hàng đủ lõi đang mở).
+  - **Tầng dưới:** **Trục 3 — Kho File Google Sheets & Mini App** (Google Sheets thuần `/copy` + Mini Web App).
+- **Nâng cấp giao diện `/ecom` kiểu App Store + POS Mobile 2 cột:**
+  - **Thanh danh mục dọc bên trái (mobile & desktop):** Cho phép lướt nhanh hàng trăm file Sheets và Mini App mà không bị cuộn dài.
+  - **Trải nghiệm Mini App kiểu App Store:** Bấm vào Mini App là **Dùng thử Free ngay bằng Gmail 1 chạm** → mở khóa gói Gold nếu cần đồng bộ/tính năng nâng cao → kèm hướng dẫn 1 chạm **"Thêm vào màn hình chính (PWA)"** để dùng như app điện thoại. Google Sheets vẫn bán & giao link `/copy` như bình thường.

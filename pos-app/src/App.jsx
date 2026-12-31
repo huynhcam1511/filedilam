@@ -92,7 +92,7 @@ import PosPage from './pages/PosPage';
 import OrdersPage from './pages/OrdersPage';
 import CashbookPage from './pages/CashbookPage';
 import InventoryPage from './pages/InventoryPage';
-import BookingsPage from './pages/BookingsPage';
+import BookingsPage, { PublicBookingView } from './pages/BookingsPage';
 import KitchenPage from './pages/KitchenPage';
 import {
   LowStockPage,
@@ -281,6 +281,8 @@ export default function App() {
   const [cashbookCategories, setCashbookCategories] = useState(DEFAULT_CASHBOOK_CATEGORIES);
   const [roles, setRoles] = useState([]);
   const [pendingBookingOrder, setPendingBookingOrder] = useState(null);
+  const [prefillBookingCustomer, setPrefillBookingCustomer] = useState(null);
+  const [customerRouteIntent, setCustomerRouteIntent] = useState(null);
   const roster = useMemo(() => {
     const now = new Date();
     const day = now.getDay();
@@ -393,6 +395,7 @@ export default function App() {
   const [posPasscodeHintOpen, setPosPasscodeHintOpen] = useState(false);
   const [hrRouteIntent, setHrRouteIntent] = useState(null);
   const [ordersPreset, setOrdersPreset] = useState('all');
+  const [bookingsPreset, setBookingsPreset] = useState('all');
   const [customersInitialKind, setCustomersInitialKind] = useState('customer');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [masterCatalogs, setMasterCatalogs] = useState(() => loadWorkspaceCatalogs('demo', 'retail_fnb', {}));
@@ -517,6 +520,17 @@ export default function App() {
             localStorage.removeItem('fdl_needs_onboarding');
           } catch {}
           return null;
+        }
+
+        if (params.get('booking') === '1' && (cleanSParam || (cleanShopParam && !isWsIdShop))) {
+          return {
+            appId: 'pos',
+            ...(cleanSParam ? { shopCode: cleanSParam } : {}),
+            ...(cleanShopParam && !isWsIdShop ? { shopSlug: cleanShopParam } : {}),
+            bookingMode: true,
+            shopLogin: false,
+            guestTrial: false,
+          };
         }
 
         if (window.__FDL_LAUNCH_CONTEXT__) {
@@ -790,7 +804,13 @@ export default function App() {
           return;
         }
         if (staffMap.wsId) {
-          const staffRole = staffMap.role === 'manager' ? 'manager' : 'staff';
+          const isKitchenPortal =
+            staffMap.systemRoleId === 'kitchen' || staffMap.defaultPortal === 'kitchen';
+          const staffRole = isKitchenPortal
+            ? 'kitchen'
+            : staffMap.role === 'manager'
+            ? 'manager'
+            : 'staff';
           const staffInd = staffMap.industryId || 'retail_fnb';
           setStaffSession({
             ...staffMap,
@@ -804,7 +824,7 @@ export default function App() {
           setIsDemoMode(false);
           setEntitlementReady(true);
           setRoleMode(staffRole);
-          setTab('pos');
+          setTab(isKitchenPortal ? 'kitchen' : 'pos');
           try {
             localStorage.setItem('fdl_pos_role_mode', staffRole);
             const ctx = { appId: APP_ID, industry: staffInd, title: getIndustryPreset(staffInd).name };
@@ -872,25 +892,36 @@ export default function App() {
           localStorage.setItem('fdl_launch_ctx', JSON.stringify(nextUrlCtx));
         } catch {}
       }
-      if (!explicitUrlInd && !curLaunchCtx?.industry && (activeShopCode || activeShopSlug)) {
+      let preferredWsId = '';
+      if (activeShopCode || activeShopSlug) {
         const resolvedShop = await withTimeout(
           resolveShopCodeOrSlug({ shopCode: activeShopCode, shopSlug: activeShopSlug }),
           2500
         ).catch(() => null);
-        if (resolvedShop?.found && resolvedShop?.wsId?.startsWith(`${u.uid}_`) && resolvedShop?.industry) {
-          targetInd = resolveIndustryPreset(resolvedShop.industry).id;
-          const syncedCtx = {
-            ...(curLaunchCtx || {}),
-            appId: APP_ID,
-            industry: targetInd,
-            shopLogin: false,
-            guestTrial: false,
-          };
-          setLaunchContext(syncedCtx);
-          try {
-            localStorage.setItem('fdl_launch_ctx', JSON.stringify(syncedCtx));
-          } catch {}
+        if (resolvedShop?.found && resolvedShop?.wsId?.startsWith(`${u.uid}_`)) {
+          preferredWsId = resolvedShop.wsId;
+          if (!explicitUrlInd && !curLaunchCtx?.industry && resolvedShop?.industry) {
+            targetInd = resolveIndustryPreset(resolvedShop.industry).id;
+            const syncedCtx = {
+              ...(curLaunchCtx || {}),
+              appId: APP_ID,
+              industry: targetInd,
+              shopLogin: false,
+              guestTrial: false,
+            };
+            setLaunchContext(syncedCtx);
+            try {
+              localStorage.setItem('fdl_launch_ctx', JSON.stringify(syncedCtx));
+            } catch {}
+          }
         }
+      }
+      const isLegacyEcomTarget =
+        rawUrlInd.toLowerCase() === 'ecom' ||
+        String(curLaunchCtx?.industry || '').toLowerCase() === 'ecom' ||
+        preferredWsId === getWorkspaceId(u.uid, 'ecom');
+      if (isLegacyEcomTarget && !preferredWsId) {
+        preferredWsId = getWorkspaceId(u.uid, 'ecom');
       }
       const syncResult = await withTimeout(syncProfilePromise, 3500).catch(() => null);
       if (
@@ -899,7 +930,9 @@ export default function App() {
           syncResult.data.error === 'GMAIL_LINKED_TO_OTHER_UID' ||
           syncResult.status === 409)
       ) {
-        setStaffAccessDeniedMsg('Gmail này đã có tài khoản riêng — hãy đăng nhập Google để vào đúng shop.');
+        setStaffAccessDeniedMsg(
+          'Gmail này đang liên kết với một tài khoản SĐT — vui lòng đăng nhập bằng SĐT đó (hoặc vào Tài khoản của tôi để Liên kết Google).'
+        );
         setWsId('');
         setStaffSession(null);
         setIsDemoMode(true);
@@ -909,8 +942,12 @@ export default function App() {
       }
 
       const isExplicitIndustry = Boolean(explicitUrlInd || curLaunchCtx?.explicitIndustry);
-      const fallbackWsId = getWorkspaceId(u.uid, targetInd);
-      const seedPromise = ensureWorkspaceAndSeed(u, targetInd, { explicitIndustry: isExplicitIndustry });
+      const seedInd = rawUrlInd.toLowerCase() === 'ecom' ? 'ecom' : targetInd;
+      const fallbackWsId = preferredWsId || getWorkspaceId(u.uid, seedInd);
+      const seedPromise = ensureWorkspaceAndSeed(u, seedInd, {
+        explicitIndustry: isExplicitIndustry,
+        ...(preferredWsId ? { preferredWsId } : {}),
+      });
       let id = fallbackWsId;
       try {
         id = await withTimeout(seedPromise, 4500);
@@ -1084,6 +1121,21 @@ export default function App() {
       }
       if (typeof window !== 'undefined' && window.__FDL_TRIAL_WIZARD_ACTIVE__) {
         deferredWizardUserRef.current = u;
+        return;
+      }
+      if (
+        (typeof window !== 'undefined' &&
+          (() => {
+            try {
+              const p = new URLSearchParams(window.location.search);
+              return p.get('booking') === '1' && Boolean(p.get('s') || p.get('shop'));
+            } catch {
+              return false;
+            }
+          })()) ||
+        Boolean(launchContextRef.current?.bookingMode)
+      ) {
+        deferredWizardUserRef.current = null;
         return;
       }
       deferredWizardUserRef.current = null;
@@ -2978,6 +3030,10 @@ export default function App() {
 
   useEffect(() => {
     if (roleMode === 'owner') return;
+    if (roleMode === 'kitchen') {
+      if (tab !== 'kitchen') setTab('kitchen');
+      return;
+    }
     if (tab === 'account' && user) return;
     const ctx = {
       hiddenNavSet,
@@ -3024,14 +3080,18 @@ export default function App() {
     if (!user || staffSession || previewTier) return;
     const ind = resolveIndustryPreset(launchContext?.industry || 'retail_fnb').id;
     const expectedWsId = getWorkspaceId(user.uid, ind);
+    const legacyEcomWsId = getWorkspaceId(user.uid, 'ecom');
     const isResolvedLegacyAlias =
-      (ind === 'retail_general' && wsId === getWorkspaceId(user.uid, 'ecom')) ||
+      (wsId === legacyEcomWsId && (ind === 'retail_general' || !launchContext?.explicitIndustry)) ||
       (ind === 'beauty_cosmetics' && wsId === getWorkspaceId(user.uid, 'cosmetics')) ||
       (ind === 'medical_clinic' && wsId === getWorkspaceId(user.uid, 'clinic')) ||
       (ind === 'rental' && wsId === getWorkspaceId(user.uid, 'hotel_homestay')) ||
       (ind === 'manufacturing_craft' && wsId === getWorkspaceId(user.uid, 'workshop'));
     if (wsId && wsId !== expectedWsId && !isResolvedLegacyAlias) {
-      ensureWorkspaceAndSeed(user, ind, { explicitIndustry: Boolean(launchContext?.explicitIndustry) })
+      ensureWorkspaceAndSeed(user, ind, {
+        explicitIndustry: Boolean(launchContext?.explicitIndustry),
+        ...(wsId === legacyEcomWsId ? { preferredWsId: wsId } : {}),
+      })
         .then((nextId) => setWsId(nextId))
         .catch(() => {});
     }
@@ -3075,9 +3135,15 @@ export default function App() {
         : ['commerce', 'production', 'service'];
     let targetWsId = wsId;
     if (user && !staffSession && !previewTier) {
-      const expectedWsId = `${user.uid}_${APP_ID}${resolvedInd && resolvedInd !== 'retail_fnb' && resolvedInd !== 'core' ? `_${resolvedInd}` : ''}`;
-      if (expectedWsId !== wsId) {
-        targetWsId = expectedWsId;
+      const legacyEcomWsId = getWorkspaceId(user.uid, 'ecom');
+      const isLegacyEcomWs = wsId === legacyEcomWsId;
+      if (isLegacyEcomWs && (resolvedInd === 'retail_general' || resolvedInd === 'ecom')) {
+        targetWsId = wsId;
+      } else {
+        const expectedWsId = getWorkspaceId(user.uid, resolvedInd);
+        if (expectedWsId !== wsId) {
+          targetWsId = expectedWsId;
+        }
       }
     }
     const nextScopeKey = targetWsId || resolvedInd || 'retail_fnb';
@@ -3140,7 +3206,10 @@ export default function App() {
 
     if (user && !staffSession && !previewTier && targetWsId && targetWsId !== wsId) {
       try {
-        targetWsId = await ensureWorkspaceAndSeed(user, resolvedInd, { explicitIndustry: true });
+        targetWsId = await ensureWorkspaceAndSeed(user, resolvedInd, {
+          explicitIndustry: true,
+          preferredWsId: targetWsId,
+        });
         setWsId(targetWsId);
       } catch {}
     }
@@ -3297,17 +3366,31 @@ export default function App() {
     }
   };
 
-  const isGuestTrial = !user && Boolean(launchContext?.guestTrial || (launchContext?.industry && !launchContext?.shopLogin));
+  const isPublicBookingMode = useMemo(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('booking') === '1' && (params.get('s') || params.get('shop'))) {
+          return true;
+        }
+      } catch {}
+    }
+    return Boolean(launchContext?.bookingMode && (shopCode || shopSlug));
+  }, [launchContext?.bookingMode, shopCode, shopSlug]);
+
+  const isGuestTrial = !isPublicBookingMode && !user && Boolean(launchContext?.guestTrial || (launchContext?.industry && !launchContext?.shopLogin));
   const isShellBootLoading =
-    user === undefined ||
-    Boolean(
-      user &&
-        !previewTier &&
-        !inviteMismatch &&
-        !(blockedInfo && !previewTier) &&
-        (!wsId || (!isDemoMode && (!syncedFlags.workspace || !workspaceServerReady)))
-    );
+    !isPublicBookingMode &&
+    (user === undefined ||
+      Boolean(
+        user &&
+          !previewTier &&
+          !inviteMismatch &&
+          !(blockedInfo && !previewTier) &&
+          (!wsId || (!isDemoMode && (!syncedFlags.workspace || !workspaceServerReady)))
+      ));
   const isWorkspaceShellActive =
+    !isPublicBookingMode &&
     !isShellBootLoading &&
     (Boolean(user) || isGuestTrial) &&
     !inviteMismatch &&
@@ -3347,6 +3430,10 @@ export default function App() {
         sessionStorage.removeItem('fdl_post_login_portal');
       }
     } catch {}
+    if (roleMode === 'kitchen') {
+      setTab('kitchen');
+      return;
+    }
     if (roleMode === 'staff') {
       setTab('pos');
       return;
@@ -3590,40 +3677,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isWorkspaceShellActive, showOnboarding, user, isWorkspaceHydrated, isDemoMode]);
 
-  useEffect(() => {
-    if (!isWorkspaceShellActive || showOnboarding || !isWorkspaceHydrated) return undefined;
-    if (tourOpen || staffSession) return undefined;
-    if (
-      !telemetryTourSeen &&
-      !hasSeenTour('__auto__', accountTourScopeKey) &&
-      !hasSeenTour('welcome', accountTourScopeKey) &&
-      !hasSeenTour('pos', accountTourScopeKey)
-    ) {
-      return undefined;
-    }
-    if (!versionInfo.latestCoreVer || versionInfo.rawAckCoreVer === versionInfo.latestCoreVer) {
-      return undefined;
-    }
-    const queueKey = `${wsId || brandScopeKey}::${versionInfo.latestCoreVer}`;
-    if (whatsNewAutoShownRef.current === queueKey) return undefined;
-    const t = setTimeout(() => {
-      whatsNewAutoShownRef.current = queueKey;
-      setWhatsNewOpen(true);
-    }, 350);
-    return () => clearTimeout(t);
-  }, [
-    isWorkspaceShellActive,
-    showOnboarding,
-    isWorkspaceHydrated,
-    tourOpen,
-    staffSession,
-    tab,
-    brandScopeKey,
-    wsId,
-    versionInfo.rawAckCoreVer,
-    versionInfo.latestCoreVer,
-  ]);
-
   const currentWeekInfo = useMemo(() => resolveWeekIsoInfo(), []);
   useEffect(() => {
     if (!isWorkspaceShellActive || showOnboarding || !isWorkspaceHydrated) return undefined;
@@ -3635,9 +3688,6 @@ export default function App() {
       !hasSeenTour('welcome', accountTourScopeKey) &&
       !hasSeenTour('pos', accountTourScopeKey)
     ) {
-      return undefined;
-    }
-    if (versionInfo.latestCoreVer && versionInfo.rawAckCoreVer !== versionInfo.latestCoreVer) {
       return undefined;
     }
     const weekKey = currentWeekInfo.weekKey;
@@ -3690,8 +3740,6 @@ export default function App() {
     workspace?.weeklyFeedbackDoneWeeks,
     tab,
     brandScopeKey,
-    versionInfo.rawAckCoreVer,
-    versionInfo.latestCoreVer,
     currentWeekInfo.weekKey,
   ]);
 
@@ -3803,40 +3851,154 @@ export default function App() {
     };
   }, [isWorkspaceShellActive]);
 
-  if (isShellBootLoading) {
+  if (isPublicBookingMode) {
     return (
-      <div className="h-[100dvh] w-full overflow-hidden flex flex-col bg-white" aria-busy="true" aria-label="Đang tải không gian làm việc">
-        <div className="h-12 px-4 border-b border-slate-200 bg-white flex items-center justify-between flex-shrink-0">
+      <PublicBookingView
+        shopCode={shopCode}
+        shopSlug={shopSlug}
+        onBackToHome={() => {
+          if (typeof window !== 'undefined') {
+            window.location.assign('/?view=home');
+          }
+        }}
+      />
+    );
+  }
+
+  if (isShellBootLoading) {
+    if (tab === 'kitchen' || roleMode === 'kitchen') {
+      return (
+        <div className="h-[100dvh] w-screen overflow-hidden flex flex-col bg-white" aria-busy="true" aria-label="Đang tải cổng Bếp / Bar">
+          <div className="h-12 px-4 border-b border-slate-200 bg-white flex items-center justify-between flex-shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-7 h-7 rounded-lg bg-slate-200 animate-pulse" />
+              <div className="h-4 w-40 rounded bg-slate-200 animate-pulse" />
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-24 rounded-lg bg-slate-100 animate-pulse" />
+              <div className="h-8 w-24 rounded-lg bg-slate-100 animate-pulse" />
+            </div>
+          </div>
+          <div className="flex-1 min-h-0 p-4 grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50/50">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="h-5 w-32 rounded bg-slate-200 animate-pulse" />
+              <div className="h-24 rounded-lg bg-slate-100 animate-pulse" />
+              <div className="h-24 rounded-lg bg-slate-100 animate-pulse" />
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="h-5 w-32 rounded bg-slate-200 animate-pulse" />
+              <div className="h-24 rounded-lg bg-slate-100 animate-pulse" />
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="h-5 w-32 rounded bg-slate-200 animate-pulse" />
+              <div className="h-24 rounded-lg bg-slate-100 animate-pulse" />
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (tab === 'pos') {
+      return (
+        <div className="h-[100dvh] w-screen overflow-hidden flex flex-col bg-white" aria-busy="true" aria-label="Đang tải Quầy Thu tiền POS">
+          <div className="h-11 px-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 flex-shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="h-8 w-56 sm:w-72 rounded-lg bg-slate-100 animate-pulse" />
+              <div className="h-8 w-24 rounded-lg bg-slate-200/80 animate-pulse" />
+              <div className="h-8 w-20 rounded-lg bg-slate-100 animate-pulse" />
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="hidden sm:block h-8 w-24 rounded-lg bg-slate-100 animate-pulse" />
+              <div className="h-8 w-20 rounded-lg bg-slate-200/80 animate-pulse" />
+              <div className="h-8 w-20 rounded-lg bg-slate-100 animate-pulse" />
+            </div>
+          </div>
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+            <div className="flex-1 min-w-0 flex flex-col border-r border-slate-200 bg-white">
+              <div className="flex-1 p-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 content-start">
+                <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+              </div>
+              <div className="h-10 px-3 border-t border-slate-200 flex items-center justify-between">
+                <div className="h-4 w-44 rounded bg-slate-100 animate-pulse" />
+                <div className="h-4 w-28 rounded bg-slate-200 animate-pulse" />
+              </div>
+            </div>
+            <div className="w-full lg:w-[390px] xl:w-[420px] flex-shrink-0 flex flex-col justify-between p-3 bg-white">
+              <div className="space-y-3">
+                <div className="h-9 rounded-lg bg-slate-100 animate-pulse" />
+                <div className="h-28 rounded-lg bg-slate-100 animate-pulse" />
+                <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+              </div>
+              <div className="pt-3 border-t border-slate-200 space-y-2.5">
+                <div className="h-4 w-full rounded bg-slate-100 animate-pulse" />
+                <div className="h-5 w-full rounded bg-slate-200 animate-pulse" />
+                <div className="h-11 w-full rounded-xl bg-slate-200 animate-pulse" />
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="h-[100dvh] w-full overflow-hidden flex flex-col bg-white" aria-busy="true" aria-label="Đang tải không gian quản lý">
+        <div className="h-11 px-4 border-b border-slate-200 bg-white flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-7 h-7 rounded-md bg-slate-200 animate-pulse" />
-            <div className="h-3.5 w-36 rounded bg-slate-200 animate-pulse" />
+            <div className="h-3.5 w-40 rounded bg-slate-200 animate-pulse" />
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <div className="h-8 w-24 rounded-md bg-slate-100 animate-pulse" />
+            <div className="h-8 w-20 rounded-md bg-slate-100 animate-pulse" />
             <div className="h-8 w-28 rounded-md bg-slate-100 animate-pulse" />
           </div>
         </div>
         <div className="flex-1 min-h-0 flex overflow-hidden">
-          <div className="hidden md:flex w-[228px] flex-shrink-0 border-r border-slate-200 bg-slate-50/70 p-3 flex-col gap-2.5">
+          <div className="hidden md:flex w-56 flex-shrink-0 border-r border-slate-200 bg-white p-3 flex-col gap-2">
             <div className="h-8 rounded-md bg-slate-200/80 animate-pulse" />
             <div className="h-8 rounded-md bg-slate-100 animate-pulse" />
             <div className="h-8 rounded-md bg-slate-100 animate-pulse" />
             <div className="h-8 rounded-md bg-slate-100 animate-pulse" />
             <div className="h-8 rounded-md bg-slate-100 animate-pulse" />
-            <div className="mt-auto h-8 rounded-md bg-slate-200/70 animate-pulse" />
+            <div className="mt-auto h-9 rounded-md bg-slate-100 animate-pulse" />
           </div>
-          <div className="flex-1 p-5 space-y-4 bg-white">
-            <div className="flex items-center justify-between gap-3">
-              <div className="h-6 w-48 rounded bg-slate-200 animate-pulse" />
-              <div className="h-8 w-32 rounded-md bg-slate-100 animate-pulse" />
+          <div className="flex-1 p-4 space-y-4 bg-white overflow-hidden">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+              <div className="xl:col-span-8 space-y-4">
+                <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+                  <div className="h-4 w-36 rounded bg-slate-200 animate-pulse" />
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+                    <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+                    <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+                    <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+                    <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+                  <div className="h-4 w-32 rounded bg-slate-200 animate-pulse" />
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+                    <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+                    <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+                    <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+                    <div className="h-16 rounded-lg bg-slate-100 animate-pulse" />
+                  </div>
+                </div>
+              </div>
+              <div className="xl:col-span-4 space-y-4">
+                <div className="h-44 rounded-xl border border-slate-200 bg-slate-50/70 animate-pulse" />
+                <div className="h-24 rounded-xl border border-slate-200 bg-slate-50/70 animate-pulse" />
+              </div>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div className="h-20 rounded-lg bg-slate-100 animate-pulse" />
-              <div className="h-20 rounded-lg bg-slate-100 animate-pulse" />
-              <div className="h-20 rounded-lg bg-slate-100 animate-pulse" />
-              <div className="h-20 rounded-lg bg-slate-100 animate-pulse" />
-            </div>
-            <div className="h-64 rounded-lg bg-slate-100 animate-pulse" />
+            <div className="h-60 rounded-xl border border-slate-200 bg-slate-50/60 animate-pulse" />
           </div>
         </div>
       </div>
@@ -4340,6 +4502,11 @@ export default function App() {
         setTab('orders');
         return;
       }
+      if (nextTab === 'bookings') {
+        setBookingsPreset(opts?.preset || 'all');
+        setTab('bookings');
+        return;
+      }
       if (nextTab === 'promotions') {
         setTab('promotions');
         return;
@@ -4452,7 +4619,7 @@ export default function App() {
   return (
     <div
       style={themeVars}
-      className={tab === 'pos' ? 'h-[100dvh] w-screen overflow-hidden flex flex-col bg-white' : 'h-[100dvh] w-full overflow-hidden bg-white flex flex-col'}
+      className={tab === 'pos' || tab === 'kitchen' ? 'h-[100dvh] w-screen overflow-hidden flex flex-col bg-white' : 'h-[100dvh] w-full overflow-hidden bg-white flex flex-col'}
     >
       {!isOnline && (
         <div
@@ -4546,6 +4713,8 @@ export default function App() {
               orders={orders}
               partners={partners}
               shifts={shifts}
+              staffList={staffList}
+              staffRecord={currentStaffRecord}
               productCategories={productCategories}
               optionGroups={optionGroups}
               combos={combos}
@@ -4567,12 +4736,46 @@ export default function App() {
               limits={limits}
               shopBrand={shopBrand}
               preset={preset}
+              versionInfo={versionInfo}
               businessTypes={businessTypes}
               roleMode={roleMode}
               rolePermissions={rolePermissions}
               securityConfig={effectiveSecurityConfig}
               linkedEmailStatus={linkedEmailStatus}
               staffSession={staffSession}
+              onRefreshEmailStatus={handleRefreshEmailStatus}
+              onProfileUpdated={(patch) => {
+                if (patch && typeof patch === 'object') {
+                  if (roleMode === 'owner') {
+                    setWorkspace((prev) => ({
+                      ...(prev || {}),
+                      ownerName: patch.displayName || prev?.ownerName || '',
+                      ownerProfile: {
+                        ...(prev?.ownerProfile || {}),
+                        ...patch,
+                      },
+                    }));
+                  } else if (currentStaffRecord?.id) {
+                    setStaffList((prev) =>
+                      prev.map((s) =>
+                        s.id === currentStaffRecord.id
+                          ? {
+                              ...s,
+                              name: patch.displayName || s.name,
+                              phone: patch.phone ?? s.phone,
+                              linkedEmail: patch.linkedEmail ?? s.linkedEmail,
+                              birthday: patch.birthday ?? s.birthday,
+                              address: patch.address ?? s.address,
+                              notes: patch.notes ?? s.notes,
+                            }
+                          : s
+                      )
+                    );
+                  }
+                }
+                logAudit('UPDATE', 'Tài khoản', 'Cập nhật hồ sơ cá nhân tại quầy POS');
+              }}
+              onToast={showGlobalToast}
               onOpenAccount={() => guardNavigation('account', () => setTab('account'), { skipLegacyPwd: true })}
               onBackToPortal={handleBackToPortal}
               onOpenTrial={handleGuestToTrial}
@@ -4628,6 +4831,62 @@ export default function App() {
                 handleLocalCashbookAdd(entry);
                 logAudit('CREATE', 'Thu – Chi', `${entry.title} (${new Intl.NumberFormat('vi-VN').format(Number(entry.amount) || 0)} đ)`);
               }}
+              onLocalShiftAdd={(rec) => {
+                setShifts((prev) => {
+                  const next = [rec, ...prev];
+                  persistGuestList('shifts', next);
+                  return next;
+                });
+                logAudit('CREATE', 'Ca làm việc', `Mở ca ${rec.id} (${rec.cashierStaffName || rec.staffName || ''} • Đầu két ${new Intl.NumberFormat('vi-VN').format(Number(rec.openingCash) || 0)} đ)`);
+              }}
+              onLocalShiftUpdate={(id, patch) => {
+                setShifts((prev) => {
+                  const next = prev.map((s) => (s.id === id ? { ...s, ...patch } : s));
+                  persistGuestList('shifts', next);
+                  return next;
+                });
+                if (patch?.status === 'closed') {
+                  logAudit('UPDATE', 'Ca làm việc', `Chốt ca ${id} (Thực đếm ${new Intl.NumberFormat('vi-VN').format(Number(patch.closingCash) || 0)} đ)`);
+                }
+              }}
+              onLocalAttendanceAdd={(rec) => {
+                setAttendance((prev) => {
+                  const next = [rec, ...prev];
+                  persistGuestList('att', next);
+                  return next;
+                });
+              }}
+            />
+          </TabErrorBoundary>
+        </div>
+      ) : tab === 'kitchen' ? (
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <TabErrorBoundary tabKey="kitchen" onReset={() => setTab(roleMode === 'kitchen' ? 'kitchen' : 'pos')}>
+            <KitchenPage
+              kitchenTickets={kitchenTickets}
+              workspace={workspace}
+              shopBrand={shopBrand}
+              preset={preset}
+              user={user}
+              resolvedShopName={resolvedShopName}
+              roleMode={roleMode}
+              canEnterManagement={canAccessNavTab('dashboard', { hiddenNavSet, preset, industryId, businessTypes, navPrefs, roleMode, rolePermissions, hybridMode: true })}
+              onSaveSubdoc={handleSaveSubdoc}
+              onDeleteSubdoc={handleDeleteSubdoc}
+              onGoPos={() => {
+                if (roleMode === 'kitchen') return;
+                if (posLockMode) setPosUnlocked(false);
+                setTab('pos');
+              }}
+              onExitKitchenToManagement={() => {
+                if (roleMode === 'kitchen') return;
+                const target = resolveManagementExitTab(lastManagementTab);
+                guardNavigation(target, () => setTab(target), { skipLegacyPwd: true });
+              }}
+              onSignOut={handleFullSignOut}
+              onOpenTour={() => handleOpenTour('kitchen')}
+              onLogAudit={logAudit}
+              onToast={showGlobalToast}
             />
           </TabErrorBoundary>
         </div>
@@ -4937,6 +5196,8 @@ export default function App() {
               brandScopeKey={brandScopeKey}
               products={products}
               orders={orders}
+              bookings={bookings}
+              partners={partners}
               cashbook={cashbook}
               stockIns={resolvedStockIns}
               shifts={shifts}
@@ -4966,6 +5227,31 @@ export default function App() {
                 setOrdersPreset(presetFilter || 'all');
                 setTab('orders');
               }}
+              onGoBookings={(presetFilter) => {
+                setBookingsPreset(presetFilter || 'all');
+                setTab('bookings');
+              }}
+              onGoCustomers={(custId) => {
+                setCustomersInitialKind('customer');
+                if (custId) {
+                  setCustomerRouteIntent({ customerId: custId, openCareTab: true, seq: Date.now() });
+                }
+                setTab('customers');
+              }}
+              onQuickBookingForCustomer={(cust) => {
+                if (!cust) return;
+                setPrefillBookingCustomer({
+                  customerId: cust.id || '',
+                  customerName: cust.name || '',
+                  customerPhone: cust.phone || '',
+                  bookingDate: cust.nextFollowUpDate || '',
+                  note: cust.nextFollowUpNote || '',
+                  seq: Date.now(),
+                });
+                setBookingsPreset('all');
+                setTab('bookings');
+              }}
+              onToast={showGlobalToast}
               onOpenPricing={openSubscriptionFullscreen}
               onGoInventory={() => setTab('inventory')}
               onGoCashbook={() => setTab('cashbook')}
@@ -5050,6 +5336,7 @@ export default function App() {
               workspace={workspace}
               shopBrand={shopBrand}
               preset={preset}
+              versionInfo={versionInfo}
               businessTypes={businessTypes}
               securityConfig={securityConfig}
               cashbook={cashbook}
@@ -5075,23 +5362,6 @@ export default function App() {
               }}
             />
           )}
-          {tab === 'kitchen' && (
-            <KitchenPage
-              kitchenTickets={kitchenTickets}
-              workspace={workspace}
-              shopBrand={shopBrand}
-              preset={preset}
-              onSaveSubdoc={handleSaveSubdoc}
-              onDeleteSubdoc={handleDeleteSubdoc}
-              onGoPos={() => {
-                if (posLockMode) setPosUnlocked(false);
-                setTab('pos');
-              }}
-              onOpenTour={() => handleOpenTour('kitchen')}
-              onLogAudit={logAudit}
-              onToast={showGlobalToast}
-            />
-          )}
           {tab === 'bookings' && (
             <BookingsPage
               user={user}
@@ -5099,6 +5369,7 @@ export default function App() {
               workspace={workspace}
               isDemoMode={isDemoMode}
               roleMode={roleMode}
+              initialFilterPreset={bookingsPreset}
               preset={preset}
               industryId={industryId}
               businessTypes={businessTypes}
@@ -5113,6 +5384,9 @@ export default function App() {
               onDeleteSubdoc={handleDeleteSubdoc}
               onCreateBookingWithDeposit={handleCreateBookingWithDeposit}
               onCreateOrderFromBooking={handleCreateOrderFromBooking}
+              prefillCustomer={prefillBookingCustomer}
+              onClearPrefillCustomer={() => setPrefillBookingCustomer(null)}
+              onWorkspaceUpdate={(patch) => setWorkspace((prev) => ({ ...(prev || {}), ...(patch || {}) }))}
               onNavigateTab={handleNavigateTab}
               onOpenTour={() => handleOpenTour('bookings')}
               onLogAudit={logAudit}
@@ -5237,7 +5511,10 @@ export default function App() {
               isDemoMode={isDemoMode}
               cashbook={cashbook}
               orders={orders}
+              bookings={bookings}
               partners={partners}
+              shopBrand={shopBrand}
+              branchId={workspace?.activeBranchId || locationList[0]?.id || 'KHO-100001'}
               customerGroups={customerGroups}
               loyaltyConfig={loyaltyConfig}
               preset={preset}
@@ -5250,6 +5527,23 @@ export default function App() {
                   ? 'loyalty'
                   : 'customer'
               }
+              routeIntent={customerRouteIntent}
+              onClearRouteIntent={() => setCustomerRouteIntent(null)}
+              onQuickBookingForCustomer={(cust) => {
+                if (!cust) return;
+                setPrefillBookingCustomer({
+                  customerId: cust.id || '',
+                  customerName: cust.name || '',
+                  customerPhone: cust.phone || '',
+                  bookingDate: cust.nextFollowUpDate || '',
+                  note: cust.nextFollowUpNote || '',
+                  seq: Date.now(),
+                });
+                setBookingsPreset('all');
+                setTab('bookings');
+              }}
+              onLogAudit={logAudit}
+              onToast={showGlobalToast}
               onSaveSubdoc={handleSaveSubdoc}
               onDeleteSubdoc={handleDeleteSubdoc}
               onOpenTour={() => handleOpenTour('customers')}
@@ -5666,6 +5960,34 @@ export default function App() {
               onNavigateTab={handleNavigateTab}
               onLocalProductPatch={handleLocalProductPatch}
               onLocalCashbookAdd={handleLocalCashbookAdd}
+              onLocalStockTransfer={(record, updatedProducts = []) => {
+                if (record) {
+                  setStockIns((prev) => {
+                    const next = [record, ...prev];
+                    persistGuestList('stockins', next);
+                    return next;
+                  });
+                }
+                if (Array.isArray(updatedProducts) && updatedProducts.length > 0) {
+                  const byId = new Map(updatedProducts.map((u) => [u.id, u]));
+                  const patchList = (prev) => {
+                    const next = prev.map((p) => {
+                      const upd = byId.get(p.id);
+                      return upd ? { ...p, branchStocks: upd.branchStocks, stock: upd.stock } : p;
+                    });
+                    return next;
+                  };
+                  setRawProducts((prev) => {
+                    const next = patchList(prev);
+                    persistGuestList('products', next);
+                    return next;
+                  });
+                  setProducts((prev) => patchList(prev));
+                }
+                if (record) {
+                  logAudit('CREATE', 'Điều chuyển kho CN', `Phiếu chuyển ${record.id}: ${record.productName} (${record.qty}) từ ${record.fromBranchName} sang ${record.toBranchName}`);
+                }
+              }}
               onLocalCancelStockIn={(rec, reversedStock, linkedCbIds = []) => {
                 const isDemoSlip = isDemoRecordId(rec.id) || allDemoIds.stockIns.has(rec.id);
                 setStockIns((prev) => {

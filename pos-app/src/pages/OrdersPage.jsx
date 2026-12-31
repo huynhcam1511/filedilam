@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Calendar, CheckCircle2, ChevronDown, ExternalLink, Eye, FileSpreadsheet, HelpCircle, MessageCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, Tag, Truck, Upload, Wallet, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Calendar, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, FileSpreadsheet, HelpCircle, MessageCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Tag, Truck, Upload, Wallet, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -160,22 +160,35 @@ function resolveOrderDocType(order) {
   return 'sales_receipt';
 }
 import {
+  CONTRACT_PROGRESS_STAGES,
+  MAX_SAMPLE_IMAGE_CHARS,
   batchConfirmOrdersCod,
+  buildDefaultContractMilestones,
   cancelGhnOrder,
   cancelGhtkOrder,
   cancelVtpOrder,
+  compressSampleImageToDataUrl,
   confirmOrderCodReceived,
+  createTripManifestTransaction,
   deleteOrderTransaction,
   generateRecordId,
+  getOrderDeadlineAlert,
+  normalizeContractMilestones,
   pushOrderToGhn,
   pushOrderToGhtk,
   pushOrderToVtp,
+  recordContractMilestonePayment,
+  recordOrderDeliveryBatch,
+  sanitizeSampleImageUrl,
   saveWorkspaceSubdoc,
   syncGhnOrders,
   syncGhtkOrders,
   syncVtpOrders,
+  updateOrderContractProgress,
   updateOrderDetails,
   updateOrderShippingStatus,
+  updateOrderTicketStatusTransaction,
+  validateOrderPayloadSize,
 } from '../services/posStore';
 import {
   VTP_SERVICE_OPTIONS,
@@ -187,6 +200,8 @@ import {
   buildJtExpressWorkbook,
   buildVietPostWorkbook,
   buildZaloOrderMessage,
+  computeOrderDeliveryProgress,
+  exportDeliveryBatchManifest,
   filterUnpushedCarrierOrders,
   formatZaloPhone,
   parseEcommerceOrdersExcel,
@@ -200,6 +215,8 @@ import {
   deductVariantStock,
   formatExpiryDmy,
   hasTrackedVariantStocks,
+  lookupWarrantyRecords,
+  restoreSerials,
   restoreVariantStock,
   reverseLotAllocations,
   sumVariantStocks,
@@ -287,11 +304,13 @@ function computeOrderStockDeductionUpdates(orderItems = [], productsById = {}) {
   return { itemsWithLots, productUpdates };
 }
 
-function computeOrderStockRestoreUpdates(orderItems = [], productsById = {}) {
+function computeOrderStockRestoreUpdates(orderItems = [], productsById = {}, orderId = '') {
   const workingLots = {};
   const workingVariants = {};
+  const workingSerials = {};
   const lotsTouched = new Set();
   const variantsTouched = new Set();
+  const serialsTouched = new Set();
 
   (Array.isArray(orderItems) ? orderItems : []).forEach((item) => {
     if (!item || item.isSessionRedeem) return;
@@ -322,11 +341,22 @@ function computeOrderStockRestoreUpdates(orderItems = [], productsById = {}) {
         variantsTouched.add(targetId);
       }
     }
+    const itemCodes = Array.isArray(item.selectedSerials) ? item.selectedSerials : [];
+    const curSerials = workingSerials[targetId] ?? (Array.isArray(pData.serials) ? pData.serials : []);
+    if (curSerials.length > 0 && (itemCodes.length > 0 || (orderId && curSerials.some((s) => s && s.orderId === orderId)))) {
+      const restored = restoreSerials(curSerials, { codes: itemCodes, orderId });
+      if (restored.restoredCodes.length > 0) {
+        workingSerials[targetId] = restored.nextSerials;
+        serialsTouched.add(targetId);
+      }
+    }
   });
 
   const additions = computeStockDeductions(orderItems || [], productsById);
   const productUpdates = [];
-  Object.entries(additions).forEach(([targetId, addQty]) => {
+  const updatedIds = new Set([...Object.keys(additions), ...serialsTouched]);
+  updatedIds.forEach((targetId) => {
+    const addQty = Number(additions[targetId] || 0);
     const target = productsById[targetId];
     if (!target) return;
     const nextVariants = variantsTouched.has(targetId)
@@ -341,6 +371,7 @@ function computeOrderStockRestoreUpdates(orderItems = [], productsById = {}) {
       stock: nextStock,
       ...(variantsTouched.has(targetId) ? { variants: nextVariants } : {}),
       ...(lotsTouched.has(targetId) ? { lots: workingLots[targetId] } : {}),
+      ...(serialsTouched.has(targetId) ? { serials: workingSerials[targetId] } : {}),
     });
   });
   return productUpdates;
@@ -407,7 +438,7 @@ export default function OrdersPage({
   const [codFilter, setCodFilter] = useState(() => (initialFilterPreset === 'cod' ? 'pending' : 'ALL'));
   const [ticketFilter, setTicketFilter] = useState('ALL');
   const [specialFilter, setSpecialFilter] = useState(() =>
-    initialFilterPreset === 'debt' || initialFilterPreset === 'pending' ? initialFilterPreset : 'ALL'
+    ['debt', 'pending', 'deadline'].includes(initialFilterPreset) ? initialFilterPreset : 'ALL'
   );
 
   useEffect(() => {
@@ -429,6 +460,11 @@ export default function OrdersPage({
       setMethodFilter('ALL');
     } else if (initialFilterPreset === 'pending') {
       setSpecialFilter('pending');
+      setCodFilter('ALL');
+      setShippingFilter('ACTIVE');
+      setMethodFilter('ALL');
+    } else if (initialFilterPreset === 'deadline') {
+      setSpecialFilter('deadline');
       setCodFilter('ALL');
       setShippingFilter('ACTIVE');
       setMethodFilter('ALL');
@@ -529,6 +565,37 @@ export default function OrdersPage({
   const [detailOrder, setDetailOrder] = useState(null);
   const [detailDraft, setDetailDraft] = useState({});
   const [savingDetail, setSavingDetail] = useState(false);
+
+  // VI.2 Warranty Lookup Drawer
+  const [warrantyDrawerOpen, setWarrantyDrawerOpen] = useState(false);
+  const [warrantyQuery, setWarrantyQuery] = useState('');
+
+  // VI.3 Contract Milestone Collection
+  const [milestonePayMethod, setMilestonePayMethod] = useState('cash');
+  const [confirmMilestone, setConfirmMilestone] = useState(null);
+  const [milestoneBusy, setMilestoneBusy] = useState(false);
+
+  // VI.7 Delivery Batch Recording
+  const [batchFormOpen, setBatchFormOpen] = useState(false);
+  const [batchDate, setBatchDate] = useState(() => formatDateVN(getTodayKey()));
+  const [batchDriver, setBatchDriver] = useState('');
+  const [batchNote, setBatchNote] = useState('');
+  const [batchQtyMap, setBatchQtyMap] = useState({});
+  const [batchDeliveryBusy, setBatchDeliveryBusy] = useState(false);
+
+  // VII.4 Trip Manifest (Bảng kê chuyến xe TRP-XXXXXX)
+  const [tripDrawerOpen, setTripDrawerOpen] = useState(false);
+  const [tripSelectedOrderIds, setTripSelectedOrderIds] = useState([]);
+  const [tripDriverName, setTripDriverName] = useState('');
+  const [tripVehiclePlate, setTripVehiclePlate] = useState('');
+  const [tripRouteName, setTripRouteName] = useState('');
+  const [tripDateStr, setTripDateStr] = useState(() => formatDateVN(getTodayKey()));
+  const [tripFuelExpense, setTripFuelExpense] = useState('');
+  const [tripTollExpense, setTripTollExpense] = useState('');
+  const [tripOtherExpense, setTripOtherExpense] = useState('');
+  const [tripNote, setTripNote] = useState('');
+  const [confirmTripSubmit, setConfirmTripSubmit] = useState(false);
+  const [tripBusy, setTripBusy] = useState(false);
 
   // Batch COD Reconciliation Drawer
   const [codDrawerOpen, setCodDrawerOpen] = useState(false);
@@ -1200,12 +1267,13 @@ export default function OrdersPage({
       }
       if (shouldRestoreLocal && typeof onLocalProductPatch === 'function') {
         const byId = Object.fromEntries((products || []).map((p) => [p.id, p]));
-        const restoreUpdates = computeOrderStockRestoreUpdates(order.items || [], byId);
+        const restoreUpdates = computeOrderStockRestoreUpdates(order.items || [], byId, order.id);
         restoreUpdates.forEach((ru) => {
           onLocalProductPatch(ru.id, {
             stock: ru.stock,
             ...(ru.variants ? { variants: ru.variants } : {}),
             ...(ru.lots ? { lots: ru.lots } : {}),
+            ...(ru.serials ? { serials: ru.serials } : {}),
           });
         });
       }
@@ -1276,8 +1344,17 @@ export default function OrdersPage({
     setDetailOrder((prev) => (prev && prev.id === order.id ? { ...prev, ...patch } : prev));
     setDetailDraft((prev) => (detailOrder?.id === order.id ? { ...prev, ticketStatus: nextTicketStatus } : prev));
     try {
-      if (!isDemoMode && wsId) {
-        await updateOrderDetails(wsId, order.id, patch);
+      const res = await updateOrderTicketStatusTransaction({
+        wsId,
+        order,
+        nextTicketStatus,
+        products,
+        isDemoMode,
+      });
+      if (Array.isArray(res?.updatedProducts) && res.updatedProducts.length > 0) {
+        res.updatedProducts.forEach((up) => {
+          onLocalProductPatch?.(up.id, { serials: up.serials });
+        });
       }
       const stObj = TICKET_STATUSES.find((s) => s.id === nextTicketStatus);
       showToast(`Đã chuyển phiếu ${order.id} sang "${stObj?.label || nextTicketStatus}".`);
@@ -1323,12 +1400,13 @@ export default function OrdersPage({
 
       if (shouldRestoreLocal && typeof onLocalProductPatch === 'function') {
         const byId = Object.fromEntries((products || []).map((p) => [p.id, p]));
-        const restoreUpdates = computeOrderStockRestoreUpdates(order.items || [], byId);
+        const restoreUpdates = computeOrderStockRestoreUpdates(order.items || [], byId, order.id);
         restoreUpdates.forEach((ru) => {
           onLocalProductPatch(ru.id, {
             stock: ru.stock,
             ...(ru.variants ? { variants: ru.variants } : {}),
             ...(ru.lots ? { lots: ru.lots } : {}),
+            ...(ru.serials ? { serials: ru.serials } : {}),
           });
         });
       }
@@ -1467,6 +1545,16 @@ export default function OrdersPage({
       initDetail = parsed.shippingAddressDetail;
     }
     setDetailOrder(o);
+    setBatchFormOpen(false);
+    setBatchDate(formatDateVN(getTodayKey()));
+    setBatchDriver('');
+    setBatchNote('');
+    const initProgress = computeOrderDeliveryProgress(o);
+    const initQtyMap = {};
+    initProgress.itemProgress.forEach((ip) => {
+      initQtyMap[ip.key] = ip.remainingQty > 0 ? String(ip.remainingQty) : '0';
+    });
+    setBatchQtyMap(initQtyMap);
     setDetailDraft({
       customerName: o.customerName || '',
       customerPhone: o.customerPhone || '',
@@ -1486,6 +1574,10 @@ export default function OrdersPage({
       returnDate: formatDateVN(o.returnDate || ''),
       returnTime: o.returnTime || '',
       conditionNotes: o.conditionNotes || '',
+      giftCardNote: o.giftCardNote || '',
+      sampleImageUrl: o.sampleImageUrl || '',
+      progressStage: o.progressStage || 'deposit',
+      contractMilestones: normalizeContractMilestones(o.contractMilestones || []),
     });
   };
 
@@ -1510,6 +1602,9 @@ export default function OrdersPage({
         cleanReturnTime ||
         cleanConditionNotes
     );
+    const cleanGiftNote = String(detailDraft.giftCardNote || '').trim().slice(0, 1000);
+    const cleanSampleImg = sanitizeSampleImageUrl(detailDraft.sampleImageUrl || '', MAX_SAMPLE_IMAGE_CHARS);
+    const cleanMilestones = normalizeContractMilestones(detailDraft.contractMilestones || []);
     const patch = {
       customerName: detailDraft.customerName.trim(),
       customerPhone: detailDraft.customerPhone.trim(),
@@ -1529,6 +1624,16 @@ export default function OrdersPage({
       platformFee: Number(String(detailDraft.platformFee || '').replace(/[^\d]/g, '')) || 0,
       weightGram: Math.max(0, Number(detailDraft.weightGram) || resolveOrderWeightGram(detailOrder, productsById)),
       note: detailDraft.note.trim(),
+      giftCardNote: cleanGiftNote,
+      sampleImageUrl: cleanSampleImg,
+      ...(cleanMilestones.length > 0 || detailOrder.contractMilestones?.length > 0
+        ? {
+            contractMilestones: cleanMilestones,
+            progressStage: detailDraft.progressStage || 'deposit',
+          }
+        : detailDraft.progressStage && detailOrder.progressStage
+        ? { progressStage: detailDraft.progressStage }
+        : {}),
       ...(hasTicketFields
         ? {
             ticketStatus: detailDraft.ticketStatus || detailOrder.ticketStatus || 'received',
@@ -1539,6 +1644,7 @@ export default function OrdersPage({
         : {}),
     };
     try {
+      validateOrderPayloadSize({ ...detailOrder, ...patch });
       if (!isDemoMode && wsId) {
         await updateOrderDetails(wsId, detailOrder.id, patch);
       }
@@ -1550,6 +1656,132 @@ export default function OrdersPage({
       showToast(`Lỗi cập nhật đơn: ${translateAppError(err)}`, 'err');
     } finally {
       setSavingDetail(false);
+    }
+  };
+
+  const handleConfirmMilestonePayment = async () => {
+    if (!detailOrder || !confirmMilestone || milestoneBusy) return;
+    setMilestoneBusy(true);
+    try {
+      const linkedDebts = (cashbook || []).filter(
+        (c) => c && c.type === 'debt' && (c.refOrderId === detailOrder.id || c.orderId === detailOrder.id)
+      );
+      const res = await recordContractMilestonePayment({
+        user,
+        wsId,
+        order: {
+          ...detailOrder,
+          contractMilestones: normalizeContractMilestones(
+            detailDraft.contractMilestones || detailOrder.contractMilestones || []
+          ),
+          progressStage: detailDraft.progressStage || detailOrder.progressStage || 'deposit',
+        },
+        milestoneId: confirmMilestone.id,
+        paymentMethod: milestonePayMethod,
+        accountLabel:
+          milestonePayMethod === 'vietqr' || milestonePayMethod === 'card'
+            ? 'Tài khoản VietQR chính'
+            : 'Tiền mặt tại két',
+        collectorName: user?.displayName || 'Thu ngân',
+        linkedDebtIds: linkedDebts.map((d) => d.id),
+        isDemoMode,
+      });
+      const orderPatch = {
+        contractMilestones: res.order.contractMilestones,
+        progressStage: res.order.progressStage,
+        paidAmount: res.order.paidAmount,
+        debtAmount: res.order.debtAmount,
+        status: res.order.status,
+      };
+      onLocalOrderPatch?.(detailOrder.id, orderPatch);
+      setDetailOrder((prev) => (prev ? { ...prev, ...orderPatch } : null));
+      setDetailDraft((d) => ({
+        ...d,
+        contractMilestones: res.order.contractMilestones,
+        progressStage: res.order.progressStage,
+      }));
+      if (res.txnEntry) {
+        onLocalCashbookAdd?.(res.txnEntry);
+      }
+      (res.debtUpdates || []).forEach((du) => {
+        const existingDebt = linkedDebts.find((d) => d.id === du.id);
+        const remAmt = Number(du.remainingAmount ?? du.amount ?? 0);
+        onLocalCashbookDelete?.(du.id);
+        if (remAmt > 0 && existingDebt) {
+          onLocalCashbookAdd?.({
+            ...existingDebt,
+            amount: remAmt,
+            paidAmount: du.paidAmount ?? existingDebt.paidAmount ?? 0,
+            status: 'partial',
+          });
+        }
+      });
+      setConfirmMilestone(null);
+      showToast(
+        `Đã thu đợt "${confirmMilestone.name}" (${formatVnd(confirmMilestone.amount)}) & ghi nhận Sổ Thu–Chi.`
+      );
+    } catch (err) {
+      showToast(`Không thể ghi nhận thu đợt: ${translateAppError(err)}`, 'err');
+    } finally {
+      setMilestoneBusy(false);
+    }
+  };
+
+  const handleRecordDeliveryBatch = async () => {
+    if (!detailOrder || batchDeliveryBusy) return;
+    const progress = computeOrderDeliveryProgress(detailOrder);
+    const items = progress.itemProgress
+      .map((ip) => {
+        const wanted = Math.max(0, Math.min(ip.remainingQty, Number(batchQtyMap[ip.key]) || 0));
+        return wanted > 0
+          ? {
+              productId: ip.productId,
+              name: ip.name,
+              variantName: ip.variantName || '',
+              qty: wanted,
+            }
+          : null;
+      })
+      .filter(Boolean);
+    if (items.length === 0) {
+      showToast('Vui lòng nhập số lượng giao > 0 cho ít nhất 1 sản phẩm còn lại.', 'err');
+      return;
+    }
+    setBatchDeliveryBusy(true);
+    try {
+      const res = await recordOrderDeliveryBatch({
+        user,
+        wsId,
+        order: detailOrder,
+        batch: {
+          date: batchDate.trim() || formatDateVN(getTodayKey()),
+          driverName: batchDriver.trim(),
+          note: batchNote.trim(),
+          items,
+        },
+        isDemoMode,
+      });
+      const patch = {
+        deliveryBatches: res.deliveryBatches,
+        shippingStatus: res.shippingStatus,
+      };
+      onLocalOrderPatch?.(detailOrder.id, patch);
+      const nextOrder = { ...detailOrder, ...patch };
+      setDetailOrder(nextOrder);
+      const nextProg = computeOrderDeliveryProgress(nextOrder);
+      const nextMap = {};
+      nextProg.itemProgress.forEach((ip) => {
+        nextMap[ip.key] = ip.remainingQty > 0 ? String(ip.remainingQty) : '0';
+      });
+      setBatchQtyMap(nextMap);
+      setBatchDriver('');
+      setBatchNote('');
+      setBatchFormOpen(false);
+      showToast(`Đã ghi nhận Đợt ${res.batch.batchNo} (${items.length} dòng sản phẩm).`);
+    } catch (err) {
+      showToast(`Không thể ghi nhận đợt giao: ${translateAppError(err)}`, 'err');
+    } finally {
+      setBatchDeliveryBusy(false);
     }
   };
 
@@ -1880,6 +2112,7 @@ export default function OrdersPage({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const nowMs = Date.now();
     const list = (orders || []).filter((o) => {
       const matchMethod = methodFilter === 'ALL' || o.paymentMethod === methodFilter;
       const matchChannel = channelFilter === 'ALL' || (o.channel || 'Tại quầy') === channelFilter;
@@ -1897,16 +2130,21 @@ export default function OrdersPage({
       const isPendingOrder =
         o.status !== 'refunded' &&
         (o.shippingStatus === 'new' || o.shippingStatus === 'shipping' || o.codStatus === 'pending');
+      const deadlineAlert = getOrderDeadlineAlert(o, nowMs);
+      const isDeadlineOrder = deadlineAlert.level === 'overdue' || deadlineAlert.level === 'due_soon';
       const matchSpecial =
         specialFilter === 'ALL' ||
         (specialFilter === 'debt' && isDebtOrder) ||
-        (specialFilter === 'pending' && isPendingOrder);
+        (specialFilter === 'pending' && isPendingOrder) ||
+        (specialFilter === 'deadline' && isDeadlineOrder);
       const orderTicketStatus = o.ticketStatus || ((o.returnDate || o.conditionNotes) ? 'received' : '');
       const matchTicket = !showTicketFlow || ticketFilter === 'ALL' || orderTicketStatus === ticketFilter;
       const matchQ =
         !q ||
         (o.id || '').toLowerCase().includes(q) ||
         (o.trackingCode || '').toLowerCase().includes(q) ||
+        (o.tripManifestId || '').toLowerCase().includes(q) ||
+        (o.vehiclePlate || '').toLowerCase().includes(q) ||
         (o.platformOrderId || '').toLowerCase().includes(q) ||
         (o.customerName || '').toLowerCase().includes(q) ||
         (o.customerPhone || '').toLowerCase().includes(q) ||
@@ -1977,6 +2215,7 @@ export default function OrdersPage({
               { value: 'ALL', label: 'Tất cả đơn' },
               { value: 'debt', label: 'Công nợ cần thu' },
               { value: 'pending', label: 'Đơn chờ xử lý' },
+              { value: 'deadline', label: 'Sắp đến hạn / Trễ hạn' },
             ]}
           />
 
@@ -2107,6 +2346,24 @@ export default function OrdersPage({
 
           <button
             type="button"
+            onClick={() => setWarrantyDrawerOpen(true)}
+            className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
+            <span>Tra cứu BH</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTripDrawerOpen(true)}
+            className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
+          >
+            <Truck className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
+            <span>Bảng kê chuyến xe</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => excelImportInputRef.current?.click()}
             className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
           >
@@ -2181,6 +2438,28 @@ export default function OrdersPage({
                     </span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    setWarrantyDrawerOpen(true);
+                  }}
+                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
+                  <span>Tra cứu bảo hành</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    setTripDrawerOpen(true);
+                  }}
+                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                >
+                  <Truck className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
+                  <span>Bảng kê chuyến xe</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -2276,16 +2555,32 @@ export default function OrdersPage({
             const itemsCount = Array.isArray(o.items) ? o.items.reduce((s, it) => s + (Number(it.qty) || 1), 0) : 0;
             const hasTicket = Boolean(o.ticketStatus || o.returnDate || o.returnTime || o.conditionNotes);
             const ticketMeta = hasTicket ? getTicketStatusMeta(o.ticketStatus || 'received') : null;
+            const deadlineAlert = getOrderDeadlineAlert(o);
             const returnSchedule = [o.returnTime, formatDateVN(o.returnDate)].filter(Boolean).join(' ');
+            const laundryKg = Number(o.laundryWeightKg) || 0;
             return (
               <MobileListRow
                 key={o.id}
                 onClick={() => openDetailDrawer(o)}
                 title={`${o.id} • ${customerLabel}`}
                 rightTop={formatVnd(o.total)}
-                subtitle={`${dateDisplay}${itemsCount ? ` • ${itemsCount} món` : ''}${o.channel ? ` • ${o.channel}` : ''}${returnSchedule ? ` • Hẹn trả: ${returnSchedule}` : ''}`}
+                subtitle={`${dateDisplay}${itemsCount ? ` • ${itemsCount} món` : ''}${laundryKg > 0 ? ` • ${laundryKg} kg` : ''}${o.vehiclePlate ? ` • Xe: ${o.vehiclePlate}` : ''}${o.tripManifestId ? ` • Chuyến ${o.tripManifestId}` : ''}${o.channel ? ` • ${o.channel}` : ''}${returnSchedule ? ` • Hẹn trả: ${returnSchedule}` : ''}`}
                 rightBottom={
-                  <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex items-center gap-2 flex-wrap justify-end">
+                    {(deadlineAlert.level === 'overdue' || deadlineAlert.level === 'due_soon') && (
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                          deadlineAlert.level === 'overdue' ? 'text-rose-600' : 'text-amber-700'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            deadlineAlert.level === 'overdue' ? 'bg-rose-500' : 'bg-amber-500'
+                          }`}
+                        />
+                        {deadlineAlert.label}
+                      </span>
+                    )}
                     {ticketMeta && (
                       <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${ticketMeta.textClass}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${ticketMeta.dotClass}`} />
@@ -2433,6 +2728,11 @@ export default function OrdersPage({
                     )}
                     <td className="px-3 py-2 text-xs font-mono font-medium text-slate-900 tabular-nums whitespace-nowrap">
                       <div>{o.id}</div>
+                      {o.tripManifestId && (
+                        <div className="text-[11px] font-mono font-semibold text-[var(--fdl-primary-text)] mt-0.5">
+                          {o.tripManifestId}
+                        </div>
+                      )}
                       {shipStatus === 'cancelled' && (
                         <div className="font-sans text-[11px] font-semibold text-rose-600 mt-0.5">Đã hủy</div>
                       )}
@@ -2444,6 +2744,11 @@ export default function OrdersPage({
                     <td className="px-3 py-2 text-xs whitespace-nowrap">
                       <div className="font-normal text-slate-900">{o.customerName || 'Khách lẻ'}</div>
                       {o.customerPhone && <div className="text-[11px] font-light text-slate-900 tabular-nums">{o.customerPhone}</div>}
+                      {o.vehiclePlate && (
+                        <div className="text-[11px] font-mono font-medium text-[var(--fdl-primary-text)]">
+                          Xe: {o.vehiclePlate}{Number(o.vehicleOdoKm) > 0 ? ` (${Number(o.vehicleOdoKm).toLocaleString('vi-VN')}km)` : ''}
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-xs font-normal text-slate-900 min-w-[210px] max-w-[300px]">
                       <div
@@ -2458,10 +2763,21 @@ export default function OrdersPage({
                         {(o.items || [])
                           .map((it) => {
                             const vLabel = it.variantName || [it.size, it.color].filter(Boolean).join(' / ');
-                            return `${it.name}${vLabel ? ` (${vLabel})` : ''} (x${it.qty})`;
+                            const kgTag = Number(it.laundryWeightKg) > 0 ? ` (${it.laundryWeightKg}kg)` : '';
+                            return `${it.name}${vLabel ? ` (${vLabel})` : ''} (x${it.qty})${kgTag}`;
                           })
                           .join(', ')}
                       </div>
+                      {Number(o.laundryWeightKg) > 0 && (
+                        <div className="text-[11px] font-medium text-[var(--fdl-primary-text)] mt-0.5 tabular-nums">
+                          Tổng cân giặt: {o.laundryWeightKg} kg
+                        </div>
+                      )}
+                      {o.utilityMeterReading && (
+                        <div className="text-[11px] font-light text-slate-900 mt-0.5 tabular-nums">
+                          Điện {o.utilityMeterReading.electricStart}-{o.utilityMeterReading.electricEnd} • Nước {o.utilityMeterReading.waterStart}-{o.utilityMeterReading.waterEnd}
+                        </div>
+                      )}
                     </td>
                     {(showChannel || showShipping) && (
                       <>
@@ -2538,16 +2854,33 @@ export default function OrdersPage({
                       </>
                     )}
                     {showTicketFlow && (
-                      <td className="px-3 py-2 text-xs leading-tight max-w-[200px]">
+                      <td className="px-3 py-2 text-xs leading-tight max-w-[220px]">
                         {o.ticketStatus || o.returnDate || o.returnTime || o.conditionNotes ? (() => {
                           const ticketMeta = getTicketStatusMeta(o.ticketStatus || 'received');
+                          const deadlineAlert = getOrderDeadlineAlert(o);
                           const returnSchedule = [o.returnTime, formatDateVN(o.returnDate)].filter(Boolean).join(' ');
                           return (
                             <div className="space-y-0.5">
-                              <span className={`inline-flex items-center gap-1.5 font-medium whitespace-nowrap ${ticketMeta.textClass}`}>
-                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ticketMeta.dotClass}`} />
-                                <span>{ticketMeta.label}</span>
-                              </span>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`inline-flex items-center gap-1.5 font-medium whitespace-nowrap ${ticketMeta.textClass}`}>
+                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ticketMeta.dotClass}`} />
+                                  <span>{ticketMeta.label}</span>
+                                </span>
+                                {(deadlineAlert.level === 'overdue' || deadlineAlert.level === 'due_soon') && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap ${
+                                      deadlineAlert.level === 'overdue' ? 'text-rose-600' : 'text-amber-700'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                        deadlineAlert.level === 'overdue' ? 'bg-rose-500' : 'bg-amber-500'
+                                      }`}
+                                    />
+                                    <span>{deadlineAlert.label}</span>
+                                  </span>
+                                )}
+                              </div>
                               {returnSchedule && (
                                 <div className="text-[11px] font-light text-slate-900 tabular-nums whitespace-nowrap">
                                   Hẹn trả: {returnSchedule}
@@ -3133,8 +3466,29 @@ export default function OrdersPage({
               </div>
             )}
 
-            {(showTicketFlow || Boolean(detailOrder.ticketStatus || detailOrder.returnDate || detailOrder.returnTime || detailOrder.conditionNotes)) && (
+            {(showTicketFlow || Boolean(detailOrder.ticketStatus || detailOrder.returnDate || detailOrder.returnTime || detailOrder.conditionNotes)) && (() => {
+              const detailDeadline = getOrderDeadlineAlert(detailOrder);
+              return (
               <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                {(detailDeadline.level === 'overdue' || detailDeadline.level === 'due_soon') && (
+                  <div
+                    className={`border-l-2 pl-3 py-1 text-xs font-semibold flex items-center gap-1.5 ${
+                      detailDeadline.level === 'overdue'
+                        ? 'border-rose-500 text-rose-600'
+                        : 'border-amber-500 text-amber-700'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        detailDeadline.level === 'overdue' ? 'bg-rose-500' : 'bg-amber-500'
+                      }`}
+                    />
+                    <span>
+                      {detailDeadline.label} trả đồ / bàn giao
+                      {detailOrder.returnDate ? ` (${[detailOrder.returnTime, formatDateVN(detailOrder.returnDate)].filter(Boolean).join(' ')})` : ''}
+                    </span>
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   <div className="text-xs font-semibold text-slate-700">Trạng thái phiếu nhận</div>
                   <div className="flex flex-wrap gap-1.5">
@@ -3210,6 +3564,63 @@ export default function OrdersPage({
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                   />
                 </div>
+                {detailOrder.customerPhone && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const zaloNum = formatZaloPhone(detailOrder.customerPhone);
+                        const msgText = `Chào ${detailOrder.customerName || 'Anh/Chị'}, đơn ${detailOrder.id} đã có lịch hẹn trả ${[detailOrder.returnTime, formatDateVN(detailOrder.returnDate)].filter(Boolean).join(' ')}. Tiệm xin thông báo để Anh/Chị sắp xếp nhận đồ nhé!`;
+                        navigator.clipboard?.writeText?.(msgText)?.catch?.(() => {});
+                        if (zaloNum) window.open(`https://zalo.me/${zaloNum}`, '_blank', 'noopener,noreferrer');
+                        showToast('Đã sao chép lời nhắc & mở Zalo khách.');
+                      }}
+                      className="h-7 px-2.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[11px] font-semibold text-[var(--fdl-primary-text)]"
+                    >
+                      Nhắn Zalo nhắc lấy đồ
+                    </button>
+                  </div>
+                )}
+              </div>
+              );
+            })()}
+
+            {detailOrder.utilityMeterReading && (
+              <div className="pt-3 border-t border-slate-100 space-y-1.5 text-xs">
+                <div className="font-semibold text-slate-700">
+                  Chốt chỉ số Điện – Nước {detailOrder.utilityMeterReading.monthKey ? `(${detailOrder.utilityMeterReading.monthKey})` : ''}
+                </div>
+                <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 space-y-0.5 tabular-nums text-[11px]">
+                  <div>
+                    Điện: {detailOrder.utilityMeterReading.electricStart ?? 0} - {detailOrder.utilityMeterReading.electricEnd ?? 0} ({detailOrder.utilityMeterReading.electricUsage ?? 0} kWh × {formatVnd(detailOrder.utilityMeterReading.electricRate)}) = <strong>{formatVnd(detailOrder.utilityMeterReading.electricAmount)}</strong>
+                  </div>
+                  <div>
+                    Nước: {detailOrder.utilityMeterReading.waterStart ?? 0} - {detailOrder.utilityMeterReading.waterEnd ?? 0} ({detailOrder.utilityMeterReading.waterUsage ?? 0} m³ × {formatVnd(detailOrder.utilityMeterReading.waterRate)}) = <strong>{formatVnd(detailOrder.utilityMeterReading.waterAmount)}</strong>
+                  </div>
+                  <div className="font-bold text-[var(--fdl-primary-text)]">
+                    Tổng Điện – Nước: {formatVnd(detailOrder.utilityMeterReading.totalAmount)}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {(detailOrder.vehiclePlate || detailOrder.tripManifestId) && (
+              <div className="pt-3 border-t border-slate-100 space-y-1 text-xs">
+                {detailOrder.vehiclePlate && (
+                  <div className="font-mono text-slate-900">
+                    <span className="font-sans font-semibold text-slate-700">Biển số xe:</span> {detailOrder.vehiclePlate}
+                    {detailOrder.vehicleModel ? ` (${detailOrder.vehicleModel})` : ''}
+                    {Number(detailOrder.vehicleOdoKm) > 0 ? ` • ODO: ${Number(detailOrder.vehicleOdoKm).toLocaleString('vi-VN')} km` : ''}
+                  </div>
+                )}
+                {detailOrder.tripManifestId && (
+                  <div className="font-mono text-[var(--fdl-primary-text)] font-semibold">
+                    <span className="font-sans text-slate-700">Bảng kê chuyến xe:</span> {detailOrder.tripManifestId}
+                    {detailOrder.tripDriverName ? ` • Tài xế: ${detailOrder.tripDriverName}` : ''}
+                    {detailOrder.tripVehiclePlate ? ` • Xe: ${detailOrder.tripVehiclePlate}` : ''}
+                    {detailOrder.tripRouteName ? ` • Tuyến: ${detailOrder.tripRouteName}` : ''}
+                  </div>
+                )}
               </div>
             )}
 
@@ -3353,33 +3764,75 @@ export default function OrdersPage({
             </div>
 
             <div className="pt-3 border-t border-slate-100">
-              <div className="text-xs font-semibold text-slate-700 mb-2">Danh sách sản phẩm</div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="text-xs font-semibold text-slate-700">Danh sách sản phẩm</div>
+                {(detailOrder.items || []).some(
+                  (it) => (Array.isArray(it?.selectedSerials) && it.selectedSerials.length > 0) || Number(it?.warrantyMonths) > 0
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() => setPrintOrderModal({ docType: 'warranty', order: detailOrder })}
+                    className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1"
+                  >
+                    <ShieldCheck className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                    <span>In phiếu BH</span>
+                  </button>
+                )}
+              </div>
               <div className="divide-y divide-slate-100 border-t border-slate-100">
                 {(detailOrder.items || []).map((it, idx) => {
                   const variantLabel = it.variantName || [it.size, it.color].filter(Boolean).join(' / ');
                   const lotAllocs = Array.isArray(it.lotAllocations) ? it.lotAllocations : [];
+                  const selSerials = Array.isArray(it.selectedSerials) ? it.selectedSerials : [];
                   return (
                     <div key={idx} className="py-2 flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-medium text-slate-900 truncate">
-                          {it.name}
-                          {variantLabel && (
-                            <span className="ml-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)]">
-                              ({variantLabel})
-                            </span>
+                      <div className="min-w-0 flex items-start gap-2.5">
+                        {it.sampleImageUrl && (
+                          <img src={it.sampleImageUrl} alt="" className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-900 truncate">
+                            {it.name}
+                            {variantLabel && (
+                              <span className="ml-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)]">
+                                ({variantLabel})
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] font-light text-slate-900">
+                            SL: {it.qty} × {formatVnd(it.price)}
+                            {Number(it.laundryWeightKg) > 0 ? ` • ${it.laundryWeightKg} kg` : ''}
+                            {it.goldPurity ? ` • Vàng ${it.goldPurity}` : ''}
+                            {Number(it.goldWeightChi) > 0 ? ` • ${it.goldWeightChi} chỉ` : ''}
+                            {Number(it.craftFee) > 0 ? ` • Công ${formatVnd(it.craftFee)}` : ''}
+                          </div>
+                          {selSerials.length > 0 && (
+                            <div className="text-[11px] font-mono text-[var(--fdl-primary-text)] mt-0.5">
+                              IMEI / Serial: {selSerials.join(', ')}
+                            </div>
+                          )}
+                          {(Number(it.warrantyMonths) > 0 || it.warrantyExpiresAt) && (
+                            <div className="text-[11px] font-light text-slate-700 mt-0.5">
+                              Bảo hành {Number(it.warrantyMonths) || 0} tháng
+                              {it.warrantyExpiresAt ? ` • Hết hạn ${formatExpiryDmy(it.warrantyExpiresAt) || it.warrantyExpiresAt}` : ''}
+                            </div>
+                          )}
+                          {it.giftCardNote && (
+                            <div className="text-[11px] italic text-slate-700 mt-0.5">
+                              Thiệp: {it.giftCardNote}
+                            </div>
+                          )}
+                          {lotAllocs.length > 0 && (
+                            <div className="text-[11px] font-mono font-light text-slate-700 mt-0.5 space-y-0.5">
+                              {lotAllocs.map((a, aIdx) => (
+                                <div key={aIdx}>
+                                  Lô: {a.lotCode || a.lotId}
+                                  {a.expiryDate ? ` • HSD: ${formatExpiryDmy(a.expiryDate) || a.expiryDate}` : ''} × {a.qty}
+                                </div>
+                              ))}
+                            </div>
                           )}
                         </div>
-                        <div className="text-[11px] font-light text-slate-900">SL: {it.qty} × {formatVnd(it.price)}</div>
-                        {lotAllocs.length > 0 && (
-                          <div className="text-[11px] font-mono font-light text-slate-700 mt-0.5 space-y-0.5">
-                            {lotAllocs.map((a, aIdx) => (
-                              <div key={aIdx}>
-                                Lô: {a.lotCode || a.lotId}
-                                {a.expiryDate ? ` • HSD: ${formatExpiryDmy(a.expiryDate) || a.expiryDate}` : ''} × {a.qty}
-                              </div>
-                            ))}
-                          </div>
-                        )}
                       </div>
                       <div className="font-bold text-slate-900 tabular-nums shrink-0">{formatVnd((Number(it.price) || 0) * (Number(it.qty) || 0))}</div>
                     </div>
@@ -3387,6 +3840,339 @@ export default function OrdersPage({
                 })}
               </div>
             </div>
+
+            {/* VI.5 Ảnh mẫu thành phẩm & Thiệp chúc */}
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-slate-700">Ảnh mẫu thành phẩm &amp; Thiệp chúc</div>
+                {(detailOrder.giftCardNote || detailOrder.sampleImageUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => setPrintOrderModal({ docType: resolveOrderDocType(detailOrder), order: detailOrder })}
+                    className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1"
+                  >
+                    <Printer className="w-3 h-3 text-slate-500" />
+                    <span>In phiếu kèm thiệp</span>
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2.5">
+                {detailDraft.sampleImageUrl && (
+                  <img
+                    src={detailDraft.sampleImageUrl}
+                    alt=""
+                    className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0"
+                  />
+                )}
+                <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <Camera className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{detailDraft.sampleImageUrl ? 'Đổi ảnh mẫu' : 'Tải ảnh mẫu thành phẩm'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const inputEl = e.target;
+                      const f = inputEl.files?.[0];
+                      inputEl.value = '';
+                      if (!f) return;
+                      try {
+                        const dataUrl = await compressSampleImageToDataUrl(f, MAX_SAMPLE_IMAGE_CHARS);
+                        setDetailDraft((d) => ({ ...d, sampleImageUrl: dataUrl }));
+                      } catch (err) {
+                        showToast(translateAppError(err, 'Không thể tải ảnh mẫu.'), 'err');
+                      }
+                    }}
+                  />
+                </label>
+                {detailDraft.sampleImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setDetailDraft((d) => ({ ...d, sampleImageUrl: '' }))}
+                    className="text-xs font-medium text-rose-600 hover:underline"
+                  >
+                    Xóa ảnh
+                  </button>
+                )}
+              </div>
+              <textarea
+                rows={2}
+                maxLength={1000}
+                value={detailDraft.giftCardNote || ''}
+                onChange={(e) => setDetailDraft((d) => ({ ...d, giftCardNote: e.target.value.slice(0, 1000) }))}
+                placeholder="Lời chúc trên thiệp / yêu cầu hoàn thiện mẫu..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
+              />
+            </div>
+
+            {/* VI.3 Quản lý Hợp đồng & Tiến độ */}
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-xs font-semibold text-slate-700">Hợp đồng &amp; Tiến độ thanh toán</div>
+                {(!Array.isArray(detailDraft.contractMilestones) || detailDraft.contractMilestones.length === 0) ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDetailDraft((d) => ({
+                        ...d,
+                        progressStage: d.progressStage || 'deposit',
+                        contractMilestones: buildDefaultContractMilestones(detailOrder.total, detailOrder.paidAmount),
+                      }))
+                    }
+                    className="h-7 px-2.5 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold"
+                  >
+                    + Tạo tiến độ 3 đợt chuẩn
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <div className="w-36">
+                      <SaasSelect
+                        value={detailDraft.progressStage || 'deposit'}
+                        options={CONTRACT_PROGRESS_STAGES}
+                        onChange={async (v) => {
+                          setDetailDraft((d) => ({ ...d, progressStage: v }));
+                          await updateOrderContractProgress({
+                            wsId,
+                            orderId: detailOrder.id,
+                            progressStage: v,
+                            contractMilestones: detailDraft.contractMilestones || [],
+                            isDemoMode,
+                          }).catch(() => {});
+                          onLocalOrderPatch?.(detailOrder.id, { progressStage: v });
+                          setDetailOrder((prev) => (prev ? { ...prev, progressStage: v } : null));
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {Array.isArray(detailDraft.contractMilestones) && detailDraft.contractMilestones.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-700">
+                    <span>Đã thu: <strong className="text-slate-900 tabular-nums">{formatVnd(detailOrder.paidAmount || 0)}</strong> / {formatVnd(detailOrder.total || 0)}</span>
+                    <div className="w-40">
+                      <SaasSelect
+                        value={milestonePayMethod}
+                        onChange={setMilestonePayMethod}
+                        options={[
+                          { value: 'cash', label: 'Thu tiền mặt' },
+                          { value: 'vietqr', label: 'Thu chuyển khoản' },
+                          { value: 'card', label: 'Thu thẻ' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                  <div className="divide-y divide-slate-100 border-t border-slate-100">
+                    {detailDraft.contractMilestones.map((ms, idx) => {
+                      const isPaid = ms.status === 'paid';
+                      return (
+                        <div key={ms.id || idx} className="py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            {isPaid ? (
+                              <>
+                                <div className="font-semibold text-slate-900">{ms.name}</div>
+                                <div className="text-[11px] text-slate-600 tabular-nums">
+                                  Đã thu {formatVnd(ms.paidAmount || ms.amount)} {ms.paidAt ? `• ${ms.paidAt}` : ''} {ms.txnId ? `• ${ms.txnId}` : ''}
+                                </div>
+                              </>
+                            ) : (
+                              <div className="grid grid-cols-12 gap-1.5 items-center">
+                                <input
+                                  type="text"
+                                  value={ms.name || ''}
+                                  onChange={(e) =>
+                                    setDetailDraft((d) => ({
+                                      ...d,
+                                      contractMilestones: d.contractMilestones.map((m, i) =>
+                                        i === idx ? { ...m, name: e.target.value } : m
+                                      ),
+                                    }))
+                                  }
+                                  className="col-span-5 h-7 px-2 rounded border border-slate-200 text-xs"
+                                />
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={ms.amount ?? 0}
+                                  onChange={(e) =>
+                                    setDetailDraft((d) => ({
+                                      ...d,
+                                      contractMilestones: d.contractMilestones.map((m, i) =>
+                                        i === idx ? { ...m, amount: Math.max(0, Number(e.target.value) || 0) } : m
+                                      ),
+                                    }))
+                                  }
+                                  className="col-span-4 h-7 px-2 rounded border border-slate-200 text-xs text-right tabular-nums"
+                                />
+                                <input
+                                  type="text"
+                                  value={ms.dueDate || ''}
+                                  onChange={(e) =>
+                                    setDetailDraft((d) => ({
+                                      ...d,
+                                      contractMilestones: d.contractMilestones.map((m, i) =>
+                                        i === idx ? { ...m, dueDate: e.target.value } : m
+                                      ),
+                                    }))
+                                  }
+                                  placeholder="Hạn thu"
+                                  className="col-span-3 h-7 px-2 rounded border border-slate-200 text-xs"
+                                />
+                              </div>
+                            )}
+                          </div>
+                          {!isPaid && (
+                            <button
+                              type="button"
+                              disabled={milestoneBusy || Number(ms.amount) <= 0}
+                              onClick={() => setConfirmMilestone(ms)}
+                              className="h-7 px-2.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-45 text-white text-[11px] font-semibold shrink-0"
+                            >
+                              Thu đợt này
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* VI.7 Giao hàng nhiều đợt & Bảng kê */}
+            {(() => {
+              const delProg = computeOrderDeliveryProgress(detailOrder);
+              return (
+                <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <div className="text-xs font-semibold text-slate-700">Giao hàng nhiều đợt &amp; Bảng kê</div>
+                      <div className="text-[11px] text-slate-600 tabular-nums">
+                        Đã giao {delProg.totalDelivered}/{delProg.totalOrdered} SP • Còn lại {delProg.totalRemaining} SP
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {delProg.totalRemaining > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => exportDeliveryBatchManifest(detailOrder, 'remaining', { shopBrand })}
+                            className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1"
+                          >
+                            <FileSpreadsheet className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                            <span>Bảng kê phần còn lại</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBatchFormOpen((v) => !v)}
+                            className="h-7 px-2.5 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold"
+                          >
+                            + Tạo đợt giao
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {batchFormOpen && delProg.totalRemaining > 0 && (
+                    <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={batchDate}
+                          onChange={(e) => setBatchDate(e.target.value)}
+                          placeholder="Ngày giao (dd/mm/yyyy)"
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={batchDriver}
+                          onChange={(e) => setBatchDriver(e.target.value)}
+                          placeholder="Tài xế / Chành xe"
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={batchNote}
+                          onChange={(e) => setBatchNote(e.target.value)}
+                          placeholder="Ghi chú đợt giao"
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs"
+                        />
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {delProg.itemProgress
+                          .filter((ip) => ip.remainingQty > 0)
+                          .map((ip) => (
+                            <div key={ip.key} className="py-1.5 flex items-center justify-between gap-2 text-xs">
+                              <div className="min-w-0">
+                                <span className="font-medium text-slate-900">{ip.name}</span>
+                                <span className="ml-2 text-[11px] text-slate-500 tabular-nums">
+                                  (Còn {ip.remainingQty}/{ip.orderedQty})
+                                </span>
+                              </div>
+                              <input
+                                type="number"
+                                min="0"
+                                max={ip.remainingQty}
+                                step="any"
+                                value={batchQtyMap[ip.key] ?? '0'}
+                                onChange={(e) =>
+                                  setBatchQtyMap((m) => ({ ...m, [ip.key]: e.target.value }))
+                                }
+                                className="w-20 h-7 px-2 rounded border border-slate-200 text-right text-xs tabular-nums"
+                              />
+                            </div>
+                          ))}
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setBatchFormOpen(false)}
+                          className="h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                        >
+                          Đóng
+                        </button>
+                        <button
+                          type="button"
+                          disabled={batchDeliveryBusy}
+                          onClick={handleRecordDeliveryBatch}
+                          className="h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold"
+                        >
+                          {batchDeliveryBusy ? 'Đang lưu...' : 'Xác nhận đợt giao'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {delProg.batches.length > 0 && (
+                    <div className="divide-y divide-slate-100 border-t border-slate-100">
+                      {delProg.batches.map((b) => (
+                        <div key={b.id || b.batchNo} className="py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900">
+                              Đợt {b.batchNo} • {b.date || ''}
+                              {b.driverName ? ` • ${b.driverName}` : ''}
+                            </div>
+                            <div className="text-[11px] text-slate-600 truncate">
+                              {(b.items || []).map((it) => `${it.name} × ${it.qty}`).join(', ')}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => exportDeliveryBatchManifest(detailOrder, b, { shopBrand })}
+                            className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0"
+                          >
+                            <FileSpreadsheet className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                            <span>Xuất Excel</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </>
         )}
       </SideDrawer>
@@ -4437,6 +5223,408 @@ export default function OrdersPage({
           if (confirmCodOrder) handleConfirmCod(confirmCodOrder);
         }}
       />
+
+      <ConfirmDialog
+        open={Boolean(confirmMilestone)}
+        tone="primary"
+        title="Xác nhận thu tiền theo đợt hợp đồng?"
+        description={
+          confirmMilestone && detailOrder
+            ? `Ghi nhận đã thu "${confirmMilestone.name}" (${formatVnd(confirmMilestone.amount)}) cho hợp đồng/đơn ${detailOrder.id} vào Sổ Thu–Chi và tự động trừ công nợ liên kết?`
+            : ''
+        }
+        confirmLabel={milestoneBusy ? 'Đang xử lý...' : 'Xác nhận thu tiền'}
+        onClose={() => {
+          if (!milestoneBusy) setConfirmMilestone(null);
+        }}
+        onConfirm={handleConfirmMilestonePayment}
+      />
+
+      {/* VI.2 SideDrawer Tra cứu Bảo hành theo SĐT / IMEI */}
+      <SideDrawer
+        open={warrantyDrawerOpen}
+        onClose={() => setWarrantyDrawerOpen(false)}
+        title="Tra cứu IMEI / Serial & Bảo hành"
+        subtitle="Tìm nhanh theo SĐT khách hàng, mã IMEI / Serial, tên SP hoặc mã đơn"
+        widthClass="max-w-xl"
+        footer={
+          <button
+            type="button"
+            onClick={() => setWarrantyDrawerOpen(false)}
+            className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+          >
+            Đóng
+          </button>
+        }
+      >
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={warrantyQuery}
+            onChange={(e) => setWarrantyQuery(e.target.value)}
+            placeholder="Nhập SĐT khách, IMEI / Serial, hoặc mã đơn..."
+            className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)]"
+          />
+        </div>
+        {(() => {
+          const hits = lookupWarrantyRecords({
+            products,
+            orders,
+            query: warrantyQuery,
+            todayIso: todayKey,
+          });
+          if (hits.length === 0) {
+            return (
+              <div className="py-10 text-center text-xs font-light text-slate-600">
+                Không tìm thấy bản ghi IMEI / Serial hoặc bảo hành phù hợp.
+              </div>
+            );
+          }
+          return (
+            <div className="divide-y divide-slate-100 border-t border-slate-100">
+              {hits.slice(0, 50).map((rec, idx) => {
+                const matchedOrder = (orders || []).find((o) => o && o.id === rec.orderId);
+                return (
+                  <div key={`${rec.productId}-${rec.code}-${idx}`} className="py-2.5 flex items-start justify-between gap-2 text-xs">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-semibold text-slate-900">
+                        <span className="font-mono text-[var(--fdl-primary-text)]">{rec.code || 'Theo đơn'}</span>
+                        <span className="mx-1.5 text-slate-300">•</span>
+                        <span>{rec.productName}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-600">
+                        {rec.customerName || 'Khách lẻ'}{rec.customerPhone ? ` • ${rec.customerPhone}` : ''}
+                        {rec.orderId ? ` • Đơn ${rec.orderId}` : ''}
+                      </div>
+                      <div className="text-[11px] tabular-nums">
+                        {rec.warrantyMonths > 0 ? (
+                          <span className={rec.isActiveWarranty ? 'text-[var(--fdl-primary-text)] font-medium' : 'text-rose-600 font-medium'}>
+                            BH {rec.warrantyMonths} tháng{rec.warrantyExpiresAt ? ` (đến ${formatExpiryDmy(rec.warrantyExpiresAt) || rec.warrantyExpiresAt})` : ''}
+                            {rec.warrantyExpiresAt ? (rec.isActiveWarranty ? ' • Còn hạn' : ' • Hết hạn') : ''}
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">
+                            {rec.status === 'in_stock' ? 'Sẵn bán trong kho' : rec.status === 'rented' ? 'Đang cho thuê' : 'Không ghi thời hạn BH'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {matchedOrder && (
+                      <button
+                        type="button"
+                        onClick={() => setPrintOrderModal({ docType: 'warranty', order: matchedOrder })}
+                        className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0"
+                      >
+                        <Printer className="w-3 h-3 text-slate-500" />
+                        <span>In phiếu BH</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+      </SideDrawer>
+
+      {/* VII.4 SideDrawer & ConfirmDialog Bảng kê chuyến xe (TRP-XXXXXX) */}
+      {(() => {
+        const fuelNum = Math.max(0, Number(String(tripFuelExpense || '').replace(/[^\d]/g, '')) || 0);
+        const tollNum = Math.max(0, Number(String(tripTollExpense || '').replace(/[^\d]/g, '')) || 0);
+        const otherNum = Math.max(0, Number(String(tripOtherExpense || '').replace(/[^\d]/g, '')) || 0);
+        const totalTripExpense = fuelNum + tollNum + otherNum;
+        const candidateOrders = (orders || []).filter(
+          (o) => o && o.shippingStatus !== 'cancelled' && o.status !== 'cancelled' && o.active !== false
+        );
+        const existingTripsMap = new Map();
+        (orders || []).forEach((o) => {
+          if (!o?.tripManifestId) return;
+          const cur = existingTripsMap.get(o.tripManifestId) || {
+            id: o.tripManifestId,
+            driverName: o.tripDriverName || '',
+            vehiclePlate: o.tripVehiclePlate || '',
+            routeName: o.tripRouteName || '',
+            orders: [],
+            totalAmount: 0,
+          };
+          cur.orders.push(o);
+          cur.totalAmount += Number(o.total) || 0;
+          existingTripsMap.set(o.tripManifestId, cur);
+        });
+        const existingTrips = Array.from(existingTripsMap.values());
+
+        const executeCreateTripManifest = async () => {
+          if (tripSelectedOrderIds.length === 0 || tripBusy) return;
+          setTripBusy(true);
+          try {
+            const res = await createTripManifestTransaction({
+              user,
+              wsId,
+              driverName: tripDriverName,
+              vehiclePlate: tripVehiclePlate,
+              routeName: tripRouteName,
+              dateStr: tripDateStr,
+              orderIds: tripSelectedOrderIds,
+              tripExpenses: { fuel: fuelNum, toll: tollNum, other: otherNum },
+              note: tripNote,
+              branchId,
+              isDemoMode,
+            });
+            res.orderIds.forEach((oid) => {
+              onLocalOrderPatch?.(oid, res.orderPatch);
+            });
+            if (res.txnEntry) {
+              onLocalCashbookAdd?.(res.txnEntry);
+            }
+            setConfirmTripSubmit(false);
+            setTripSelectedOrderIds([]);
+            setTripFuelExpense('');
+            setTripTollExpense('');
+            setTripOtherExpense('');
+            setTripNote('');
+            setTripDrawerOpen(false);
+            showToast(
+              `Đã lập bảng kê chuyến ${res.tripManifestId} (${res.orderIds.length} vận đơn${res.totalExpenses > 0 ? `, chi phí ${formatVnd(res.totalExpenses)}` : ''}).`
+            );
+          } catch (err) {
+            showToast(translateAppError(err, 'Không thể lập bảng kê chuyến xe.'), 'err');
+          } finally {
+            setTripBusy(false);
+          }
+        };
+
+        return (
+          <>
+            <SideDrawer
+              open={tripDrawerOpen}
+              onClose={() => !tripBusy && setTripDrawerOpen(false)}
+              title="Bảng kê chuyến xe (TRP-)"
+              subtitle="Gom nhiều vận đơn vào 1 chuyến xe và hạch toán chi phí dầu / cầu đường vào Sổ quỹ"
+              widthClass="max-w-2xl"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (tripSelectedOrderIds.length === 0) {
+                  showToast('Vui lòng chọn ít nhất 1 vận đơn để gom chuyến.', 'err');
+                  return;
+                }
+                if (totalTripExpense > 0) {
+                  setConfirmTripSubmit(true);
+                } else {
+                  executeCreateTripManifest();
+                }
+              }}
+              footer={
+                <div className="w-full flex items-center justify-between gap-2">
+                  <span className="text-xs text-slate-700 tabular-nums">
+                    Đã chọn <strong>{tripSelectedOrderIds.length}</strong> vận đơn • Chi phí: <strong>{formatVnd(totalTripExpense)}</strong>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={tripBusy}
+                      onClick={() => setTripDrawerOpen(false)}
+                      className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      Đóng
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={tripBusy || tripSelectedOrderIds.length === 0}
+                      className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold"
+                    >
+                      {tripBusy ? 'Đang lưu...' : 'Lập bảng kê chuyến xe'}
+                    </button>
+                  </div>
+                </div>
+              }
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tài xế phụ trách</label>
+                  <input
+                    type="text"
+                    value={tripDriverName}
+                    onChange={(e) => setTripDriverName(e.target.value)}
+                    placeholder="VD: Anh Hùng"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Biển số xe</label>
+                  <input
+                    type="text"
+                    value={tripVehiclePlate}
+                    onChange={(e) => setTripVehiclePlate(e.target.value.toUpperCase())}
+                    placeholder="VD: 51C-889.12"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tuyến đường</label>
+                  <input
+                    type="text"
+                    value={tripRouteName}
+                    onChange={(e) => setTripRouteName(e.target.value)}
+                    placeholder="VD: TP.HCM - Bình Dương"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày chạy</label>
+                  <input
+                    type="text"
+                    value={tripDateStr}
+                    onChange={(e) => setTripDateStr(e.target.value)}
+                    placeholder="dd/mm/yyyy"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tiền dầu (đ)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={tripFuelExpense}
+                    onChange={(e) => setTripFuelExpense(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="0"
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Cầu đường / Bến (đ)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={tripTollExpense}
+                    onChange={(e) => setTripTollExpense(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="0"
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Chi phí khác (đ)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={tripOtherExpense}
+                    onChange={(e) => setTripOtherExpense(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="0"
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ghi chú chuyến xe</label>
+                <input
+                  type="text"
+                  value={tripNote}
+                  onChange={(e) => setTripNote(e.target.value)}
+                  placeholder="Ghi chú giao nhận hoặc phụ phí..."
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-900">
+                  <span>Chọn vận đơn đưa vào chuyến ({candidateOrders.length} đơn)</span>
+                  {tripSelectedOrderIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTripSelectedOrderIds([])}
+                      className="text-[11px] font-medium text-rose-600 hover:underline"
+                    >
+                      Bỏ chọn tất cả
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 border-t border-slate-100">
+                  {candidateOrders.slice(0, 40).map((o) => {
+                    const checked = tripSelectedOrderIds.includes(o.id);
+                    return (
+                      <label
+                        key={o.id}
+                        className="py-2 flex items-center justify-between gap-2 text-xs cursor-pointer hover:bg-slate-50 px-1"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setTripSelectedOrderIds((prev) =>
+                                e.target.checked ? [...prev, o.id] : prev.filter((x) => x !== o.id)
+                              )
+                            }
+                            className="w-3.5 h-3.5 accent-[var(--fdl-primary)] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-mono font-semibold text-slate-900">
+                              {o.id}
+                              {o.tripManifestId && (
+                                <span className="ml-2 text-[11px] text-[var(--fdl-primary-text)]">
+                                  ({o.tripManifestId})
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] font-light text-slate-700 truncate">
+                              {o.customerName || 'Khách lẻ'} • {o.shippingAddress || o.channel || o.dateStr || '-'}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="font-semibold text-slate-900 tabular-nums shrink-0">
+                          {formatVnd(o.total)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {existingTrips.length > 0 && (
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="text-xs font-semibold text-slate-900">
+                    Các bảng kê chuyến xe đã lập ({existingTrips.length})
+                  </div>
+                  <div className="divide-y divide-slate-100 border-t border-slate-100">
+                    {existingTrips.map((trp) => (
+                      <div key={trp.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-mono font-bold text-[var(--fdl-primary-text)]">
+                            {trp.id}
+                            {trp.vehiclePlate ? <span className="ml-2 text-slate-900">{trp.vehiclePlate}</span> : null}
+                          </div>
+                          <div className="text-[11px] font-light text-slate-900 truncate">
+                            {trp.orders.length} vận đơn
+                            {trp.driverName ? ` • Tài xế: ${trp.driverName}` : ''}
+                            {trp.routeName ? ` • ${trp.routeName}` : ''}
+                          </div>
+                        </div>
+                        <span className="font-semibold text-slate-900 tabular-nums shrink-0">
+                          {formatVnd(trp.totalAmount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </SideDrawer>
+
+            <ConfirmDialog
+              open={confirmTripSubmit}
+              tone="primary"
+              title="Xác nhận lập bảng kê & hạch toán chi phí chuyến xe?"
+              description={`Gom ${tripSelectedOrderIds.length} vận đơn vào bảng kê chuyến xe và ghi phiếu chi ${formatVnd(totalTripExpense)} (Dầu ${formatVnd(fuelNum)} + Cầu đường ${formatVnd(tollNum)} + Khác ${formatVnd(otherNum)}) vào Sổ Thu–Chi?`}
+              confirmLabel={tripBusy ? 'Đang lưu...' : 'Xác nhận hạch toán'}
+              onClose={() => !tripBusy && setConfirmTripSubmit(false)}
+              onConfirm={executeCreateTripManifest}
+            />
+          </>
+        );
+      })()}
 
       {printOrderModal?.order && (
         <ReceiptModal

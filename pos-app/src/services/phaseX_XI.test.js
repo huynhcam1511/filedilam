@@ -568,14 +568,14 @@ function createIndexTrialDomHarness({ urlSearch = '', firebaseUser = null } = {}
     return elements.get(id);
   };
 
-  const indCards = ['retail_fnb', 'fashion', 'grocery', 'ecom'].map((ind) => {
-    const c = makeEl(`indCard_${ind}`, 'button');
-    c.setAttribute('data-industry', ind);
-    return c;
-  });
-  const btypeCards = ['commerce', 'production', 'service'].map((bt) => {
-    const c = makeEl(`btypeCard_${bt}`, 'button');
-    c.setAttribute('data-btype', bt);
+  const channelCards = [
+    'Tại quầy',
+    'Bán Online / Livestream / Sàn TMĐT',
+    'Khách sỉ / Đại lý',
+  ].map((ch, idx) => {
+    const c = makeEl(`channelCard_${idx}`, 'button');
+    c.setAttribute('data-channel', ch);
+    if (idx === 0) c.classList.add('is-checked');
     return c;
   });
   const stepSegs = [1, 2, 3, 4].map((s) => {
@@ -596,8 +596,7 @@ function createIndexTrialDomHarness({ urlSearch = '', firebaseUser = null } = {}
     createElement: (tag) => makeEl(`created_${tag}_${elements.size}`, tag),
     querySelector: () => null,
     querySelectorAll: (sel) => {
-      if (sel === '#fdlTrialModal .fdl-trial-ind-card') return indCards;
-      if (sel === '#fdlTrialModal .fdl-btype-card') return btypeCards;
+      if (sel === '#fdlTrialChannelList .fdl-channel-card') return channelCards;
       if (sel === '#fdlTrialModal .fdl-trial-step-seg') return stepSegs;
       return [];
     },
@@ -614,8 +613,14 @@ function createIndexTrialDomHarness({ urlSearch = '', firebaseUser = null } = {}
     documentElement: makeEl('html', 'html'),
   };
 
+  const catalogCode = fs.readFileSync(path.join(REPO_ROOT, 'shared-catalog.js'), 'utf8');
+  const catalogCtx = { window: {} };
+  vm.runInNewContext(catalogCode, catalogCtx, { filename: 'shared-catalog.js' });
+  const sharedCatalog = JSON.parse(JSON.stringify(catalogCtx.window.FILEDILAM_SHARED_CATALOG));
+
   const replaceCalls = [];
   const windowStub = {
+    FILEDILAM_SHARED_CATALOG: sharedCatalog,
     location: { search: urlSearch, hash: '', pathname: '/', assign: () => {}, replace: () => {} },
     history: {
       replaceState: (_state, _title, nextUrl) => {
@@ -701,7 +706,7 @@ function createIndexTrialDomHarness({ urlSearch = '', firebaseUser = null } = {}
     localStorage: localStorageStub,
     replaceCalls,
     getEl,
-    indCards,
+    channelCards,
   };
 }
 
@@ -930,21 +935,21 @@ describe('R1 & R2 Black-Box Acceptance Suite — Dùng thử miễn phí & Guest
       );
     }
 
-    // 3. Clicking a Step-2 industry card overrides previous custom label; guest finishAndMount keeps ?industry=
+    // 3. Selecting a ready industry via Step-2 2-level picker overrides previous custom label; guest finishAndMount keeps ?industry=
     const hGuest = createIndexTrialDomHarness({ urlSearch: '' });
-    hGuest.window.__FDL_OPEN_TRIAL__('custom_shop', 'Ngành Tự Nhập');
+    hGuest.window.__FDL_OPEN_TRIAL__('custom', 'Ngành Tự Nhập');
     hGuest.getEl('fdlTrialTermsChk').checked = true;
     hGuest.getEl('fdlTrialGuestBtn').click();
-    const fashionCard = hGuest.indCards.find((c) => c.getAttribute('data-industry') === 'fashion');
-    assert.ok(fashionCard);
-    fashionCard.click();
-    hGuest.getEl('fdlTrialShopInput').value = 'Shop Thời Trang';
+    const l1Sel = hGuest.getEl('fdlTrialL1Select');
+    l1Sel.value = 'retail_general';
+    l1Sel.dispatchEvent({ type: 'change', target: l1Sel });
+    hGuest.getEl('fdlTrialShopInput').value = 'Shop Hàng Trend';
     hGuest.getEl('fdlStep3FinishBtn').click();
     await flushPromises();
-    assert.match(hGuest.getEl('fdlSummaryIndustry').textContent, /Thời trang/);
+    assert.match(hGuest.getEl('fdlSummaryIndustry').textContent, /Shop bán lẻ tổng hợp/);
     assert.equal(hGuest.getEl('fdlSummaryIndustry').textContent.includes('Ngành Tự Nhập'), false);
     hGuest.getEl('fdlFinishPosBtn').click();
-    assert.equal(hGuest.replaceCalls[hGuest.replaceCalls.length - 1], '/?industry=fashion&mode=pos');
+    assert.equal(hGuest.replaceCalls[hGuest.replaceCalls.length - 1], '/?industry=retail_general&mode=pos');
 
     // 4. __FDL_BACK_TO_HOME__() closes #fdlTrialModal and clears guest trial persistence
     hGuest.localStorage.setItem('fdl_launch_ctx', '{"industry":"fashion"}');

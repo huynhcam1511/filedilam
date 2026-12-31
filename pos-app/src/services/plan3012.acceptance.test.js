@@ -455,7 +455,7 @@ describe('PLAN 3012 Black-Box Acceptance Suite (II.5, III.5–VII.3)', () => {
     }
   });
 
-  it('VI.1, VI.2 & VI.3 — TopNavBar removes Hướng dẫn sử dụng, ChatCenterPage separates 2-tier support vs TCK- tickets, /admin upgrades #waTicketDrawer', async () => {
+  it('VI.1, VI.2 & VI.3 — TopNavBar removes Hướng dẫn sử dụng, ChatCenterPage separates support vs tickets without (TCK-)/2 tầng, /admin upgrades #waTicketDrawer', async () => {
     // VI.2: TopNavBar Support dropdown
     {
       const { mod, cleanup } = await loadComponentModule('components/TopNavBar.jsx', { forceSupportOpen: true });
@@ -470,7 +470,8 @@ describe('PLAN 3012 Black-Box Acceptance Suite (II.5, III.5–VII.3)', () => {
         );
         assert.match(html, /Hỏi nhanh Trợ lý/);
         assert.match(html, /Zalo 0938 134 576/);
-        assert.match(html, /Báo lỗi &amp; Góp ý \(TCK-\)/);
+        assert.match(html, /Báo lỗi &amp; Góp ý/);
+        assert.doesNotMatch(html, /\(TCK-\)/);
         assert.doesNotMatch(html, /Hướng dẫn sử dụng/);
       } finally {
         cleanup();
@@ -489,8 +490,9 @@ describe('PLAN 3012 Black-Box Acceptance Suite (II.5, III.5–VII.3)', () => {
             initialChannel: 'support',
           })
         );
-        assert.match(html, /Hỗ trợ nhanh \(2 tầng\)/);
-        assert.match(html, /Báo lỗi &amp; Góp ý \(TCK-\)/);
+        assert.match(html, /Hỗ trợ nhanh/);
+        assert.match(html, /Báo lỗi &amp; Góp ý/);
+        assert.doesNotMatch(html, /2 tầng|Tầng 1:|Tầng 2:|\(TCK-\)/);
         assert.match(html, /Ghi chú &amp; Bàn giao nội bộ/);
         assert.match(html, /Lỗi không lưu \/ treo tải/);
         assert.match(html, /Lệch số \/ lệch kho/);

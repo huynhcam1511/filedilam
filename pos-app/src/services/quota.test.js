@@ -1388,23 +1388,23 @@ describe('M1b Foundation: Hybrid Industry + BusinessTypes Engine, Catalogs & Zer
 
   it('infers default businessTypes per industry and respects workspace overrides', () => {
     assert.ok(BUSINESS_TYPES.commerce && BUSINESS_TYPES.production && BUSINESS_TYPES.service);
-    assert.deepEqual(getDefaultBusinessTypesForIndustry('retail_fnb'), ['commerce', 'production']);
-    assert.deepEqual(getDefaultBusinessTypesForIndustry('cafe'), ['commerce', 'production']);
-    assert.deepEqual(getDefaultBusinessTypesForIndustry('grocery'), ['commerce']);
-    assert.deepEqual(getDefaultBusinessTypesForIndustry('fashion'), ['commerce']);
-    assert.deepEqual(getDefaultBusinessTypesForIndustry('spa_salon'), ['service', 'commerce']);
-    assert.deepEqual(getDefaultBusinessTypesForIndustry('wedding_rental'), ['service', 'commerce']);
-    assert.deepEqual(getDefaultBusinessTypesForIndustry('construction'), ['commerce', 'production']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('retail_fnb'), ['commerce', 'production', 'service']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('cafe'), ['commerce', 'production', 'service']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('grocery'), ['commerce', 'production', 'service']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('fashion'), ['commerce', 'production', 'service']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('spa_salon'), ['commerce', 'production', 'service']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('wedding_rental'), ['commerce', 'production', 'service']);
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('construction'), ['commerce', 'production', 'service']);
 
     // Workspace with explicit businessTypes keeps custom override
     assert.deepEqual(
       resolveWorkspaceBusinessTypes({ industryId: 'grocery', businessTypes: ['commerce', 'service'] }),
       ['commerce', 'service']
     );
-    // Legacy workspace without businessTypes infers from industryId/industry
+    // Legacy workspace without businessTypes defaults to all 3 hybrid business types (V.1)
     assert.deepEqual(
       resolveWorkspaceBusinessTypes({ industry: 'spa_salon' }),
-      ['service', 'commerce']
+      ['commerce', 'production', 'service']
     );
   });
 
@@ -1585,10 +1585,10 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
       assert.ok(Array.isArray(inferred) && inferred.length > 0, `Expected non-empty businessTypes for ${String(legacyInd)}`);
       assert.ok(inferred.every((t) => ['commerce', 'production', 'service'].includes(t)));
     }
-    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'fnb' }), ['commerce', 'production']);
-    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'camera_rental' }), ['service', 'commerce']);
-    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'wedding_rental' }), ['service', 'commerce']);
-    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'real_estate' }), ['commerce', 'production']);
+    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'fnb' }), ['commerce', 'production', 'service']);
+    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'camera_rental' }), ['commerce', 'production', 'service']);
+    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'wedding_rental' }), ['commerce', 'production', 'service']);
+    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'real_estate' }), ['commerce', 'production', 'service']);
 
     // Explicit businessTypes override industry defaults; empty/invalid falls back to defaults
     assert.deepEqual(
@@ -1597,11 +1597,11 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
     );
     assert.deepEqual(
       resolveWorkspaceBusinessTypes({ industryId: 'cafe', businessTypes: [] }),
-      ['commerce', 'production']
+      ['commerce', 'production', 'service']
     );
     assert.deepEqual(
       resolveWorkspaceBusinessTypes({ industryId: 'camera_rental', businessTypes: ['invalid_mode'] }),
-      ['service', 'commerce']
+      ['commerce', 'production', 'service']
     );
 
     const blankCustom = buildBlankWorkspaceState({
@@ -2575,8 +2575,8 @@ describe('Phase IV M3: SidebarNav SX/DV gating across industries & v2.1.0 defaul
 
     const fashionPreset = resolveIndustryPreset('fashion');
     const fashionOmitted = { preset: fashionPreset, industryId: 'fashion', roleMode: 'owner' };
-    assert.equal(hasSidebarItem(buildSidebarGroups(fashionOmitted), 'bookings'), false);
-    assert.equal(hasSidebarItem(buildSidebarGroups(fashionOmitted), 'materials'), Boolean(fashionPreset.hasBom));
+    assert.equal(hasSidebarItem(buildSidebarGroups(fashionOmitted), 'bookings'), true);
+    assert.equal(hasSidebarItem(buildSidebarGroups(fashionOmitted), 'materials'), true);
 
     const spaPreset = resolveIndustryPreset('spa_salon');
     const spaOmitted = { preset: spaPreset, industryId: 'spa_salon', roleMode: 'owner' };

@@ -8,6 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>File Đi Làm | Phần Mềm Quản Lý Bán Hàng, Kho &amp; Thu Chi Đa Ngành</title>
+    <script src="./shared-catalog.js"></script>
     <script>
       (function () {
         try {
@@ -609,11 +610,19 @@
         width: 100vw;
         height: 100dvh;
         z-index: 10010;
+        overscroll-behavior: contain;
         background: #ffffff;
         color: #0f172a;
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         display: none;
         overflow: hidden;
+      }
+      body.fdl-modal-open {
+        position: fixed;
+        left: 0;
+        right: 0;
+        width: 100%;
+        overflow: hidden !important;
       }
       .fdl-trial-modal.is-open {
         display: flex;
@@ -758,6 +767,9 @@
         flex: 1;
         min-height: 0;
         overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        background: #ffffff;
         display: flex;
         flex-direction: column;
       }
@@ -1059,8 +1071,9 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
-        flex-wrap: wrap;
+        gap: 6px;
+        flex-wrap: nowrap;
+        white-space: nowrap;
         margin-bottom: 8px;
         font-size: 12px;
         color: #0f172a;
@@ -2379,22 +2392,49 @@
       .ind-spec-cols {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 36px;
-        margin-top: 36px;
+        gap: 14px;
+        margin-top: 32px;
       }
-      .ind-spec-list {
-        list-style: none;
-        padding: 0;
-        margin: 12px 0 0;
+      .ind-spec-card {
+        width: 100%;
+        text-align: left;
+        padding: 16px 18px;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 10px;
+        transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
       }
-      .ind-spec-list li {
-        padding: 11px 0;
-        border-bottom: 1px solid #f1f5f9;
+      .ind-spec-card:hover {
+        border-color: #059669;
+        background: rgba(5, 150, 105, 0.03);
+        transform: translateY(-1px);
+      }
+      .ind-spec-card-title {
         font-size: 15px;
-        font-weight: 500;
+        font-weight: 600;
         color: #0a0a0a;
+        line-height: 1.35;
       }
-      .ind-spec-list li:last-child { border-bottom: none; }
+      .ind-spec-card-desc {
+        font-size: 13px;
+        font-weight: 400;
+        color: #475569;
+        line-height: 1.5;
+        margin-top: 4px;
+      }
+      .ind-spec-card-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #059669;
+      }
 
       @media (max-width: 900px) {
         .hero-stage { grid-template-columns: 1fr; gap: 28px; padding: 16px 0 32px; min-height: auto; }
@@ -2414,13 +2454,42 @@
       @media (max-width: 560px) {
         .ind-spec-cols { grid-template-columns: 1fr; }
       }
-      .fdl-btype-grid {
+      .fdl-ind-picker-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .fdl-ind-search-wrap {
+        position: relative;
+      }
+      .fdl-ind-search-wrap .fdl-trial-input {
+        padding-left: 36px;
+      }
+      .fdl-ind-search-ico {
+        position: absolute;
+        left: 11px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #64748b;
+        pointer-events: none;
+      }
+      .fdl-ind-search-results {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 10px;
+        max-height: 220px;
+        overflow-y: auto;
+        padding: 4px 0;
+      }
+      .fdl-channel-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 10px;
-        margin-top: 18px;
+        margin-top: 10px;
       }
-      .fdl-btype-card {
+      .fdl-channel-card {
         width: 100%;
         text-align: left;
         padding: 11px 13px;
@@ -2433,15 +2502,15 @@
         gap: 10px;
         transition: border-color 0.15s ease, background-color 0.15s ease;
       }
-      .fdl-btype-card:hover {
+      .fdl-channel-card:hover {
         border-color: #cbd5e1;
         background: #f8fafc;
       }
-      .fdl-btype-card.is-checked {
+      .fdl-channel-card.is-checked {
         border-color: #059669;
         background: rgba(16, 185, 129, 0.05);
       }
-      .fdl-btype-box {
+      .fdl-channel-box {
         width: 16px;
         height: 16px;
         border-radius: 4px;
@@ -2455,13 +2524,15 @@
         background: #ffffff;
         transition: all 0.15s ease;
       }
-      .fdl-btype-card.is-checked .fdl-btype-box {
+      .fdl-channel-card.is-checked .fdl-channel-box {
         border-color: #059669;
         background: #059669;
         color: #ffffff;
       }
       @media (max-width: 920px) {
-        .fdl-btype-grid {
+        .fdl-ind-picker-row,
+        .fdl-ind-search-results,
+        .fdl-channel-grid {
           grid-template-columns: 1fr;
         }
       }
@@ -2510,8 +2581,7 @@
         </div>
         <nav class="nav-links">
           <a href="/" class="active">Trang chủ</a>
-          <a href="#phan-he">Giải pháp</a>
-          <a href="/faq.html">Hỏi đáp</a>
+          <a href="/ecom">Mẫu File Đi Làm</a>
           <a href="/custom.html" class="nav-link-custom">
             <svg class="nav-sparkle-icon" width="15" height="15" viewBox="0 0 24 24" fill="#059669">
               <path d="M10 2C10 6.418 6.418 10 2 10C6.418 10 10 13.582 10 18C10 13.582 13.582 10 18 10C13.582 10 10 6.418 10 2Z" />
@@ -2833,94 +2903,56 @@
         </div>
       </div>
 
-      <!-- NGÀNH HÀNG CHUYÊN BIỆT (Bảng liệt kê tổng đồng bộ từ Ma trận Admin) -->
+      <!-- NGÀNH HÀNG CHUYÊN BIỆT (Đồng bộ động từ shared-catalog.js) -->
       <div class="ind-spec-panel fdl-reveal">
         <div style="text-align:center; max-width:740px; margin:0 auto;">
           <h2 style="font-family:'Google Sans Flex','Inter',sans-serif; font-size:clamp(28px, 3.2vw, 40px); font-weight:700; color:#0a0a0a; letter-spacing:-0.025em; line-height:1.2; margin:0 0 10px;">
             Thiết kế quy trình chuyên biệt cho từng ngành hàng
           </h2>
           <p style="font-size:17px; font-weight:500; color:#404040; margin:0;">
-            Danh mục tổng hợp các mô hình kinh doanh được chuẩn hóa sẵn trên hệ thống File Đi Làm
+            Các ngành đã chuẩn hóa đầy đủ 8 phân hệ lõi trên hệ thống File Đi Làm — chọn ngành để dùng thử ngay
           </p>
         </div>
         <div class="ind-spec-cols" id="landingIndSpecCols"></div>
       </div>
       <script>
         (function () {
-          var MACRO_GROUPS = [
-            {
-              id: 'commerce',
-              title: 'Thương mại',
-              sub: 'Bán buôn, Bán lẻ & Sàn TMĐT',
-              img: './assets/macro-commerce.jpg'
-            },
-            {
-              id: 'service',
-              title: 'Dịch vụ',
-              sub: 'Ăn uống, Làm đẹp, Lưu trú & Sửa chữa',
-              img: './assets/macro-service.jpg'
-            },
-            {
-              id: 'production',
-              title: 'Sản xuất & Vận hành',
-              sub: 'Xây dựng, Nội thất & Vận tải',
-              img: './assets/macro-production.jpg'
-            }
-          ];
-          var FALLBACK_INDUSTRIES = [
-            { id: 'ecom', macroId: 'commerce', name: 'Bán hàng Online & Sàn TMĐT', active: true },
-            { id: 'fashion', macroId: 'commerce', name: 'Thời trang & Mỹ phẩm', active: true },
-            { id: 'grocery', macroId: 'commerce', name: 'Tạp hóa & Siêu thị mini', active: true },
-            { id: 'retail_fnb', macroId: 'service', name: 'Bán lẻ & F&B', active: true },
-            { id: 'spa_salon', macroId: 'service', name: 'Spa / Tiệm tóc / Nail', active: true },
-            { id: 'rental', macroId: 'service', name: 'Nhà trọ & Phòng cho thuê', active: true },
-            { id: 'garage', macroId: 'service', name: 'Gara & Sửa xe', active: true },
-            { id: 'wedding', macroId: 'service', name: 'Cưới hỏi & Studio', active: true },
-            { id: 'construction', macroId: 'production', name: 'Xây dựng & Vật tư', active: true },
-            { id: 'interior', macroId: 'production', name: 'Nội thất & Thi công', active: true },
-            { id: 'transport', macroId: 'production', name: 'Vận tải & Chành xe', active: true }
-          ];
           var esc = function (s) {
             return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
           };
-          function renderIndSpecCols(items) {
+          function renderReadyIndustries() {
             var wrap = document.getElementById('landingIndSpecCols');
             if (!wrap) return;
-            var activeList = (Array.isArray(items) && items.length ? items : FALLBACK_INDUSTRIES).filter(function (x) {
-              return x && x.id && x.active !== false;
+            var catalog = window.FILEDILAM_SHARED_CATALOG || {};
+            var list = Array.isArray(catalog.industries) ? catalog.industries : [];
+            var readyList = list.filter(function (x) {
+              return x && x.id && x.active !== false && x.readyForOnboarding === true;
             });
-            wrap.innerHTML = MACRO_GROUPS.map(function (grp) {
-              var grpItems = activeList.filter(function (ind) {
-                var m = ind.macroId || (ind.id === 'ecom' || ind.id === 'fashion' || ind.id === 'grocery' ? 'commerce' : (ind.id === 'construction' || ind.id === 'interior' || ind.id === 'transport' ? 'production' : 'service'));
-                return m === grp.id;
-              });
-              if (!grpItems.length) return '';
-              return '<div>' +
-                '<div style="width:52px;height:52px;border-radius:14px;overflow:hidden;background:#ffffff;margin-bottom:14px;">' +
-                  '<img src="' + grp.img + '" alt="' + esc(grp.title) + '" style="width:100%;height:100%;object-fit:contain;display:block;" />' +
+            wrap.innerHTML = readyList.map(function (ind) {
+              return '<button type="button" class="ind-spec-card" data-landing-ind="' + esc(ind.id) + '" data-landing-ind-name="' + esc(ind.name) + '">' +
+                '<div>' +
+                  '<div class="ind-spec-card-title">' + esc(ind.name) + '</div>' +
+                  '<div class="ind-spec-card-desc">' + esc(ind.shortDesc || '') + '</div>' +
                 '</div>' +
-                '<div style="font-size:18px;font-weight:700;color:#0a0a0a;line-height:1.3;">' + esc(grp.title) + '</div>' +
-                '<div style="font-size:13.5px;color:#64748b;margin:4px 0 12px;">' + esc(grp.sub) + '</div>' +
-                '<ul class="ind-spec-list">' +
-                  grpItems.map(function (ind) {
-                    return '<li>' + esc(ind.name) + '</li>';
-                  }).join('') +
-                '</ul>' +
-              '</div>';
+                '<span class="ind-spec-card-cta">' +
+                  '<span>Dùng thử ngành này</span>' +
+                  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>' +
+                '</span>' +
+              '</button>';
             }).join('');
+            wrap.querySelectorAll('[data-landing-ind]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                var id = btn.getAttribute('data-landing-ind') || 'retail_fnb';
+                var name = btn.getAttribute('data-landing-ind-name') || '';
+                if (typeof window.__FDL_OPEN_TRIAL__ === 'function') {
+                  window.__FDL_OPEN_TRIAL__(id, name);
+                } else {
+                  window.location.assign('/?openTrial=1&industry=' + encodeURIComponent(id));
+                }
+              });
+            });
           }
-          renderIndSpecCols(FALLBACK_INDUSTRIES);
-          window.addEventListener('load', function () {
-            try {
-              if (typeof firebase !== 'undefined' && firebase.firestore) {
-                firebase.firestore().collection('webapp_catalog').doc('industries').get().then(function (snap) {
-                  if (snap && snap.exists && Array.isArray(snap.data().items) && snap.data().items.length) {
-                    renderIndSpecCols(snap.data().items);
-                  }
-                }).catch(function () {});
-              }
-            } catch (e) {}
-          });
+          renderReadyIndustries();
         })();
       </script>
 
@@ -3385,6 +3417,17 @@
             <strong style="font-family:'Inter',sans-serif;font-size:16px;font-weight:700;color:#059669;letter-spacing:-0.02em;">File Đi Làm</strong>
           </div>
 
+          <nav class="nav-links" style="margin:0 12px; gap:20px; flex-shrink:0;" aria-label="Điều hướng chính">
+            <a href="/" style="font-size:13px;">Trang chủ</a>
+            <a href="/ecom" style="font-size:13px;">Mẫu File Đi Làm</a>
+            <a href="/custom.html" class="nav-link-custom" style="font-size:13px;">Thiết kế riêng</a>
+          </nav>
+
+          <button type="button" id="fdlTrialCloseBtn" class="fdl-trial-close" aria-label="Đóng cửa sổ dùng thử">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+        <div style="border-top:1px solid #f1f5f9; padding:8px 28px; display:flex; justify-content:center; background:#ffffff;">
           <div class="fdl-trial-stepper" aria-label="Tiến trình thiết lập dùng thử">
             <span id="fdlTrialStepCounter" class="fdl-trial-step-counter">Bước 1/4</span>
             <div class="fdl-trial-step-bars">
@@ -3418,10 +3461,6 @@
               </div>
             </div>
           </div>
-
-          <button type="button" id="fdlTrialCloseBtn" class="fdl-trial-close" aria-label="Đóng cửa sổ dùng thử">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-          </button>
         </div>
       </div>
 
@@ -3484,14 +3523,9 @@
 
               <div class="fdl-support-box">
                 <div class="fdl-support-head">
-                  <span>Bạn gặp khó khăn? Để lại SĐT để được hỗ trợ hoặc nhắn Zalo</span>
+                  <span>Cần hỗ trợ? Nhắn</span>
                   <a href="https://zalo.me/0938134576" target="_blank" rel="noopener noreferrer" class="fdl-support-zalo">Zalo 0938.134.576</a>
                 </div>
-                <div class="fdl-support-row">
-                  <input id="fdlTrialSupportPhone" type="tel" class="fdl-trial-input" placeholder="Nhập SĐT của bạn để CSKH gọi lại" autocomplete="tel" />
-                  <button type="button" id="fdlTrialSupportBtn" class="fdl-support-btn">Gửi yêu cầu</button>
-                </div>
-                <div id="fdlTrialSupportStatus" class="fdl-support-msg" role="status"></div>
               </div>
             </div>
 
@@ -3505,128 +3539,67 @@
           </div>
         </section>
 
-        <!-- STEP 2: CHỌN NGÀNH CỤ THỂ + 3 LOẠI HÌNH HOẠT ĐỘNG -->
+        <!-- STEP 2: CHỌN NGÀNH HÀNG 2 CẤP & KÊNH BÁN -->
         <section id="fdlTrialStep2" class="fdl-trial-step">
           <div class="fdl-trial-step-container">
             <div class="fdl-trial-step-head">
               <div>
-                <h2 class="fdl-trial-title">Chọn ngành cụ thể &amp; Loại hình hoạt động</h2>
-                <p class="fdl-trial-sub" style="margin-bottom:0;">Chọn ngành kinh doanh gần nhất để cài sẵn từ ngữ, mẫu in và chọn 1 hoặc nhiều loại hình phù hợp (Thương mại / Sản xuất / Dịch vụ).</p>
+                <h2 class="fdl-trial-title">Chọn ngành hàng &amp; Kênh bán</h2>
+                <p class="fdl-trial-sub" style="margin-bottom:0;">Chọn ngành kinh doanh gần nhất để cài sẵn từ ngữ, dữ liệu mẫu và chọn các kênh bán hàng bạn đang vận hành.</p>
               </div>
             </div>
 
             <div style="margin-bottom:10px;">
-              <div class="fdl-trial-ind-group-title" style="margin-bottom:10px;">1. Ngành hàng cụ thể</div>
-              <div class="fdl-trial-ind-cols" style="gap:10px;">
-                <button type="button" class="fdl-trial-ind-card" data-industry="grocery">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Tạp hóa &amp; Siêu thị mini</div>
-                    <div class="fdl-trial-ind-card-desc">Quét mã vạch, đơn vị thùng/lẻ, cảnh báo hết hàng</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="coffee_tea">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Cà phê &amp; Trà sữa</div>
-                    <div class="fdl-trial-ind-card-desc">Size / Topping, định lượng nguyên liệu pha chế</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="retail_fnb">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Bán lẻ &amp; F&amp;B / Quán ăn</div>
-                    <div class="fdl-trial-ind-card-desc">Quán ăn, tiệm bánh, đặt bàn &amp; trừ kho tự động</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="fashion">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Thời trang &amp; Mỹ phẩm</div>
-                    <div class="fdl-trial-ind-card-desc">Quản lý biến thể Size / Màu, bán sỉ &amp; lẻ</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="ecom">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Bán hàng Online &amp; Sàn TMĐT</div>
-                    <div class="fdl-trial-ind-card-desc">Kênh bán, đối soát thu hộ COD &amp; phí vận chuyển</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="spa_salon">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Spa / Tiệm tóc / Nail</div>
-                    <div class="fdl-trial-ind-card-desc">Đặt lịch hẹn, gói liệu trình, hoa hồng KTV</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="garage">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Gara &amp; Sửa xe</div>
-                    <div class="fdl-trial-ind-card-desc">Phiếu sửa chữa, phụ tùng thay thế &amp; công thợ</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="rental">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Nhà trọ &amp; Phòng cho thuê</div>
-                    <div class="fdl-trial-ind-card-desc">Thu tiền phòng, điện nước, tiền cọc &amp; công nợ</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="wedding">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Cưới hỏi &amp; Studio</div>
-                    <div class="fdl-trial-ind-card-desc">Hợp đồng gói chụp, cho thuê váy &amp; theo dõi cọc</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="construction">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Xây dựng &amp; Vật tư công trình</div>
-                    <div class="fdl-trial-ind-card-desc">Xuất vật tư theo công trình, định mức &amp; công nợ thầu</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="interior">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Nội thất &amp; Thi công</div>
-                    <div class="fdl-trial-ind-card-desc">Báo giá hạng mục, tạm ứng tiến độ &amp; nhập gỗ xưởng</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
-                <button type="button" class="fdl-trial-ind-card" data-industry="transport">
-                  <div>
-                    <div class="fdl-trial-ind-card-name">Vận tải &amp; Chành xe</div>
-                    <div class="fdl-trial-ind-card-desc">Lập vận đơn, chi phí nhiên liệu &amp; công nợ khách gửi</div>
-                  </div>
-                  <span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-                </button>
+              <div class="fdl-trial-ind-group-title" style="margin-bottom:10px;">1. Ngành hàng kinh doanh (2 cấp)</div>
+
+              <div class="fdl-ind-search-wrap">
+                <svg class="fdl-ind-search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="fdlTrialIndSearch" type="text" class="fdl-trial-input" placeholder="Tìm nhanh ngành hàng (VD: trà sữa, studio, spa, sách...)" autocomplete="off" />
               </div>
+
+              <div id="fdlTrialSearchResults" class="fdl-ind-search-results" style="display:none;"></div>
+
+              <div class="fdl-ind-picker-row">
+                <div class="fdl-trial-field" style="margin-bottom:0;">
+                  <label class="fdl-trial-label" for="fdlTrialL1Select">Nhóm ngành (Cấp 1)</label>
+                  <select id="fdlTrialL1Select" class="fdl-trial-select"></select>
+                </div>
+                <div class="fdl-trial-field" style="margin-bottom:0;">
+                  <label class="fdl-trial-label" for="fdlTrialL2Select">Ngành cụ thể (Cấp 2)</label>
+                  <select id="fdlTrialL2Select" class="fdl-trial-select"></select>
+                </div>
+              </div>
+
+              <div id="fdlTrialCustomIndWrap" class="fdl-trial-field" style="display:none; margin-top:12px; margin-bottom:0;">
+                <label class="fdl-trial-label" for="fdlTrialCustomIndInput">Tên ngành nghề riêng của bạn</label>
+                <input id="fdlTrialCustomIndInput" type="text" class="fdl-trial-input" placeholder="VD: Tiệm sửa đồng hồ, Cửa hàng nhạc cụ..." />
+              </div>
+
+              <div id="fdlTrialIndHint" style="margin-top:8px; font-size:12px; color:#475569;"></div>
             </div>
 
             <div style="margin-top:20px; padding-top:16px; border-top:1px solid #f1f5f9;">
-              <div class="fdl-trial-ind-group-title" style="margin-bottom:6px;">2. Loại hình hoạt động (có thể chọn nhiều)</div>
-              <div class="fdl-btype-grid" style="margin-top:10px;">
-                <button type="button" class="fdl-btype-card is-checked" data-btype="commerce" aria-pressed="true">
-                  <span class="fdl-btype-box"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+              <div class="fdl-trial-ind-group-title" style="margin-bottom:6px;">2. Kênh bán hàng song song (có thể chọn nhiều)</div>
+              <div id="fdlTrialChannelList" class="fdl-channel-grid">
+                <button type="button" class="fdl-channel-card is-checked" data-channel="Tại quầy" aria-pressed="true">
+                  <span class="fdl-channel-box"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
                   <div>
-                    <div class="fdl-trial-ind-card-name">Thương mại</div>
-                    <div class="fdl-trial-ind-card-desc">Bật POS bán hàng, Kho thành phẩm, Nhập NCC, Đối soát giao hàng / COD.</div>
+                    <div class="fdl-trial-ind-card-name">Tại quầy</div>
+                    <div class="fdl-trial-ind-card-desc">Bán trực tiếp tại cửa hàng, in hóa đơn K58/K80 &amp; VietQR.</div>
                   </div>
                 </button>
-                <button type="button" class="fdl-btype-card" data-btype="production" aria-pressed="false">
-                  <span class="fdl-btype-box"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                <button type="button" class="fdl-channel-card" data-channel="Bán Online / Livestream / Sàn TMĐT" aria-pressed="false">
+                  <span class="fdl-channel-box"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
                   <div>
-                    <div class="fdl-trial-ind-card-name">Sản xuất</div>
-                    <div class="fdl-trial-ind-card-desc">Bật Nguyên vật liệu &amp; Công thức Định lượng (BOM) tự trừ kho.</div>
+                    <div class="fdl-trial-ind-card-name">Bán Online / Livestream / Sàn TMĐT</div>
+                    <div class="fdl-trial-ind-card-desc">Gom đơn Shopee, TikTok, Zalo/FB, giao COD &amp; đối soát ĐVVC.</div>
                   </div>
                 </button>
-                <button type="button" class="fdl-btype-card" data-btype="service" aria-pressed="false">
-                  <span class="fdl-btype-box"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+                <button type="button" class="fdl-channel-card" data-channel="Khách sỉ / Đại lý" aria-pressed="false">
+                  <span class="fdl-channel-box"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
                   <div>
-                    <div class="fdl-trial-ind-card-name">Dịch vụ</div>
-                    <div class="fdl-trial-ind-card-desc">Bật Hoa hồng KTV, gói liệu trình, Đặt lịch / Lịch hẹn &amp; Tiền cọc.</div>
+                    <div class="fdl-trial-ind-card-name">Khách sỉ / Đại lý</div>
+                    <div class="fdl-trial-ind-card-desc">Áp dụng bảng giá sỉ, chiết khấu đại lý &amp; theo dõi công nợ.</div>
                   </div>
                 </button>
               </div>
@@ -3648,7 +3621,7 @@
           <div class="fdl-trial-step-container">
             <div class="fdl-trial-step3-card">
               <h2 class="fdl-trial-title">Thiết lập Cửa hàng &amp; Khu vực</h2>
-              <p class="fdl-trial-sub">Đặt tên gian hàng để tạo đường dẫn truy cập nhanh cho nhân viên và in lên hóa đơn.</p>
+              <p class="fdl-trial-sub">Đặt tên gian hàng để hiển thị trên hóa đơn, báo cáo và tạo mã truy cập nhanh cho nhân viên.</p>
 
               <div id="fdlTrialStep3Error" class="fdl-trial-error" role="alert"></div>
 
@@ -3656,10 +3629,8 @@
                 <label class="fdl-trial-label" for="fdlTrialShopInput">Tên cửa hàng <span class="fdl-trial-req">*</span></label>
                 <input id="fdlTrialShopInput" type="text" class="fdl-trial-input" placeholder="Tiệm Cà Phê Mộc" />
                 <div class="fdl-trial-slug-box">
-                  <span>Link gian hàng:</span>
-                  <span id="fdlTrialSlugPreview" class="fdl-trial-slug-url">filedilam.web.app/?shop=cua-hang-cua-toi</span>
+                  <span>Mã link cửa hàng riêng (<span class="fdl-trial-slug-url">/?s=...</span>) sẽ được cấp ngẫu nhiên khi khởi tạo, không lo trùng tên quán khác.</span>
                 </div>
-                <div id="fdlTrialSlugStatus" class="fdl-trial-slug-status" aria-live="polite"></div>
               </div>
 
               <div class="fdl-trial-field" style="margin-top:16px;">
@@ -3690,7 +3661,7 @@
                   <span>Khởi tạo gian hàng thành công</span>
                 </div>
                 <h2 class="fdl-trial-title">Chúc mừng! Gian hàng của bạn đã sẵn sàng</h2>
-                <p class="fdl-trial-sub" style="margin-bottom:0;">Bạn có thể lưu lại thông tin bên dưới để chia sẻ cho nhân viên hoặc mở ngay quầy thu ngân để dùng thử.</p>
+                <p class="fdl-trial-sub" style="margin-bottom:0;">Bạn có thể lưu lại thông tin bên dưới hoặc mở ngay quầy thu ngân để dùng thử.</p>
 
                 <div class="fdl-trial-summary-box">
                   <div class="fdl-trial-summary-row">
@@ -3698,12 +3669,16 @@
                     <span id="fdlSummaryShopName" class="fdl-trial-summary-val">—</span>
                   </div>
                   <div class="fdl-trial-summary-row">
-                    <span class="fdl-trial-summary-key">Link gian hàng</span>
-                    <span id="fdlSummaryShopLink" class="fdl-trial-summary-val fdl-trial-slug-url">—</span>
+                    <span class="fdl-trial-summary-key">Link truy cập</span>
+                    <span id="fdlSummaryShopCodeHint" class="fdl-trial-summary-val fdl-trial-slug-url">Cấp mã riêng /?s=... trong Thiết lập</span>
                   </div>
                   <div class="fdl-trial-summary-row">
                     <span class="fdl-trial-summary-key">Ngành hàng</span>
                     <span id="fdlSummaryIndustry" class="fdl-trial-summary-val">—</span>
+                  </div>
+                  <div class="fdl-trial-summary-row">
+                    <span class="fdl-trial-summary-key">Kênh bán</span>
+                    <span id="fdlSummaryChannels" class="fdl-trial-summary-val">—</span>
                   </div>
                   <div class="fdl-trial-summary-row">
                     <span class="fdl-trial-summary-key">Tỉnh / Thành phố</span>
@@ -3790,7 +3765,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798669986815';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798680503841';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -4061,13 +4036,6 @@
           });
         }
 
-        bindSupportRequestWidget(
-          document.getElementById('fdlTrialSupportPhone'),
-          document.getElementById('fdlTrialSupportBtn'),
-          document.getElementById('fdlTrialSupportStatus'),
-          'signup_modal'
-        );
-
         if (topLoginBtn) {
           topLoginBtn.addEventListener('click', function (e) {
             if (e && typeof e.preventDefault === 'function') e.preventDefault();
@@ -4124,29 +4092,30 @@
           var guestBtn = document.getElementById('fdlTrialGuestBtn');
           var visualImg = document.getElementById('fdlTrialVisualImg');
 
-          // Step 2 controls
-          var indCards = document.querySelectorAll('#fdlTrialModal .fdl-trial-ind-card');
-          var btypeCards = document.querySelectorAll('#fdlTrialModal .fdl-btype-card');
+          // Step 2 controls (Dynamic 2-level picker from shared-catalog.js + parallel Sales Channels)
+          var indSearchInput = document.getElementById('fdlTrialIndSearch');
+          var searchResultsBox = document.getElementById('fdlTrialSearchResults');
+          var l1Select = document.getElementById('fdlTrialL1Select');
+          var l2Select = document.getElementById('fdlTrialL2Select');
+          var customIndWrap = document.getElementById('fdlTrialCustomIndWrap');
+          var customIndInput = document.getElementById('fdlTrialCustomIndInput');
+          var indHintEl = document.getElementById('fdlTrialIndHint');
+          var channelCards = document.querySelectorAll('#fdlTrialChannelList .fdl-channel-card');
           var step2BackBtn = document.getElementById('fdlStep2BackBtn');
           var step2NextBtn = document.getElementById('fdlStep2NextBtn');
 
           // Step 3 controls
           var shopInput = document.getElementById('fdlTrialShopInput');
-          var slugPreview = document.getElementById('fdlTrialSlugPreview');
-          var slugStatusEl = document.getElementById('fdlTrialSlugStatus');
           var provinceSel = document.getElementById('fdlTrialProvinceSelect');
           var errBox3 = document.getElementById('fdlTrialStep3Error');
           var step3BackBtn = document.getElementById('fdlStep3BackBtn');
           var step3FinishBtn = document.getElementById('fdlStep3FinishBtn');
-          var slugCheckTimer = null;
-          var slugCheckSeq = 0;
-          var slugCheckState = 'idle'; // 'idle' | 'checking' | 'available' | 'owned' | 'taken' | 'error'
 
           // Step 4 controls
           var confettiCanvas = document.getElementById('fdlConfettiCanvas');
           var sumShopName = document.getElementById('fdlSummaryShopName');
-          var sumShopLink = document.getElementById('fdlSummaryShopLink');
           var sumIndustry = document.getElementById('fdlSummaryIndustry');
+          var sumChannels = document.getElementById('fdlSummaryChannels');
           var sumProvince = document.getElementById('fdlSummaryProvince');
           var copySummaryBtn = document.getElementById('fdlCopySummaryBtn');
           var copySummaryLabel = document.getElementById('fdlCopySummaryLabel');
@@ -4154,90 +4123,78 @@
           var finishPosBtn = document.getElementById('fdlFinishPosBtn');
 
           var VISUAL_BY_IND = {
-            ecom: './assets/hero-slide-ecom.jpg',
+            retail_general: './assets/hero-slide-ecom.jpg',
             fashion: './assets/hero-slide-fashion.jpg',
             grocery: './assets/grocery-merchant-vn.jpg',
             coffee_tea: './assets/hero-slide-fnb.jpg',
             retail_fnb: './assets/hero-slide-fnb.jpg',
+            restaurant: './assets/hero-slide-fnb.jpg',
+            central_kitchen: './assets/hero-slide-fnb.jpg',
             spa_salon: './assets/spa-merchant-vn.jpg',
-            rental: './assets/rental-merchant-vn.jpg',
-            garage: './assets/garage-merchant-vn.jpg',
+            medical_clinic: './assets/spa-merchant-vn.jpg',
             wedding: './assets/wedding-merchant-vn.jpg',
-            construction: './assets/construction-merchant-vn.jpg',
-            interior: './assets/interior-merchant-vn.jpg',
-            transport: './assets/transport-merchant-vn.jpg'
+            equipment_rental: './assets/rental-merchant-vn.jpg'
           };
 
-          var INDUSTRY_LABELS = {
-            retail_fnb: 'Cà phê, Trà sữa & Đồ uống',
-            restaurant: 'Quán ăn & Nhà hàng',
-            central_kitchen: 'Tiệm bánh & Bếp trung tâm',
-            grocery: 'Tạp hóa, Siêu thị mini & Thực phẩm',
-            seafood_fresh: 'Thực phẩm tươi sống, Vựa cá – Hải sản & Nông sản',
-            retail_general: 'Shop bán lẻ tổng hợp, Hàng theo trend & Gia dụng',
-            fashion: 'Thời trang, Giày dép & Phụ kiện',
-            beauty_cosmetics: 'Mỹ phẩm, Nước hoa & Chăm sóc cá nhân',
-            mom_baby: 'Mẹ & Bé',
-            pharmacy: 'Nhà thuốc & Chăm sóc sức khỏe',
-            medical_clinic: 'Phòng khám, Nha khoa & Thú y',
-            spa_salon: 'Spa, Tiệm tóc, Nail & Thẩm mỹ',
-            wedding: 'Cưới hỏi, Studio & Sự kiện',
-            flower_gift: 'Hoa tươi, Cây cảnh & Quà tặng',
-            electronics: 'Điện tử, Điện thoại & Điện máy',
-            garage: 'Gara Ô tô & Sửa chữa xe máy',
-            transport: 'Vận tải, Chành xe & Logistics',
-            construction: 'Vật liệu xây dựng & Điện nước',
-            interior: 'Nội thất, Gỗ & Thi công',
-            rental: 'Lưu trú, Nhà trọ & Cho thuê mặt bằng',
-            equipment_rental: 'Cho thuê Thiết bị, Máy ảnh, Trang phục & Xe',
-            sports_fitness: 'Thể thao, Gym, Yoga & Dã ngoại',
-            books_stationery: 'Sách, Văn phòng phẩm & In ấn – Photocopy',
-            jewelry_watch: 'Vàng bạc, Trang sức, Đồng hồ & Mắt kính',
-            pet_agri: 'Thú cưng (Pet Shop) & Vật tư Nông nghiệp',
-            textile_garment: 'Xưởng dệt may, Vải vóc & Gia công hàng mặc',
-            manufacturing_craft: 'Xưởng sản xuất, Cơ khí & Gia công tổng hợp',
-            laundry_cleaning: 'Giặt sấy, Giặt ủi & Vệ sinh',
-            education_tutoring: 'Giáo dục, Trung tâm Ngoại ngữ & Gia sư',
-            coffee_tea: 'Cà phê & Trà sữa',
-            ecom: 'Bán hàng Online & Sàn TMĐT'
-          };
-
-          var DEFAULT_BTYPE_BY_IND = {
-            ecom: ['commerce'],
-            fashion: ['commerce'],
-            grocery: ['commerce'],
-            coffee_tea: ['commerce', 'production'],
-            retail_fnb: ['commerce', 'production'],
-            spa_salon: ['service', 'commerce'],
-            rental: ['service', 'commerce'],
-            garage: ['service', 'commerce'],
-            wedding: ['service', 'commerce'],
-            construction: ['commerce', 'production'],
-            interior: ['commerce', 'production'],
-            transport: ['service', 'commerce']
-          };
-
-          var BTYPE_LABELS = {
-            commerce: 'Thương mại',
-            production: 'Sản xuất',
-            service: 'Dịch vụ'
-          };
-
-          var VN_PROVINCES = [
-            'TP. Hồ Chí Minh', 'Hà Nội', 'Đà Nẵng', 'Hải Phòng', 'Cần Thơ',
-            'An Giang', 'Bà Rịa - Vũng Tàu', 'Bắc Giang', 'Bắc Kạn', 'Bạc Liêu',
-            'Bắc Ninh', 'Bến Tre', 'Bình Định', 'Bình Dương', 'Bình Phước',
-            'Bình Thuận', 'Cà Mau', 'Cao Bằng', 'Đắk Lắk', 'Đắk Nông',
-            'Điện Biên', 'Đồng Nai', 'Đồng Tháp', 'Gia Lai', 'Hà Giang',
-            'Hà Nam', 'Hà Tĩnh', 'Hải Dương', 'Hậu Giang', 'Hòa Bình',
-            'Hưng Yên', 'Khánh Hòa', 'Kiên Giang', 'Kon Tum', 'Lai Châu',
-            'Lâm Đồng', 'Lạng Sơn', 'Lào Cai', 'Long An', 'Nam Định',
-            'Nghệ An', 'Ninh Bình', 'Ninh Thuận', 'Phú Thọ', 'Phú Yên',
-            'Quảng Bình', 'Quảng Nam', 'Quảng Ngãi', 'Quảng Ninh', 'Quảng Trị',
-            'Sóc Trăng', 'Sơn La', 'Tây Ninh', 'Thái Bình', 'Thái Nguyên',
-            'Thanh Hóa', 'Thừa Thiên Huế', 'Tiền Giang', 'Trà Vinh', 'Tuyên Quang',
-            'Vĩnh Long', 'Vĩnh Phúc', 'Yên Bái'
+          var SHARED_CATALOG = window.FILEDILAM_SHARED_CATALOG || {};
+          var FALLBACK_READY_INDUSTRIES = [
+            { id: 'retail_fnb', name: 'Cà phê, Trà sữa & Đồ uống', shortDesc: 'Quán cà phê, trà sữa, nước ép & đồ uống mang đi', readyForOnboarding: true, l2Items: [{ id: 'coffee_tea', name: 'Cà phê & Trà sữa' }] },
+            { id: 'restaurant', name: 'Quán ăn & Nhà hàng', shortDesc: 'Nhà hàng, quán ăn, lẩu nướng, bún phở & đặt bàn', readyForOnboarding: true, l2Items: [] },
+            { id: 'central_kitchen', name: 'Tiệm bánh & Bếp trung tâm', shortDesc: 'Tiệm bánh kem, bánh mì, bếp trung tâm & suất ăn', readyForOnboarding: true, l2Items: [] },
+            { id: 'retail_general', name: 'Shop bán lẻ tổng hợp, Hàng theo trend & Gia dụng', shortDesc: 'Hàng theo trend, kẽm nhung, gia dụng & bán online', readyForOnboarding: true, l2Items: [] },
+            { id: 'spa_salon', name: 'Spa, Tiệm tóc, Nail & Thẩm mỹ', shortDesc: 'Spa, tiệm tóc, nail & gội đầu dưỡng sinh', readyForOnboarding: true, l2Items: [] },
+            { id: 'medical_clinic', name: 'Phòng khám, Nha khoa & Thú y', shortDesc: 'Phòng khám đa khoa, nha khoa & vật lý trị liệu', readyForOnboarding: true, l2Items: [] },
+            { id: 'wedding', name: 'Cưới hỏi, Studio & Sự kiện', shortDesc: 'Studio ảnh cưới, cho thuê váy cưới & sự kiện', readyForOnboarding: true, l2Items: [] },
+            { id: 'equipment_rental', name: 'Cho thuê Thiết bị, Máy ảnh, Trang phục & Xe', shortDesc: 'Cho thuê đồ chụp ảnh, trang phục, thiết bị & đặt cọc', readyForOnboarding: true, l2Items: [] },
+            { id: 'sports_fitness', name: 'Thể thao, Gym, Yoga & Dã ngoại', shortDesc: 'Phòng tập gym, yoga, pilates & thẻ hội viên', readyForOnboarding: true, l2Items: [] },
+            { id: 'education_tutoring', name: 'Giáo dục, Trung tâm Ngoại ngữ & Gia sư', shortDesc: 'Trung tâm ngoại ngữ, lớp năng khiếu & học phí', readyForOnboarding: true, l2Items: [] },
+            { id: 'books_stationery', name: 'Sách, Văn phòng phẩm & In ấn – Photocopy', shortDesc: 'Nhà sách, văn phòng phẩm, quà lưu niệm & in ấn', readyForOnboarding: true, l2Items: [] },
+            { id: 'laundry_cleaning', name: 'Giặt sấy, Giặt ủi & Vệ sinh', shortDesc: 'Tiệm giặt sấy, giặt ủi lấy nhanh & vệ sinh', readyForOnboarding: true, l2Items: [] }
           ];
+          var CATALOG_INDUSTRIES = Array.isArray(SHARED_CATALOG.industries) && SHARED_CATALOG.industries.length
+            ? SHARED_CATALOG.industries
+            : FALLBACK_READY_INDUSTRIES;
+          var READY_INDUSTRIES = CATALOG_INDUSTRIES.filter(function (ind) {
+            return ind && ind.id && ind.active !== false && ind.readyForOnboarding === true;
+          });
+          if (!READY_INDUSTRIES.length) READY_INDUSTRIES = FALLBACK_READY_INDUSTRIES;
+
+          var READY_L1_MAP = {};
+          var READY_L2_MAP = {};
+          var READY_L2_TO_L1 = {};
+          var INDUSTRY_LABELS = {};
+          READY_INDUSTRIES.forEach(function (l1) {
+            READY_L1_MAP[l1.id] = l1;
+            INDUSTRY_LABELS[l1.id] = l1.name;
+            var l2s = Array.isArray(l1.l2Items) ? l1.l2Items : [];
+            l2s.forEach(function (l2) {
+              if (!l2 || !l2.id) return;
+              READY_L2_MAP[l2.id] = l2;
+              READY_L2_TO_L1[l2.id] = l1.id;
+              INDUSTRY_LABELS[l2.id] = l2.name;
+            });
+          });
+
+          function normalizeViText(str) {
+            return String(str || '')
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/đ/g, 'd')
+              .replace(/Đ/g, 'D')
+              .toLowerCase()
+              .trim();
+          }
+
+          var VN_PROVINCES = Array.isArray(SHARED_CATALOG.provinces) && SHARED_CATALOG.provinces.length
+            ? SHARED_CATALOG.provinces
+            : [
+                'TP. Hồ Chí Minh', 'Hà Nội', 'Đà Nẵng', 'Hải Phòng', 'Cần Thơ', 'Huế',
+                'An Giang', 'Bắc Ninh', 'Cà Mau', 'Cao Bằng', 'Đắk Lắk', 'Điện Biên',
+                'Đồng Nai', 'Đồng Tháp', 'Gia Lai', 'Hà Tĩnh', 'Hưng Yên', 'Khánh Hòa',
+                'Lai Châu', 'Lạng Sơn', 'Lào Cai', 'Lâm Đồng', 'Nghệ An', 'Ninh Bình',
+                'Phú Thọ', 'Quảng Ngãi', 'Quảng Ninh', 'Quảng Trị', 'Sơn La', 'Tây Ninh',
+                'Thái Nguyên', 'Thanh Hóa', 'Tuyên Quang', 'Vĩnh Long'
+              ];
 
           if (provinceSel && !provinceSel.options.length) {
             provinceSel.innerHTML = VN_PROVINCES.map(function (p) {
@@ -4251,11 +4208,14 @@
             fullName: '',
             phone: '',
             email: '',
-            industry: 'retail_fnb',
-            industryLabel: '',
-            businessTypes: ['commerce', 'production'],
+            l1Id: READY_INDUSTRIES[0] ? READY_INDUSTRIES[0].id : 'retail_fnb',
+            l2Id: '',
+            industry: READY_INDUSTRIES[0] ? READY_INDUSTRIES[0].id : 'retail_fnb',
+            industryLabel: READY_INDUSTRIES[0] ? READY_INDUSTRIES[0].name : 'Cà phê, Trà sữa & Đồ uống',
+            customIndustryName: '',
+            businessTypes: ['commerce', 'production', 'service'],
+            channels: ['Tại quầy'],
             shopName: '',
-            shopSlug: 'cua-hang-cua-toi',
             province: 'TP. Hồ Chí Minh'
           };
 
@@ -4340,104 +4300,164 @@
             }
           }
 
-          function slugifyShopName(raw) {
-            var s = String(raw || '')
-              .replace(/đ/g, 'd')
-              .replace(/Đ/g, 'D')
-              .normalize('NFD')
-              .replace(/[\u0300-\u036f]/g, '')
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, '-')
-              .replace(/^-+|-+$/g, '');
-            return s || 'cua-hang-cua-toi';
-          }
-
-          function setSlugStatusUi(state, msg) {
-            slugCheckState = state || 'idle';
-            if (!slugStatusEl) return;
-            slugStatusEl.className = 'fdl-trial-slug-status' +
-              (state === 'checking' ? ' is-checking' :
-               (state === 'available' || state === 'owned') ? ' is-available' :
-               state === 'taken' ? ' is-taken' : '');
-            if (!msg) {
-              slugStatusEl.innerHTML = '';
-            } else if (state === 'available' || state === 'owned') {
-              slugStatusEl.innerHTML = '<span class="fdl-trial-slug-dot"></span><span>' + escHtml(msg) + '</span>';
-            } else {
-              slugStatusEl.textContent = msg;
-            }
-          }
-
-          function checkSlugAvailabilityOnce(slug) {
-            ensureFbClients();
-            if (!slug || !db) return Promise.resolve({ state: 'idle' });
-            return db.collection('shop_slugs').doc(slug).get().then(function (snap) {
-              if (snap && snap.exists) {
-                var d = snap.data() || {};
-                var curUid = (auth && auth.currentUser && auth.currentUser.uid) || '';
-                if (curUid && d.ownerUid === curUid) {
-                  return { state: 'owned', msg: 'Tên miền hợp lệ (thuộc tài khoản của bạn)' };
-                }
-                return { state: 'taken', msg: 'Tên cửa hàng này đã được sử dụng, vui lòng chọn tên khác' };
-              }
-              return { state: 'available', msg: 'Tên miền hợp lệ & khả dụng' };
-            }).catch(function () {
-              return { state: 'error', msg: '' };
-            });
-          }
-
-          function syncSlugPreview(triggerCheck) {
-            var raw = (shopInput && shopInput.value) || '';
-            var trimmed = raw.trim();
-            var slug = slugifyShopName(raw);
-            wizardState.shopSlug = slug;
-            if (slugPreview) {
-              slugPreview.textContent = 'filedilam.web.app/?shop=' + slug;
-            }
-            if (slugCheckTimer) {
-              clearTimeout(slugCheckTimer);
-              slugCheckTimer = null;
-            }
-            if (!trimmed) {
-              setSlugStatusUi('idle', '');
-              return;
-            }
-            if (!triggerCheck) return;
-            var seq = ++slugCheckSeq;
-            setSlugStatusUi('checking', 'Đang kiểm tra tên gian hàng...');
-            slugCheckTimer = setTimeout(function () {
-              checkSlugAvailabilityOnce(slug).then(function (res) {
-                if (seq !== slugCheckSeq) return;
-                setSlugStatusUi(res.state, res.msg);
-              });
-            }, 350);
-          }
-
-          function syncBusinessTypeCards() {
-            var activeSet = wizardState.businessTypes || ['commerce'];
-            btypeCards.forEach(function (card) {
-              var bt = card.getAttribute('data-btype');
-              var checked = activeSet.indexOf(bt) !== -1;
+          function syncChannelCards() {
+            var activeSet = wizardState.channels && wizardState.channels.length ? wizardState.channels : ['Tại quầy'];
+            channelCards.forEach(function (card) {
+              var ch = card.getAttribute('data-channel');
+              var checked = activeSet.indexOf(ch) !== -1;
               card.classList.toggle('is-checked', checked);
               card.setAttribute('aria-pressed', checked ? 'true' : 'false');
             });
           }
 
+          function renderL1Options(selectedL1) {
+            if (!l1Select) return;
+            var html = READY_INDUSTRIES.map(function (l1) {
+              return '<option value="' + escHtml(l1.id) + '">' + escHtml(l1.name) + '</option>';
+            }).join('');
+            html += '<option value="custom">Khác / Tự nhập ngành riêng</option>';
+            l1Select.innerHTML = html;
+            l1Select.value = selectedL1 || (READY_INDUSTRIES[0] ? READY_INDUSTRIES[0].id : 'retail_fnb');
+          }
+
+          function renderL2Options(l1Id, selectedL2) {
+            if (!l2Select) return;
+            if (l1Id === 'custom') {
+              l2Select.innerHTML = '<option value="custom">Tự nhập tên ngành bên dưới</option>';
+              l2Select.value = 'custom';
+              l2Select.disabled = true;
+              return;
+            }
+            l2Select.disabled = false;
+            var l1 = READY_L1_MAP[l1Id] || READY_INDUSTRIES[0];
+            var l2s = l1 && Array.isArray(l1.l2Items) ? l1.l2Items : [];
+            var html = '<option value="">Chung nhóm: ' + escHtml((l1 && l1.name) || 'Ngành đã chọn') + '</option>';
+            html += l2s.map(function (l2) {
+              return '<option value="' + escHtml(l2.id) + '">' + escHtml(l2.name) + '</option>';
+            }).join('');
+            html += '<option value="custom">Khác / Tự nhập ngành riêng</option>';
+            l2Select.innerHTML = html;
+            l2Select.value = selectedL2 || '';
+          }
+
+          function updateIndustryHint() {
+            if (!indHintEl) return;
+            if (wizardState.industry === 'custom') {
+              var cname = (wizardState.customIndustryName || '').trim();
+              indHintEl.textContent = cname
+                ? ('Đang chọn ngành tự nhập: ' + cname + ' • Mở sẵn đầy đủ 8 phân hệ lõi.')
+                : 'Nhập tên ngành riêng của cửa hàng — mở sẵn đầy đủ 8 phân hệ lõi.';
+              return;
+            }
+            var l1 = READY_L1_MAP[wizardState.l1Id];
+            var l2 = wizardState.l2Id ? READY_L2_MAP[wizardState.l2Id] : null;
+            var desc = (l1 && l1.shortDesc) || '';
+            indHintEl.textContent = (l2 ? l2.name : ((l1 && l1.name) || wizardState.industryLabel)) + (desc ? ' — ' + desc : '');
+          }
+
           function selectIndustry(indId, industryLabel) {
-            var normalizedId = String(indId || '').trim() || 'retail_fnb';
-            wizardState.industry = normalizedId;
-            wizardState.industryLabel = String(industryLabel || '').trim() || INDUSTRY_LABELS[normalizedId] || normalizedId;
-            wizardState.businessTypes = (DEFAULT_BTYPE_BY_IND[wizardState.industry] || ['commerce', 'production', 'service']).slice();
-            indCards.forEach(function (card) {
-              var active = card.getAttribute('data-industry') === wizardState.industry;
-              card.classList.toggle('is-selected', active);
-              card.setAttribute('aria-pressed', active ? 'true' : 'false');
-            });
-            syncBusinessTypeCards();
+            var rawId = String(indId || '').trim();
+            var isLegacyEcom = rawId.toLowerCase() === 'ecom';
+            var normalizedId = isLegacyEcom ? 'retail_general' : (rawId || 'retail_fnb');
+            wizardState.businessTypes = ['commerce', 'production', 'service'];
+
+            if (normalizedId === 'custom') {
+              wizardState.l1Id = 'custom';
+              wizardState.l2Id = 'custom';
+              wizardState.industry = 'custom';
+              wizardState.customIndustryName = String(industryLabel || wizardState.customIndustryName || '').trim();
+              wizardState.industryLabel = wizardState.customIndustryName || 'Ngành tự nhập';
+              renderL1Options('custom');
+              renderL2Options('custom', 'custom');
+              if (customIndWrap) customIndWrap.style.display = 'block';
+              if (customIndInput && wizardState.customIndustryName) customIndInput.value = wizardState.customIndustryName;
+            } else if (READY_L2_MAP[normalizedId]) {
+              var parentL1 = READY_L2_TO_L1[normalizedId];
+              wizardState.l1Id = parentL1;
+              wizardState.l2Id = normalizedId;
+              wizardState.industry = normalizedId;
+              wizardState.customIndustryName = '';
+              wizardState.industryLabel = String(industryLabel || '').trim() || READY_L2_MAP[normalizedId].name;
+              renderL1Options(parentL1);
+              renderL2Options(parentL1, normalizedId);
+              if (customIndWrap) customIndWrap.style.display = 'none';
+            } else {
+              var targetL1 = READY_L1_MAP[normalizedId] ? normalizedId : (READY_INDUSTRIES[0] ? READY_INDUSTRIES[0].id : 'retail_fnb');
+              wizardState.l1Id = targetL1;
+              wizardState.l2Id = '';
+              wizardState.industry = targetL1;
+              wizardState.customIndustryName = '';
+              wizardState.industryLabel = String(industryLabel || '').trim() || (READY_L1_MAP[targetL1] && READY_L1_MAP[targetL1].name) || targetL1;
+              renderL1Options(targetL1);
+              renderL2Options(targetL1, '');
+              if (customIndWrap) customIndWrap.style.display = 'none';
+            }
+
+            if (isLegacyEcom || wizardState.l1Id === 'retail_general') {
+              if (wizardState.channels.indexOf('Bán Online / Livestream / Sàn TMĐT') === -1) {
+                wizardState.channels = ['Tại quầy', 'Bán Online / Livestream / Sàn TMĐT'];
+              }
+            }
+            syncChannelCards();
+            updateIndustryHint();
             if (visualImg) {
-              visualImg.src = VISUAL_BY_IND[wizardState.industry] || './assets/hero-slide-fnb.jpg';
+              visualImg.src = VISUAL_BY_IND[wizardState.industry] || VISUAL_BY_IND[wizardState.l1Id] || './assets/hero-slide-fnb.jpg';
             }
           }
+
+          function renderSearchResults(q) {
+            if (!searchResultsBox) return;
+            var normQ = normalizeViText(q);
+            if (!normQ) {
+              searchResultsBox.style.display = 'none';
+              searchResultsBox.innerHTML = '';
+              return;
+            }
+            var matches = [];
+            READY_INDUSTRIES.forEach(function (l1) {
+              if (normalizeViText(l1.name + ' ' + (l1.shortDesc || '')).indexOf(normQ) !== -1) {
+                matches.push({ id: l1.id, name: l1.name, sub: 'Nhóm ngành • ' + (l1.shortDesc || '') });
+              }
+              (l1.l2Items || []).forEach(function (l2) {
+                if (normalizeViText(l2.name + ' ' + (l2.keywords || '')).indexOf(normQ) !== -1) {
+                  matches.push({ id: l2.id, name: l2.name, sub: l1.name });
+                }
+              });
+            });
+            var sliced = matches.slice(0, 12);
+            var html = sliced.map(function (m) {
+              var active = wizardState.industry === m.id;
+              return '<button type="button" class="fdl-trial-ind-card' + (active ? ' is-selected' : '') + '" data-industry="' + escHtml(m.id) + '" data-ind-name="' + escHtml(m.name) + '">' +
+                '<div>' +
+                  '<div class="fdl-trial-ind-card-name">' + escHtml(m.name) + '</div>' +
+                  '<div class="fdl-trial-ind-card-desc">' + escHtml(m.sub) + '</div>' +
+                '</div>' +
+                '<span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>' +
+              '</button>';
+            }).join('');
+            html += '<button type="button" class="fdl-trial-ind-card" data-industry="custom" data-ind-name="' + escHtml(q.trim()) + '">' +
+              '<div>' +
+                '<div class="fdl-trial-ind-card-name">Khác / Tự nhập: "' + escHtml(q.trim()) + '"</div>' +
+                '<div class="fdl-trial-ind-card-desc">Dùng tên ngành riêng của bạn với đầy đủ 8 Core</div>' +
+              '</div>' +
+              '<span class="fdl-trial-ind-check"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>' +
+            '</button>';
+            searchResultsBox.innerHTML = html;
+            searchResultsBox.style.display = 'grid';
+            searchResultsBox.querySelectorAll('.fdl-trial-ind-card').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                var pickedId = btn.getAttribute('data-industry') || 'retail_fnb';
+                var pickedName = btn.getAttribute('data-ind-name') || '';
+                selectIndustry(pickedId, pickedName);
+                if (indSearchInput) indSearchInput.value = '';
+                renderSearchResults('');
+              });
+            });
+          }
+
+          renderL1Options(wizardState.l1Id);
+          renderL2Options(wizardState.l1Id, '');
+          updateIndustryHint();
 
           function goToStep(stepNum) {
             var nextStep = Math.max(1, Math.min(4, Number(stepNum) || 1));
@@ -4474,7 +4494,6 @@
             var targetId = String(industryId || '').trim() || wizardState.industry || 'retail_fnb';
             var nextLabel = String(industryLabel || '').trim() || (industryId ? '' : wizardState.industryLabel);
             selectIndustry(targetId, nextLabel);
-            syncSlugPreview();
             var curUser = (auth && auth.currentUser) || null;
             var alreadySignedInSameSession =
               curUser &&
@@ -4482,6 +4501,11 @@
               curUser.email === wizardState.email;
             goToStep(alreadySignedInSameSession ? Math.max(2, Math.min(3, wizardState.step || 2)) : 1);
             modal.classList.add('is-open');
+            try {
+              window.__fdlSavedScrollY = window.scrollY || window.pageYOffset || 0;
+              document.body.style.top = '-' + window.__fdlSavedScrollY + 'px';
+              document.body.classList.add('fdl-modal-open');
+            } catch (e) {}
             document.documentElement.style.overflow = 'hidden';
             document.body.style.overflow = 'hidden';
           }
@@ -4494,10 +4518,19 @@
             modal.classList.remove('is-open');
             document.documentElement.style.overflow = '';
             document.body.style.overflow = '';
+            try {
+              document.body.classList.remove('fdl-modal-open');
+              document.body.style.top = '';
+              if (typeof window.__fdlSavedScrollY === 'number') {
+                window.scrollTo(0, window.__fdlSavedScrollY);
+                window.__fdlSavedScrollY = null;
+              }
+            } catch (e) {}
             if (appMounted && auth && auth.currentUser && typeof window.__FDL_SET_CONTEXT__ === 'function') {
               window.__FDL_SET_CONTEXT__({
                 appId: 'pos',
                 industry: wizardState.industry,
+                customIndustryName: wizardState.customIndustryName,
                 explicitIndustry: true
               });
             }
@@ -4695,25 +4728,54 @@
             });
           }
 
-          // Step 2: Chọn ngành hàng & Loại hình
-          indCards.forEach(function (card) {
-            card.addEventListener('click', function () {
-              selectIndustry(card.getAttribute('data-industry') || 'retail_fnb', '');
+          // Step 2: Chọn ngành hàng 2 cấp & Kênh bán song song
+          if (indSearchInput) {
+            indSearchInput.addEventListener('input', function () {
+              renderSearchResults(indSearchInput.value || '');
             });
-          });
-          btypeCards.forEach(function (card) {
+          }
+          if (l1Select) {
+            l1Select.addEventListener('change', function () {
+              var nextL1 = l1Select.value || 'retail_fnb';
+              selectIndustry(nextL1, nextL1 === 'custom' ? (customIndInput && customIndInput.value) || '' : '');
+              if (nextL1 === 'custom' && customIndInput) customIndInput.focus();
+            });
+          }
+          if (l2Select) {
+            l2Select.addEventListener('change', function () {
+              var nextL2 = l2Select.value || '';
+              if (nextL2 === 'custom') {
+                selectIndustry('custom', (customIndInput && customIndInput.value) || '');
+                if (customIndInput) customIndInput.focus();
+              } else if (nextL2) {
+                selectIndustry(nextL2, '');
+              } else {
+                selectIndustry(wizardState.l1Id || 'retail_fnb', '');
+              }
+            });
+          }
+          if (customIndInput) {
+            customIndInput.addEventListener('input', function () {
+              wizardState.customIndustryName = (customIndInput.value || '').trim();
+              if (wizardState.industry === 'custom') {
+                wizardState.industryLabel = wizardState.customIndustryName || 'Ngành tự nhập';
+                updateIndustryHint();
+              }
+            });
+          }
+          channelCards.forEach(function (card) {
             card.addEventListener('click', function () {
-              var bt = card.getAttribute('data-btype');
-              if (!bt) return;
-              var cur = (wizardState.businessTypes || ['commerce']).slice();
-              var idx = cur.indexOf(bt);
+              var ch = card.getAttribute('data-channel');
+              if (!ch) return;
+              var cur = (wizardState.channels || ['Tại quầy']).slice();
+              var idx = cur.indexOf(ch);
               if (idx !== -1) {
                 if (cur.length > 1) cur.splice(idx, 1);
               } else {
-                cur.push(bt);
+                cur.push(ch);
               }
-              wizardState.businessTypes = cur;
-              syncBusinessTypeCards();
+              wizardState.channels = cur;
+              syncChannelCards();
             });
           });
           if (step2BackBtn) {
@@ -4723,7 +4785,6 @@
           }
           if (step2NextBtn) {
             step2NextBtn.addEventListener('click', function () {
-              syncSlugPreview(true);
               goToStep(3);
               if (shopInput) shopInput.focus();
             });
@@ -4733,7 +4794,6 @@
           if (shopInput) {
             shopInput.addEventListener('input', function () {
               showBoxError(errBox3, '');
-              syncSlugPreview(true);
             });
             shopInput.addEventListener('keydown', function (e) {
               if (e.key === 'Enter' && step3FinishBtn) {
@@ -4752,103 +4812,75 @@
               showBoxError(errBox3, '');
               var shopName = (shopInput && shopInput.value || '').trim();
               if (!shopName) {
-                showBoxError(errBox3, 'Vui lòng nhập tên cửa hàng của bạn để tạo đường dẫn gian hàng.');
+                showBoxError(errBox3, 'Vui lòng nhập tên cửa hàng của bạn để tiếp tục.');
                 if (shopInput) shopInput.focus();
                 return;
               }
-              var shopSlug = slugifyShopName(shopName);
               var province = (provinceSel && provinceSel.value) || 'TP. Hồ Chí Minh';
+              var finalCustomName = wizardState.industry === 'custom'
+                ? ((customIndInput && customIndInput.value) || wizardState.customIndustryName || '').trim()
+                : '';
+              var finalIndustryId = (wizardState.industry === 'custom' && !finalCustomName)
+                ? 'retail_fnb'
+                : (wizardState.industry || 'retail_fnb');
+              var finalChannels = (wizardState.channels && wizardState.channels.length)
+                ? wizardState.channels.slice()
+                : ['Tại quầy'];
 
-              if (step3FinishBtn) {
-                step3FinishBtn.disabled = true;
-                var spanEl = step3FinishBtn.querySelector('span');
-                if (spanEl) spanEl.textContent = 'Đang kiểm tra tên gian hàng...';
-              }
+              wizardState.industry = finalIndustryId;
+              wizardState.customIndustryName = finalCustomName;
+              wizardState.shopName = shopName;
+              wizardState.province = province;
+              wizardState.businessTypes = ['commerce', 'production', 'service'];
 
-              checkSlugAvailabilityOnce(shopSlug).then(function (res) {
-                setSlugStatusUi(res.state, res.msg);
-                if (res.state === 'taken') {
-                  showBoxError(errBox3, res.msg || 'Tên cửa hàng này đã được sử dụng, vui lòng chọn tên khác');
-                  if (shopInput) shopInput.focus();
-                  return;
-                }
+              var metaPayload = {
+                fullName: wizardState.fullName,
+                phone: wizardState.phone,
+                email: wizardState.email,
+                industry: finalIndustryId,
+                industryId: finalIndustryId,
+                customIndustryName: finalCustomName,
+                businessTypes: ['commerce', 'production', 'service'],
+                channels: finalChannels,
+                shopName: shopName,
+                province: province,
+                guest: wizardState.guest
+              };
 
-                var writePromise = Promise.resolve();
-                if (auth && auth.currentUser && db && !wizardState.guest && res.state === 'available') {
-                  var ind = wizardState.industry || 'retail_fnb';
-                  var computedWsId = auth.currentUser.uid + '_pos' + (ind && ind !== 'retail_fnb' && ind !== 'core' ? ('_' + ind) : '');
-                  var createdVal = (typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue)
-                    ? firebase.firestore.FieldValue.serverTimestamp()
-                    : new Date();
-                  writePromise = db.collection('shop_slugs').doc(shopSlug).set({
-                    slug: shopSlug,
-                    ownerUid: auth.currentUser.uid,
-                    wsId: computedWsId,
-                    shopName: shopName,
-                    createdAt: createdVal
-                  }).catch(function () {});
-                }
+              try {
+                localStorage.setItem('fdl_needs_onboarding', '1');
+                localStorage.setItem('fdl_trial_meta', JSON.stringify(metaPayload));
+                localStorage.setItem('fdl_trial_shop_name', shopName);
+                localStorage.setItem('fdl_launch_ctx', JSON.stringify({
+                  appId: 'pos',
+                  industry: finalIndustryId,
+                  customIndustryName: finalCustomName,
+                  businessTypes: metaPayload.businessTypes,
+                  channels: finalChannels,
+                  guestTrial: wizardState.guest
+                }));
+              } catch (e) {}
 
-                return writePromise.then(function () {
-                  wizardState.shopName = shopName;
-                  wizardState.shopSlug = shopSlug;
-                  wizardState.province = province;
+              var indDisplayLabel = finalCustomName || wizardState.industryLabel || INDUSTRY_LABELS[finalIndustryId] || finalIndustryId;
+              if (sumShopName) sumShopName.textContent = shopName;
+              if (sumIndustry) sumIndustry.textContent = indDisplayLabel;
+              if (sumChannels) sumChannels.textContent = finalChannels.join(', ');
+              if (sumProvince) sumProvince.textContent = province;
+              if (copySummaryLabel) copySummaryLabel.textContent = 'Sao chép thông tin';
 
-                  var metaPayload = {
-                    fullName: wizardState.fullName,
-                    phone: wizardState.phone,
-                    email: wizardState.email,
-                    industry: wizardState.industry,
-                    industryId: wizardState.industry,
-                    businessTypes: (wizardState.businessTypes && wizardState.businessTypes.length) ? wizardState.businessTypes : ['commerce'],
-                    shopName: shopName,
-                    shopSlug: shopSlug,
-                    province: province,
-                    guest: wizardState.guest
-                  };
-
-                  try {
-                    localStorage.setItem('fdl_needs_onboarding', '1');
-                    localStorage.setItem('fdl_trial_meta', JSON.stringify(metaPayload));
-                    localStorage.setItem('fdl_trial_shop_name', shopName);
-                    localStorage.setItem('fdl_launch_ctx', JSON.stringify({
-                      appId: 'pos',
-                      industry: wizardState.industry,
-                      businessTypes: metaPayload.businessTypes,
-                      guestTrial: wizardState.guest,
-                      shopSlug: shopSlug
-                    }));
-                  } catch (e) {}
-
-                  var btSummary = metaPayload.businessTypes.map(function (b) { return BTYPE_LABELS[b] || b; }).join(', ');
-                  var indDisplayLabel = wizardState.industryLabel || INDUSTRY_LABELS[wizardState.industry] || wizardState.industry;
-                  if (sumShopName) sumShopName.textContent = shopName;
-                  if (sumShopLink) sumShopLink.textContent = 'filedilam.web.app/?shop=' + shopSlug;
-                  if (sumIndustry) sumIndustry.textContent = indDisplayLabel + (btSummary ? ' (' + btSummary + ')' : '');
-                  if (sumProvince) sumProvince.textContent = province;
-                  if (copySummaryLabel) copySummaryLabel.textContent = 'Sao chép thông tin';
-
-                  goToStep(4);
-                });
-              }).finally(function () {
-                if (step3FinishBtn) {
-                  step3FinishBtn.disabled = false;
-                  var spanEl2 = step3FinishBtn.querySelector('span');
-                  if (spanEl2) spanEl2.textContent = 'Hoàn tất tạo gian hàng';
-                }
-              });
+              goToStep(4);
             });
           }
 
           // Step 4: Copy & Vào Web App
           if (copySummaryBtn) {
             copySummaryBtn.addEventListener('click', function () {
-              var indDisplayLabel = wizardState.industryLabel || INDUSTRY_LABELS[wizardState.industry] || wizardState.industry;
+              var indDisplayLabel = wizardState.customIndustryName || wizardState.industryLabel || INDUSTRY_LABELS[wizardState.industry] || wizardState.industry;
               var summaryText = [
                 'Gian hàng File Đi Làm',
                 'Tên cửa hàng: ' + wizardState.shopName,
-                'Link gian hàng: https://filedilam.web.app/?shop=' + wizardState.shopSlug,
                 'Ngành hàng: ' + indDisplayLabel,
+                'Kênh bán: ' + (wizardState.channels || ['Tại quầy']).join(', '),
                 'Tỉnh / Thành phố: ' + wizardState.province
               ].join('\n');
 
@@ -4883,11 +4915,12 @@
             var ctx = {
               appId: 'pos',
               industry: wizardState.industry,
+              customIndustryName: wizardState.customIndustryName,
               explicitIndustry: true,
-              businessTypes: wizardState.businessTypes,
+              businessTypes: ['commerce', 'production', 'service'],
+              channels: wizardState.channels,
               initialTab: initialTab,
-              guestTrial: wizardState.guest,
-              shopSlug: wizardState.shopSlug
+              guestTrial: wizardState.guest
             };
             if (modal) {
               modal.classList.remove('is-open');
@@ -5004,11 +5037,24 @@
           var sParam = params.get('s');
           var shopParam = params.get('shop');
           var modeParam = params.get('mode');
+          var wantBooking = params.get('booking') === '1';
           var wantPortal = params.get('view') === 'portal';
           var wantHome = params.get('view') === 'home';
           var wantLogin = params.get('view') === 'login';
           var wantOpenTrial = params.get('openTrial') === '1';
           var urlIndustryLabel = (params.get('industryLabel') || '').trim();
+
+          if (wantBooking && (sParam || shopParam) && !wantPortal && !wantHome) {
+            mountWebApp({
+              appId: 'pos',
+              shopCode: sParam || '',
+              shopSlug: shopParam || '',
+              bookingMode: true,
+              shopLogin: false,
+              guestTrial: false
+            });
+            return;
+          }
 
           if (!user) {
             if ((sParam || shopParam) && !wantPortal && !wantHome) {

@@ -46,15 +46,22 @@ import {
   resolveIndustryPreset,
 } from './industryPresets';
 import { LAST_WS_STORAGE_KEY, loadShopBrand } from './shopTheme';
-import { isDemoRecord, isDemoRecordId } from './setupProgress';
+import { isDemoRecord, isDemoRecordId, isSoftDeletedRecord } from './setupProgress';
 import { isCleanVietnameseMessage, translateAppError } from './errorMessages';
-import { applySessionCheckoutToPackages } from './sessionPackages';
+import { applySessionCheckoutToPackages, recordSessionCheckIn } from './sessionPackages';
 import {
   addOrMergeLot,
+  addSerialsToProduct,
+  allocateSerials,
+  computeOrderDeliveryProgress,
+  computeWarrantyExpiresIso,
   deductLotsFefo,
   deductVariantStock,
   hasTrackedVariantStocks,
   normalizeExpiryIso,
+  parseSerialBatchInput,
+  removeInStockSerials,
+  restoreSerials,
   restoreVariantStock,
   reverseLotAllocations,
   sumVariantStocks,
@@ -559,15 +566,54 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb', op
   // Resolve IND-XXXXXX codes before wsId derivation while keeping legacy keys (e.g. _pos_ecom) intact
   const rawInd = /^ind-\d+$/i.test(rawIndArg) ? (presetInfo?.id || rawIndArg) : rawIndArg;
   const ind = isCustomInd ? 'custom' : rawInd;
+  const ecomWsId = getWorkspaceId(user.uid, 'ecom');
+  const preferredWsId = String(options?.preferredWsId || '').trim();
   let wsId = getWorkspaceId(user.uid, ind);
   let wsRef = doc(db, 'webapp_workspaces', wsId);
   let snap = await getDoc(wsRef);
+
+  // V.5: Preserve legacy {uid}_pos_ecom workspace unconditionally when referenced or already existing
+  let lockedLegacyEcom = Boolean(
+    !options?.forceNewWorkspace &&
+      (wsId === ecomWsId || preferredWsId === ecomWsId) &&
+      snap.exists()
+  );
+  if (
+    !options?.forceNewWorkspace &&
+    preferredWsId &&
+    preferredWsId.startsWith(`${user.uid}_`) &&
+    preferredWsId !== wsId
+  ) {
+    const prefRef = doc(db, 'webapp_workspaces', preferredWsId);
+    const prefSnap = await getDoc(prefRef);
+    if (prefSnap.exists() || preferredWsId === ecomWsId) {
+      wsId = preferredWsId;
+      wsRef = prefRef;
+      snap = prefSnap;
+      if (wsId === ecomWsId && snap.exists()) lockedLegacyEcom = true;
+    }
+  }
+  if (
+    !options?.forceNewWorkspace &&
+    !lockedLegacyEcom &&
+    (rawInd.toLowerCase() === 'ecom' || rawInd.toLowerCase() === 'retail_general') &&
+    wsId !== ecomWsId
+  ) {
+    const ecomRef = doc(db, 'webapp_workspaces', ecomWsId);
+    const ecomSnap = await getDoc(ecomRef);
+    if (ecomSnap.exists()) {
+      wsId = ecomWsId;
+      wsRef = ecomRef;
+      snap = ecomSnap;
+      lockedLegacyEcom = true;
+    }
+  }
 
   // If user arrives with a new L1 ID (e.g. retail_general) or default fallback that doesn't exist yet,
   // check legacy workspaces AND any existing workspace owned by this user before creating a new empty one.
   const legacySources = LEGACY_INDUSTRY_MIGRATION_SOURCES[rawInd] || [];
   let isCurrentEmptyAutoSeed = !snap.exists();
-  if (!isCurrentEmptyAutoSeed && !snap.data()?.demoCleared) {
+  if (!isCurrentEmptyAutoSeed && !snap.data()?.demoCleared && !lockedLegacyEcom) {
     try {
       const ordersCheck = await getDocs(query(collection(db, 'webapp_workspaces', wsId, 'orders'), limit(1)));
       isCurrentEmptyAutoSeed = ordersCheck.empty;
@@ -575,7 +621,7 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb', op
       isCurrentEmptyAutoSeed = false;
     }
   }
-  if (isCurrentEmptyAutoSeed && !options?.forceNewWorkspace) {
+  if (isCurrentEmptyAutoSeed && !lockedLegacyEcom && !options?.forceNewWorkspace) {
     let recovered = false;
     for (const legInd of legacySources) {
       const legWsId = getWorkspaceId(user.uid, legInd);
@@ -1501,9 +1547,18 @@ export async function checkoutOrderTransaction({
   returnDate = '',
   returnTime = '',
   conditionNotes = '',
+  contractMilestones = [],
+  progressStage = '',
+  sampleImageUrl = '',
+  giftCardNote = '',
   preferredOrderId = '',
   autoQrRef = '',
   vietqrStatus = '',
+  utilityMeterReading = null,
+  vehiclePlate = '',
+  vehicleModel = '',
+  vehicleOdoKm = 0,
+  laundryWeightKg = 0,
   onResult = null,
 }) {
   const monthKey = getMonthKey();
@@ -1671,9 +1726,24 @@ export async function checkoutOrderTransaction({
     const deductions = computeStockDeductions(cartItems, productDocsMap);
     const workingLots = {};
     const workingVariants = {};
+    const workingSerials = {};
     const lotsTouched = new Set();
     const variantsTouched = new Set();
+    const serialsTouched = new Set();
     const itemLotAllocations = cartItems.map(() => []);
+    const itemSerialAllocations = cartItems.map(() => ({
+      selectedSerials: [],
+      warrantyMonths: 0,
+      warrantyExpiresAt: '',
+    }));
+    const cleanTicketStatus = ['received', 'processing', 'ready', 'returned'].includes(
+      String(ticketStatus || '').trim()
+    )
+      ? String(ticketStatus).trim()
+      : '';
+    const serialTargetStatus =
+      cleanTicketStatus && cleanTicketStatus !== 'returned' ? 'rented' : 'sold';
+    const resolvedCustomerDisplay = customerName || existingPartnerData?.name || '';
 
     cartItems.forEach((it, idx) => {
       if (!it || it.isSessionRedeem) return;
@@ -1705,8 +1775,38 @@ export async function checkoutOrderTransaction({
           itemLotAllocations[idx] = lotAllocations;
         }
       }
+      const reqSerials = parseSerialBatchInput(it.selectedSerialIds || it.selectedSerials || []);
+      if (reqSerials.length > 0) {
+        const curSerials = workingSerials[targetId] ?? (Array.isArray(pData.serials) ? pData.serials : []);
+        const itemWMonths = Math.max(
+          0,
+          Math.floor(Number(it.warrantyMonths ?? pData.warrantyMonths ?? 0) || 0)
+        );
+        const { nextSerials, allocatedSerials, warrantyExpiresAt } = allocateSerials(
+          curSerials,
+          reqSerials,
+          {
+            status: serialTargetStatus,
+            orderId,
+            soldAtIso: todayIso,
+            warrantyMonths: itemWMonths,
+            customerPhone: storedCustomerPhone,
+            customerName: resolvedCustomerDisplay,
+            strict: true,
+          }
+        );
+        workingSerials[targetId] = nextSerials;
+        serialsTouched.add(targetId);
+        itemSerialAllocations[idx] = {
+          selectedSerials: allocatedSerials.map((s) => s.code),
+          warrantyMonths:
+            allocatedSerials[0]?.warrantyMonths ?? itemWMonths,
+          warrantyExpiresAt: warrantyExpiresAt || computeWarrantyExpiresIso(todayIso, itemWMonths),
+        };
+      }
     });
 
+    const updatedProductIds = new Set();
     for (const [targetId, deductQty] of Object.entries(deductions)) {
       const entry = snapMap.get(targetId);
       if (entry?.pSnap?.exists()) {
@@ -1718,17 +1818,36 @@ export async function checkoutOrderTransaction({
           lotsTouched.add(targetId);
         }
         const nextVariants = variantsTouched.has(targetId) ? workingVariants[targetId] : pData.variants;
+        const branchSalePatch = applyBranchSaleToProduct(pData, {
+          branchId: branchId || '',
+          qty: deductQty,
+        });
         const nextStock =
           variantsTouched.has(targetId) && hasTrackedVariantStocks(nextVariants)
             ? sumVariantStocks(nextVariants)
+            : branchSalePatch
+            ? branchSalePatch.stock
             : Math.max(0, Math.round((curStock - deductQty) * 10000) / 10000);
         const productUpdate = {
           stock: nextStock,
+          ...(branchSalePatch ? { branchStocks: branchSalePatch.branchStocks } : {}),
           updatedAt: serverTimestamp(),
         };
         if (variantsTouched.has(targetId)) productUpdate.variants = nextVariants;
         if (lotsTouched.has(targetId)) productUpdate.lots = workingLots[targetId];
+        if (serialsTouched.has(targetId)) productUpdate.serials = workingSerials[targetId];
         tx.update(entry.pRef, productUpdate);
+        updatedProductIds.add(targetId);
+      }
+    }
+    for (const targetId of serialsTouched) {
+      if (updatedProductIds.has(targetId)) continue;
+      const entry = snapMap.get(targetId);
+      if (entry?.pSnap?.exists()) {
+        tx.update(entry.pRef, {
+          serials: workingSerials[targetId],
+          updatedAt: serverTimestamp(),
+        });
       }
     }
 
@@ -1746,16 +1865,25 @@ export async function checkoutOrderTransaction({
         : 'none';
     const appliedDeposit = Math.max(0, Math.min(Number(totals.total) || 0, Number(depositApplied) || 0));
     const netAfterDeposit = Math.max(0, (Number(totals.total) || 0) - appliedDeposit);
-    const resolvedDebtAmount =
-      paymentMethod === 'debt'
-        ? Math.max(0, Number(debtAmount) > 0 ? Math.min(netAfterDeposit, Number(debtAmount)) : netAfterDeposit)
-        : Math.max(0, Number(debtAmount) || 0);
-    const paidPortion =
-      paymentMethod === 'debt'
-        ? Math.max(0, netAfterDeposit - resolvedDebtAmount)
-        : paymentMethod === 'cod'
-        ? Math.max(0, netAfterDeposit - resolvedCodAmount)
-        : netAfterDeposit;
+    const cleanMilestones = normalizeContractMilestones(contractMilestones);
+    const hasContractMilestones = cleanMilestones.length > 0;
+    const paidFromMilestones = hasContractMilestones
+      ? cleanMilestones
+          .filter((m) => m.status === 'paid')
+          .reduce((s, m) => s + (Number(m.amount) || 0), 0)
+      : 0;
+    const resolvedDebtAmount = hasContractMilestones
+      ? Math.max(0, (Number(totals.total) || 0) - Math.min(Number(totals.total) || 0, paidFromMilestones + appliedDeposit))
+      : paymentMethod === 'debt'
+      ? Math.max(0, Number(debtAmount) > 0 ? Math.min(netAfterDeposit, Number(debtAmount)) : netAfterDeposit)
+      : Math.max(0, Number(debtAmount) || 0);
+    const paidPortion = hasContractMilestones
+      ? Math.max(0, Math.min(netAfterDeposit, paidFromMilestones))
+      : paymentMethod === 'debt'
+      ? Math.max(0, netAfterDeposit - resolvedDebtAmount)
+      : paymentMethod === 'cod'
+      ? Math.max(0, netAfterDeposit - resolvedCodAmount)
+      : netAfterDeposit;
 
     const cleanShippingProvince = String(shippingProvince || '').trim();
     const cleanShippingWard = String(shippingWard || '').trim();
@@ -1763,39 +1891,87 @@ export async function checkoutOrderTransaction({
     const resolvedShippingAddress =
       String(shippingAddress || '').trim() ||
       [cleanShippingDetail, cleanShippingWard, cleanShippingProvince].filter(Boolean).join(', ');
-    const cleanTicketStatus = ['received', 'processing', 'ready', 'returned'].includes(
-      String(ticketStatus || '').trim()
-    )
-      ? String(ticketStatus).trim()
-      : '';
     const cleanReturnDate = String(returnDate || '').trim().slice(0, 20);
     const cleanReturnTime = String(returnTime || '').trim().slice(0, 10);
     const cleanConditionNotes = String(conditionNotes || '').trim().slice(0, 500);
+    const cleanOrderSampleImage = sanitizeSampleImageUrl(sampleImageUrl);
+    const cleanOrderGiftNote = String(giftCardNote || '').trim().slice(0, 1000);
+    const cleanProgressStage = String(progressStage || '').trim().slice(0, 64);
 
-    tx.set(orderRef, {
+    const orderItemsPayload = cartItems.map((it, idx) => {
+      const allocs = itemLotAllocations[idx];
+      const serialAlloc = itemSerialAllocations[idx];
+      const cleanItemImg = sanitizeSampleImageUrl(it.sampleImageUrl || '');
+      const cleanItemGiftNote = String(it.giftCardNote || '').trim().slice(0, 500);
+      return {
+        id: it.id,
+        productId: it.id,
+        name: it.name,
+        price: it.price,
+        qty: it.qty,
+        note: it.note || '',
+        itemDiscount: Number(it.itemDiscount) || 0,
+        ...(it.weightGram !== undefined ? { weightGram: Math.max(0, Number(it.weightGram) || 0) } : {}),
+        ...(it.variantId ? { variantId: String(it.variantId) } : {}),
+        ...(it.variantName ? { variantName: String(it.variantName) } : {}),
+        ...(it.size ? { size: String(it.size) } : {}),
+        ...(it.color ? { color: String(it.color) } : {}),
+        ...(Array.isArray(allocs) && allocs.length > 0 ? { lotAllocations: allocs } : {}),
+        ...(serialAlloc?.selectedSerials?.length > 0
+          ? {
+              selectedSerials: serialAlloc.selectedSerials,
+              warrantyMonths: serialAlloc.warrantyMonths,
+              ...(serialAlloc.warrantyExpiresAt
+                ? { warrantyExpiresAt: serialAlloc.warrantyExpiresAt }
+                : {}),
+            }
+          : {}),
+        ...(cleanItemImg ? { sampleImageUrl: cleanItemImg } : {}),
+        ...(cleanItemGiftNote ? { giftCardNote: cleanItemGiftNote } : {}),
+        ...(Number(it.laundryWeightKg) > 0 ? { laundryWeightKg: Math.round(Number(it.laundryWeightKg) * 100) / 100 } : {}),
+        ...(Number(it.goldWeightChi) > 0 ? { goldWeightChi: Math.round(Number(it.goldWeightChi) * 1000) / 1000 } : {}),
+        ...(it.goldPurity ? { goldPurity: String(it.goldPurity).trim().slice(0, 16) } : {}),
+        ...(Number(it.craftFee) > 0 ? { craftFee: Math.round(Number(it.craftFee) || 0) } : {}),
+        ...(it.isSessionRedeem ? { isSessionRedeem: true } : {}),
+        ...(it.sessionPackageId ? { sessionPackageId: String(it.sessionPackageId) } : {}),
+      };
+    });
+
+    const cleanUtilityReading =
+      utilityMeterReading && typeof utilityMeterReading === 'object' && utilityMeterReading.valid !== false
+        ? (() => {
+            const c = computeUtilityMeterReading({ ...utilityMeterReading, monthKey: utilityMeterReading.monthKey || monthKey });
+            return c.valid && (c.totalAmount > 0 || c.electricUsage > 0 || c.waterUsage > 0 || c.electricEnd > 0 || c.waterEnd > 0)
+              ? {
+                  id: utilityMeterReading.id || `UTR-${Date.now().toString().slice(-6)}`,
+                  orderId,
+                  dateStr: todayVn,
+                  monthKey: c.monthKey,
+                  electricStart: c.electricStart,
+                  electricEnd: c.electricEnd,
+                  electricUsage: c.electricUsage,
+                  electricRate: c.electricRate,
+                  electricAmount: c.electricAmount,
+                  waterStart: c.waterStart,
+                  waterEnd: c.waterEnd,
+                  waterUsage: c.waterUsage,
+                  waterRate: c.waterRate,
+                  waterAmount: c.waterAmount,
+                  totalAmount: c.totalAmount,
+                }
+              : null;
+          })()
+        : null;
+    const cleanVehiclePlate = String(vehiclePlate || '').trim().toUpperCase().slice(0, 24);
+    const cleanVehicleModel = String(vehicleModel || '').trim().slice(0, 100);
+    const cleanVehicleOdoKm = Math.max(0, Math.round(Number(vehicleOdoKm) || 0));
+    const cleanLaundryWeightKg = Math.max(0, Math.round((Number(laundryWeightKg) || 0) * 100) / 100);
+
+    const orderPayload = {
       id: orderId,
       isDemo: false,
       orderMode: orderMode || (isDeliveryMode ? 'delivery' : 'standard'),
-      items: cartItems.map((it, idx) => {
-        const allocs = itemLotAllocations[idx];
-        return {
-          id: it.id,
-          productId: it.id,
-          name: it.name,
-          price: it.price,
-          qty: it.qty,
-          note: it.note || '',
-          itemDiscount: Number(it.itemDiscount) || 0,
-          ...(it.weightGram !== undefined ? { weightGram: Math.max(0, Number(it.weightGram) || 0) } : {}),
-          ...(it.variantId ? { variantId: String(it.variantId) } : {}),
-          ...(it.variantName ? { variantName: String(it.variantName) } : {}),
-          ...(it.size ? { size: String(it.size) } : {}),
-          ...(it.color ? { color: String(it.color) } : {}),
-          ...(Array.isArray(allocs) && allocs.length > 0 ? { lotAllocations: allocs } : {}),
-          ...(it.isSessionRedeem ? { isSessionRedeem: true } : {}),
-          ...(it.sessionPackageId ? { sessionPackageId: String(it.sessionPackageId) } : {}),
-        };
-      }),
+      items: orderItemsPayload,
       subtotal: totals.subtotal,
       discount: totals.discount,
       surcharge: Number(totals.surcharge) || 0,
@@ -1838,8 +2014,17 @@ export async function checkoutOrderTransaction({
       ...(cleanReturnDate ? { returnDate: cleanReturnDate } : {}),
       ...(cleanReturnTime ? { returnTime: cleanReturnTime } : {}),
       ...(cleanConditionNotes ? { conditionNotes: cleanConditionNotes } : {}),
+      ...(hasContractMilestones ? { contractMilestones: cleanMilestones } : {}),
+      ...(cleanProgressStage ? { progressStage: cleanProgressStage } : {}),
+      ...(cleanOrderSampleImage ? { sampleImageUrl: cleanOrderSampleImage } : {}),
+      ...(cleanOrderGiftNote ? { giftCardNote: cleanOrderGiftNote } : {}),
       ...(cleanAutoQrRef ? { qrBankRef: cleanAutoQrRef } : {}),
       ...(cleanVietqrStatus ? { vietqrStatus: cleanVietqrStatus } : {}),
+      ...(cleanUtilityReading ? { utilityMeterReading: cleanUtilityReading } : {}),
+      ...(cleanVehiclePlate ? { vehiclePlate: cleanVehiclePlate } : {}),
+      ...(cleanVehicleModel ? { vehicleModel: cleanVehicleModel } : {}),
+      ...(cleanVehicleOdoKm > 0 ? { vehicleOdoKm: cleanVehicleOdoKm } : {}),
+      ...(cleanLaundryWeightKg > 0 ? { laundryWeightKg: cleanLaundryWeightKg } : {}),
       shiftId: shiftId || '',
       branchId: branchId || '',
       cashierId: cashierId || user.uid || '',
@@ -1848,7 +2033,10 @@ export async function checkoutOrderTransaction({
       dateStr: todayVn,
       timeStr: timeHm,
       createdAt: serverTimestamp(),
-    });
+    };
+
+    validateOrderPayloadSize(orderPayload);
+    tx.set(orderRef, orderPayload);
 
     if (resolvedDebtAmount > 0) {
       const debtId = `DEB-${Date.now().toString().slice(-6)}`;
@@ -1914,11 +2102,50 @@ export async function checkoutOrderTransaction({
     }
 
     if (partnerRef && partnerSnap?.exists()) {
+      const prevUtilityReadings = Array.isArray(existingPartnerData?.utilityMeterReadings)
+        ? existingPartnerData.utilityMeterReadings
+        : [];
+      const nextUtilityReadings = cleanUtilityReading
+        ? [cleanUtilityReading, ...prevUtilityReadings.filter((r) => r && r.id !== cleanUtilityReading.id)].slice(0, 36)
+        : null;
+      const prevVehicles = normalizeCustomerVehicles(existingPartnerData?.vehicles || []);
+      let nextVehicles = null;
+      if (cleanVehiclePlate) {
+        const hitIdx = prevVehicles.findIndex(
+          (v) => v.plate.toUpperCase() === cleanVehiclePlate
+        );
+        if (hitIdx >= 0) {
+          nextVehicles = prevVehicles.map((v, idx) =>
+            idx === hitIdx
+              ? {
+                  ...v,
+                  ...(cleanVehicleModel && !v.model ? { model: cleanVehicleModel } : {}),
+                  ...(cleanVehicleOdoKm > 0 ? { currentOdoKm: cleanVehicleOdoKm } : {}),
+                }
+              : v
+          );
+        } else {
+          nextVehicles = [
+            {
+              id: `VEH-${Date.now().toString().slice(-6)}`,
+              plate: cleanVehiclePlate,
+              model: cleanVehicleModel,
+              currentOdoKm: cleanVehicleOdoKm,
+              nextServiceOdoKm: 0,
+              nextServiceDate: '',
+              note: '',
+            },
+            ...prevVehicles,
+          ].slice(0, 20);
+        }
+      }
       tx.update(partnerRef, {
         totalSpent: increment(Math.max(0, Number(totals.total) || 0)),
         ...(resolvedDebtAmount > 0 ? { debtBalance: increment(resolvedDebtAmount) } : {}),
         loyaltyPoints: loyaltyBalanceAfter,
         ...(sessionPackageSummary.length > 0 ? { sessionPackages: nextPackages } : {}),
+        ...(nextUtilityReadings ? { utilityMeterReadings: nextUtilityReadings } : {}),
+        ...(nextVehicles ? { vehicles: nextVehicles } : {}),
         lastOrderId: orderId,
         updatedAtStr: todayVn,
         updatedAt: serverTimestamp(),
@@ -1939,6 +2166,22 @@ export async function checkoutOrderTransaction({
         debtBalance: resolvedDebtAmount,
         loyaltyPoints: loyaltyBalanceAfter,
         ...(nextPackages.length > 0 ? { sessionPackages: nextPackages } : {}),
+        ...(cleanUtilityReading ? { utilityMeterReadings: [cleanUtilityReading] } : {}),
+        ...(cleanVehiclePlate
+          ? {
+              vehicles: [
+                {
+                  id: `VEH-${Date.now().toString().slice(-6)}`,
+                  plate: cleanVehiclePlate,
+                  model: cleanVehicleModel,
+                  currentOdoKm: cleanVehicleOdoKm,
+                  nextServiceOdoKm: 0,
+                  nextServiceDate: '',
+                  note: '',
+                },
+              ],
+            }
+          : {}),
         lastOrderId: orderId,
         createdAtStr: todayVn,
         updatedAtStr: todayVn,
@@ -2041,34 +2284,85 @@ export async function createStockInTransaction({
       if (r.materialId) {
         const mRef = doc(db, 'webapp_workspaces', wsId, 'products', r.materialId);
         const mSnap = await tx.get(mRef);
-        matSnaps.push({ mRef, mSnap, deductQty: Number(r.deductQty) || 0 });
+        matSnaps.push({
+          materialId: r.materialId,
+          mRef,
+          mSnap,
+          deductQty: Number(r.deductQty) || 0,
+        });
       }
     }
     const partnerSnap = partnerRef ? await tx.get(partnerRef) : null;
 
-    const curStock = targetSnap.exists() ? Number(targetSnap.data().stock || 0) : Number(target.stock || 0);
-    const nextStock = Math.max(0, Math.round((curStock + Number(deltaQty || 0)) * 10000) / 10000);
+    if (record.slipType === 'SAN_XUAT') {
+      for (const m of matSnaps) {
+        if (m.deductQty <= 0) continue;
+        const curMat = m.mSnap.exists() ? Number(m.mSnap.data().stock || 0) : 0;
+        if (!m.mSnap.exists() || curMat < m.deductQty) {
+          throw new Error('INSUFFICIENT_MATERIAL_STOCK');
+        }
+      }
+    }
+
+    const existingData = targetSnap.exists() ? (targetSnap.data() || {}) : {};
+    const curStock = targetSnap.exists() ? Number(existingData.stock || 0) : Number(target.stock || 0);
+    const targetBranchId = String(record.targetBranchId || record.warehouseId || 'KHO-100001').trim() || 'KHO-100001';
+    const defaultBranchId = String(record.defaultBranchId || 'KHO-100001').trim() || 'KHO-100001';
+    const hasExistingBranchStocks =
+      existingData.branchStocks &&
+      typeof existingData.branchStocks === 'object' &&
+      Object.keys(existingData.branchStocks).length > 0;
+    const shouldSyncBranchStocks = Boolean(
+      hasExistingBranchStocks || (record.slipType === 'SAN_XUAT' && record.targetBranchId)
+    );
+    let nextBranchStocks = null;
+    if (shouldSyncBranchStocks) {
+      const baseBranches = resolveProductBranchStocks(
+        { ...existingData, stock: curStock },
+        defaultBranchId
+      );
+      const curBranchVal = Number(baseBranches[targetBranchId] || 0);
+      nextBranchStocks = {
+        ...baseBranches,
+        [targetBranchId]: Math.max(0, Math.round((curBranchVal + Number(deltaQty || 0)) * 10000) / 10000),
+      };
+    }
+    const nextStock = nextBranchStocks
+      ? computeBranchStockTotal(nextBranchStocks)
+      : Math.max(0, Math.round((curStock + Number(deltaQty || 0)) * 10000) / 10000);
     const isInboundLotSlip = record.slipType === 'NHAP' || record.slipType === 'SAN_XUAT';
     const rawLotCode = String(record.lotCode || '').trim();
     const rawExpiryIso = normalizeExpiryIso(record.expiryDate || '');
     const hasLotInput = isInboundLotSlip && Number(deltaQty || 0) > 0 && Boolean(rawLotCode || rawExpiryIso);
+    const parsedSerialCodes = isInboundLotSlip
+      ? parseSerialBatchInput(record.serialCodes || [])
+      : [];
+    const serialWarrantyMonths = Math.max(
+      0,
+      Math.floor(Number(record.warrantyMonths ?? existingData.warrantyMonths ?? 0) || 0)
+    );
 
     tx.set(stockInRef, {
       ...record,
       ...(rawLotCode ? { lotCode: rawLotCode } : {}),
       ...(rawExpiryIso ? { expiryDate: rawExpiryIso } : {}),
+      ...(parsedSerialCodes.length > 0
+        ? { serialCodes: parsedSerialCodes, warrantyMonths: serialWarrantyMonths }
+        : {}),
+      ...(record.slipType === 'SAN_XUAT' && Array.isArray(recipeDeductions) && recipeDeductions.length > 0
+        ? { recipeDeductions: recipeDeductions.map((r) => ({ materialId: r.materialId, deductQty: Number(r.deductQty) || 0 })) }
+        : {}),
       isDemo: record.isDemo !== undefined ? record.isDemo : false,
       status: record.status || 'active',
       stockRestored: false,
       debtEntryId: debtEntry?.id || record.debtEntryId || '',
       paidTxnEntryId: paidTxnEntry?.id || record.paidTxnEntryId || '',
-      branchId: record.warehouseId || 'KHO-100001',
+      branchId: targetBranchId,
       staffId: record.staffId || user.uid,
       createdAt: serverTimestamp(),
     });
 
     if (targetSnap.exists()) {
-      const existingData = targetSnap.data() || {};
       const nextLots = hasLotInput
         ? addOrMergeLot(existingData.lots || [], {
             lotCode: rawLotCode,
@@ -2078,10 +2372,25 @@ export async function createStockInTransaction({
             stockInId: record.id,
           })
         : null;
+      const nextSerials =
+        parsedSerialCodes.length > 0
+          ? addSerialsToProduct(existingData.serials || [], parsedSerialCodes, {
+              warrantyMonths: serialWarrantyMonths,
+              stockInId: record.id,
+            })
+          : null;
       tx.update(targetProdRef, {
         stock: nextStock,
+        ...(nextBranchStocks ? { branchStocks: nextBranchStocks } : {}),
         ...(isInboundLotSlip ? { cost: costVal } : {}),
         ...(nextLots ? { trackExpiry: true, lots: nextLots } : {}),
+        ...(nextSerials
+          ? {
+              trackSerial: true,
+              serials: nextSerials,
+              ...(serialWarrantyMonths > 0 ? { warrantyMonths: serialWarrantyMonths } : {}),
+            }
+          : {}),
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -2094,6 +2403,13 @@ export async function createStockInTransaction({
             stockInId: record.id,
           })
         : null;
+      const nextSerials =
+        parsedSerialCodes.length > 0
+          ? addSerialsToProduct([], parsedSerialCodes, {
+              warrantyMonths: serialWarrantyMonths,
+              stockInId: record.id,
+            })
+          : null;
       tx.set(
         targetProdRef,
         {
@@ -2102,9 +2418,17 @@ export async function createStockInTransaction({
           name: target.name || target.displayName || 'Sản phẩm',
           category: target.category || 'Sản phẩm',
           price: Number(target.price) || 0,
-          cost: record.slipType === 'NHAP' ? costVal : Number(target.cost) || 0,
+          cost: isInboundLotSlip ? costVal : Number(target.cost) || 0,
           stock: nextStock,
+          ...(nextBranchStocks ? { branchStocks: nextBranchStocks } : {}),
           ...(nextLots ? { trackExpiry: true, lots: nextLots } : {}),
+          ...(nextSerials
+            ? {
+                trackSerial: true,
+                serials: nextSerials,
+                ...(serialWarrantyMonths > 0 ? { warrantyMonths: serialWarrantyMonths } : {}),
+              }
+            : {}),
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -2113,10 +2437,35 @@ export async function createStockInTransaction({
 
     for (const m of matSnaps) {
       if (m.mSnap.exists() && m.deductQty > 0) {
-        const curMat = Number(m.mSnap.data().stock || 0);
-        const nextMat = Math.max(0, Math.round((curMat - m.deductQty) * 10000) / 10000);
-        tx.update(m.mRef, { stock: nextMat, updatedAt: serverTimestamp() });
+        const mData = m.mSnap.data() || {};
+        const matSalePatch = applyBranchSaleToProduct(mData, {
+          branchId: targetBranchId,
+          qty: m.deductQty,
+        });
+        const curMat = Number(mData.stock || 0);
+        const nextMat = matSalePatch
+          ? matSalePatch.stock
+          : Math.max(0, Math.round((curMat - m.deductQty) * 10000) / 10000);
+        tx.update(m.mRef, {
+          stock: nextMat,
+          ...(matSalePatch ? { branchStocks: matSalePatch.branchStocks } : {}),
+          updatedAt: serverTimestamp(),
+        });
       }
+    }
+
+    if (record.slipType === 'SAN_XUAT') {
+      const logId = generateRecordId('LOG');
+      tx.set(doc(db, 'webapp_workspaces', wsId, 'audit_logs', logId), {
+        id: logId,
+        isDemo: false,
+        action: 'CREATE',
+        module: 'Sản xuất theo mẻ',
+        summary: `Lệnh SX ${record.id}: +${deltaQty} ${record.unit || ''} ${record.productName || target.name || ''}`,
+        actorUid: user.uid,
+        actorName: user.displayName || user.email || '',
+        createdAt: serverTimestamp(),
+      });
     }
 
     if (debtEntry?.id) {
@@ -2178,6 +2527,18 @@ export async function cancelStockInTransaction({
     const prodRef = prodId ? doc(db, 'webapp_workspaces', wsId, 'products', prodId) : null;
     const prodSnap = prodRef ? await tx.get(prodRef) : null;
 
+    const recipeRestoreSnaps = [];
+    const savedRecipeDeductions = Array.isArray(curRecord.recipeDeductions) ? curRecord.recipeDeductions : [];
+    if (curRecord.slipType === 'SAN_XUAT' && savedRecipeDeductions.length > 0) {
+      for (const r of savedRecipeDeductions) {
+        if (r?.materialId && Number(r.deductQty) > 0) {
+          const mRef = doc(db, 'webapp_workspaces', wsId, 'products', r.materialId);
+          const mSnap = await tx.get(mRef);
+          recipeRestoreSnaps.push({ mRef, mSnap, addQty: Number(r.deductQty) || 0 });
+        }
+      }
+    }
+
     const supId = curRecord.supplierId || record.supplierId || '';
     const debtAmt = Math.max(0, Number(curRecord.debtAmount ?? record.debtAmount ?? 0) || 0);
     const partnerRef = supId && debtAmt > 0 ? doc(db, 'webapp_workspaces', wsId, 'partners', supId) : null;
@@ -2211,39 +2572,89 @@ export async function cancelStockInTransaction({
 
     if (prodRef && prodSnap?.exists()) {
       const prodData = prodSnap.data() || {};
-      const nextStock = computeStockCancelReversal(curRecord, prodData.stock || 0);
-      const isInboundSlip = curRecord.slipType === 'NHAP' || curRecord.slipType === 'SAN_XUAT';
-      const curLotCode = String(curRecord.lotCode || record.lotCode || '').trim().toLowerCase();
-      const curExpiryIso = normalizeExpiryIso(curRecord.expiryDate || record.expiryDate || '');
-      let nextLots = null;
-      if (isInboundSlip && Array.isArray(prodData.lots) && prodData.lots.length > 0 && (curLotCode || curExpiryIso || curRecord.id)) {
-        let remainingReverse = Math.max(0, Math.abs(Number(curRecord.qty ?? record.qty ?? 0) || 0));
-        if (remainingReverse > 0) {
-          nextLots = prodData.lots.map((lot) => {
-            if (!lot || remainingReverse <= 0) return lot;
-            const matchesStockIn = Boolean(curRecord.id && lot.stockInId === curRecord.id);
-            const matchesLotMeta =
-              (curLotCode && String(lot.lotCode || '').trim().toLowerCase() === curLotCode && (!curExpiryIso || normalizeExpiryIso(lot.expiryDate) === curExpiryIso)) ||
-              (!curLotCode && curExpiryIso && normalizeExpiryIso(lot.expiryDate) === curExpiryIso);
-            if (!matchesStockIn && !matchesLotMeta) return lot;
-            const curQty = Math.max(0, Number(lot.qty) || 0);
-            const deductAmt = Math.min(curQty, remainingReverse);
-            remainingReverse = Math.round((remainingReverse - deductAmt) * 10000) / 10000;
-            const updatedQty = Math.max(0, Math.round((curQty - deductAmt) * 10000) / 10000);
-            return {
-              ...lot,
-              qty: updatedQty,
-              ...(updatedQty <= 0 && matchesStockIn ? { active: false } : {}),
-              updatedAtMs: Date.now(),
-            };
-          });
+      const isTransferSlip = curRecord.slipType === 'CHUYEN_KHO' || String(curRecord.id || '').startsWith('TRF-');
+      if (isTransferSlip && curRecord.fromBranchId && curRecord.toBranchId) {
+        const qtyVal = Math.max(0, Number(curRecord.qty ?? record.qty ?? 0) || 0);
+        const curBranches = resolveProductBranchStocks(prodData, curRecord.fromBranchId);
+        const nextBranches = {
+          ...curBranches,
+          [curRecord.fromBranchId]: Math.round(((Number(curBranches[curRecord.fromBranchId]) || 0) + qtyVal) * 10000) / 10000,
+          [curRecord.toBranchId]: Math.max(0, Math.round(((Number(curBranches[curRecord.toBranchId]) || 0) - qtyVal) * 10000) / 10000),
+        };
+        tx.update(prodRef, {
+          branchStocks: nextBranches,
+          stock: computeBranchStockTotal(nextBranches),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        let nextStock = computeStockCancelReversal(curRecord, prodData.stock || 0);
+        let nextBranchStocks = null;
+        const slipBranchId = String(curRecord.targetBranchId || curRecord.branchId || curRecord.warehouseId || '').trim();
+        if (
+          slipBranchId &&
+          prodData.branchStocks &&
+          typeof prodData.branchStocks === 'object' &&
+          Object.keys(prodData.branchStocks).length > 0
+        ) {
+          const revDelta = nextStock - (Number(prodData.stock) || 0);
+          const curBranches = resolveProductBranchStocks(prodData, slipBranchId);
+          nextBranchStocks = {
+            ...curBranches,
+            [slipBranchId]: Math.max(0, Math.round(((Number(curBranches[slipBranchId]) || 0) + revDelta) * 10000) / 10000),
+          };
+          nextStock = computeBranchStockTotal(nextBranchStocks);
         }
+        const isInboundSlip = curRecord.slipType === 'NHAP' || curRecord.slipType === 'SAN_XUAT';
+        const curLotCode = String(curRecord.lotCode || record.lotCode || '').trim().toLowerCase();
+        const curExpiryIso = normalizeExpiryIso(curRecord.expiryDate || record.expiryDate || '');
+        let nextLots = null;
+        if (isInboundSlip && Array.isArray(prodData.lots) && prodData.lots.length > 0 && (curLotCode || curExpiryIso || curRecord.id)) {
+          let remainingReverse = Math.max(0, Math.abs(Number(curRecord.qty ?? record.qty ?? 0) || 0));
+          if (remainingReverse > 0) {
+            nextLots = prodData.lots.map((lot) => {
+              if (!lot || remainingReverse <= 0) return lot;
+              const matchesStockIn = Boolean(curRecord.id && lot.stockInId === curRecord.id);
+              const matchesLotMeta =
+                (curLotCode && String(lot.lotCode || '').trim().toLowerCase() === curLotCode && (!curExpiryIso || normalizeExpiryIso(lot.expiryDate) === curExpiryIso)) ||
+                (!curLotCode && curExpiryIso && normalizeExpiryIso(lot.expiryDate) === curExpiryIso);
+              if (!matchesStockIn && !matchesLotMeta) return lot;
+              const curQty = Math.max(0, Number(lot.qty) || 0);
+              const deductAmt = Math.min(curQty, remainingReverse);
+              remainingReverse = Math.round((remainingReverse - deductAmt) * 10000) / 10000;
+              const updatedQty = Math.max(0, Math.round((curQty - deductAmt) * 10000) / 10000);
+              return {
+                ...lot,
+                qty: updatedQty,
+                ...(updatedQty <= 0 && matchesStockIn ? { active: false } : {}),
+                updatedAtMs: Date.now(),
+              };
+            });
+          }
+        }
+        const slipSerialCodes = parseSerialBatchInput(curRecord.serialCodes || record.serialCodes || []);
+        const nextSerials =
+          isInboundSlip && Array.isArray(prodData.serials) && prodData.serials.length > 0 && (slipSerialCodes.length > 0 || curRecord.id)
+            ? removeInStockSerials(prodData.serials, {
+                stockInId: curRecord.id,
+                codes: slipSerialCodes,
+              })
+            : null;
+        tx.update(prodRef, {
+          stock: nextStock,
+          ...(nextBranchStocks ? { branchStocks: nextBranchStocks } : {}),
+          ...(nextLots ? { lots: nextLots } : {}),
+          ...(nextSerials ? { serials: nextSerials } : {}),
+          updatedAt: serverTimestamp(),
+        });
       }
-      tx.update(prodRef, {
-        stock: nextStock,
-        ...(nextLots ? { lots: nextLots } : {}),
-        updatedAt: serverTimestamp(),
-      });
+    }
+
+    for (const m of recipeRestoreSnaps) {
+      if (m.mSnap.exists() && m.addQty > 0) {
+        const curMat = Number(m.mSnap.data()?.stock || 0);
+        const nextMat = Math.round((curMat + m.addQty) * 10000) / 10000;
+        tx.update(m.mRef, { stock: nextMat, updatedAt: serverTimestamp() });
+      }
     }
 
     for (const cRef of cbSnaps) {
@@ -2280,12 +2691,13 @@ export async function updateOrderShippingStatus(wsId, order, nextStatus, extra =
     const curOrder = oSnap.data();
 
     const shouldRestoreStock = isCancelOrReturn && !curOrder.stockRestored && Array.isArray(curOrder.items) && curOrder.items.length > 0;
+    const hasSerialItems = isCancelOrReturn && Array.isArray(curOrder.items) && curOrder.items.some((it) => Array.isArray(it?.selectedSerials) && it.selectedSerials.length > 0);
     let nextStockRestored = Boolean(curOrder.stockRestored);
 
-    if (shouldRestoreStock) {
+    if (shouldRestoreStock || hasSerialItems) {
       const snapMap = new Map();
       const productDocsMap = {};
-      for (const item of curOrder.items) {
+      for (const item of curOrder.items || []) {
         if (item.id && !snapMap.has(item.id)) {
           const pRef = doc(db, 'webapp_workspaces', wsId, 'products', item.id);
           const pSnap = await tx.get(pRef);
@@ -2294,31 +2706,35 @@ export async function updateOrderShippingStatus(wsId, order, nextStatus, extra =
         }
       }
 
-      const materialIds = new Set();
-      Object.values(productDocsMap).forEach((pData) => {
-        if (Array.isArray(pData?.recipe)) {
-          pData.recipe.forEach((r) => {
-            if (r.materialId && !snapMap.has(r.materialId)) {
-              materialIds.add(r.materialId);
-            }
-          });
-        }
-      });
+      if (shouldRestoreStock) {
+        const materialIds = new Set();
+        Object.values(productDocsMap).forEach((pData) => {
+          if (Array.isArray(pData?.recipe)) {
+            pData.recipe.forEach((r) => {
+              if (r.materialId && !snapMap.has(r.materialId)) {
+                materialIds.add(r.materialId);
+              }
+            });
+          }
+        });
 
-      for (const matId of materialIds) {
-        const mRef = doc(db, 'webapp_workspaces', wsId, 'products', matId);
-        const mSnap = await tx.get(mRef);
-        snapMap.set(matId, { pRef: mRef, pSnap: mSnap });
-        if (mSnap.exists()) productDocsMap[matId] = mSnap.data();
+        for (const matId of materialIds) {
+          const mRef = doc(db, 'webapp_workspaces', wsId, 'products', matId);
+          const mSnap = await tx.get(mRef);
+          snapMap.set(matId, { pRef: mRef, pSnap: mSnap });
+          if (mSnap.exists()) productDocsMap[matId] = mSnap.data();
+        }
       }
 
-      const additions = computeStockDeductions(curOrder.items, productDocsMap);
+      const additions = shouldRestoreStock ? computeStockDeductions(curOrder.items, productDocsMap) : {};
       const workingLots = {};
       const workingVariants = {};
+      const workingSerials = {};
       const lotsTouched = new Set();
       const variantsTouched = new Set();
+      const serialsTouched = new Set();
 
-      curOrder.items.forEach((item) => {
+      (curOrder.items || []).forEach((item) => {
         if (!item || item.isSessionRedeem) return;
         const targetId = item.id;
         const pData = targetId ? productDocsMap[targetId] : null;
@@ -2327,6 +2743,7 @@ export async function updateOrderShippingStatus(wsId, order, nextStatus, extra =
         const useRecipeOnSale =
           Array.isArray(pData.recipe) && pData.recipe.length > 0 && pData.deductMode !== 'finished';
         if (
+          shouldRestoreStock &&
           Array.isArray(item.lotAllocations) &&
           item.lotAllocations.length > 0 &&
           (!useRecipeOnSale || (Array.isArray(pData.lots) && pData.lots.length > 0))
@@ -2335,35 +2752,67 @@ export async function updateOrderShippingStatus(wsId, order, nextStatus, extra =
           workingLots[targetId] = reverseLotAllocations(curLots, item.lotAllocations);
           lotsTouched.add(targetId);
         }
-        if (itemQty > 0 && (item.variantId || item.variantName)) {
+        if (shouldRestoreStock && itemQty > 0 && (item.variantId || item.variantName)) {
           const curVariants = workingVariants[targetId] ?? (Array.isArray(pData.variants) ? pData.variants : []);
           if (hasTrackedVariantStocks(curVariants)) {
             workingVariants[targetId] = restoreVariantStock(curVariants, item.variantId || item.variantName, itemQty);
             variantsTouched.add(targetId);
           }
         }
+        const curSerials = workingSerials[targetId] ?? (Array.isArray(pData.serials) ? pData.serials : []);
+        if (curSerials.length > 0) {
+          const { nextSerials, restoredCodes } = restoreSerials(curSerials, {
+            codes: Array.isArray(item.selectedSerials) ? item.selectedSerials : [],
+            orderId: curOrder.id || order.id,
+            fromStatuses: ['sold', 'rented'],
+          });
+          if (restoredCodes.length > 0) {
+            workingSerials[targetId] = nextSerials;
+            serialsTouched.add(targetId);
+          }
+        }
       });
 
+      const updatedIds = new Set();
       for (const [targetId, addQty] of Object.entries(additions)) {
         const entry = snapMap.get(targetId);
         if (entry?.pSnap?.exists()) {
           const pData = entry.pSnap.data() || {};
           const curStock = Number(pData.stock || 0);
           const nextVariants = variantsTouched.has(targetId) ? workingVariants[targetId] : pData.variants;
-          const nextStock =
-            variantsTouched.has(targetId) && hasTrackedVariantStocks(nextVariants)
-              ? sumVariantStocks(nextVariants)
-              : Math.round((curStock + addQty) * 10000) / 10000;
-          const productUpdate = {
-            stock: nextStock,
-            updatedAt: serverTimestamp(),
-          };
+          const branchRestorePatch = applyBranchRestoreToProduct(pData, {
+            branchId: curOrder.branchId || '',
+            qty: addQty,
+          });
+        const nextStock =
+          variantsTouched.has(targetId) && hasTrackedVariantStocks(nextVariants)
+            ? sumVariantStocks(nextVariants)
+            : branchRestorePatch
+            ? branchRestorePatch.stock
+            : Math.round((curStock + addQty) * 10000) / 10000;
+        const productUpdate = {
+          stock: nextStock,
+          ...(branchRestorePatch ? { branchStocks: branchRestorePatch.branchStocks } : {}),
+          updatedAt: serverTimestamp(),
+        };
           if (variantsTouched.has(targetId)) productUpdate.variants = nextVariants;
           if (lotsTouched.has(targetId)) productUpdate.lots = workingLots[targetId];
+          if (serialsTouched.has(targetId)) productUpdate.serials = workingSerials[targetId];
           tx.update(entry.pRef, productUpdate);
+          updatedIds.add(targetId);
         }
       }
-      nextStockRestored = true;
+      for (const targetId of serialsTouched) {
+        if (updatedIds.has(targetId)) continue;
+        const entry = snapMap.get(targetId);
+        if (entry?.pSnap?.exists()) {
+          tx.update(entry.pRef, {
+            serials: workingSerials[targetId],
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      if (shouldRestoreStock) nextStockRestored = true;
     }
 
     const patch = {
@@ -2410,13 +2859,16 @@ export async function deleteOrderTransaction({
       !curOrder.stockRestored &&
       Array.isArray(curOrder.items) &&
       curOrder.items.length > 0;
+    const hasSerialItems =
+      Array.isArray(curOrder.items) &&
+      curOrder.items.some((it) => Array.isArray(it?.selectedSerials) && it.selectedSerials.length > 0);
 
     const snapMap = new Map();
     const productDocsMap = {};
     let additions = {};
 
-    if (shouldRestoreStock) {
-      for (const item of curOrder.items) {
+    if (shouldRestoreStock || hasSerialItems) {
+      for (const item of curOrder.items || []) {
         if (item?.id && !snapMap.has(item.id)) {
           const pRef = doc(db, 'webapp_workspaces', wsId, 'products', item.id);
           const pSnap = await tx.get(pRef);
@@ -2425,25 +2877,27 @@ export async function deleteOrderTransaction({
         }
       }
 
-      const materialIds = new Set();
-      Object.values(productDocsMap).forEach((pData) => {
-        if (Array.isArray(pData?.recipe)) {
-          pData.recipe.forEach((r) => {
-            if (r?.materialId && !snapMap.has(r.materialId)) {
-              materialIds.add(r.materialId);
-            }
-          });
+      if (shouldRestoreStock) {
+        const materialIds = new Set();
+        Object.values(productDocsMap).forEach((pData) => {
+          if (Array.isArray(pData?.recipe)) {
+            pData.recipe.forEach((r) => {
+              if (r?.materialId && !snapMap.has(r.materialId)) {
+                materialIds.add(r.materialId);
+              }
+            });
+          }
+        });
+
+        for (const matId of materialIds) {
+          const mRef = doc(db, 'webapp_workspaces', wsId, 'products', matId);
+          const mSnap = await tx.get(mRef);
+          snapMap.set(matId, { pRef: mRef, pSnap: mSnap });
+          if (mSnap.exists()) productDocsMap[matId] = mSnap.data();
         }
-      });
 
-      for (const matId of materialIds) {
-        const mRef = doc(db, 'webapp_workspaces', wsId, 'products', matId);
-        const mSnap = await tx.get(mRef);
-        snapMap.set(matId, { pRef: mRef, pSnap: mSnap });
-        if (mSnap.exists()) productDocsMap[matId] = mSnap.data();
+        additions = computeStockDeductions(curOrder.items, productDocsMap);
       }
-
-      additions = computeStockDeductions(curOrder.items, productDocsMap);
     }
 
     const cbIds = Array.from(
@@ -2464,13 +2918,15 @@ export async function deleteOrderTransaction({
       if (cSnap.exists()) cbRefsToDelete.push(cRef);
     }
 
-    if (shouldRestoreStock) {
+    if (shouldRestoreStock || hasSerialItems) {
       const workingLots = {};
       const workingVariants = {};
+      const workingSerials = {};
       const lotsTouched = new Set();
       const variantsTouched = new Set();
+      const serialsTouched = new Set();
 
-      curOrder.items.forEach((item) => {
+      (curOrder.items || []).forEach((item) => {
         if (!item || item.isSessionRedeem) return;
         const targetId = item.id;
         const pData = targetId ? productDocsMap[targetId] : null;
@@ -2479,6 +2935,7 @@ export async function deleteOrderTransaction({
         const useRecipeOnSale =
           Array.isArray(pData.recipe) && pData.recipe.length > 0 && pData.deductMode !== 'finished';
         if (
+          shouldRestoreStock &&
           Array.isArray(item.lotAllocations) &&
           item.lotAllocations.length > 0 &&
           (!useRecipeOnSale || (Array.isArray(pData.lots) && pData.lots.length > 0))
@@ -2487,32 +2944,64 @@ export async function deleteOrderTransaction({
           workingLots[targetId] = reverseLotAllocations(curLots, item.lotAllocations);
           lotsTouched.add(targetId);
         }
-        if (itemQty > 0 && (item.variantId || item.variantName)) {
+        if (shouldRestoreStock && itemQty > 0 && (item.variantId || item.variantName)) {
           const curVariants = workingVariants[targetId] ?? (Array.isArray(pData.variants) ? pData.variants : []);
           if (hasTrackedVariantStocks(curVariants)) {
             workingVariants[targetId] = restoreVariantStock(curVariants, item.variantId || item.variantName, itemQty);
             variantsTouched.add(targetId);
           }
         }
+        const curSerials = workingSerials[targetId] ?? (Array.isArray(pData.serials) ? pData.serials : []);
+        if (curSerials.length > 0) {
+          const { nextSerials, restoredCodes } = restoreSerials(curSerials, {
+            codes: Array.isArray(item.selectedSerials) ? item.selectedSerials : [],
+            orderId: curOrder.id || order.id,
+            fromStatuses: ['sold', 'rented'],
+          });
+          if (restoredCodes.length > 0) {
+            workingSerials[targetId] = nextSerials;
+            serialsTouched.add(targetId);
+          }
+        }
       });
 
+      const updatedIds = new Set();
       for (const [targetId, addQty] of Object.entries(additions)) {
         const entry = snapMap.get(targetId);
         if (entry?.pSnap?.exists()) {
           const pData = entry.pSnap.data() || {};
           const curStock = Number(pData.stock || 0);
           const nextVariants = variantsTouched.has(targetId) ? workingVariants[targetId] : pData.variants;
-          const nextStock =
-            variantsTouched.has(targetId) && hasTrackedVariantStocks(nextVariants)
-              ? sumVariantStocks(nextVariants)
-              : Math.round((curStock + addQty) * 10000) / 10000;
-          const productUpdate = {
-            stock: nextStock,
-            updatedAt: serverTimestamp(),
-          };
+          const branchRestorePatch = applyBranchRestoreToProduct(pData, {
+            branchId: curOrder.branchId || '',
+            qty: addQty,
+          });
+        const nextStock =
+          variantsTouched.has(targetId) && hasTrackedVariantStocks(nextVariants)
+            ? sumVariantStocks(nextVariants)
+            : branchRestorePatch
+            ? branchRestorePatch.stock
+            : Math.round((curStock + addQty) * 10000) / 10000;
+        const productUpdate = {
+          stock: nextStock,
+          ...(branchRestorePatch ? { branchStocks: branchRestorePatch.branchStocks } : {}),
+          updatedAt: serverTimestamp(),
+        };
           if (variantsTouched.has(targetId)) productUpdate.variants = nextVariants;
           if (lotsTouched.has(targetId)) productUpdate.lots = workingLots[targetId];
+          if (serialsTouched.has(targetId)) productUpdate.serials = workingSerials[targetId];
           tx.update(entry.pRef, productUpdate);
+          updatedIds.add(targetId);
+        }
+      }
+      for (const targetId of serialsTouched) {
+        if (updatedIds.has(targetId)) continue;
+        const entry = snapMap.get(targetId);
+        if (entry?.pSnap?.exists()) {
+          tx.update(entry.pRef, {
+            serials: workingSerials[targetId],
+            updatedAt: serverTimestamp(),
+          });
         }
       }
       restoredAdditions = additions;
@@ -3360,4 +3849,1759 @@ export async function deletePaymentGatewayConfig(user, wsId) {
     method: 'DELETE',
     carrierLabel: 'Cổng thanh toán VietQR',
   });
+}
+
+// =========================================================================
+// M4 Helpers (II.1 Rental Stock, II.2 Deadline Alerts, II.3 Public Booking)
+// =========================================================================
+
+export function isRentalStudioIndustry(preset) {
+  const id = String(preset?.id || '').trim();
+  const indCode = String(preset?.indCode || '').trim();
+  if (id === 'wedding' || id === 'equipment_rental') return true;
+  if (indCode === 'IND-368145' || indCode === 'IND-579240') return true;
+  return Boolean(preset?.enableTicketFlow && preset?.isRentalIndustry);
+}
+
+export function computeRentalAvailability(products = [], orders = []) {
+  const rentedByProductId = {};
+  const rentedHoldersByProductId = {};
+
+  (orders || []).forEach((o) => {
+    if (!o || isSoftDeletedRecord(o)) return;
+    if (o.status === 'refunded' || o.status === 'cancelled') return;
+    if (o.shippingStatus === 'cancelled' || o.shippingStatus === 'returned') return;
+
+    const rawTicketStatus = String(o.ticketStatus || '').trim();
+    const hasTicketContext = Boolean(rawTicketStatus || o.returnDate || o.conditionNotes);
+    if (!hasTicketContext) return;
+
+    const effectiveTicketStatus = rawTicketStatus || 'received';
+    if (!['received', 'processing', 'ready'].includes(effectiveTicketStatus)) return;
+
+    const items = Array.isArray(o.items) ? o.items : [];
+    items.forEach((it) => {
+      if (!it) return;
+      const pid = String(it.id || it.productId || '').trim();
+      if (!pid) return;
+      const qty = Math.max(0, Number(it.qty) || 0);
+      if (qty <= 0) return;
+      rentedByProductId[pid] = Math.round(((rentedByProductId[pid] || 0) + qty) * 10000) / 10000;
+      if (!rentedHoldersByProductId[pid]) rentedHoldersByProductId[pid] = [];
+      rentedHoldersByProductId[pid].push({
+        orderId: o.id || '',
+        customerName: o.customerName || 'Khách lẻ',
+        customerPhone: o.customerPhone || '',
+        qty,
+        returnDate: o.returnDate || '',
+        returnTime: o.returnTime || '',
+        ticketStatus: effectiveTicketStatus,
+      });
+    });
+  });
+
+  const byProductId = {};
+  (products || []).forEach((p) => {
+    if (!p || !p.id) return;
+    const totalOwned = Math.max(0, Number(p.stock ?? 0) || 0);
+    const rentedQty = Math.max(0, Number(rentedByProductId[p.id] || 0));
+    const availableQty = Math.max(0, Math.round((totalOwned - rentedQty) * 10000) / 10000);
+    byProductId[p.id] = {
+      totalOwned,
+      rentedQty,
+      availableQty,
+      holders: rentedHoldersByProductId[p.id] || [],
+    };
+  });
+
+  return {
+    byProductId,
+    rentedByProductId,
+    rentedHoldersByProductId,
+  };
+}
+
+function parseDeadlineParts(dateStr, timeStr = '') {
+  const rawDate = String(dateStr || '').trim();
+  if (!rawDate) return null;
+  let y = 0;
+  let m = 0;
+  let d = 0;
+  const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(rawDate);
+  const dmyMatch = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(rawDate);
+  if (isoMatch) {
+    y = Number(isoMatch[1]);
+    m = Number(isoMatch[2]);
+    d = Number(isoMatch[3]);
+  } else if (dmyMatch) {
+    d = Number(dmyMatch[1]);
+    m = Number(dmyMatch[2]);
+    y = Number(dmyMatch[3]);
+  } else {
+    return null;
+  }
+  const checkDt = new Date(y, m - 1, d);
+  if (checkDt.getFullYear() !== y || checkDt.getMonth() !== m - 1 || checkDt.getDate() !== d) {
+    return null;
+  }
+  const rawTime = String(timeStr || '').trim();
+  const timeMatch = /^(\d{1,2}):(\d{2})/.exec(rawTime);
+  if (timeMatch) {
+    const hh = Number(timeMatch[1]);
+    const mm = Number(timeMatch[2]);
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return new Date(y, m - 1, d, hh, mm, 0, 0).getTime();
+    }
+  }
+  return new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+}
+
+export function getDeadlineAlertMeta(dateStr, timeStr = '', nowMs = Date.now()) {
+  const dueMs = parseDeadlineParts(dateStr, timeStr);
+  if (dueMs === null || !Number.isFinite(dueMs)) {
+    return { level: 'none', label: '', diffMs: null, dueMs: null };
+  }
+  const refNow = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+  const diffMs = dueMs - refNow;
+  if (diffMs < 0) {
+    return { level: 'overdue', label: 'Trễ hạn', diffMs, dueMs };
+  }
+  if (diffMs <= 24 * 3600 * 1000) {
+    return { level: 'due_soon', label: 'Sắp đến hạn', diffMs, dueMs };
+  }
+  return { level: 'normal', label: '', diffMs, dueMs };
+}
+
+export function getOrderDeadlineAlert(order, nowMs = Date.now()) {
+  if (!order || isSoftDeletedRecord(order)) {
+    return { level: 'none', label: '', diffMs: null, dueMs: null };
+  }
+  if (
+    order.status === 'refunded' ||
+    order.status === 'cancelled' ||
+    order.shippingStatus === 'cancelled' ||
+    order.shippingStatus === 'returned' ||
+    order.ticketStatus === 'returned' ||
+    order.ticketStatus === 'completed'
+  ) {
+    return { level: 'none', label: '', diffMs: null, dueMs: null };
+  }
+  if (!String(order.returnDate || '').trim()) {
+    return { level: 'none', label: '', diffMs: null, dueMs: null };
+  }
+  return getDeadlineAlertMeta(order.returnDate, order.returnTime || '', nowMs);
+}
+
+export function getBookingDeadlineAlert(booking, nowMs = Date.now()) {
+  if (!booking || isSoftDeletedRecord(booking)) {
+    return { level: 'none', label: '', diffMs: null, dueMs: null };
+  }
+  const st = String(booking.status || 'confirmed').trim();
+  if (['arrived', 'completed', 'cancelled'].includes(st)) {
+    return { level: 'none', label: '', diffMs: null, dueMs: null };
+  }
+  const dateVal = booking.bookingDate || booking.dateStr || booking.date || '';
+  if (!String(dateVal).trim()) {
+    return { level: 'none', label: '', diffMs: null, dueMs: null };
+  }
+  const timeVal = booking.bookingTime || booking.timeStr || booking.time || '';
+  return getDeadlineAlertMeta(dateVal, timeVal, nowMs);
+}
+
+export async function fetchPublicBookingInfo({ shopCode = '', shopSlug = '', date = '' } = {}) {
+  const params = new URLSearchParams();
+  if (String(shopCode || '').trim()) params.set('s', String(shopCode).trim());
+  if (String(shopSlug || '').trim()) params.set('shop', String(shopSlug).trim());
+  if (String(date || '').trim()) params.set('date', String(date).trim());
+  const resp = await fetch(`/api/webapp/public-booking?${params.toString()}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || data?.error) {
+    const code = data?.error || `HTTP_${resp.status}`;
+    const err = new Error(code);
+    err.code = code;
+    throw err;
+  }
+  return data;
+}
+
+export async function submitPublicBooking(payload = {}) {
+  const resp = await fetch('/api/webapp/public-booking', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload || {}),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || data?.error) {
+    const code = data?.error || `HTTP_${resp.status}`;
+    const err = new Error(code);
+    err.code = code;
+    throw err;
+  }
+  return data;
+}
+
+// =========================================================================
+// M5 Helpers (VI.1 Customer Care & Follow-Up, VI.4 Batch MFG & Branch Transfer, VI.6 Check-in)
+// =========================================================================
+
+function formatDmyFromDateObj(d) {
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+export function normalizeFollowUpDateDmy(dateStr) {
+  const raw = String(dateStr || '').trim();
+  if (!raw) return '';
+  const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(raw);
+  const dmyMatch = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(raw);
+  let y = 0;
+  let m = 0;
+  let d = 0;
+  if (isoMatch) {
+    y = Number(isoMatch[1]);
+    m = Number(isoMatch[2]);
+    d = Number(isoMatch[3]);
+  } else if (dmyMatch) {
+    d = Number(dmyMatch[1]);
+    m = Number(dmyMatch[2]);
+    y = Number(dmyMatch[3]);
+  } else {
+    return '';
+  }
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return '';
+  return formatDmyFromDateObj(dt);
+}
+
+export function getCustomerFollowUpAlert(partner, nowOrOpts = Date.now(), dueDaysArg = 3) {
+  if (!partner || partner.kind === 'supplier' || isSoftDeletedRecord(partner)) {
+    return { level: 'none', label: '', diffDays: null, dateDisplay: '' };
+  }
+  const dateDisplay = normalizeFollowUpDateDmy(partner.nextFollowUpDate);
+  if (!dateDisplay) {
+    return { level: 'none', label: '', diffDays: null, dateDisplay: '' };
+  }
+  const opts = nowOrOpts && typeof nowOrOpts === 'object' ? nowOrOpts : null;
+  const dueDays = opts && opts.dueDays !== undefined ? opts.dueDays : dueDaysArg;
+  const [dd, mm, yyyy] = dateDisplay.split('/').map(Number);
+  const targetStartMs = new Date(yyyy, mm - 1, dd, 0, 0, 0, 0).getTime();
+  let todayStartMs;
+  if (opts?.todayIso && /^\d{4}-\d{2}-\d{2}$/.test(String(opts.todayIso))) {
+    const [ty, tm, td] = String(opts.todayIso).split('-').map(Number);
+    todayStartMs = new Date(ty, tm - 1, td, 0, 0, 0, 0).getTime();
+  } else {
+    const rawMs = opts ? opts.nowMs : nowOrOpts;
+    const refDate = new Date(Number.isFinite(Number(rawMs)) ? Number(rawMs) : Date.now());
+    todayStartMs = new Date(
+      refDate.getFullYear(),
+      refDate.getMonth(),
+      refDate.getDate(),
+      0,
+      0,
+      0,
+      0
+    ).getTime();
+  }
+  const diffDays = Math.round((targetStartMs - todayStartMs) / 86400000);
+  if (diffDays < 0) {
+    return {
+      level: 'overdue',
+      label: `Quá hạn ${Math.abs(diffDays)} ngày`,
+      diffDays,
+      dateDisplay,
+    };
+  }
+  if (diffDays === 0) {
+    return { level: 'today', label: 'Hẹn hôm nay', diffDays: 0, dateDisplay };
+  }
+  if (diffDays <= Math.max(1, Number(dueDays) || 3)) {
+    return {
+      level: 'upcoming',
+      label: diffDays === 1 ? 'Hẹn ngày mai' : `Còn ${diffDays} ngày`,
+      diffDays,
+      dateDisplay,
+    };
+  }
+  return { level: 'normal', label: '', diffDays, dateDisplay };
+}
+
+export function buildFollowUpReminderMessage(partner = {}, shopName = '') {
+  const cleanShop = String(shopName || '').trim();
+  const custName = String(partner?.name || '').trim() || 'Anh/Chị';
+  const dateDisplay = normalizeFollowUpDateDmy(partner?.nextFollowUpDate) || String(partner?.nextFollowUpDate || '').trim();
+  const note = String(partner?.nextFollowUpNote || '').trim();
+  const parts = [
+    cleanShop
+      ? `Chào ${custName}, ${cleanShop} xin nhắc lịch hẹn / tái khám`
+      : `Chào ${custName}, cửa hàng xin nhắc lịch hẹn / tái khám`,
+  ];
+  if (dateDisplay) parts.push(`vào ngày ${dateDisplay}`);
+  if (note) parts.push(`(${note})`);
+  return `${parts.join(' ')}. Anh/chị phản hồi giúp tiệm để giữ khung giờ phù hợp nhé!`;
+}
+
+export async function saveCustomerFollowUp({
+  user,
+  wsId,
+  partner,
+  nextFollowUpDate = '',
+  nextFollowUpNote = '',
+  careNote = '',
+  staffName = '',
+  refOrderId = '',
+  refBookingId = '',
+  isDemoMode = false,
+} = {}) {
+  if (!partner?.id) throw new Error('PARTNER_REQUIRED');
+  const normDate = String(nextFollowUpDate || '').trim()
+    ? normalizeFollowUpDateDmy(nextFollowUpDate) || String(nextFollowUpDate).trim().slice(0, 20)
+    : '';
+  const cleanNote = String(nextFollowUpNote || '').trim().slice(0, 500);
+  const cleanCareNote = String(careNote || '').trim().slice(0, 500);
+  const now = new Date();
+  const todayVn = formatDmyFromDateObj(now);
+  const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  const existingHistory = Array.isArray(partner.careHistory)
+    ? partner.careHistory.filter((c) => c && typeof c === 'object')
+    : [];
+  const nextCareHistory = cleanCareNote
+    ? [
+        {
+          id: generateRecordId('CAR'),
+          dateStr: todayVn,
+          timeStr,
+          note: cleanCareNote,
+          followUpDate: normDate,
+          staffName: String(staffName || user?.displayName || '').trim(),
+          ...(refOrderId ? { refOrderId: String(refOrderId) } : {}),
+          ...(refBookingId ? { refBookingId: String(refBookingId) } : {}),
+          createdAtMs: now.getTime(),
+        },
+        ...existingHistory,
+      ].slice(0, 30)
+    : existingHistory;
+
+  const updatedPartner = {
+    ...partner,
+    nextFollowUpDate: normDate,
+    nextFollowUpNote: cleanNote,
+    careHistory: nextCareHistory,
+    updatedAtStr: todayVn,
+  };
+
+  await saveWorkspaceSubdoc(wsId, 'partners', updatedPartner, {
+    isDemoMode: Boolean(isDemoMode || !wsId || !user?.uid),
+    isUpdate: true,
+  });
+
+  if (!isDemoMode && wsId && user?.uid) {
+    const logId = generateRecordId('LOG');
+    await setDoc(doc(db, 'webapp_workspaces', wsId, 'audit_logs', logId), {
+      id: logId,
+      isDemo: false,
+      action: 'UPDATE',
+      module: 'Chăm sóc & Nhắc hẹn',
+      summary: `Cập nhật lịch chăm sóc ${partner.name || partner.id}${normDate ? ` (Hẹn: ${normDate})` : ''}`,
+      actorUid: user.uid,
+      actorName: staffName || user.displayName || user.email || '',
+      createdAt: serverTimestamp(),
+    }).catch(() => {});
+  }
+
+  return updatedPartner;
+}
+
+export function computeBranchStockTotal(branchStocks = {}) {
+  if (!branchStocks || typeof branchStocks !== 'object') return 0;
+  const total = Object.values(branchStocks).reduce(
+    (sum, val) => sum + Math.max(0, Number(val) || 0),
+    0
+  );
+  return Math.round(total * 10000) / 10000;
+}
+
+export function resolveProductBranchStocks(product = {}, defaultBranchId = 'KHO-100001') {
+  const raw = product?.branchStocks;
+  if (raw && typeof raw === 'object' && Object.keys(raw).length > 0) {
+    const clean = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (!k) continue;
+      clean[k] = Math.max(0, Math.round((Number(v) || 0) * 10000) / 10000);
+    }
+    if (Object.keys(clean).length > 0) return clean;
+  }
+  const fallbackBranch = String(defaultBranchId || 'KHO-100001').trim() || 'KHO-100001';
+  return {
+    [fallbackBranch]: Math.max(0, Math.round((Number(product?.stock) || 0) * 10000) / 10000),
+  };
+}
+
+export function applyBranchTransferToProduct(
+  product,
+  { fromBranchId = '', toBranchId = '', qty = 0, defaultBranchId = 'KHO-100001' } = {}
+) {
+  const srcId = String(fromBranchId || '').trim();
+  const dstId = String(toBranchId || '').trim();
+  const transferQty = Math.round((Number(qty) || 0) * 10000) / 10000;
+  if (!srcId || !dstId || srcId === dstId) {
+    throw new Error('TRANSFER_SAME_BRANCH');
+  }
+  if (!Number.isFinite(transferQty) || transferQty <= 0) {
+    throw new Error('TRANSFER_INVALID_QTY');
+  }
+
+  const branchStocks = resolveProductBranchStocks(product, defaultBranchId);
+  const srcAvailable = Math.max(0, Number(branchStocks[srcId]) || 0);
+  if (srcAvailable < transferQty) {
+    throw new Error('INSUFFICIENT_BRANCH_STOCK');
+  }
+
+  const dstCurrent = Math.max(0, Number(branchStocks[dstId]) || 0);
+  const nextBranchStocks = {
+    ...branchStocks,
+    [srcId]: Math.max(0, Math.round((srcAvailable - transferQty) * 10000) / 10000),
+    [dstId]: Math.round((dstCurrent + transferQty) * 10000) / 10000,
+  };
+
+  return {
+    branchStocks: nextBranchStocks,
+    stock: computeBranchStockTotal(nextBranchStocks),
+  };
+}
+
+export function applyBranchSaleToProduct(product, { branchId = '', qty = 0 } = {}) {
+  const raw = product?.branchStocks;
+  if (!raw || typeof raw !== 'object' || Object.keys(raw).length === 0) {
+    return null;
+  }
+  const cleanBranch = String(branchId || '').trim();
+  if (!cleanBranch) return null;
+
+  const clean = resolveProductBranchStocks(product, cleanBranch);
+  let targetKey = '';
+  if (Object.prototype.hasOwnProperty.call(clean, cleanBranch)) {
+    targetKey = cleanBranch;
+  } else if (cleanBranch === 'main') {
+    if (Object.prototype.hasOwnProperty.call(clean, 'KHO-100001')) {
+      targetKey = 'KHO-100001';
+    } else {
+      targetKey = Object.keys(clean)[0] || '';
+    }
+  } else {
+    targetKey = cleanBranch;
+  }
+  if (!targetKey) return null;
+
+  const deductQty = Math.max(0, Number(qty) || 0);
+  const curBranchQty = Math.max(0, Number(clean[targetKey]) || 0);
+  const nextBranchStocks = {
+    ...clean,
+    [targetKey]: Math.max(0, Math.round((curBranchQty - deductQty) * 10000) / 10000),
+  };
+  return {
+    branchStocks: nextBranchStocks,
+    stock: computeBranchStockTotal(nextBranchStocks),
+  };
+}
+
+export function applyBranchRestoreToProduct(product, { branchId = '', qty = 0 } = {}) {
+  const raw = product?.branchStocks;
+  if (!raw || typeof raw !== 'object' || Object.keys(raw).length === 0) {
+    return null;
+  }
+  const cleanBranch = String(branchId || '').trim();
+  if (!cleanBranch) return null;
+
+  const clean = resolveProductBranchStocks(product, cleanBranch);
+  let targetKey = '';
+  if (Object.prototype.hasOwnProperty.call(clean, cleanBranch)) {
+    targetKey = cleanBranch;
+  } else if (cleanBranch === 'main') {
+    if (Object.prototype.hasOwnProperty.call(clean, 'KHO-100001')) {
+      targetKey = 'KHO-100001';
+    } else {
+      targetKey = Object.keys(clean)[0] || '';
+    }
+  } else {
+    targetKey = cleanBranch;
+  }
+  if (!targetKey) return null;
+
+  const addQty = Math.max(0, Number(qty) || 0);
+  const curBranchQty = Math.max(0, Number(clean[targetKey]) || 0);
+  const nextBranchStocks = {
+    ...clean,
+    [targetKey]: Math.round((curBranchQty + addQty) * 10000) / 10000,
+  };
+  return {
+    branchStocks: nextBranchStocks,
+    stock: computeBranchStockTotal(nextBranchStocks),
+  };
+}
+
+export async function createBranchTransferTransaction({
+  user,
+  wsId,
+  transferRecord = {},
+  items = [],
+  fromBranchId = '',
+  toBranchId = '',
+  fromBranchName = '',
+  toBranchName = '',
+  defaultBranchId = 'KHO-100001',
+  isDemoMode = false,
+} = {}) {
+  const srcId = String(fromBranchId || transferRecord?.fromBranchId || '').trim();
+  const dstId = String(toBranchId || transferRecord?.toBranchId || '').trim();
+  if (!srcId || !dstId || srcId === dstId) {
+    throw new Error('TRANSFER_SAME_BRANCH');
+  }
+  const cleanItems = (Array.isArray(items) ? items : [])
+    .filter((it) => it && (it.productId || it.id) && Number(it.qty) > 0)
+    .map((it) => ({
+      productId: String(it.productId || it.id).trim(),
+      productName: String(it.productName || it.name || 'Sản phẩm').trim(),
+      unit: String(it.unit || 'Cái').trim(),
+      qty: Math.round(Number(it.qty) * 10000) / 10000,
+      unitCost: Math.max(0, Number(it.unitCost ?? it.cost ?? 0) || 0),
+    }));
+  if (cleanItems.length === 0) {
+    throw new Error('TRANSFER_INVALID_QTY');
+  }
+
+  const trfId = String(transferRecord?.id || '').trim() || generateRecordId('TRF');
+  const firstItem = cleanItems[0];
+  const totalQty = Math.round(cleanItems.reduce((s, it) => s + it.qty, 0) * 10000) / 10000;
+  const totalAmount = Math.round(cleanItems.reduce((s, it) => s + it.qty * it.unitCost, 0));
+  const now = new Date();
+  const dateStr = String(transferRecord?.date || formatDmyFromDateObj(now)).trim();
+  const timeStr = String(transferRecord?.timeStr || now.toLocaleString('vi-VN')).trim();
+
+  const savedRecord = {
+    ...transferRecord,
+    id: trfId,
+    isDemo: false,
+    active: true,
+    status: 'active',
+    stockRestored: false,
+    slipType: 'CHUYEN_KHO',
+    fromBranchId: srcId,
+    toBranchId: dstId,
+    fromBranchName: String(fromBranchName || srcId).trim(),
+    toBranchName: String(toBranchName || dstId).trim(),
+    warehouseId: dstId,
+    branchId: dstId,
+    warehouseName: `${String(fromBranchName || srcId).trim()} -> ${String(toBranchName || dstId).trim()}`,
+    productId: firstItem.productId,
+    productName: cleanItems.length > 1 ? `${firstItem.productName} (+${cleanItems.length - 1} mã)` : firstItem.productName,
+    unit: firstItem.unit,
+    qty: totalQty,
+    deltaQty: 0,
+    unitCost: firstItem.unitCost,
+    totalAmount,
+    items: cleanItems,
+    supplier: `${String(fromBranchName || srcId).trim()} sang ${String(toBranchName || dstId).trim()}`,
+    date: dateStr,
+    timeStr,
+    staffId: String(transferRecord?.staffId || user?.uid || ''),
+  };
+
+  if (isDemoMode || !wsId || !user?.uid) {
+    const workingById = {};
+    const touchedOrder = [];
+    for (const it of cleanItems) {
+      if (!workingById[it.productId]) {
+        const prodObj = it._product || transferRecord?._productsById?.[it.productId] || { id: it.productId, stock: it.qty };
+        workingById[it.productId] = { ...prodObj };
+        touchedOrder.push(it.productId);
+      }
+      const res = applyBranchTransferToProduct(workingById[it.productId], {
+        fromBranchId: srcId,
+        toBranchId: dstId,
+        qty: it.qty,
+        defaultBranchId,
+      });
+      workingById[it.productId] = { ...workingById[it.productId], ...res };
+    }
+    const updatedProducts = touchedOrder.map((pid) => ({
+      id: pid,
+      branchStocks: workingById[pid].branchStocks,
+      stock: workingById[pid].stock,
+    }));
+    return { record: savedRecord, updatedProducts };
+  }
+
+  const updatedProducts = [];
+  await runTransaction(db, async (tx) => {
+    const uniqueProdIds = Array.from(new Set(cleanItems.map((it) => it.productId)));
+    const prodRefsById = new Map();
+    const workingDocsById = new Map();
+    for (const pid of uniqueProdIds) {
+      const pRef = doc(db, 'webapp_workspaces', wsId, 'products', pid);
+      const pSnap = await tx.get(pRef);
+      if (!pSnap.exists()) {
+        throw new Error('PRODUCT_NOT_FOUND');
+      }
+      prodRefsById.set(pid, pRef);
+      workingDocsById.set(pid, { ...(pSnap.data() || {}) });
+    }
+
+    const finalStateById = new Map();
+    for (const it of cleanItems) {
+      const curState = workingDocsById.get(it.productId);
+      const nextState = applyBranchTransferToProduct(curState, {
+        fromBranchId: srcId,
+        toBranchId: dstId,
+        qty: it.qty,
+        defaultBranchId,
+      });
+      workingDocsById.set(it.productId, { ...curState, ...nextState });
+      finalStateById.set(it.productId, nextState);
+    }
+
+    for (const [pid, nextState] of finalStateById.entries()) {
+      const pRef = prodRefsById.get(pid);
+      tx.update(pRef, {
+        branchStocks: nextState.branchStocks,
+        stock: nextState.stock,
+        updatedAt: serverTimestamp(),
+      });
+      updatedProducts.push({ id: pid, ...nextState });
+    }
+
+    tx.set(doc(db, 'webapp_workspaces', wsId, 'stock_ins', trfId), {
+      ...savedRecord,
+      createdAt: serverTimestamp(),
+    });
+
+    const logId = generateRecordId('LOG');
+    tx.set(doc(db, 'webapp_workspaces', wsId, 'audit_logs', logId), {
+      id: logId,
+      isDemo: false,
+      action: 'CREATE',
+      module: 'Điều chuyển kho CN',
+      summary: `Phiếu chuyển ${trfId}: ${savedRecord.productName} (${totalQty}) từ ${savedRecord.fromBranchName} sang ${savedRecord.toBranchName}`,
+      actorUid: user.uid,
+      actorName: user.displayName || user.email || '',
+      createdAt: serverTimestamp(),
+    });
+  });
+
+  return { record: savedRecord, updatedProducts };
+}
+
+export async function checkInCustomerPackageTransaction({
+  user,
+  wsId,
+  customer,
+  packageId = '',
+  staffId = '',
+  staffName = '',
+  branchId = '',
+  branchName = '',
+  note = '',
+  isDemoMode = false,
+} = {}) {
+  if (!customer?.id) throw new Error('CUSTOMER_REQUIRED');
+  const now = new Date();
+  const todayIso = getTodayKey(now);
+  const todayVn = formatDmyFromDateObj(now);
+  const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  if (isDemoMode || !wsId || !user?.uid) {
+    const res = recordSessionCheckIn(customer, packageId, {
+      todayIso,
+      timestampMs: now.getTime(),
+      dateStr: todayVn,
+      timeStr,
+      staffId,
+      staffName,
+      branchId,
+      branchName,
+      note,
+    });
+    await saveWorkspaceSubdoc(wsId || 'demo', 'partners', res.nextCustomer, {
+      isDemoMode: true,
+      isUpdate: true,
+    });
+    return {
+      customer: res.nextCustomer,
+      updatedPkg: res.updatedPkg,
+      checkInEntry: res.checkInEntry,
+    };
+  }
+
+  const partnerRef = doc(db, 'webapp_workspaces', wsId, 'partners', customer.id);
+  let txResult = null;
+
+  await runTransaction(db, async (tx) => {
+    const pSnap = await tx.get(partnerRef);
+    const baseCustomer = pSnap.exists() ? { ...customer, ...pSnap.data(), id: customer.id } : customer;
+    const res = recordSessionCheckIn(baseCustomer, packageId, {
+      todayIso,
+      timestampMs: now.getTime(),
+      dateStr: todayVn,
+      timeStr,
+      staffId: staffId || user.uid,
+      staffName: staffName || user.displayName || user.email || '',
+      branchId,
+      branchName,
+      note,
+    });
+
+    if (pSnap.exists()) {
+      tx.update(partnerRef, {
+        sessionPackages: res.nextPackages,
+        checkInLogs: res.nextCustomer.checkInLogs,
+        lastCheckInAtStr: res.nextCustomer.lastCheckInAtStr,
+        updatedAtStr: todayVn,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      tx.set(partnerRef, {
+        ...res.nextCustomer,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const logId = generateRecordId('LOG');
+    tx.set(doc(db, 'webapp_workspaces', wsId, 'audit_logs', logId), {
+      id: logId,
+      isDemo: false,
+      action: 'UPDATE',
+      module: 'Điểm danh Thẻ hội viên',
+      summary: `Check-in ${res.checkInEntry.id}: ${res.nextCustomer.name || res.nextCustomer.id} • ${res.checkInEntry.packageName} (còn ${res.checkInEntry.remainingAfter}/${res.checkInEntry.totalSessions} buổi)`,
+      actorUid: user.uid,
+      actorName: staffName || user.displayName || user.email || '',
+      createdAt: serverTimestamp(),
+    });
+
+    txResult = {
+      customer: res.nextCustomer,
+      updatedPkg: res.updatedPkg,
+      checkInEntry: res.checkInEntry,
+    };
+  });
+
+  return txResult;
+}
+
+// =========================================================================
+// M6 Helpers: VI.2 Serial/Warranty Restore, VI.3 Contracts, VI.5 Sample Photo, VI.7 Delivery Batches
+// =========================================================================
+
+export const MAX_SAMPLE_IMAGE_CHARS = 60000;
+export const MAX_ORDER_PAYLOAD_BYTES = 850000;
+
+export function sanitizeSampleImageUrl(rawUrl = '', maxChars = MAX_SAMPLE_IMAGE_CHARS) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return '';
+  if (s.length > maxChars) return '';
+  if (!/^(https?:\/\/|data:image\/)/i.test(s)) return '';
+  return s;
+}
+
+export function estimateOrderPayloadBytes(order = {}) {
+  try {
+    const json = JSON.stringify(order || {});
+    if (typeof TextEncoder !== 'undefined') {
+      return new TextEncoder().encode(json).length;
+    }
+    return json.length;
+  } catch {
+    return 0;
+  }
+}
+
+export function validateOrderPayloadSize(order = {}, maxBytes = MAX_ORDER_PAYLOAD_BYTES) {
+  const bytes = estimateOrderPayloadBytes(order);
+  if (bytes > maxBytes) {
+    const err = new Error('ORDER_PAYLOAD_TOO_LARGE');
+    err.payloadBytes = bytes;
+    throw err;
+  }
+  return bytes;
+}
+
+export function compressSampleImageToDataUrl(file, maxChars = MAX_SAMPLE_IMAGE_CHARS) {
+  return new Promise((resolve, reject) => {
+    if (!file) {
+      reject(new Error('Không tìm thấy tệp ảnh mẫu được chọn.'));
+      return;
+    }
+    if (typeof file.size === 'number' && file.size > 5 * 1024 * 1024) {
+      reject(new Error('Ảnh mẫu vượt quá 5MB. Vui lòng chọn ảnh nhỏ hơn 5MB.'));
+      return;
+    }
+    if (file.type && !String(file.type).toLowerCase().startsWith('image/')) {
+      reject(new Error('Định dạng ảnh mẫu không hợp lệ. Vui lòng chọn JPG, PNG hoặc WEBP.'));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = String(reader.result || '');
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const encodeAt = (targetMax, quality) => {
+            const safeW = Math.max(1, img.width || 1);
+            const safeH = Math.max(1, img.height || 1);
+            const scale = Math.min(1, targetMax / Math.max(safeW, safeH));
+            const w = Math.max(1, Math.round(safeW * scale));
+            const h = Math.max(1, Math.round(safeH * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('CANVAS_UNAVAILABLE');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            return canvas.toDataURL('image/jpeg', quality);
+          };
+
+          const attempts = [
+            [420, 0.72],
+            [360, 0.65],
+            [300, 0.6],
+            [260, 0.55],
+            [220, 0.5],
+            [180, 0.45],
+            [140, 0.4],
+          ];
+          let best = '';
+          for (const [sz, q] of attempts) {
+            const cand = encodeAt(sz, q);
+            best = cand;
+            if (cand.length <= maxChars) {
+              resolve(cand);
+              return;
+            }
+          }
+          if (best && best.length <= maxChars) {
+            resolve(best);
+          } else {
+            reject(new Error('Ảnh mẫu sau khi nén vẫn vượt giới hạn 60KB. Vui lòng chọn ảnh nhẹ hơn.'));
+          }
+        } catch {
+          reject(new Error('Không thể nén ảnh mẫu này. Vui lòng thử ảnh JPG hoặc PNG.'));
+        }
+      };
+      img.onerror = () => reject(new Error('Trình duyệt không đọc được ảnh mẫu này.'));
+      img.src = rawUrl;
+    };
+    reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh mẫu từ máy.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function updateOrderTicketStatusTransaction({
+  wsId,
+  order,
+  nextTicketStatus,
+  products = [],
+  isDemoMode = false,
+} = {}) {
+  if (!order?.id || !nextTicketStatus) return { ok: false, updatedProducts: [] };
+  const isReturning = nextTicketStatus === 'returned';
+  const items = Array.isArray(order.items) ? order.items : [];
+
+  if (isDemoMode || !wsId) {
+    const updatedProducts = [];
+    if (isReturning) {
+      const byId = Object.fromEntries((products || []).map((p) => [p.id, p]));
+      const touched = new Map();
+      items.forEach((it) => {
+        if (!it?.id || !byId[it.id]) return;
+        const curProd = touched.get(it.id) || byId[it.id];
+        if (!Array.isArray(curProd.serials) || curProd.serials.length === 0) return;
+        const { nextSerials, restoredCodes } = restoreSerials(curProd.serials, {
+          codes: Array.isArray(it.selectedSerials) ? it.selectedSerials : [],
+          orderId: order.id,
+          fromStatuses: ['rented'],
+        });
+        if (restoredCodes.length > 0) {
+          touched.set(it.id, { ...curProd, serials: nextSerials });
+        }
+      });
+      touched.forEach((p, id) => {
+        updatedProducts.push({ id, serials: p.serials });
+      });
+    }
+    return { ok: true, updatedProducts };
+  }
+
+  const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', order.id);
+  const updatedProducts = [];
+
+  await runTransaction(db, async (tx) => {
+    const oSnap = await tx.get(orderRef);
+    const curOrder = oSnap.exists() ? oSnap.data() || {} : order;
+    const curItems = Array.isArray(curOrder.items) ? curOrder.items : items;
+
+    if (isReturning && curItems.length > 0) {
+      const snapMap = new Map();
+      for (const it of curItems) {
+        if (it?.id && !snapMap.has(it.id)) {
+          const pRef = doc(db, 'webapp_workspaces', wsId, 'products', it.id);
+          const pSnap = await tx.get(pRef);
+          snapMap.set(it.id, { pRef, pSnap });
+        }
+      }
+
+      const workingSerials = {};
+      const serialsTouched = new Set();
+      curItems.forEach((it) => {
+        if (!it?.id) return;
+        const entry = snapMap.get(it.id);
+        if (!entry?.pSnap?.exists()) return;
+        const pData = entry.pSnap.data() || {};
+        const curSerials = workingSerials[it.id] ?? (Array.isArray(pData.serials) ? pData.serials : []);
+        if (curSerials.length === 0) return;
+        const { nextSerials, restoredCodes } = restoreSerials(curSerials, {
+          codes: Array.isArray(it.selectedSerials) ? it.selectedSerials : [],
+          orderId: curOrder.id || order.id,
+          fromStatuses: ['rented'],
+        });
+        if (restoredCodes.length > 0) {
+          workingSerials[it.id] = nextSerials;
+          serialsTouched.add(it.id);
+        }
+      });
+
+      for (const pid of serialsTouched) {
+        const entry = snapMap.get(pid);
+        if (entry?.pRef) {
+          tx.update(entry.pRef, {
+            serials: workingSerials[pid],
+            updatedAt: serverTimestamp(),
+          });
+          updatedProducts.push({ id: pid, serials: workingSerials[pid] });
+        }
+      }
+    }
+
+    tx.set(
+      orderRef,
+      {
+        ticketStatus: nextTicketStatus,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  });
+
+  return { ok: true, updatedProducts };
+}
+
+export const CONTRACT_PROGRESS_STAGES = [
+  { id: 'deposit', label: 'Đặt cọc' },
+  { id: 'in_progress', label: 'Đang thực hiện' },
+  { id: 'acceptance', label: 'Nghiệm thu' },
+  { id: 'completed', label: 'Tất toán / Hoàn tất' },
+];
+
+export function normalizeContractMilestones(rawList = []) {
+  if (!Array.isArray(rawList)) return [];
+  return rawList
+    .filter((m) => m && typeof m === 'object' && (String(m.name || '').trim() || Number(m.amount) > 0))
+    .map((m, idx) => ({
+      id: String(m.id || `MS-${idx + 1}`).trim(),
+      name: String(m.name || `Đợt ${idx + 1}`).trim().slice(0, 120),
+      amount: Math.max(0, Math.round(Number(m.amount) || 0)),
+      dueDate: String(m.dueDate || '').trim().slice(0, 20),
+      status: m.status === 'paid' ? 'paid' : 'pending',
+      paidAt: String(m.paidAt || '').trim(),
+      paidDateStr: String(m.paidDateStr || '').trim(),
+      txnId: String(m.txnId || '').trim(),
+      paymentMethod: String(m.paymentMethod || '').trim(),
+    }));
+}
+
+export function buildDefaultContractMilestones(total = 0, paidDeposit = 0) {
+  const safeTotal = Math.max(0, Math.round(Number(total) || 0));
+  const safeDeposit = Math.max(0, Math.min(safeTotal, Math.round(Number(paidDeposit) || 0)));
+  const c1 = safeDeposit > 0 ? safeDeposit : Math.round(safeTotal * 0.3);
+  const c2 = Math.round(safeTotal * 0.4);
+  const c3 = Math.max(0, safeTotal - c1 - c2);
+  return [
+    {
+      id: 'MS-1',
+      name: 'Đặt cọc',
+      amount: c1,
+      dueDate: '',
+      status: safeDeposit > 0 ? 'paid' : 'pending',
+      paidAt: safeDeposit > 0 ? new Date().toISOString() : '',
+      paidDateStr: safeDeposit > 0 ? formatDmyFromDateObj(new Date()) : '',
+      txnId: '',
+      paymentMethod: safeDeposit > 0 ? 'cash' : '',
+    },
+    { id: 'MS-2', name: 'Đợt 1', amount: c2, dueDate: '', status: 'pending', paidAt: '', paidDateStr: '', txnId: '', paymentMethod: '' },
+    { id: 'MS-3', name: 'Nghiệm thu / Tất toán', amount: c3, dueDate: '', status: 'pending', paidAt: '', paidDateStr: '', txnId: '', paymentMethod: '' },
+  ].filter((m) => m.amount > 0 || safeTotal === 0);
+}
+
+export async function updateOrderContractProgress({
+  user,
+  wsId,
+  orderId,
+  progressStage = '',
+  contractMilestones = [],
+  isDemoMode = false,
+} = {}) {
+  if (!orderId) return null;
+  const cleanMilestones = normalizeContractMilestones(contractMilestones);
+  const cleanStage = String(progressStage || '').trim().slice(0, 64);
+  const patch = {
+    contractMilestones: cleanMilestones,
+    ...(cleanStage ? { progressStage: cleanStage } : {}),
+  };
+  if (!isDemoMode && wsId) {
+    await updateOrderDetails(wsId, orderId, patch);
+    if (user?.uid) {
+      const logId = generateRecordId('LOG');
+      await setDoc(doc(db, 'webapp_workspaces', wsId, 'audit_logs', logId), {
+        id: logId,
+        isDemo: false,
+        action: 'UPDATE',
+        module: 'Hợp đồng & Tiến độ',
+        summary: `Cập nhật tiến độ hợp đồng ${orderId}${cleanStage ? ` (${cleanStage})` : ''}`,
+        actorUid: user.uid,
+        actorName: user.displayName || user.email || '',
+        createdAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+  }
+  return patch;
+}
+
+export async function recordContractMilestonePayment({
+  user,
+  wsId,
+  order,
+  milestoneId,
+  paymentMethod = 'cash',
+  accountLabel = '',
+  collectorName = '',
+  linkedDebtIds = [],
+  isDemoMode = false,
+} = {}) {
+  if (!order?.id || !milestoneId) throw new Error('MILESTONE_REQUIRED');
+  const now = new Date();
+  const todayIso = getTodayKey(now);
+  const todayVn = formatDmyFromDateObj(now);
+  const timeHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const txnId = generateRecordId('TXN');
+  const logId = generateRecordId('LOG');
+  const resolvedAccountLabel =
+    accountLabel ||
+    (paymentMethod === 'vietqr' || paymentMethod === 'qr' || paymentMethod === 'bank'
+      ? 'Tài khoản VietQR chính'
+      : 'Tiền mặt tại két');
+
+  const computeNextOrderState = (baseOrder) => {
+    const curMilestones = normalizeContractMilestones(baseOrder.contractMilestones || []);
+    const targetIdx = curMilestones.findIndex((m) => m.id === milestoneId);
+    if (targetIdx < 0) throw new Error('MILESTONE_NOT_FOUND');
+    const targetMs = curMilestones[targetIdx];
+    if (targetMs.status === 'paid') throw new Error('MILESTONE_ALREADY_PAID');
+    const payAmountRaw = Math.max(0, Math.round(Number(targetMs.amount) || 0));
+    if (payAmountRaw <= 0) throw new Error('MILESTONE_INVALID_AMOUNT');
+
+    const orderTotal = Math.max(0, Math.round(Number(baseOrder.total) || 0));
+    const appliedDeposit = Math.max(
+      0,
+      Math.min(orderTotal, Math.round(Number(baseOrder.depositApplied) || 0))
+    );
+    const prevPaid = Math.max(0, Math.round(Number(baseOrder.paidAmount) || 0));
+    const remainingCollectible = Math.max(
+      0,
+      orderTotal - Math.min(orderTotal, prevPaid + appliedDeposit)
+    );
+    const effectivePayAmount = Math.min(payAmountRaw, remainingCollectible);
+
+    const nextMilestones = curMilestones.map((m, idx) =>
+      idx === targetIdx
+        ? {
+            ...m,
+            status: 'paid',
+            paidAmount: effectivePayAmount,
+            paidAt: now.toISOString(),
+            paidDateStr: todayVn,
+            txnId,
+            paymentMethod,
+          }
+        : m
+    );
+    const nextPaid = Math.min(Math.max(0, orderTotal - appliedDeposit), prevPaid + effectivePayAmount);
+    const nextDebt = Math.max(0, orderTotal - Math.min(orderTotal, nextPaid + appliedDeposit));
+    const allPaid = nextMilestones.every((m) => m.status === 'paid');
+    const paidCount = nextMilestones.filter((m) => m.status === 'paid').length;
+    const curStage = baseOrder.progressStage || 'deposit';
+    const nextProgressStage =
+      allPaid || nextDebt <= 0
+        ? 'completed'
+        : curStage === 'deposit' && paidCount >= 2
+        ? 'in_progress'
+        : curStage;
+
+    return {
+      targetMs,
+      payAmount: effectivePayAmount,
+      nextMilestones,
+      nextPaid,
+      nextDebt,
+      nextStatus: nextDebt <= 0 ? 'paid' : 'unpaid',
+      nextProgressStage,
+    };
+  };
+
+  const buildTxnEntry = (baseOrder, targetMs, payAmount) => ({
+    id: txnId,
+    isDemo: false,
+    active: true,
+    type: 'in',
+    source: 'contract_milestone',
+    includeInPnl: false,
+    category: 'Thu tiền hợp đồng / theo đợt',
+    categoryId: 'CAT-HOP-DONG',
+    accountId:
+      paymentMethod === 'vietqr' || paymentMethod === 'qr' || paymentMethod === 'bank'
+        ? 'bank'
+        : 'cash',
+    accountLabel: resolvedAccountLabel,
+    paymentMethod,
+    title: `Thu ${targetMs.name} — Hợp đồng ${baseOrder.id}`,
+    partnerType: 'customer',
+    partnerId: baseOrder.customerId || '',
+    partner: baseOrder.customerName || baseOrder.customerPhone || 'Khách hợp đồng',
+    phone: baseOrder.customerPhone || '',
+    refOrderId: baseOrder.id,
+    orderId: baseOrder.id,
+    milestoneId: targetMs.id,
+    milestoneName: targetMs.name,
+    collectorName: String(collectorName || user?.displayName || 'Thu ngân').trim(),
+    staffId: user?.uid || '',
+    branchId: baseOrder.branchId || '',
+    amount: payAmount,
+    date: todayIso,
+    dateStr: todayVn,
+    time: timeHm,
+  });
+
+  if (isDemoMode || !wsId || !user?.uid) {
+    const state = computeNextOrderState(order);
+    const txnEntry = buildTxnEntry(order, state.targetMs, state.payAmount);
+    const updatedOrder = {
+      ...order,
+      contractMilestones: state.nextMilestones,
+      paidAmount: state.nextPaid,
+      debtAmount: state.nextDebt,
+      status: state.nextStatus,
+      progressStage: state.nextProgressStage,
+    };
+    return {
+      order: updatedOrder,
+      txnEntry,
+      debtUpdates: [],
+      logEntry: {
+        id: logId,
+        action: 'UPDATE',
+        module: 'Hợp đồng & Tiến độ',
+        summary: `Thu ${state.targetMs.name} (${state.payAmount}đ) đơn ${order.id}`,
+      },
+    };
+  }
+
+  let preDiscoveredDebtIds = Array.isArray(linkedDebtIds) ? [...linkedDebtIds] : [];
+  if (preDiscoveredDebtIds.length === 0) {
+    try {
+      const cbSnap = await getDocs(
+        query(
+          collection(db, 'webapp_workspaces', wsId, 'cashbook'),
+          where('refOrderId', '==', order.id),
+          limit(10)
+        )
+      );
+      cbSnap?.docs?.forEach((d) => {
+        const data = d.data() || {};
+        if (data.type === 'debt' && data.active !== false && data.status !== 'cancelled') {
+          preDiscoveredDebtIds.push(d.id);
+        }
+      });
+    } catch {}
+  }
+  const uniqueDebtIds = Array.from(new Set(preDiscoveredDebtIds.filter(Boolean)));
+
+  const orderRef = doc(db, 'webapp_workspaces', wsId, 'orders', order.id);
+  const txnRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', txnId);
+  const logRef = doc(db, 'webapp_workspaces', wsId, 'audit_logs', logId);
+  let resultPayload = null;
+
+  await runTransaction(db, async (tx) => {
+    const oSnap = await tx.get(orderRef);
+    const baseOrder = oSnap.exists() ? { ...order, ...oSnap.data(), id: order.id } : order;
+    const state = computeNextOrderState(baseOrder);
+
+    const debtSnaps = [];
+    for (const dId of uniqueDebtIds) {
+      const dRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', dId);
+      const dSnap = await tx.get(dRef);
+      if (dSnap.exists()) {
+        debtSnaps.push({ dId, dRef, data: dSnap.data() || {} });
+      }
+    }
+
+    const partnerRef = baseOrder.customerId
+      ? doc(db, 'webapp_workspaces', wsId, 'partners', baseOrder.customerId)
+      : null;
+    const partnerSnap = partnerRef ? await tx.get(partnerRef) : null;
+
+    tx.set(
+      orderRef,
+      {
+        contractMilestones: state.nextMilestones,
+        paidAmount: state.nextPaid,
+        debtAmount: state.nextDebt,
+        status: state.nextStatus,
+        progressStage: state.nextProgressStage,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    const txnEntry = buildTxnEntry(baseOrder, state.targetMs, state.payAmount);
+    tx.set(txnRef, {
+      ...txnEntry,
+      createdAt: serverTimestamp(),
+    });
+
+    let remainingPayToReduceDebt = state.payAmount;
+    const debtUpdates = [];
+    for (const ds of debtSnaps) {
+      if (ds.data.type !== 'debt' || ds.data.active === false || ds.data.status === 'paid') continue;
+      if (remainingPayToReduceDebt <= 0) break;
+      const curDebtAmt = Math.max(0, Number(ds.data.amount) || 0);
+      const reduceAmt = Math.min(curDebtAmt, remainingPayToReduceDebt);
+      const nextDebtAmt = Math.max(0, curDebtAmt - reduceAmt);
+      remainingPayToReduceDebt -= reduceAmt;
+      const debtPatch =
+        nextDebtAmt <= 0
+          ? {
+              amount: 0,
+              status: 'paid',
+              active: false,
+              settledByTxnId: txnId,
+              updatedAt: serverTimestamp(),
+            }
+          : {
+              amount: nextDebtAmt,
+              updatedAt: serverTimestamp(),
+            };
+      tx.update(ds.dRef, debtPatch);
+      debtUpdates.push({
+        id: ds.dId,
+        amount: nextDebtAmt,
+        remainingAmount: nextDebtAmt,
+        paidAmount: Math.max(0, Number(ds.data.paidAmount || 0) + reduceAmt),
+        status: nextDebtAmt <= 0 ? 'paid' : 'open',
+      });
+    }
+
+    if (partnerRef && partnerSnap?.exists()) {
+      const curPartnerDebt = Math.max(0, Number(partnerSnap.data()?.debtBalance) || 0);
+      if (curPartnerDebt > 0) {
+        tx.update(partnerRef, {
+          debtBalance: Math.max(0, curPartnerDebt - state.payAmount),
+          updatedAtStr: todayVn,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    const logEntry = {
+      id: logId,
+      isDemo: false,
+      action: 'UPDATE',
+      module: 'Hợp đồng & Tiến độ',
+      summary: `Thu ${state.targetMs.name} (${state.payAmount}đ) hợp đồng ${baseOrder.id} • Còn nợ ${state.nextDebt}đ`,
+      actorUid: user.uid,
+      actorName: collectorName || user.displayName || user.email || '',
+      createdAt: serverTimestamp(),
+    };
+    tx.set(logRef, logEntry);
+
+    resultPayload = {
+      order: {
+        ...baseOrder,
+        contractMilestones: state.nextMilestones,
+        paidAmount: state.nextPaid,
+        debtAmount: state.nextDebt,
+        status: state.nextStatus,
+        progressStage: state.nextProgressStage,
+      },
+      txnEntry,
+      debtUpdates,
+      logEntry,
+    };
+  });
+
+  return resultPayload;
+}
+
+export async function recordOrderDeliveryBatch({
+  user,
+  wsId,
+  order,
+  batch = {},
+  isDemoMode = false,
+} = {}) {
+  if (!order?.id) throw new Error('ORDER_REQUIRED');
+  const progress = computeOrderDeliveryProgress(order);
+  const incomingItems = Array.isArray(batch.items) ? batch.items : [];
+  const cleanBatchItems = incomingItems
+    .filter((it) => it && Number(it.qty) > 0)
+    .map((it) => {
+      const pid = String(it.productId || it.id || '').trim();
+      const varNameLow = String(it.variantName || it.variantId || '').trim().toLowerCase();
+      const variantKey = varNameLow ? `${pid}::${varNameLow}` : '';
+      const progItem =
+        (variantKey ? progress.itemProgress.find((p) => p.key === variantKey) : null) ||
+        (varNameLow
+          ? progress.itemProgress.find(
+              (p) =>
+                p.productId === pid &&
+                String(p.variantName || '').trim().toLowerCase() === varNameLow
+            )
+          : null) ||
+        (!varNameLow ? progress.itemProgress.find((p) => p.productId === pid) : null) ||
+        progress.itemProgress.find((p) => p.productId === pid);
+      const maxAllow = progItem ? progItem.remainingQty : Math.max(0, Number(it.qty) || 0);
+      const clampedQty = Math.min(maxAllow, Math.round(Number(it.qty) * 10000) / 10000);
+      return {
+        productId: pid,
+        name: String(it.name || progItem?.name || 'Sản phẩm').trim(),
+        ...(it.variantName ? { variantName: String(it.variantName) } : {}),
+        qty: clampedQty,
+      };
+    })
+    .filter((it) => it.qty > 0);
+
+  if (cleanBatchItems.length === 0) {
+    throw new Error('DELIVERY_BATCH_EMPTY');
+  }
+
+  const existingBatches = Array.isArray(order.deliveryBatches) ? order.deliveryBatches : [];
+  const nextBatchNo = existingBatches.length + 1;
+  const now = new Date();
+  const newBatch = {
+    id: String(batch.id || '').trim() || generateRecordId('DLV'),
+    batchNo: nextBatchNo,
+    date: String(batch.date || formatDmyFromDateObj(now)).trim(),
+    driverName: String(batch.driverName || '').trim().slice(0, 120),
+    note: String(batch.note || '').trim().slice(0, 500),
+    items: cleanBatchItems,
+    createdAtMs: now.getTime(),
+  };
+  const nextBatches = [...existingBatches, newBatch];
+  const nextProgress = computeOrderDeliveryProgress({ ...order, deliveryBatches: nextBatches });
+  const nextShippingStatus = nextProgress.isFullyDelivered
+    ? 'completed'
+    : order.shippingStatus === 'cancelled' || order.shippingStatus === 'returned'
+    ? order.shippingStatus
+    : 'shipping';
+
+  const patch = {
+    deliveryBatches: nextBatches,
+    shippingStatus: nextShippingStatus,
+  };
+
+  if (!isDemoMode && wsId) {
+    await updateOrderDetails(wsId, order.id, patch);
+    if (user?.uid) {
+      const logId = generateRecordId('LOG');
+      await setDoc(doc(db, 'webapp_workspaces', wsId, 'audit_logs', logId), {
+        id: logId,
+        isDemo: false,
+        action: 'UPDATE',
+        module: 'Giao hàng nhiều đợt',
+        summary: `Đợt ${nextBatchNo} (${newBatch.id}) đơn ${order.id}: giao ${cleanBatchItems.reduce((s, x) => s + x.qty, 0)} SP`,
+        actorUid: user.uid,
+        actorName: user.displayName || user.email || '',
+        createdAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+  }
+
+  return {
+    batch: newBatch,
+    deliveryBatches: nextBatches,
+    progress: nextProgress,
+    shippingStatus: nextShippingStatus,
+  };
+}
+
+// ===============================================================
+// PHASE VII — Industry-Specific Core Toggle Helpers (VII.1 -> VII.5)
+// ===============================================================
+
+export const GOLD_PURITY_OPTIONS = ['9999', '999', '750', '610', '18K', '14K'];
+
+export function formatGoldWeightLabel(goldWeightChi) {
+  const val = Math.round((Number(goldWeightChi) || 0) * 1000) / 1000;
+  if (val <= 0) return '';
+  return `${val} chỉ`;
+}
+
+export function computeLaundryLineTotal(weightKg, pricePerKg) {
+  const kg = Math.max(0, Number(weightKg) || 0);
+  const price = Math.max(0, Number(pricePerKg) || 0);
+  return Math.round(kg * price);
+}
+
+export function computeUtilityMeterReading(raw = {}) {
+  const electricStart = Math.max(0, Number(raw.electricStart) || 0);
+  const electricEnd = Math.max(0, Number(raw.electricEnd) || 0);
+  const electricRate = Math.max(0, Math.round(Number(raw.electricRate) || 0));
+  const waterStart = Math.max(0, Number(raw.waterStart) || 0);
+  const waterEnd = Math.max(0, Number(raw.waterEnd) || 0);
+  const waterRate = Math.max(0, Math.round(Number(raw.waterRate) || 0));
+  const monthKey = String(raw.monthKey || getMonthKey()).trim().slice(0, 16);
+
+  if (electricEnd < electricStart) {
+    return {
+      valid: false,
+      error: 'Chỉ số điện mới không được nhỏ hơn chỉ số điện cũ.',
+      electricStart,
+      electricEnd,
+      electricUsage: 0,
+      electricRate,
+      electricAmount: 0,
+      waterStart,
+      waterEnd,
+      waterUsage: 0,
+      waterRate,
+      waterAmount: 0,
+      totalAmount: 0,
+      monthKey,
+    };
+  }
+  if (waterEnd < waterStart) {
+    return {
+      valid: false,
+      error: 'Chỉ số nước mới không được nhỏ hơn chỉ số nước cũ.',
+      electricStart,
+      electricEnd,
+      electricUsage: 0,
+      electricRate,
+      electricAmount: 0,
+      waterStart,
+      waterEnd,
+      waterUsage: 0,
+      waterRate,
+      waterAmount: 0,
+      totalAmount: 0,
+      monthKey,
+    };
+  }
+
+  const electricUsage = Math.round((electricEnd - electricStart) * 100) / 100;
+  const waterUsage = Math.round((waterEnd - waterStart) * 100) / 100;
+  const electricAmount = Math.round(electricUsage * electricRate);
+  const waterAmount = Math.round(waterUsage * waterRate);
+  const totalAmount = electricAmount + waterAmount;
+
+  return {
+    valid: true,
+    error: '',
+    electricStart,
+    electricEnd,
+    electricUsage,
+    electricRate,
+    electricAmount,
+    waterStart,
+    waterEnd,
+    waterUsage,
+    waterRate,
+    waterAmount,
+    totalAmount,
+    monthKey,
+  };
+}
+
+export async function saveCustomerUtilityMeterReading({
+  user,
+  wsId,
+  partner,
+  orderId = '',
+  reading = {},
+  isDemoMode = false,
+} = {}) {
+  if (!partner?.id) throw new Error('PARTNER_REQUIRED');
+  const computed = computeUtilityMeterReading(reading);
+  if (!computed.valid) throw new Error(computed.error || 'INVALID_UTILITY_READING');
+  const now = new Date();
+  const dateStr = formatDmyFromDateObj(now);
+  const entry = {
+    id: String(reading.id || '').trim() || generateRecordId('UTR'),
+    orderId: String(orderId || '').trim(),
+    dateStr,
+    monthKey: computed.monthKey,
+    electricStart: computed.electricStart,
+    electricEnd: computed.electricEnd,
+    electricUsage: computed.electricUsage,
+    electricRate: computed.electricRate,
+    electricAmount: computed.electricAmount,
+    waterStart: computed.waterStart,
+    waterEnd: computed.waterEnd,
+    waterUsage: computed.waterUsage,
+    waterRate: computed.waterRate,
+    waterAmount: computed.waterAmount,
+    totalAmount: computed.totalAmount,
+    createdAtMs: now.getTime(),
+  };
+
+  const prevList = Array.isArray(partner.utilityMeterReadings)
+    ? partner.utilityMeterReadings.filter((r) => r && typeof r === 'object')
+    : [];
+  const nextList = [entry, ...prevList.filter((r) => r.id !== entry.id)].slice(0, 36);
+  const updatedPartner = {
+    ...partner,
+    utilityMeterReadings: nextList,
+    updatedAtStr: dateStr,
+  };
+
+  await saveWorkspaceSubdoc(wsId, 'partners', updatedPartner, {
+    isDemoMode: Boolean(isDemoMode || !wsId || !user?.uid),
+    isUpdate: true,
+  });
+
+  if (!isDemoMode && wsId && user?.uid) {
+    const logId = generateRecordId('LOG');
+    await setDoc(doc(db, 'webapp_workspaces', wsId, 'audit_logs', logId), {
+      id: logId,
+      isDemo: false,
+      action: 'UPDATE',
+      module: 'Chốt chỉ số Điện – Nước',
+      summary: `Chốt điện nước ${partner.name || partner.id} (${computed.monthKey}): ${computed.totalAmount}đ`,
+      actorUid: user.uid,
+      actorName: user.displayName || user.email || '',
+      createdAt: serverTimestamp(),
+    }).catch(() => {});
+  }
+
+  return { partner: updatedPartner, entry };
+}
+
+export function normalizeCustomerVehicles(rawList = []) {
+  if (!Array.isArray(rawList)) return [];
+  return rawList
+    .filter((v) => v && typeof v === 'object' && String(v.plate || '').trim())
+    .map((v, idx) => ({
+      id: String(v.id || `VEH-${idx + 1}`).trim(),
+      plate: String(v.plate || '').trim().toUpperCase().slice(0, 24),
+      model: String(v.model || '').trim().slice(0, 100),
+      currentOdoKm: Math.max(0, Math.round(Number(v.currentOdoKm) || 0)),
+      nextServiceOdoKm: Math.max(0, Math.round(Number(v.nextServiceOdoKm) || 0)),
+      nextServiceDate: normalizeFollowUpDateDmy(v.nextServiceDate) || String(v.nextServiceDate || '').trim().slice(0, 20),
+      note: String(v.note || '').trim().slice(0, 300),
+    }));
+}
+
+export async function saveCustomerVehicles({
+  user,
+  wsId,
+  partner,
+  vehicles = [],
+  isDemoMode = false,
+} = {}) {
+  if (!partner?.id) throw new Error('PARTNER_REQUIRED');
+  const cleanVehicles = normalizeCustomerVehicles(vehicles);
+  const dateStr = formatDmyFromDateObj(new Date());
+  const updatedPartner = {
+    ...partner,
+    vehicles: cleanVehicles,
+    updatedAtStr: dateStr,
+  };
+
+  await saveWorkspaceSubdoc(wsId, 'partners', updatedPartner, {
+    isDemoMode: Boolean(isDemoMode || !wsId || !user?.uid),
+    isUpdate: true,
+  });
+
+  if (!isDemoMode && wsId && user?.uid) {
+    const logId = generateRecordId('LOG');
+    await setDoc(doc(db, 'webapp_workspaces', wsId, 'audit_logs', logId), {
+      id: logId,
+      isDemo: false,
+      action: 'UPDATE',
+      module: 'Hồ sơ xe & Bảo dưỡng',
+      summary: `Cập nhật ${cleanVehicles.length} xe cho ${partner.name || partner.id}`,
+      actorUid: user.uid,
+      actorName: user.displayName || user.email || '',
+      createdAt: serverTimestamp(),
+    }).catch(() => {});
+  }
+
+  return updatedPartner;
+}
+
+export function getVehicleMaintenanceAlerts(partners = [], nowOrOpts = Date.now(), dueDays = 7) {
+  const list = [];
+  (partners || []).forEach((p) => {
+    if (!p || p.kind === 'supplier' || isSoftDeletedRecord(p)) return;
+    const vehicles = normalizeCustomerVehicles(p.vehicles || []);
+    vehicles.forEach((veh) => {
+      if (!veh.nextServiceDate) return;
+      const alert = getCustomerFollowUpAlert(
+        {
+          ...p,
+          nextFollowUpDate: veh.nextServiceDate,
+        },
+        nowOrOpts,
+        dueDays
+      );
+      if (alert.level === 'overdue' || alert.level === 'today' || alert.level === 'upcoming') {
+        list.push({
+          partner: p,
+          vehicle: veh,
+          alert,
+        });
+      }
+    });
+  });
+  list.sort((a, b) => (a.alert.diffDays ?? 99) - (b.alert.diffDays ?? 99));
+  return list;
+}
+
+export async function createTripManifestTransaction({
+  user,
+  wsId,
+  manifestId = '',
+  driverName = '',
+  vehiclePlate = '',
+  routeName = '',
+  dateStr = '',
+  orderIds = [],
+  tripExpenses = {},
+  note = '',
+  branchId = '',
+  isDemoMode = false,
+} = {}) {
+  const cleanOrderIds = Array.from(new Set((Array.isArray(orderIds) ? orderIds : []).filter(Boolean)));
+  if (cleanOrderIds.length === 0) throw new Error('TRIP_ORDERS_REQUIRED');
+
+  const tripManifestId = String(manifestId || '').trim().toUpperCase() || generateRecordId('TRP');
+  const cleanDriver = String(driverName || '').trim().slice(0, 120);
+  const cleanPlate = String(vehiclePlate || '').trim().toUpperCase().slice(0, 32);
+  const cleanRoute = String(routeName || '').trim().slice(0, 150);
+  const cleanNote = String(note || '').trim().slice(0, 500);
+  const fuel = Math.max(0, Math.round(Number(tripExpenses?.fuel) || 0));
+  const toll = Math.max(0, Math.round(Number(tripExpenses?.toll) || 0));
+  const other = Math.max(0, Math.round(Number(tripExpenses?.other) || 0));
+  const totalExpenses = fuel + toll + other;
+
+  const now = new Date();
+  const todayIso = getTodayKey(now);
+  const todayVn = String(dateStr || '').trim() || formatDmyFromDateObj(now);
+  const timeHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  const orderPatch = {
+    tripManifestId,
+    ...(cleanDriver ? { tripDriverName: cleanDriver } : {}),
+    ...(cleanPlate ? { tripVehiclePlate: cleanPlate } : {}),
+    ...(cleanRoute ? { tripRouteName: cleanRoute } : {}),
+  };
+
+  const txnEntry =
+    totalExpenses > 0
+      ? {
+          id: generateRecordId('TXN'),
+          isDemo: false,
+          active: true,
+          type: 'out',
+          source: 'trip_manifest',
+          includeInPnl: true,
+          category: 'Chi phí vận tải / Chuyến xe',
+          categoryId: 'CAT-CHI-VAN-TAI',
+          accountId: 'cash',
+          accountLabel: 'Tiền mặt tại két',
+          paymentMethod: 'cash',
+          tripManifestId,
+          driverName: cleanDriver,
+          vehiclePlate: cleanPlate,
+          routeName: cleanRoute,
+          orderIds: cleanOrderIds.slice(0, 50),
+          tripExpenses: { fuel, toll, other },
+          title: `Chi phí chuyến ${tripManifestId}${cleanRoute ? ` (${cleanRoute})` : ''}`,
+          partnerType: 'other',
+          partner: cleanDriver || cleanPlate || 'Tài xế chuyến xe',
+          collectorName: String(user?.displayName || 'Quản lý').trim(),
+          staffId: user?.uid || '',
+          branchId: branchId || '',
+          amount: totalExpenses,
+          note:
+            cleanNote ||
+            `Dầu: ${fuel}đ • Cầu đường: ${toll}đ • Khác: ${other}đ (${cleanOrderIds.length} vận đơn)`,
+          date: todayIso,
+          dateStr: todayVn,
+          time: timeHm,
+        }
+      : null;
+
+  const logId = generateRecordId('LOG');
+  const logEntry = {
+    id: logId,
+    isDemo: false,
+    action: 'CREATE',
+    module: 'Bảng kê chuyến xe',
+    summary: `Lập chuyến ${tripManifestId} (${cleanOrderIds.length} vận đơn${totalExpenses > 0 ? `, chi phí ${totalExpenses}đ` : ''})`,
+    actorUid: user?.uid || '',
+    actorName: user?.displayName || user?.email || '',
+  };
+
+  if (!isDemoMode && wsId && user?.uid) {
+    const batch = writeBatch(db);
+    cleanOrderIds.forEach((oid) => {
+      const oRef = doc(db, 'webapp_workspaces', wsId, 'orders', oid);
+      batch.set(
+        oRef,
+        {
+          ...orderPatch,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    });
+    if (txnEntry) {
+      const tRef = doc(db, 'webapp_workspaces', wsId, 'cashbook', txnEntry.id);
+      batch.set(tRef, {
+        ...txnEntry,
+        createdAt: serverTimestamp(),
+      });
+    }
+    const lRef = doc(db, 'webapp_workspaces', wsId, 'audit_logs', logId);
+    batch.set(lRef, {
+      ...logEntry,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  }
+
+  return {
+    tripManifestId,
+    totalExpenses,
+    orderIds: cleanOrderIds,
+    orderPatch,
+    txnEntry,
+    logEntry,
+  };
 }

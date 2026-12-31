@@ -1374,6 +1374,8 @@ export function syncStaffToSecurityMembers(staffList = [], existingMembers = [])
       name: emp.name || email.split('@')[0],
       email,
       role: emp.accessRole === 'manager' ? 'manager' : 'staff',
+      systemRoleId: emp.systemRoleId || (emp.accessRole === 'manager' ? 'manager' : 'staff'),
+      defaultPortal: emp.defaultPortal || (emp.systemRoleId === 'kitchen' ? 'kitchen' : 'pos'),
       active: emp.status !== 'inactive',
     });
   });
@@ -1392,6 +1394,7 @@ export const PERMISSION_DEFINITIONS = [
   { key: 'view_reports', label: 'Xem 6 Báo cáo phân tích (Quản lý ẩn P&L)' },
   { key: 'manage_hr', label: 'Quản lý Nhân sự, Lịch ca, Ca làm, Chấm công & Lương' },
   { key: 'manage_roles', label: 'Quản lý Vai trò & Phân quyền nhân sự' },
+  { key: 'view_kitchen', label: 'Xem màn hình Bếp / Bar' },
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS = {
@@ -1407,6 +1410,7 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     view_reports: true,
     manage_hr: true,
     manage_roles: false,
+    view_kitchen: true,
   },
   staff: {
     manage_pos: true,
@@ -1420,6 +1424,21 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     view_reports: false,
     manage_hr: false,
     manage_roles: false,
+    view_kitchen: false,
+  },
+  kitchen: {
+    manage_pos: false,
+    edit_orders: false,
+    manage_bookings: false,
+    manage_customers: false,
+    manage_promotions: false,
+    manage_inventory: false,
+    view_cost: false,
+    view_cashbook: false,
+    view_reports: false,
+    manage_hr: false,
+    manage_roles: false,
+    view_kitchen: true,
   },
 };
 
@@ -1430,7 +1449,7 @@ export function hasPermission(roleMode, permKey, customPermissions = null) {
   if (customRole && typeof customRole[permKey] === 'boolean') {
     return customRole[permKey];
   }
-  const roleKey = rawRole === 'manager' ? 'manager' : 'staff';
+  const roleKey = rawRole === 'manager' ? 'manager' : rawRole === 'kitchen' ? 'kitchen' : 'staff';
   const fallbackCustom = customPermissions?.[roleKey];
   if (fallbackCustom && typeof fallbackCustom[permKey] === 'boolean') {
     return fallbackCustom[permKey];
@@ -1441,6 +1460,7 @@ export function hasPermission(roleMode, permKey, customPermissions = null) {
 export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRole = 'staff', limits = PLAN_LIMITS.free) {
   const maxStaff = Number(limits?.maxStaff ?? 0);
   const maxManagers = Number(limits?.maxManagers ?? 0);
+  const normalizedRole = accessRole === 'manager' ? 'manager' : 'staff';
   const activeLogins = (staffList || []).filter(
     (e) =>
       e.id !== editingEmpId &&
@@ -1469,7 +1489,7 @@ export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRol
           : `Đã đạt tối đa ${maxStaff} tài khoản nhân sự của gói hiện tại. Nâng cấp gói hoặc mua thêm Add-on nhân viên để mở rộng.`,
     };
   }
-  if (accessRole === 'manager' && maxManagers !== -1 && usedManagers >= maxManagers) {
+  if (normalizedRole === 'manager' && maxManagers !== -1 && usedManagers >= maxManagers) {
     return {
       ok: false,
       usedTotal,

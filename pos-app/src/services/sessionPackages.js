@@ -1,8 +1,20 @@
 let lastPkgSeq = 0;
+let lastChkSeq = 0;
 
 function nextPkgId() {
   lastPkgSeq = Math.max(Date.now(), lastPkgSeq + 1);
   return `PKG-${String(lastPkgSeq % 1000000).padStart(6, '0')}`;
+}
+
+function nextChkId(nowMs = Date.now()) {
+  lastChkSeq = Math.max(nowMs, lastChkSeq + 1);
+  return `CHK-${String(lastChkSeq % 1000000).padStart(6, '0')}`;
+}
+
+function formatHmFromMs(ms) {
+  const d = new Date(Number(ms) || Date.now());
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  return `${String(safe.getHours()).padStart(2, '0')}:${String(safe.getMinutes()).padStart(2, '0')}`;
 }
 
 function getSafeTodayIso(todayIso) {
@@ -243,4 +255,106 @@ export function applySessionCheckoutToPackages(
     nextPackages: capSessionPackagesList(nextPackages, 30),
     events,
   };
+}
+
+export function recordSessionCheckIn(customer, packageId = '', opts = {}) {
+  if (!customer || typeof customer !== 'object') {
+    throw new Error('CUSTOMER_REQUIRED');
+  }
+  const nowMs = Number.isFinite(Number(opts.timestampMs)) ? Number(opts.timestampMs) : Date.now();
+  const safeTodayIso = getSafeTodayIso(opts.todayIso);
+  const todayVn = String(opts.dateStr || isoToVnDate(safeTodayIso)).trim();
+  const timeStr = String(opts.timeStr || formatHmFromMs(nowMs)).trim();
+  const deductQty = Math.max(1, Math.floor(Number(opts.deductQty) || 1));
+
+  const existingPackages = Array.isArray(customer.sessionPackages)
+    ? customer.sessionPackages.filter((p) => p && typeof p === 'object').map((p) => ({ ...p }))
+    : [];
+
+  const targetId = String(packageId || '').trim();
+  let targetIdx = -1;
+  if (targetId) {
+    targetIdx = existingPackages.findIndex((p) => p.id === targetId);
+  } else {
+    targetIdx = existingPackages.findIndex((p) => isSessionPackageUsable(p, safeTodayIso));
+  }
+
+  const pkg = targetIdx >= 0 ? existingPackages[targetIdx] : null;
+  if (!pkg) {
+    throw new Error('SESSION_PACKAGE_EXHAUSTED');
+  }
+
+  const total = Math.max(0, Math.floor(Number(pkg.totalSessions) || 0));
+  const curUsed = Math.max(0, Math.floor(Number(pkg.usedSessions) || 0));
+  const expired = isSessionPackageExpired(pkg, safeTodayIso);
+
+  if (
+    pkg.status === 'cancelled' ||
+    pkg.status === 'expired' ||
+    expired ||
+    total <= 0 ||
+    curUsed + deductQty > total
+  ) {
+    throw new Error('SESSION_PACKAGE_EXHAUSTED');
+  }
+
+  const nextUsed = Math.min(total, curUsed + deductQty);
+  const remainingAfter = Math.max(0, total - nextUsed);
+  const nextStatus = nextUsed >= total ? 'completed' : 'active';
+
+  const updatedPkg = {
+    ...pkg,
+    usedSessions: nextUsed,
+    remainingSessions: remainingAfter,
+    status: nextStatus,
+    lastCheckInAt: safeTodayIso,
+    lastCheckInStr: `${todayVn} ${timeStr}`.trim(),
+  };
+
+  const nextPackages = existingPackages.map((p, idx) => (idx === targetIdx ? updatedPkg : p));
+  const cappedPackages = capSessionPackagesList(nextPackages, 30);
+
+  const checkInId = nextChkId(nowMs);
+  const checkInEntry = {
+    id: checkInId,
+    packageId: updatedPkg.id,
+    packageName: String(updatedPkg.packageName || 'Thẻ hội viên / Liệu trình').trim(),
+    deductedSessions: deductQty,
+    usedSessions: nextUsed,
+    totalSessions: total,
+    remainingAfter,
+    date: safeTodayIso,
+    dateStr: todayVn,
+    timeStr,
+    staffId: String(opts.staffId || '').trim(),
+    staffName: String(opts.staffName || '').trim(),
+    branchId: String(opts.branchId || '').trim(),
+    branchName: String(opts.branchName || '').trim(),
+    note: String(opts.note || '').trim().slice(0, 200),
+    createdAtMs: nowMs,
+  };
+
+  const existingLogs = Array.isArray(customer.checkInLogs)
+    ? customer.checkInLogs.filter((l) => l && typeof l === 'object')
+    : [];
+  const nextLogs = [checkInEntry, ...existingLogs].slice(0, 50);
+
+  const nextCustomer = {
+    ...customer,
+    sessionPackages: cappedPackages,
+    checkInLogs: nextLogs,
+    lastCheckInAtStr: `${todayVn} ${timeStr}`.trim(),
+    updatedAtStr: todayVn,
+  };
+
+  return {
+    nextCustomer,
+    nextPackages: cappedPackages,
+    updatedPkg,
+    checkInEntry,
+  };
+}
+
+export function checkInCustomerPackage(customer, packageId = '', opts = {}) {
+  return recordSessionCheckIn(customer, packageId, opts);
 }

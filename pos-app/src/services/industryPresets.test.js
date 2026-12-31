@@ -14,6 +14,7 @@ import {
   normalizeIndustryId,
   resolveIndustryPreset,
   getDefaultBusinessTypesForIndustry,
+  resolveWorkspaceBusinessTypes,
 } from './industryPresets.js';
 import { getDefaultCatalogs } from './masterCatalogs.js';
 
@@ -233,5 +234,44 @@ describe('Phase XIV & XXVII: 2-Level Industry Catalog (29 L1 + 230+ L2) & Master
       { id: 'ready', label: 'Chờ khách lấy', tone: 'amber' },
       { id: 'returned', label: 'Đã trả', tone: 'primary' },
     ]);
+  });
+
+  it('V.1 & V.5: maps ecom -> retail_general with channel/shipping enabled & defaults every workspace to all 3 businessTypes', () => {
+    const ecomResolved = resolveIndustryPreset('ecom');
+    assert.equal(ecomResolved.id, 'retail_general');
+    assert.equal(ecomResolved.name, 'Shop bán lẻ tổng hợp, Hàng theo trend & Gia dụng');
+    assert.equal(ecomResolved.enableChannel, true);
+    assert.equal(ecomResolved.enableShipping, true);
+
+    const legacyOnline = resolveIndustryPreset('online');
+    assert.equal(legacyOnline.id, 'retail_general');
+    assert.equal(legacyOnline.enableChannel, true);
+    assert.equal(legacyOnline.enableShipping, true);
+
+    // Every L1, legacy alias, and ecom defaults to all 3 hybrid business types
+    for (const l1 of INDUSTRY_CATEGORIES_L1) {
+      assert.deepEqual(
+        getDefaultBusinessTypesForIndustry(l1.id),
+        ['commerce', 'production', 'service'],
+        `Default businessTypes for ${l1.id}`
+      );
+      assert.deepEqual(
+        resolveWorkspaceBusinessTypes({ industryId: l1.id }),
+        ['commerce', 'production', 'service'],
+        `Workspace fallback businessTypes for ${l1.id}`
+      );
+    }
+    assert.deepEqual(getDefaultBusinessTypesForIndustry('ecom'), ['commerce', 'production', 'service']);
+    assert.deepEqual(resolveWorkspaceBusinessTypes({ industry: 'ecom' }), ['commerce', 'production', 'service']);
+
+    // Stored workspaces with explicit businessTypes retain backwards compatibility
+    assert.deepEqual(
+      resolveWorkspaceBusinessTypes({ industryId: 'ecom', businessTypes: ['commerce'] }),
+      ['commerce']
+    );
+    assert.deepEqual(
+      resolveWorkspaceBusinessTypes({ industryId: 'retail_fnb', businessTypes: ['commerce', 'service'] }),
+      ['commerce', 'service']
+    );
   });
 });

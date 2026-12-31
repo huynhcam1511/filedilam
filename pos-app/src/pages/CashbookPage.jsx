@@ -307,6 +307,9 @@ export default function CashbookPage({
         (c.title || '').toLowerCase().includes(q) ||
         (c.partner || '').toLowerCase().includes(q) ||
         (c.collectorName || '').toLowerCase().includes(q) ||
+        (c.tripManifestId || '').toLowerCase().includes(q) ||
+        (c.vehiclePlate || '').toLowerCase().includes(q) ||
+        (c.routeName || '').toLowerCase().includes(q) ||
         (c.refCode || '').toLowerCase().includes(q);
       return matchType && matchQ;
     });
@@ -949,13 +952,13 @@ export default function CashbookPage({
             const typeDot = isCancelled ? 'bg-rose-500' : c.type === 'in' ? 'bg-emerald-600' : c.type === 'out' ? 'bg-rose-500' : 'bg-amber-500'; // semantic-status
             const amountColor = isCancelled ? 'text-slate-400 line-through' : c.type === 'in' ? 'text-emerald-700' : c.type === 'out' ? 'text-rose-600' : 'text-amber-600'; // semantic-status
             return (
-              <MobileListRow
+                <MobileListRow
                 key={c.id}
                 dimmed={isCancelled}
                 onClick={() => printCashVoucher(c)}
                 title={c.title || c.id}
                 rightTop={<span className={amountColor}>{formatVnd(c.amount)}</span>}
-                subtitle={`${c.id || '-'} • ${c.dateStr || formatDateVN(c.date) || '-'}${c.partner ? ` • ${c.partner}` : ''}`}
+                subtitle={`${c.id || '-'} • ${c.dateStr || formatDateVN(c.date) || '-'}${c.partner ? ` • ${c.partner}` : ''}${c.source === 'contract_milestone' && (c.refOrderId || c.orderId) ? ` • HĐ ${c.refOrderId || c.orderId}${c.milestoneName ? ` (${c.milestoneName})` : ''}` : ''}${c.tripManifestId ? ` • Chuyến ${c.tripManifestId}${c.vehiclePlate ? ` (${c.vehiclePlate})` : ''}` : ''}`}
                 rightBottom={
                   isCancelled ? (
                     <span className="text-[11px] font-semibold text-rose-600">Đã hủy</span>
@@ -1026,7 +1029,18 @@ export default function CashbookPage({
                 </td>
                 <td className="px-3.5 py-2.5 text-xs font-normal text-slate-900">
                   <div>{c.title}</div>
-                  {c.source === 'pos_order' && (c.refOrderId || c.orderId) ? (
+                  {c.source === 'trip_manifest' || c.tripManifestId ? (
+                    <div className="text-[11px] font-mono font-light text-[var(--fdl-primary-text)] mt-0.5 tabular-nums">
+                      Chuyến xe: {c.tripManifestId}
+                      {c.vehiclePlate ? ` • ${c.vehiclePlate}` : ''}
+                      {c.tripExpenses ? ` (Dầu ${formatVnd(c.tripExpenses.fuel)} • Cầu đường ${formatVnd(c.tripExpenses.toll)}${Number(c.tripExpenses.other) > 0 ? ` • Khác ${formatVnd(c.tripExpenses.other)}` : ''})` : ''}
+                    </div>
+                  ) : c.source === 'contract_milestone' && (c.refOrderId || c.orderId) ? (
+                    <div className="text-[11px] font-mono font-light text-[var(--fdl-primary-text)] mt-0.5">
+                      Hợp đồng: {c.refOrderId || c.orderId}
+                      {c.milestoneName ? ` • ${c.milestoneName}` : ''}
+                    </div>
+                  ) : c.source === 'pos_order' && (c.refOrderId || c.orderId) ? (
                     <div className="text-[11px] font-mono font-light text-slate-900 mt-0.5">
                       Đơn hàng: {c.refOrderId || c.orderId}
                     </div>

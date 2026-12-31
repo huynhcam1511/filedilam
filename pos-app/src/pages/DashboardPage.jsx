@@ -17,6 +17,14 @@ import {
 import { darkenHex, getShopTheme } from '../services/shopTheme';
 import { evaluatePosPasscodeSetup, evaluateStoreSetup, isSoftDeletedRecord } from '../services/setupProgress';
 import {
+  buildFollowUpReminderMessage,
+  getBookingDeadlineAlert,
+  getCustomerFollowUpAlert,
+  getOrderDeadlineAlert,
+  getVehicleMaintenanceAlerts,
+} from '../services/posStore';
+import { formatZaloPhone } from '../services/shippingExcel';
+import {
   buildTimeSeries,
   buildUsageMeters,
   filterByPeriod,
@@ -160,6 +168,8 @@ export default function DashboardPage({
   proActionsCount,
   products = [],
   orders = [],
+  bookings = [],
+  partners = [],
   cashbook = [],
   stockIns = [],
   shifts = [],
@@ -176,6 +186,10 @@ export default function DashboardPage({
   onChangePeriod,
   onOpenPricing,
   onGoOrders,
+  onGoBookings,
+  onGoCustomers,
+  onQuickBookingForCustomer,
+  onToast,
   onGoPos,
   onGoInventory,
   onGoCashbook,
@@ -344,6 +358,7 @@ export default function DashboardPage({
   );
 
   const actionQueue = useMemo(() => {
+    const nowMs = Date.now();
     const valid = (orders || []).filter(
       (o) => o && o.status !== 'refunded' && o.shippingStatus !== 'cancelled' && !isSoftDeletedRecord(o)
     );
@@ -360,13 +375,104 @@ export default function DashboardPage({
       (o) => o.shippingStatus === 'new' || o.shippingStatus === 'shipping' || o.codStatus === 'pending'
     );
     const pendingTotal = pendingOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+
+    let orderOverdueCount = 0;
+    let orderDueSoonCount = 0;
+    valid.forEach((o) => {
+      const dl = getOrderDeadlineAlert(o, nowMs);
+      if (dl.level === 'overdue') orderOverdueCount += 1;
+      else if (dl.level === 'due_soon') orderDueSoonCount += 1;
+    });
+
+    let bookingOverdueCount = 0;
+    let bookingDueSoonCount = 0;
+    (bookings || []).forEach((b) => {
+      const dl = getBookingDeadlineAlert(b, nowMs);
+      if (dl.level === 'overdue') bookingOverdueCount += 1;
+      else if (dl.level === 'due_soon') bookingDueSoonCount += 1;
+    });
+
+    const deadlineOrderCount = orderOverdueCount + orderDueSoonCount;
+    const deadlineBookingCount = bookingOverdueCount + bookingDueSoonCount;
+    const deadlineOverdueCount = orderOverdueCount + bookingOverdueCount;
+    const deadlineDueSoonCount = orderDueSoonCount + bookingDueSoonCount;
+    const deadlineTotalCount = deadlineOrderCount + deadlineBookingCount;
+
     return {
       debtCount: debtOrders.length,
       debtTotal,
       pendingCount: pendingOrders.length,
       pendingTotal,
+      deadlineOrderCount,
+      deadlineBookingCount,
+      deadlineOverdueCount,
+      deadlineDueSoonCount,
+      deadlineTotalCount,
     };
+  }, [orders, bookings]);
+
+  const dueFollowUpCustomers = useMemo(() => {
+    const nowMs = Date.now();
+    const list = [];
+    (partners || []).forEach((p) => {
+      const alert = getCustomerFollowUpAlert(p, nowMs, 3);
+      if (alert.level === 'overdue' || alert.level === 'today' || alert.level === 'upcoming') {
+        list.push({ partner: p, alert });
+      }
+    });
+    list.sort((a, b) => (a.alert.diffDays ?? 99) - (b.alert.diffDays ?? 99));
+    return list;
+  }, [partners]);
+
+  const dueVehicleMaintenance = useMemo(
+    () => getVehicleMaintenanceAlerts(partners, Date.now(), 7),
+    [partners]
+  );
+
+  const duePickupOrders = useMemo(() => {
+    const nowMs = Date.now();
+    return (orders || [])
+      .filter((o) => o && o.status !== 'cancelled' && o.shippingStatus !== 'cancelled' && o.status !== 'refunded')
+      .map((o) => ({ order: o, alert: getOrderDeadlineAlert(o, nowMs) }))
+      .filter((item) => item.alert.level === 'overdue' || item.alert.level === 'due_soon')
+      .sort((a, b) => (a.alert.level === 'overdue' ? -1 : 1) - (b.alert.level === 'overdue' ? -1 : 1));
   }, [orders]);
+
+  const handleZaloPickupReminder = async (order) => {
+    if (!order) return;
+    const shopLabel = shopBrand?.shopName || workspace?.shopName || 'Cửa hàng';
+    const sched = [order.returnTime, order.returnDate].filter(Boolean).join(' ');
+    const text = `Chào ${order.customerName || 'Anh/Chị'}, ${shopLabel} xin nhắc đơn ${order.id}${sched ? ` (hẹn trả ${sched})` : ''} đã đến lịch lấy đồ. Anh/Chị sắp xếp ghé nhận giúp tiệm nhé!`;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      }
+    } catch {}
+    const zaloPhone = formatZaloPhone(order.customerPhone);
+    if (zaloPhone && typeof window !== 'undefined') {
+      window.open(`https://zalo.me/${zaloPhone}`, '_blank', 'noopener,noreferrer');
+      onToast?.(`Đã sao chép lời nhắc lấy đồ & mở Zalo ${zaloPhone}.`, 'success');
+    } else {
+      onToast?.('Đã sao chép nội dung nhắc lấy đồ.', 'info');
+    }
+  };
+
+  const handleZaloFollowUpReminder = async (partner) => {
+    if (!partner) return;
+    const text = buildFollowUpReminderMessage(partner, shopBrand?.shopName || workspace?.shopName || '');
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      }
+    } catch {}
+    const zaloPhone = formatZaloPhone(partner.phone);
+    if (zaloPhone && typeof window !== 'undefined') {
+      window.open(`https://zalo.me/${zaloPhone}`, '_blank', 'noopener,noreferrer');
+      onToast?.(`Đã sao chép lời nhắc & mở Zalo ${zaloPhone}.`, 'success');
+    } else {
+      onToast?.('Đã sao chép nội dung nhắc lịch hẹn (khách chưa có SĐT Zalo hợp lệ).', 'info');
+    }
+  };
 
   const expenseBreakdown = useMemo(() => {
     const BUCKETS = ['Nhập hàng', 'Lương', 'Mặt bằng', 'Phí sàn', 'Khác'];
@@ -1197,7 +1303,7 @@ export default function DashboardPage({
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 xl:grid-cols-5 divide-y xl:divide-y-0 xl:divide-x divide-slate-100">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
                     <button
                       type="button"
                       onClick={() => onGoOrders?.('debt')}
@@ -1309,6 +1415,346 @@ export default function DashboardPage({
                         Đầu két: {formatVnd(todayStats.openShiftCash)}
                       </div>
                     </button>
+
+                    {actionQueue.deadlineOrderCount > 0 && actionQueue.deadlineBookingCount > 0 ? (
+                      <div className="px-4 py-3.5 text-left space-y-1 min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs font-normal text-slate-900 truncate">
+                          <CalendarClock
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              actionQueue.deadlineOverdueCount > 0 ? 'text-rose-600' : 'text-amber-600'
+                            }`}
+                            strokeWidth={1.6}
+                          />
+                          <span className="truncate">Hạn trả &amp; Lịch hẹn</span>
+                        </div>
+                        <div
+                          className={`font-heading text-lg font-bold tabular-nums truncate ${
+                            actionQueue.deadlineOverdueCount > 0 ? 'text-rose-600' : 'text-amber-700'
+                          }`}
+                        >
+                          <AnimatedNumber
+                            value={actionQueue.deadlineTotalCount}
+                            formatter={(v) => `${Math.round(v)} mục`}
+                            enabled={!isLoading}
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => onGoOrders?.('deadline')}
+                            className="text-[var(--fdl-primary-text)] hover:underline whitespace-nowrap"
+                          >
+                            {actionQueue.deadlineOrderCount} phiếu
+                          </button>
+                          <span className="text-slate-300">•</span>
+                          <button
+                            type="button"
+                            onClick={() => (onGoBookings ? onGoBookings('deadline') : onGoOrders?.('deadline'))}
+                            className="text-[var(--fdl-primary-text)] hover:underline whitespace-nowrap"
+                          >
+                            {actionQueue.deadlineBookingCount} lịch
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (actionQueue.deadlineBookingCount > 0 && onGoBookings) {
+                            onGoBookings('deadline');
+                          } else if (actionQueue.deadlineOrderCount > 0) {
+                            onGoOrders?.('deadline');
+                          } else if (preset?.enableTicketFlow) {
+                            onGoOrders?.('deadline');
+                          } else if (onGoBookings) {
+                            onGoBookings();
+                          } else {
+                            onGoOrders?.('deadline');
+                          }
+                        }}
+                        className="px-4 py-3.5 hover:bg-slate-50/70 text-left space-y-1 transition min-w-0"
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-normal text-slate-900 truncate">
+                          <CalendarClock
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              actionQueue.deadlineOverdueCount > 0
+                                ? 'text-rose-600'
+                                : actionQueue.deadlineDueSoonCount > 0
+                                ? 'text-amber-600'
+                                : 'text-slate-500'
+                            }`}
+                            strokeWidth={1.6}
+                          />
+                          <span className="truncate">Hạn trả &amp; Lịch hẹn</span>
+                        </div>
+                        <div
+                          className={`font-heading text-lg font-bold tabular-nums truncate ${
+                            actionQueue.deadlineOverdueCount > 0
+                              ? 'text-rose-600'
+                              : actionQueue.deadlineDueSoonCount > 0
+                              ? 'text-amber-700'
+                              : 'text-slate-900'
+                          }`}
+                        >
+                          <AnimatedNumber
+                            value={actionQueue.deadlineTotalCount}
+                            formatter={(v) => `${Math.round(v)} mục`}
+                            enabled={!isLoading}
+                          />
+                        </div>
+                        <div className="text-[11px] font-light text-slate-700 truncate">
+                          {actionQueue.deadlineTotalCount > 0
+                            ? `${actionQueue.deadlineOverdueCount} trễ hạn • ${actionQueue.deadlineDueSoonCount} sắp hạn`
+                            : 'Chưa có hạn trễ'}
+                        </div>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {dueFollowUpCustomers.length > 0 && (
+                  <div className="border-t border-slate-100 px-4 py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onGoCustomers?.()}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 hover:text-[var(--fdl-primary-text)]"
+                      >
+                        <CalendarClock className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                        <span>Nhắc lịch hẹn / Tái khám ({dueFollowUpCustomers.length} khách)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onGoCustomers?.()}
+                        className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline"
+                      >
+                        Xem tất cả
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {dueFollowUpCustomers.slice(0, 5).map(({ partner: cust, alert }) => (
+                        <div
+                          key={cust.id}
+                          className="py-2 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onGoCustomers?.(cust.id)}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-semibold text-slate-900 truncate">
+                                {cust.name || cust.id}
+                              </span>
+                              {cust.phone && (
+                                <span className="font-mono text-[11px] font-light text-slate-900 tabular-nums">
+                                  {cust.phone}
+                                </span>
+                              )}
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold">
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    alert.level === 'overdue'
+                                      ? 'bg-rose-500'
+                                      : alert.level === 'today'
+                                      ? 'bg-amber-500'
+                                      : 'bg-[var(--fdl-primary)]'
+                                  }`}
+                                />
+                                <span
+                                  className={
+                                    alert.level === 'overdue'
+                                      ? 'text-rose-600'
+                                      : alert.level === 'today'
+                                      ? 'text-amber-700'
+                                      : 'text-[var(--fdl-primary-text)]'
+                                  }
+                                >
+                                  {alert.label} ({alert.dateDisplay})
+                                </span>
+                              </span>
+                            </div>
+                            {cust.nextFollowUpNote && (
+                              <div className="text-[11px] font-light text-slate-900 truncate mt-0.5">
+                                {cust.nextFollowUpNote}
+                              </div>
+                            )}
+                          </button>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onQuickBookingForCustomer?.(cust)}
+                              className="h-7 px-2.5 rounded-md border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[11px] font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap transition"
+                            >
+                              Tạo lịch hẹn
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleZaloFollowUpReminder(cust)}
+                              className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 whitespace-nowrap transition"
+                            >
+                              Nhắn Zalo nhắc lịch
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {dueVehicleMaintenance.length > 0 && (
+                  <div className="border-t border-slate-100 px-4 py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onGoCustomers?.()}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 hover:text-[var(--fdl-primary-text)]"
+                      >
+                        <Truck className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
+                        <span>Nhắc bảo dưỡng xe ({dueVehicleMaintenance.length} xe)</span>
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {dueVehicleMaintenance.slice(0, 5).map(({ partner: cust, vehicle, alert }) => (
+                        <div
+                          key={`${cust.id}-${vehicle.id}`}
+                          className="py-2 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onGoCustomers?.(cust.id)}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-xs font-bold text-slate-900">{vehicle.plate}</span>
+                              {vehicle.model && <span className="text-xs text-slate-700">{vehicle.model}</span>}
+                              <span className="text-xs font-medium text-slate-900">• {cust.name || cust.id}</span>
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold">
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    alert.level === 'overdue'
+                                      ? 'bg-rose-500'
+                                      : alert.level === 'today'
+                                      ? 'bg-amber-500'
+                                      : 'bg-[var(--fdl-primary)]'
+                                  }`}
+                                />
+                                <span
+                                  className={
+                                    alert.level === 'overdue'
+                                      ? 'text-rose-600'
+                                      : alert.level === 'today'
+                                      ? 'text-amber-700'
+                                      : 'text-[var(--fdl-primary-text)]'
+                                  }
+                                >
+                                  {alert.label} ({alert.dateDisplay})
+                                </span>
+                              </span>
+                            </div>
+                            {vehicle.nextServiceOdoKm > 0 && (
+                              <div className="text-[11px] font-light text-slate-900 tabular-nums mt-0.5">
+                                ODO nhắc: {vehicle.nextServiceOdoKm.toLocaleString('vi-VN')} km
+                                {vehicle.note ? ` • ${vehicle.note}` : ''}
+                              </div>
+                            )}
+                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onQuickBookingForCustomer?.({
+                                  ...cust,
+                                  nextFollowUpDate: vehicle.nextServiceDate,
+                                  nextFollowUpNote: `Bảo dưỡng xe ${vehicle.plate}${vehicle.model ? ` (${vehicle.model})` : ''}`,
+                                })
+                              }
+                              className="h-7 px-2.5 rounded-md border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[11px] font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap transition"
+                            >
+                              Đặt lịch BD
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleZaloFollowUpReminder({
+                                  ...cust,
+                                  nextFollowUpDate: vehicle.nextServiceDate,
+                                  nextFollowUpNote: `Bảo dưỡng xe ${vehicle.plate}${vehicle.model ? ` (${vehicle.model})` : ''}`,
+                                })
+                              }
+                              className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 whitespace-nowrap transition"
+                            >
+                              Nhắn Zalo
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {duePickupOrders.length > 0 && (
+                  <div className="border-t border-slate-100 px-4 py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onGoOrders?.('deadline')}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 hover:text-[var(--fdl-primary-text)]"
+                      >
+                        <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>Phiếu hẹn trả / Nhắc lấy đồ ({duePickupOrders.length} phiếu)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onGoOrders?.('deadline')}
+                        className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline"
+                      >
+                        Mở danh sách
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {duePickupOrders.slice(0, 5).map(({ order: ord, alert }) => (
+                        <div
+                          key={ord.id}
+                          className="py-2 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onGoOrders?.('deadline')}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-xs font-semibold text-slate-900">{ord.id}</span>
+                              <span className="text-xs font-medium text-slate-900">{ord.customerName || 'Khách lẻ'}</span>
+                              {Number(ord.laundryWeightKg) > 0 && (
+                                <span className="text-[11px] font-medium text-[var(--fdl-primary-text)] tabular-nums">
+                                  {ord.laundryWeightKg} kg
+                                </span>
+                              )}
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold">
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    alert.level === 'overdue' ? 'bg-rose-500' : 'bg-amber-500'
+                                  }`}
+                                />
+                                <span className={alert.level === 'overdue' ? 'text-rose-600' : 'text-amber-700'}>
+                                  {alert.label}
+                                  {ord.returnDate ? ` (${[ord.returnTime, ord.returnDate].filter(Boolean).join(' ')})` : ''}
+                                </span>
+                              </span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleZaloPickupReminder(ord)}
+                            className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 whitespace-nowrap transition shrink-0"
+                          >
+                            Nhắn Zalo lấy đồ
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </section>

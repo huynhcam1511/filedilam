@@ -15,6 +15,17 @@ import {
 
 const KEYPAD_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
+function focusDigitInputAtEnd(inputEl) {
+  if (!inputEl || inputEl.disabled) return;
+  try {
+    inputEl.focus({ preventScroll: true });
+    const len = String(inputEl.value || '').length;
+    if (typeof inputEl.setSelectionRange === 'function') {
+      inputEl.setSelectionRange(len, len);
+    }
+  } catch {}
+}
+
 function PinDigitField({
   label = '',
   value = '',
@@ -31,8 +42,15 @@ function PinDigitField({
 }) {
   const cleanValue = String(value || '').replace(/\D/g, '').slice(0, 6);
 
+  const handleActivateField = () => {
+    onSelectField?.();
+    if (!disabled) {
+      focusDigitInputAtEnd(inputRef?.current);
+    }
+  };
+
   return (
-    <div className="space-y-1.5" onClick={() => onSelectField?.()}>
+    <div className="space-y-1.5" onClick={handleActivateField}>
       {label && (
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium text-slate-800">{label}</span>
@@ -85,11 +103,23 @@ function PinDigitField({
           aria-label={ariaLabel}
           disabled={disabled}
           value={cleanValue}
-          onFocus={() => {
+          onFocus={(e) => {
             onSelectField?.();
             onFocus?.();
+            focusDigitInputAtEnd(e.currentTarget);
+          }}
+          onClick={(e) => {
+            focusDigitInputAtEnd(e.currentTarget);
           }}
           onBlur={() => onBlur?.()}
+          onPaste={(e) => {
+            const pasted = e.clipboardData?.getData('text') || '';
+            const next = String(pasted).replace(/\D/g, '').slice(0, 6);
+            if (next) {
+              e.preventDefault();
+              onChangeDigits?.(next);
+            }
+          }}
           onChange={(e) => {
             const next = String(e.target.value || '').replace(/\D/g, '').slice(0, 6);
             onChangeDigits?.(next);
@@ -97,6 +127,11 @@ function PinDigitField({
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               onEnter?.();
+              return;
+            }
+            if (e.key === 'Backspace' && cleanValue.length > 0) {
+              e.preventDefault();
+              onChangeDigits?.(cleanValue.slice(0, -1));
             }
           }}
           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-base md:text-sm caret-transparent disabled:cursor-not-allowed"
@@ -178,10 +213,12 @@ export default function ManagerPasscodeModal({
     setLockoutState(loadPasscodeLockoutState(wsId, now));
     setNowMs(now);
 
-    const focusTimer = setTimeout(() => {
-      if (startMode === 'setup') newInputRef.current?.focus();
-      else verifyInputRef.current?.focus();
-    }, 30);
+    const focusTarget = () => {
+      if (startMode === 'setup') focusDigitInputAtEnd(newInputRef.current);
+      else focusDigitInputAtEnd(verifyInputRef.current);
+    };
+    const rafId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(focusTarget) : 0;
+    const focusTimer = setTimeout(focusTarget, 60);
 
     const onKey = (e) => {
       if (
@@ -195,6 +232,7 @@ export default function ManagerPasscodeModal({
     };
     document.addEventListener('keydown', onKey);
     return () => {
+      if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
       clearTimeout(focusTimer);
       document.removeEventListener('keydown', onKey);
     };
@@ -207,6 +245,8 @@ export default function ManagerPasscodeModal({
       setNowMs(now);
       if (now >= lockoutState.cooldownUntilMs) {
         setLockoutState(loadPasscodeLockoutState(wsId, now));
+        setFocusedField('verify');
+        setTimeout(() => focusDigitInputAtEnd(verifyInputRef.current), 30);
       }
     }, 1000);
     return () => clearInterval(timer);
@@ -305,38 +345,58 @@ export default function ManagerPasscodeModal({
     if (error) setError('');
   };
 
+  const focusActiveResetOrVerifyField = (targetField = '') => {
+    if (mode === 'verify') {
+      setFocusedField('verify');
+      setTimeout(() => focusDigitInputAtEnd(verifyInputRef.current), 0);
+      return;
+    }
+    const field = targetField || activeResetField;
+    setFocusedField(field);
+    setTimeout(() => {
+      focusDigitInputAtEnd(field === 'confirm' ? confirmInputRef.current : newInputRef.current);
+    }, 0);
+  };
+
   const handleKeypadDigit = (digit) => {
     if (mode === 'verify') {
       if (isLockedOut || verifying || digits.length >= 6) return;
       handleVerifyDigitsChange(digits + digit);
+      focusActiveResetOrVerifyField('verify');
       return;
     }
     if (savingReset) return;
     if (activeResetField === 'new') {
       if (newCode.length >= 6) return;
-      handleNewCodeChange(newCode + digit);
+      const nextNew = newCode + digit;
+      handleNewCodeChange(nextNew);
+      focusActiveResetOrVerifyField(nextNew.length >= 6 ? 'confirm' : 'new');
     } else {
       if (confirmCode.length >= 6) return;
       handleConfirmCodeChange(confirmCode + digit);
+      focusActiveResetOrVerifyField('confirm');
     }
   };
 
   const handleKeypadBackspace = () => {
     if (mode === 'verify') {
-      if (isLockedOut || verifying || !digits.length) return;
-      handleVerifyDigitsChange(digits.slice(0, -1));
+      if (isLockedOut || verifying) return;
+      if (digits.length > 0) handleVerifyDigitsChange(digits.slice(0, -1));
+      focusActiveResetOrVerifyField('verify');
       return;
     }
     if (savingReset) return;
     if (activeResetField === 'confirm') {
       if (confirmCode.length > 0) {
         handleConfirmCodeChange(confirmCode.slice(0, -1));
+        focusActiveResetOrVerifyField('confirm');
       } else {
         setActiveResetField('new');
-        setFocusedField('new');
+        focusActiveResetOrVerifyField('new');
       }
-    } else if (newCode.length > 0) {
-      handleNewCodeChange(newCode.slice(0, -1));
+    } else {
+      if (newCode.length > 0) handleNewCodeChange(newCode.slice(0, -1));
+      focusActiveResetOrVerifyField('new');
     }
   };
 
@@ -345,14 +405,16 @@ export default function ManagerPasscodeModal({
       if (isLockedOut || verifying) return;
       setDigits('');
       setError('');
-      verifyInputRef.current?.focus();
+      focusActiveResetOrVerifyField('verify');
       return;
     }
     if (savingReset) return;
     if (activeResetField === 'confirm') {
       setConfirmCode('');
+      focusActiveResetOrVerifyField('confirm');
     } else {
       setNewCode('');
+      focusActiveResetOrVerifyField('new');
     }
     setError('');
   };

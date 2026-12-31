@@ -341,7 +341,7 @@ describe('Phase XI.3 — Unified Owner Account & Dynamic Passcode Hint', () => {
           activeSessions: [],
         })
       );
-      assert.match(phoneOwnerHtml, /Liên kết Google \(1 chạm\)/);
+      assert.match(phoneOwnerHtml, /Liên kết đăng nhập Google/);
 
       // Google-only owner sees password setup CTA
       const googleOwnerHtml = renderToStaticMarkup(
@@ -357,7 +357,7 @@ describe('Phase XI.3 — Unified Owner Account & Dynamic Passcode Hint', () => {
           activeSessions: [],
         })
       );
-      assert.match(googleOwnerHtml, /Thiết lập mật khẩu/);
+      assert.match(googleOwnerHtml, /Gắn SĐT &amp; Mật khẩu|Gắn SĐT & Mật khẩu/);
     } finally {
       cleanup();
     }
@@ -369,7 +369,7 @@ describe('Phase XI.3 — Unified Owner Account & Dynamic Passcode Hint', () => {
     const mapFn = vm.runInNewContext(`(${fnMatch[0]})`);
 
     const expectedGmailConflict =
-      'Gmail này đã có tài khoản riêng — hãy đăng nhập Google để vào đúng shop.';
+      'Gmail này đã liên kết với một tài khoản khác hoặc đã có tài khoản Google riêng. Vui lòng dùng Gmail khác hoặc đăng nhập bằng tài khoản kia.';
     assert.equal(mapFn('EMAIL_ALREADY_LINKED'), expectedGmailConflict);
     assert.equal(mapFn('LINKED_EMAIL_ALREADY_IN_USE'), expectedGmailConflict);
     assert.equal(mapFn('ALIAS_CONFLICT'), expectedGmailConflict);

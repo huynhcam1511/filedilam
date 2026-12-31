@@ -477,3 +477,397 @@ export function restoreVariantStock(variants = [], variantIdOrName = '', qty = 0
   next[idx].stock = roundQty(cur + restoreQty);
   return next;
 }
+
+// =========================================================================
+// VI.2 — IMEI / Serial & Bảo hành helpers
+// =========================================================================
+
+/**
+ * Parse comma/semicolon/newline/tab separated IMEI / Serial input into unique codes.
+ */
+export function parseSerialBatchInput(raw) {
+  const arr = Array.isArray(raw)
+    ? raw
+    : String(raw || '')
+        .split(/[\r\n,;\t]+/)
+        .map((s) => s.trim());
+  const seen = new Set();
+  const out = [];
+  for (const item of arr) {
+    const clean = String(item || '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+/**
+ * Add months to a YYYY-MM-DD (or dd/mm/yyyy) date safely, clamping end-of-month.
+ */
+export function computeWarrantyExpiresIso(soldDateInput, warrantyMonths = 0) {
+  const months = Math.max(0, Math.floor(Number(warrantyMonths) || 0));
+  if (months <= 0) return '';
+  const baseIso = normalizeExpiryIso(soldDateInput) || new Date().toISOString().slice(0, 10);
+  const [y, m, d] = baseIso.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const targetMonthTotal = (m - 1) + months;
+  const nextYear = y + Math.floor(targetMonthTotal / 12);
+  const nextMonthIndex = targetMonthTotal % 12; // 0..11
+  const lastDayOfTargetMonth = new Date(Date.UTC(nextYear, nextMonthIndex + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(d, lastDayOfTargetMonth);
+  return `${String(nextYear).padStart(4, '0')}-${String(nextMonthIndex + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
+/**
+ * Add new serial codes to a product's serials array without duplicating existing codes.
+ */
+export function addSerialsToProduct(
+  existingSerials = [],
+  codesOrRaw = [],
+  { warrantyMonths = 0, stockInId = '' } = {}
+) {
+  const list = Array.isArray(existingSerials) ? existingSerials.map((s) => ({ ...s })) : [];
+  const parsed = parseSerialBatchInput(codesOrRaw);
+  if (parsed.length === 0) return list;
+
+  const existingKeys = new Set(
+    list.map((s) => String(s?.code || '').trim().toLowerCase()).filter(Boolean)
+  );
+  const cleanMonths = Math.max(0, Math.floor(Number(warrantyMonths) || 0));
+  const cleanStockInId = String(stockInId || '').trim();
+  const nowMs = Date.now();
+
+  for (const code of parsed) {
+    const key = code.toLowerCase();
+    if (existingKeys.has(key)) continue;
+    existingKeys.add(key);
+    list.push({
+      code,
+      status: 'in_stock',
+      orderId: '',
+      soldAt: '',
+      warrantyMonths: cleanMonths,
+      warrantyExpiresAt: '',
+      customerPhone: '',
+      customerName: '',
+      ...(cleanStockInId ? { stockInId: cleanStockInId } : {}),
+      createdAtMs: nowMs,
+    });
+  }
+  return list;
+}
+
+/**
+ * Remove in_stock serials added by a cancelled stock-in slip (or explicit codes).
+ */
+export function removeInStockSerials(existingSerials = [], { stockInId = '', codes = [] } = {}) {
+  const list = Array.isArray(existingSerials) ? existingSerials : [];
+  const cleanSlipId = String(stockInId || '').trim();
+  const codeSet = new Set(
+    (Array.isArray(codes) ? codes : []).map((c) => String(c || '').trim().toLowerCase()).filter(Boolean)
+  );
+  if (!cleanSlipId && codeSet.size === 0) return list.map((s) => ({ ...s }));
+  return list
+    .filter((s) => {
+      if (!s) return false;
+      if (s.status !== 'in_stock') return true;
+      const matchesSlip = Boolean(cleanSlipId && s.stockInId === cleanSlipId);
+      const matchesCode = codeSet.size > 0 && codeSet.has(String(s.code || '').trim().toLowerCase());
+      return !(matchesSlip || matchesCode);
+    })
+    .map((s) => ({ ...s }));
+}
+
+/**
+ * Allocate specific in_stock serial codes (or count) on sale/rental checkout.
+ */
+export function allocateSerials(
+  existingSerials = [],
+  selectedCodesOrCount = [],
+  {
+    status = 'sold',
+    orderId = '',
+    soldAtIso = '',
+    warrantyMonths = 0,
+    customerPhone = '',
+    customerName = '',
+    strict = false,
+  } = {}
+) {
+  const list = Array.isArray(existingSerials) ? existingSerials.map((s) => ({ ...s })) : [];
+  const targetStatus = status === 'rented' ? 'rented' : 'sold';
+  const cleanOrderId = String(orderId || '').trim();
+  const cleanSoldAt = normalizeExpiryIso(soldAtIso) || new Date().toISOString().slice(0, 10);
+  const cleanPhone = String(customerPhone || '').trim();
+  const cleanName = String(customerName || '').trim();
+  const fallbackMonths = Math.max(0, Math.floor(Number(warrantyMonths) || 0));
+
+  const requestedCodes = Array.isArray(selectedCodesOrCount)
+    ? parseSerialBatchInput(selectedCodesOrCount)
+    : [];
+
+  if (!Array.isArray(selectedCodesOrCount) && Number(selectedCodesOrCount) > 0) {
+    const need = Math.floor(Number(selectedCodesOrCount));
+    const inStock = list.filter((s) => s && s.status === 'in_stock').slice(0, need);
+    inStock.forEach((s) => requestedCodes.push(s.code));
+  }
+
+  if (requestedCodes.length === 0) {
+    return {
+      nextSerials: list,
+      allocatedSerials: [],
+      warrantyExpiresAt: '',
+    };
+  }
+
+  const allocatedSerials = [];
+  for (const reqCode of requestedCodes) {
+    const idx = list.findIndex(
+      (s) => s && String(s.code || '').trim().toLowerCase() === reqCode.toLowerCase()
+    );
+    if (idx < 0 || list[idx].status !== 'in_stock') {
+      if (strict) {
+        const err = new Error('SERIAL_NOT_AVAILABLE');
+        err.serialCode = reqCode;
+        throw err;
+      }
+      continue;
+    }
+    const cur = list[idx];
+    const effMonths =
+      fallbackMonths > 0
+        ? fallbackMonths
+        : Math.max(0, Math.floor(Number(cur.warrantyMonths) || 0));
+    const expiresAt = computeWarrantyExpiresIso(cleanSoldAt, effMonths);
+    const updated = {
+      ...cur,
+      status: targetStatus,
+      orderId: cleanOrderId,
+      soldAt: cleanSoldAt,
+      warrantyMonths: effMonths,
+      warrantyExpiresAt: expiresAt,
+      customerPhone: cleanPhone,
+      customerName: cleanName,
+      updatedAtMs: Date.now(),
+    };
+    list[idx] = updated;
+    allocatedSerials.push(updated);
+  }
+
+  const firstExpires = allocatedSerials.find((s) => s.warrantyExpiresAt)?.warrantyExpiresAt || '';
+  return {
+    nextSerials: list,
+    allocatedSerials,
+    warrantyExpiresAt: firstExpires,
+  };
+}
+
+/**
+ * Restore serials from sold/rented back to in_stock (cancel, return, delete, or rental ticket returned).
+ */
+export function restoreSerials(
+  existingSerials = [],
+  { codes = [], orderId = '', fromStatuses = ['sold', 'rented'] } = {}
+) {
+  const list = Array.isArray(existingSerials) ? existingSerials.map((s) => ({ ...s })) : [];
+  if (list.length === 0) return { nextSerials: list, restoredCodes: [] };
+
+  const cleanOrderId = String(orderId || '').trim();
+  const codeSet = new Set(
+    (Array.isArray(codes) ? codes : [])
+      .map((c) => String(typeof c === 'object' ? c?.code || '' : c || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const allowedStatuses = new Set(Array.isArray(fromStatuses) ? fromStatuses : ['sold', 'rented']);
+  const restoredCodes = [];
+
+  const nextSerials = list.map((s) => {
+    if (!s || !allowedStatuses.has(s.status)) return s;
+    const serialOrderId = String(s.orderId || '').trim();
+    if (cleanOrderId && serialOrderId && serialOrderId !== cleanOrderId) return s;
+    const matchOrder = Boolean(cleanOrderId && serialOrderId === cleanOrderId);
+    const matchCode = codeSet.size > 0 && codeSet.has(String(s.code || '').trim().toLowerCase());
+    if (!matchOrder && !matchCode) return s;
+    restoredCodes.push(s.code);
+    return {
+      ...s,
+      status: 'in_stock',
+      orderId: '',
+      soldAt: '',
+      warrantyExpiresAt: '',
+      customerPhone: '',
+      customerName: '',
+      updatedAtMs: Date.now(),
+    };
+  });
+
+  return { nextSerials, restoredCodes };
+}
+
+/**
+ * Lookup warranty records by Phone / IMEI / Serial / Order ID across products and orders.
+ */
+export function lookupWarrantyRecords({ products = [], orders = [], query = '', todayIso = '' } = {}) {
+  const q = String(query || '').trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, '');
+  const refToday = normalizeExpiryIso(todayIso) || new Date().toISOString().slice(0, 10);
+  const resultsMap = new Map();
+
+  const matchesQuery = (rec) => {
+    if (!q) return true;
+    const code = String(rec.code || '').toLowerCase();
+    const phone = String(rec.customerPhone || '').toLowerCase();
+    const phoneDigits = phone.replace(/\D/g, '');
+    const name = String(rec.customerName || '').toLowerCase();
+    const orderId = String(rec.orderId || '').toLowerCase();
+    const prodName = String(rec.productName || '').toLowerCase();
+    return (
+      code.includes(q) ||
+      phone.includes(q) ||
+      (qDigits.length >= 4 && phoneDigits.includes(qDigits)) ||
+      name.includes(q) ||
+      orderId.includes(q) ||
+      prodName.includes(q)
+    );
+  };
+
+  (Array.isArray(products) ? products : []).forEach((p) => {
+    if (!p || !Array.isArray(p.serials)) return;
+    p.serials.forEach((s) => {
+      if (!s || !s.code) return;
+      if (s.status === 'in_stock' && !q) return;
+      const expIso = normalizeExpiryIso(s.warrantyExpiresAt);
+      const isActiveWarranty = Boolean(
+        (s.status === 'sold' || s.status === 'rented') &&
+          (!expIso || expIso >= refToday)
+      );
+      const rec = {
+        code: s.code,
+        productId: p.id || '',
+        productName: p.displayName || p.name || 'Sản phẩm',
+        status: s.status || 'in_stock',
+        orderId: s.orderId || '',
+        soldAt: s.soldAt || '',
+        warrantyMonths: Number(s.warrantyMonths ?? p.warrantyMonths ?? 0) || 0,
+        warrantyExpiresAt: expIso,
+        customerPhone: s.customerPhone || '',
+        customerName: s.customerName || '',
+        isActiveWarranty,
+      };
+      if (matchesQuery(rec)) {
+        resultsMap.set(`${rec.productId}::${rec.code.toLowerCase()}`, rec);
+      }
+    });
+  });
+
+  (Array.isArray(orders) ? orders : []).forEach((o) => {
+    if (!o || o.status === 'cancelled' || o.shippingStatus === 'cancelled') return;
+    const items = Array.isArray(o.items) ? o.items : [];
+    items.forEach((it) => {
+      const serials = Array.isArray(it?.selectedSerials) ? it.selectedSerials : [];
+      if (serials.length === 0) return;
+      const months = Number(it.warrantyMonths || 0) || 0;
+      const soldIso = normalizeExpiryIso(o.date || o.dateStr) || '';
+      const expIso =
+        normalizeExpiryIso(it.warrantyExpiresAt) ||
+        computeWarrantyExpiresIso(soldIso, months);
+      serials.forEach((rawCode) => {
+        const code = String(typeof rawCode === 'object' ? rawCode?.code || '' : rawCode || '').trim();
+        if (!code) return;
+        const mapKey = `${it.id || it.productId || ''}::${code.toLowerCase()}`;
+        if (resultsMap.has(mapKey)) return;
+        const rec = {
+          code,
+          productId: it.id || it.productId || '',
+          productName: it.name || 'Sản phẩm',
+          status: o.ticketStatus && o.ticketStatus !== 'returned' ? 'rented' : 'sold',
+          orderId: o.id || '',
+          soldAt: soldIso,
+          warrantyMonths: months,
+          warrantyExpiresAt: expIso,
+          customerPhone: o.customerPhone || '',
+          customerName: o.customerName || '',
+          isActiveWarranty: Boolean(!expIso || expIso >= refToday),
+        };
+        if (matchesQuery(rec)) {
+          resultsMap.set(mapKey, rec);
+        }
+      });
+    });
+  });
+
+  return Array.from(resultsMap.values()).sort((a, b) =>
+    String(b.soldAt || '').localeCompare(String(a.soldAt || ''))
+  );
+}
+
+export function getBatchItemKey(item) {
+  const pid = String(item?.productId || item?.id || '').trim();
+  const varKey = String(item?.variantId || item?.variantName || '').trim().toLowerCase();
+  const nameKey = String(item?.name || '').trim().toLowerCase();
+  if (pid && varKey) return `${pid}::${varKey}`;
+  if (pid) return pid;
+  return nameKey || '';
+}
+
+export function computeOrderDeliveryProgress(order = {}) {
+  const orderItems = Array.isArray(order?.items) ? order.items : [];
+  const batches = (Array.isArray(order?.deliveryBatches) ? order.deliveryBatches : []).filter(
+    (b) => b && b.status !== 'cancelled' && b.active !== false
+  );
+
+  const deliveredByKey = new Map();
+  batches.forEach((b) => {
+    const bItems = Array.isArray(b.items) ? b.items : [];
+    bItems.forEach((bit) => {
+      const k = getBatchItemKey(bit);
+      if (!k) return;
+      const q = Math.max(0, Number(bit.qty) || 0);
+      deliveredByKey.set(k, Math.round(((deliveredByKey.get(k) || 0) + q) * 10000) / 10000);
+    });
+  });
+
+  const itemProgress = orderItems.map((it) => {
+    const k = getBatchItemKey(it);
+    const pid = String(it?.productId || it?.id || '').trim();
+    const orderedQty = Math.max(0, Number(it?.qty) || 0);
+    const rawDelivered =
+      deliveredByKey.get(k) ??
+      (pid ? deliveredByKey.get(pid) : undefined) ??
+      0;
+    const deliveredQty = Math.min(orderedQty, Math.max(0, rawDelivered));
+    const remainingQty = Math.max(0, Math.round((orderedQty - deliveredQty) * 10000) / 10000);
+    return {
+      key: k,
+      productId: pid,
+      name: String(it?.name || 'Sản phẩm').trim(),
+      variantName: String(it?.variantName || '').trim(),
+      orderedQty,
+      deliveredQty,
+      remainingQty,
+    };
+  });
+
+  const totalOrdered = Math.round(
+    itemProgress.reduce((s, it) => s + it.orderedQty, 0) * 10000
+  ) / 10000;
+  const totalDelivered = Math.round(
+    itemProgress.reduce((s, it) => s + it.deliveredQty, 0) * 10000
+  ) / 10000;
+  const totalRemaining = Math.max(
+    0,
+    Math.round((totalOrdered - totalDelivered) * 10000) / 10000
+  );
+
+  return {
+    batches,
+    itemProgress,
+    totalOrdered,
+    totalDelivered,
+    totalRemaining,
+    isFullyDelivered: totalOrdered > 0 && totalRemaining <= 0,
+  };
+}

@@ -96,34 +96,69 @@ const EXPECTED_AUTO_ABSORBED_TOGGLES = [
     indIds: ['fashion', 'textile_garment'],
   },
   {
+    name: 'Đồng bộ đơn Sàn TMĐT (Shopee/TikTok)',
+    active: true,
+    indIds: ['retail_general', 'fashion', 'beauty_cosmetics', 'mom_baby', 'books_stationery'],
+  },
+  {
     name: 'IMEI / Serial & Bảo hành',
-    active: false,
+    active: true,
     indIds: ['electronics', 'equipment_rental', 'jewelry_watch'],
   },
   {
     name: 'Chốt chỉ số Điện – Nước',
-    active: false,
+    active: true,
     indIds: ['rental'],
   },
   {
+    name: 'Biển số xe & Nhắc bảo dưỡng',
+    active: true,
+    indIds: ['garage'],
+  },
+  {
+    name: 'Nhắc lịch lấy đồ & Giặt theo cân',
+    active: true,
+    indIds: ['laundry_cleaning'],
+  },
+  {
     name: 'Quản lý Hợp đồng & Tiến độ',
-    active: false,
+    active: true,
     indIds: ['wedding', 'construction', 'interior', 'manufacturing_craft', 'education_tutoring'],
   },
   {
+    name: 'Ảnh mẫu thành phẩm & Thiệp chúc',
+    active: true,
+    indIds: ['wedding', 'flower_gift', 'interior'],
+  },
+  {
     name: 'Giao hàng nhiều đợt & Bảng kê',
-    active: false,
+    active: true,
     indIds: ['transport', 'construction'],
   },
   {
     name: 'Bảng kê chuyến xe',
-    active: false,
+    active: true,
     indIds: ['transport'],
   },
   {
     name: 'Quản lý Trọng lượng & Tuổi vàng',
-    active: false,
+    active: true,
     indIds: ['jewelry_watch'],
+  },
+  {
+    name: 'Lệnh sản xuất theo mẻ & Chia CN',
+    active: true,
+    indIds: ['central_kitchen', 'flower_gift', 'textile_garment', 'manufacturing_craft'],
+  },
+  {
+    name: 'Hồ sơ tái khám / Nhắc lịch hẹn',
+    active: true,
+    indIds: ['medical_clinic', 'spa_salon', 'garage', 'pet_agri'],
+  },
+  {
+    name: 'Điểm danh & Check-in Thẻ hội viên',
+    active: true,
+    indIds: ['sports_fitness', 'education_tutoring'],
   },
 ];
 
@@ -314,6 +349,25 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
     assert.ok(fnb.featureRecords.some((r) => r.moduleId === 'pos' && r.kind === 'core' && r.status === 'done'));
     assert.ok(fnb.featureRecords.some((r) => r.moduleId === 'toggle_in_tach_tem_tung_ly_combo_50x30' && r.status === 'done'));
     assert.ok(rest.featureRecords.some((r) => r.moduleId === 'toggle_tach_gop_ban_phieu_bep' && r.status === 'done'));
+
+    // V.2: deterministic readyForOnboarding gate (updated after M7 unlocks all 29/29 L1 industries)
+    const expectedOpenIds = INDUSTRY_CATEGORIES_L1.map((x) => x.id).sort();
+    const actualOpenIds = catalog.industries
+      .filter((x) => x.readyForOnboarding === true)
+      .map((x) => x.id)
+      .sort();
+    assert.deepEqual(actualOpenIds, expectedOpenIds);
+    assert.equal(actualOpenIds.length, 29);
+    for (const ind of catalog.industries) {
+      assert.equal(typeof ind.readyForOnboarding, 'boolean');
+      assert.ok(Array.isArray(ind.l2Items) && ind.l2Items.length === ind.l2Names.length);
+    }
+
+    // V.4: 34 merged VN provinces exported into shared-catalog.js
+    assert.ok(Array.isArray(catalog.provinces));
+    assert.equal(catalog.provinces.length, 34);
+    assert.ok(catalog.provinces.includes('TP. Hồ Chí Minh'));
+    assert.ok(catalog.provinces.includes('Huế'));
   });
 
   it('includes all 21 Core 1–5 modules (all active: true), including the 5 required system modules', () => {
