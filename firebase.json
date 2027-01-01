@@ -108,7 +108,8 @@
       "*.txt",
       "*.csv",
       "*.pdf",
-      "*.zip"
+      "*.zip",
+      "huong-dan-kho-smart.mp4"
     ],
     "headers": [
       {
@@ -135,6 +136,15 @@
           {
             "key": "Cache-Control",
             "value": "no-cache, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(jpg|jpeg|png|webp|svg|ico)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=86400"
           }
         ]
       }
