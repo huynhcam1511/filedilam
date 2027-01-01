@@ -120,3 +120,9 @@ Tài liệu này ghi nhận các hạng mục nâng cao **ngoài phạm vi phát
   - Sinh **Mã QR riêng cho từng bàn** (`?menu=<shopSlug>&table=<TenBan>`) in dán tại bàn; khách quét QR tự xem thực đơn có ảnh/giá/topping, tự đặt thêm món đẩy thẳng vào POS & Bếp (có chuông báo xác nhận).
 - **Lịch Hẹn Ngày theo KTV / Bàn kiểu Google Calendar (`BookingsPage.jsx`):**
   - Chế độ **`Lịch Ngày theo KTV / Bàn`** (Resource Timeline: trục dọc `08:00 → 23:00`, trục ngang từng cột **KTV/Giường** hoặc **Bàn/Khu VIP** cho Nail/Spa & Bar/Pub đông khách), chạm vào ô giờ trống tạo lịch ngay & chặn trùng giờ.
+
+---
+
+## 14. Chốt đơn Livestream TikTok / Facebook tự động & Nhắn Zalo cá nhân (theo mẫu TPOS)
+- **Bắt bình luận Livestream real-time (`A1`, `A2 + SĐT`):** Kết nối phiên Live TikTok / Facebook để tự động gom bình luận đặt hàng vào danh sách chờ xử lý theo từng chiến dịch/phiên Live (hiển thị tên nick, nội dung comment, SĐT, cảnh báo lịch sử boom hàng nếu có).
+- **Tạo đơn 1 chạm & Gửi xác nhận sang Zalo cá nhân:** Bấm `Tạo đơn` trực tiếp từ dòng bình luận trên điện thoại/PC và gửi tin nhắn chốt đơn kèm tổng tiền/link VietQR sang **Zalo cá nhân** của khách hàng.
