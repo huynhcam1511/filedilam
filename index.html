@@ -3561,10 +3561,33 @@
         <section id="fdlTrialStep1" class="fdl-trial-step is-active">
           <div class="fdl-trial-grid">
             <div class="fdl-trial-form-col">
-              <h2 id="fdlTrialTitle" class="fdl-trial-title">Tiếp tục với tài khoản Google</h2>
-              <p id="fdlTrialSubtitle" class="fdl-trial-sub" style="margin-bottom:18px;">Đăng nhập hoặc khởi tạo gian hàng miễn phí trong 10 giây bằng Gmail của bạn.</p>
+              <h2 id="fdlTrialTitle" class="fdl-trial-title">Đăng ký miễn phí</h2>
+              <p id="fdlTrialSubtitle" class="fdl-trial-sub" style="margin-bottom:16px;">Tặng 7 ngày trải nghiệm đầy đủ tính năng — sau đó tiếp tục dùng gói Miễn phí 0đ.</p>
 
               <div id="fdlTrialError" class="fdl-trial-error" role="alert"></div>
+
+              <!-- Login Mode Form (shown when loginIntent === true) -->
+              <form id="fdlTrialLoginWrap" style="display:none;margin-bottom:12px;">
+                <div style="margin-bottom:10px;">
+                  <label for="fdlTrialLoginEmail" style="display:block;font-size:12px;font-weight:600;color:#0f172a;margin-bottom:4px;">Gmail</label>
+                  <input id="fdlTrialLoginEmail" type="email" autocomplete="email" style="width:100%;height:40px;padding:0 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;color:#0f172a;background:#fff;" />
+                </div>
+                <div style="margin-bottom:12px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+                    <label for="fdlTrialLoginPass" style="font-size:12px;font-weight:600;color:#0f172a;">Mật khẩu</label>
+                    <button type="button" id="fdlTrialForgotBtn" style="background:none;border:none;padding:0;font-size:12px;font-weight:600;color:var(--fdl-primary-text,#047857);cursor:pointer;">Quên mật khẩu?</button>
+                  </div>
+                  <input id="fdlTrialLoginPass" type="password" autocomplete="current-password" style="width:100%;height:40px;padding:0 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;color:#0f172a;background:#fff;" />
+                </div>
+                <button type="submit" id="fdlTrialLoginSubmitBtn" class="fdl-trial-btn-primary" style="width:100%;">
+                  <span>Đăng nhập</span>
+                </button>
+                <div style="display:flex;align-items:center;gap:10px;margin:12px 0 4px;">
+                  <div style="flex:1;height:1px;background:#e2e8f0;"></div>
+                  <span style="font-size:11px;color:#64748b;">hoặc</span>
+                  <div style="flex:1;height:1px;background:#e2e8f0;"></div>
+                </div>
+              </form>
 
               <button type="button" id="fdlTrialGoogleBtn" class="fdl-trial-btn-primary" style="background:#0f172a;color:#ffffff;border:1px solid #0f172a;display:flex;align-items:center;justify-content:center;gap:10px;">
                 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
@@ -3576,13 +3599,50 @@
                 <span>Tiếp tục với Google</span>
               </button>
 
+              <!-- Register Mode Form (shown when loginIntent === false) -->
+              <form id="fdlTrialRegisterWrap" style="margin-top:12px;">
+                <div style="display:flex;align-items:center;gap:10px;margin:0 0 10px;">
+                  <div style="flex:1;height:1px;background:#e2e8f0;"></div>
+                  <span style="font-size:11px;color:#64748b;">hoặc tạo bằng Gmail</span>
+                  <div style="flex:1;height:1px;background:#e2e8f0;"></div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+                  <div>
+                    <label for="fdlTrialRegName" style="display:block;font-size:12px;font-weight:600;color:#0f172a;margin-bottom:4px;">Tên của bạn</label>
+                    <input id="fdlTrialRegName" type="text" autocomplete="name" style="width:100%;height:38px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;color:#0f172a;background:#fff;" />
+                  </div>
+                  <div>
+                    <label for="fdlTrialRegEmail" style="display:block;font-size:12px;font-weight:600;color:#0f172a;margin-bottom:4px;">Gmail</label>
+                    <input id="fdlTrialRegEmail" type="email" autocomplete="email" style="width:100%;height:38px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;color:#0f172a;background:#fff;" />
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+                  <div>
+                    <label for="fdlTrialRegPass" style="display:block;font-size:12px;font-weight:600;color:#0f172a;margin-bottom:4px;">Mật khẩu</label>
+                    <input id="fdlTrialRegPass" type="password" autocomplete="new-password" style="width:100%;height:38px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;color:#0f172a;background:#fff;" />
+                  </div>
+                  <div>
+                    <label for="fdlTrialRegPass2" style="display:block;font-size:12px;font-weight:600;color:#0f172a;margin-bottom:4px;">Nhập lại mật khẩu</label>
+                    <input id="fdlTrialRegPass2" type="password" autocomplete="new-password" style="width:100%;height:38px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;color:#0f172a;background:#fff;" />
+                  </div>
+                </div>
+                <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;color:#334155;margin:6px 0 10px;cursor:pointer;">
+                  <input id="fdlTrialAgreeTerms" type="checkbox" style="margin-top:2px;" />
+                  <span>Tôi đồng ý với <a href="/chinh-sach.html#dieu-khoan-su-dung" target="_blank" rel="noopener">Điều khoản sử dụng</a> &amp; <a href="/chinh-sach.html#bao-mat-thong-tin" target="_blank" rel="noopener">Chính sách bảo mật</a>.</span>
+                </label>
+                <button type="submit" id="fdlTrialRegSubmitBtn" class="fdl-trial-btn-primary" style="width:100%;">
+                  <span>Tạo tài khoản miễn phí</span>
+                </button>
+              </form>
+
               <button type="button" id="fdlTrialGuestBtn" class="fdl-trial-btn-outline" style="margin-top:10px;">
-                <span>Dùng thử miễn phí chưa cần đăng nhập</span>
+                <span>Dùng thử chưa cần đăng nhập</span>
               </button>
 
-              <p class="fdl-trial-terms" style="margin-top:14px;cursor:default;">
-                <span>Bằng việc tiếp tục, bạn đồng ý với <a href="/chinh-sach.html#dieu-khoan-su-dung" target="_blank" rel="noopener">Điều khoản sử dụng</a> &amp; <a href="/chinh-sach.html#bao-mat-thong-tin" target="_blank" rel="noopener">Chính sách bảo mật</a> của File Đi Làm.</span>
-              </p>
+              <div style="text-align:center;font-size:12px;color:#475569;margin-top:10px;">
+                <span id="fdlTrialModeSwitchText">Đã có tài khoản?</span>
+                <button type="button" id="fdlTrialModeSwitchBtn" style="background:none;border:none;padding:0 0 0 4px;font-size:12px;font-weight:700;color:var(--fdl-primary-text,#047857);cursor:pointer;">Đăng nhập</button>
+              </div>
 
               <div class="fdl-support-box">
                 <div class="fdl-support-head">
@@ -3831,7 +3891,7 @@
         var rootEl = document.getElementById('root');
         var autoLaunchChk = document.getElementById('autoLaunchChk');
         var launcherMatrixGrid = document.getElementById('launcherMatrixGrid');
-        var POS_APP_VER = /*__POS_APP_VER__*/ '1798848767468';
+        var POS_APP_VER = /*__POS_APP_VER__*/ '1798878135890';
         var appMounted = false;
 
         var DEFAULT_MATRIX = {
@@ -4127,6 +4187,18 @@
           var visualImg = document.getElementById('fdlTrialVisualImg');
           var trialTitleEl = document.getElementById('fdlTrialTitle');
           var trialSubEl = document.getElementById('fdlTrialSubtitle');
+          var loginWrapEl = document.getElementById('fdlTrialLoginWrap');
+          var loginEmailInput = document.getElementById('fdlTrialLoginEmail');
+          var loginPassInput = document.getElementById('fdlTrialLoginPass');
+          var forgotPassBtn = document.getElementById('fdlTrialForgotBtn');
+          var registerWrapEl = document.getElementById('fdlTrialRegisterWrap');
+          var regNameInput = document.getElementById('fdlTrialRegName');
+          var regEmailInput = document.getElementById('fdlTrialRegEmail');
+          var regPassInput = document.getElementById('fdlTrialRegPass');
+          var regPass2Input = document.getElementById('fdlTrialRegPass2');
+          var regAgreeCheckbox = document.getElementById('fdlTrialAgreeTerms');
+          var modeSwitchTextEl = document.getElementById('fdlTrialModeSwitchText');
+          var modeSwitchBtn = document.getElementById('fdlTrialModeSwitchBtn');
 
           // Step 2 controls (Dynamic 2-level picker from shared-catalog.js + parallel Sales Channels)
           var indSearchInput = document.getElementById('fdlTrialIndSearch');
@@ -4568,6 +4640,134 @@
             }
           }
 
+          function applyStep1ModeUI() {
+            var isLogin = Boolean(wizardState.loginIntent);
+            if (trialTitleEl) {
+              trialTitleEl.textContent = isLogin ? 'Đăng nhập vào File Đi Làm' : 'Đăng ký miễn phí';
+            }
+            if (trialSubEl) {
+              trialSubEl.textContent = isLogin
+                ? 'Nhập Gmail và mật khẩu, hoặc tiếp tục 1 chạm với Google.'
+                : 'Tặng 7 ngày trải nghiệm đầy đủ tính năng — sau đó tiếp tục dùng gói Miễn phí 0đ.';
+            }
+            if (loginWrapEl) loginWrapEl.style.display = isLogin ? 'block' : 'none';
+            if (registerWrapEl) registerWrapEl.style.display = isLogin ? 'none' : 'block';
+            if (guestBtn) guestBtn.style.display = isLogin ? 'none' : 'flex';
+            var gSpan = googleBtn ? googleBtn.querySelector('span') : null;
+            if (gSpan) gSpan.textContent = isLogin ? 'Tiếp tục với Google' : 'Đăng ký nhanh với Google';
+            if (modeSwitchTextEl) modeSwitchTextEl.textContent = isLogin ? 'Chưa có tài khoản?' : 'Đã có tài khoản?';
+            if (modeSwitchBtn) modeSwitchBtn.textContent = isLogin ? 'Đăng ký miễn phí' : 'Đăng nhập';
+          }
+
+          if (modeSwitchBtn) {
+            modeSwitchBtn.addEventListener('click', function () {
+              showBoxError(errBox1, '');
+              wizardState.loginIntent = !wizardState.loginIntent;
+              applyStep1ModeUI();
+            });
+          }
+
+          if (loginWrapEl) {
+            loginWrapEl.addEventListener('submit', function (e) {
+              e.preventDefault();
+              showBoxError(errBox1, '');
+              var em = String((loginEmailInput && loginEmailInput.value) || '').trim().toLowerCase();
+              var pw = String((loginPassInput && loginPassInput.value) || '');
+              if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+                showBoxError(errBox1, 'Vui lòng nhập địa chỉ Gmail hợp lệ.');
+                return;
+              }
+              if (!pw) {
+                showBoxError(errBox1, 'Vui lòng nhập mật khẩu.');
+                return;
+              }
+              ensureFbClients();
+              if (!auth || typeof auth.signInWithEmailAndPassword !== 'function') {
+                showBoxError(errBox1, 'Hệ thống đang kết nối lại dịch vụ đăng nhập, vui lòng thử lại.');
+                return;
+              }
+              window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
+              auth.signInWithEmailAndPassword(em, pw)
+                .then(async function (res) {
+                  var u = res && res.user;
+                  wizardState.guest = false;
+                  wizardState.fullName = (u && u.displayName) || '';
+                  wizardState.email = (u && u.email) || em;
+                  var alreadyHasWs = await hasExistingGoogleWorkspace(u);
+                  if (alreadyHasWs) {
+                    closeTrialModal();
+                    mountWebApp({ appId: 'pos', initialTab: 'dashboard' });
+                    return;
+                  }
+                  goToStep(2);
+                })
+                .catch(function (err) {
+                  showBoxError(errBox1, (err && err.message) ? 'Gmail hoặc mật khẩu chưa đúng.' : 'Không thể đăng nhập.');
+                });
+            });
+          }
+
+          if (forgotPassBtn) {
+            forgotPassBtn.addEventListener('click', function () {
+              showBoxError(errBox1, '');
+              var em = String((loginEmailInput && loginEmailInput.value) || '').trim().toLowerCase();
+              if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+                showBoxError(errBox1, 'Vui lòng nhập Gmail ở ô trên trước khi bấm Quên mật khẩu.');
+                return;
+              }
+              ensureFbClients();
+              if (!auth || typeof auth.sendPasswordResetEmail !== 'function') return;
+              auth.sendPasswordResetEmail(em, { url: window.location.origin + '/', handleCodeInApp: false })
+                .then(function () {
+                  showBoxError(errBox1, 'Đã gửi link đặt lại mật khẩu tới ' + em + '. Vui lòng kiểm tra hộp thư.');
+                })
+                .catch(function (err) {
+                  showBoxError(errBox1, 'Không gửi được email đặt lại mật khẩu: ' + (err && err.message ? err.message : 'Vui lòng thử lại.'));
+                });
+            });
+          }
+
+          if (registerWrapEl) {
+            registerWrapEl.addEventListener('submit', function (e) {
+              e.preventDefault();
+              showBoxError(errBox1, '');
+              var nm = String((regNameInput && regNameInput.value) || '').trim();
+              var em = String((regEmailInput && regEmailInput.value) || '').trim().toLowerCase();
+              var pw1 = String((regPassInput && regPassInput.value) || '');
+              var pw2 = String((regPass2Input && regPass2Input.value) || '');
+              if (!nm) { showBoxError(errBox1, 'Vui lòng nhập tên của bạn.'); return; }
+              if (!em || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { showBoxError(errBox1, 'Vui lòng nhập địa chỉ Gmail hợp lệ.'); return; }
+              if (pw1.length < 8) { showBoxError(errBox1, 'Mật khẩu cần tối thiểu 8 ký tự.'); return; }
+              if (pw1 !== pw2) { showBoxError(errBox1, 'Mật khẩu nhập lại chưa khớp.'); return; }
+              if (regAgreeCheckbox && !regAgreeCheckbox.checked) { showBoxError(errBox1, 'Vui lòng đồng ý với Điều khoản sử dụng & Chính sách bảo mật.'); return; }
+              ensureFbClients();
+              if (!auth || typeof auth.createUserWithEmailAndPassword !== 'function') {
+                showBoxError(errBox1, 'Hệ thống đang kết nối lại dịch vụ đăng ký, vui lòng thử lại.');
+                return;
+              }
+              window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
+              auth.createUserWithEmailAndPassword(em, pw1)
+                .then(function (res) {
+                  var u = res && res.user;
+                  if (u && nm && typeof u.updateProfile === 'function') {
+                    u.updateProfile({ displayName: nm }).catch(function () {});
+                  }
+                  wizardState.guest = false;
+                  wizardState.fullName = nm;
+                  wizardState.email = em;
+                  goToStep(2);
+                })
+                .catch(function (err) {
+                  var code = (err && err.code) || '';
+                  if (code === 'auth/email-already-in-use') {
+                    showBoxError(errBox1, 'Gmail này đã có tài khoản. Vui lòng chuyển sang Đăng nhập.');
+                  } else {
+                    showBoxError(errBox1, 'Không thể tạo tài khoản: ' + (err && err.message ? err.message : 'Vui lòng thử lại.'));
+                  }
+                });
+            });
+          }
+
           function openTrialModal(industryId, industryLabel, opts) {
             if (!modal) return;
             syncRemoteVisibleIndustries();
@@ -4576,14 +4776,7 @@
             showBoxError(errBox3, '');
             wizardState.guest = false;
             wizardState.loginIntent = Boolean(opts && opts.loginIntent);
-            if (trialTitleEl) {
-              trialTitleEl.textContent = wizardState.loginIntent ? 'Đăng nhập vào File Đi Làm' : 'Tiếp tục với tài khoản Google';
-            }
-            if (trialSubEl) {
-              trialSubEl.textContent = wizardState.loginIntent
-                ? 'Đăng nhập 1 chạm bằng Gmail để vào đúng cửa hàng hoặc ca làm việc của bạn.'
-                : 'Đăng nhập hoặc khởi tạo gian hàng miễn phí trong 10 giây bằng Gmail của bạn.';
-            }
+            applyStep1ModeUI();
             var targetId = String(industryId || '').trim() || wizardState.industry || (READY_INDUSTRIES[0] ? READY_INDUSTRIES[0].id : 'retail_fnb');
             var nextLabel = String(industryLabel || '').trim() || (industryId ? '' : wizardState.industryLabel);
             selectIndustry(targetId, nextLabel);

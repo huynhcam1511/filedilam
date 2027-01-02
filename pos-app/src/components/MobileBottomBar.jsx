@@ -84,7 +84,7 @@ export default function MobileBottomBar({
   return (
     <nav
       aria-label="Điều hướng nhanh di động"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)]"
     >
       <div
         className="grid items-stretch h-14 px-1"

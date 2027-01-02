@@ -347,29 +347,18 @@ describe('R2 & Phase V Regression — 2-level Picker, 34 Provinces, No btype/sho
     const l1Html = vmInst.getEl('fdlTrialL1Select').innerHTML;
     assert.match(l1Html, /value="retail_fnb"/);
     assert.match(l1Html, /value="retail_general"/);
-    for (const unlockedId of [
-      'fashion',
-      'electronics',
-      'rental',
-      'jewelry_watch',
-      'transport',
-      'garage',
-      'laundry_cleaning',
-    ]) {
-      assert.match(
-        l1Html,
-        new RegExp(`value="${unlockedId}"`),
-        `${unlockedId} must be present in Onboarding Step 2 once readyForOnboarding is true`
-      );
-    }
+    // VII.4: generated shared-catalog.js defaults readyForOnboarding === false, so non-priority industries like fashion are hidden until explicitly opened
+    assert.doesNotMatch(l1Html, /value="fashion"/);
     assert.doesNotMatch(l1Html, /value="ecom"/, 'ecom must be hidden from Onboarding Step 2 new-shop choices');
 
-    // Verify Onboarding filter logic excludes any readyForOnboarding: false entry cleanly
+    // Verify Onboarding filter honors explicit opt-in via readyForOnboarding: true & excludes readyForOnboarding: false cleanly
     const filteredVm = runTrialWizardVm({
       urlSearch: '',
       mutateCatalog: (cat) => {
-        const target = cat.industries.find((x) => x.id === 'fashion');
-        if (target) target.readyForOnboarding = false;
+        const fashion = cat.industries.find((x) => x.id === 'fashion');
+        const rental = cat.industries.find((x) => x.id === 'rental');
+        if (fashion) fashion.readyForOnboarding = false;
+        if (rental) rental.readyForOnboarding = true;
       },
     });
     const filteredL1Html = filteredVm.getEl('fdlTrialL1Select').innerHTML;

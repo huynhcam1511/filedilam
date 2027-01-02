@@ -121,6 +121,10 @@ async function loadStubbedModule(relPathFromSrc, { captureCharts = null, stateOv
           export const browserSessionPersistence = {};
           export const onAuthStateChanged = () => noop;
           export const signInWithEmailAndPassword = async () => ({ user: null });
+          export const createUserWithEmailAndPassword = async () => ({ user: null });
+          export const sendPasswordResetEmail = async () => {};
+          export const verifyPasswordResetCode = async () => '';
+          export const confirmPasswordReset = async () => {};
           export const signInWithPopup = async () => ({ user: null });
           export const signOut = async () => {};
           export const EmailAuthProvider = { credential: noop };
@@ -211,8 +215,8 @@ describe('PLAN 020127 — PHASE I: Shell, AccountPopover & Dashboard (I.1–I.9)
           sidebarHoverExpanded: false,
         })
       );
-      assert.match(collapsedHtml, /w-14 justify-center/);
-      assert.doesNotMatch(collapsedHtml, />MENU</);
+      assert.match(collapsedHtml, /w-14/);
+      assert.match(collapsedHtml, /opacity-0 w-0">MENU</);
 
       const hoverExpandedHtml = renderToStaticMarkup(
         React.createElement(TopNavBar, {
@@ -225,8 +229,9 @@ describe('PLAN 020127 — PHASE I: Shell, AccountPopover & Dashboard (I.1–I.9)
           sidebarHoverExpanded: true,
         })
       );
-      assert.match(hoverExpandedHtml, /w-56 px-2\.5 justify-start/);
-      assert.match(hoverExpandedHtml, />MENU</);
+      assert.match(hoverExpandedHtml, /w-56/);
+      assert.match(hoverExpandedHtml, /opacity-100">MENU</);
+      assert.doesNotMatch(hoverExpandedHtml, />Hỗ trợ</);
     } finally {
       topCleanup();
     }
@@ -243,14 +248,15 @@ describe('PLAN 020127 — PHASE I: Shell, AccountPopover & Dashboard (I.1–I.9)
           preset: resolveIndustryPreset('retail_fnb'),
         })
       );
-      assert.match(compactHtml, /w-10 mx-auto px-0 justify-center/);
+      assert.match(compactHtml, /w-14 z-40/);
+      assert.match(compactHtml, /pl-\[14px\] pr-2\.5/);
       assert.match(compactHtml, /duration-300/);
       assert.doesNotMatch(compactHtml, />Thiết lập</);
     } finally {
       sideCleanup();
     }
 
-    // I.7: AccountPopover renders open state cleanly with Header, Quota Bar, 3-Portal Pill (no Đang mở dot), Cài đặt, Trợ giúp
+    // I.7, VI.18, VI.19: AccountPopover renders open state cleanly with Header, 2-row Quota Summary, 3-Portal Pill, Cài đặt, Trợ giúp (no Cá nhân hóa / Hồ sơ & Tài khoản)
     const { mod: popMod, cleanup: popCleanup } = await loadStubbedModule('components/AccountPopover.jsx', {
       stateOverrides: { false: true },
     });
@@ -263,7 +269,15 @@ describe('PLAN 020127 — PHASE I: Shell, AccountPopover & Dashboard (I.1–I.9)
           cleanIdentity: 'owner@gmail.com',
           avatarInitials: 'KC',
           planSummary: { name: 'Miễn phí' },
-          quotaSummary: { label: 'Sản phẩm & NVL', ratioText: '50 / 200', pct: 25 },
+          quotaSummary: {
+            label: 'Sản phẩm & nguyên liệu',
+            ratioText: '50 / 200',
+            pct: 25,
+            items: [
+              { key: 'products', label: 'Sản phẩm & nguyên liệu', ratioText: '50 / 200', pct: 25 },
+              { key: 'orders', label: 'Đơn bán trong tháng', ratioText: '0 / 1.500', pct: 0 },
+            ],
+          },
           roleMode: 'owner',
           roleLabel: 'Chủ tiệm',
           activePortal: 'management',
@@ -271,29 +285,35 @@ describe('PLAN 020127 — PHASE I: Shell, AccountPopover & Dashboard (I.1–I.9)
           canAccessPos: true,
           canAccessKitchen: true,
           onOpenPricing: () => {},
-          onOpenThemeSettings: () => {},
           onOpenWhatsNew: () => {},
           onSignOut: () => {},
         })
       );
       assert.match(popHtml, /Gói Miễn phí • Chủ tiệm/);
+      assert.match(popHtml, /Sản phẩm &amp; nguyên liệu/);
       assert.match(popHtml, /50 \/ 200/);
+      assert.match(popHtml, /Đơn bán trong tháng/);
+      assert.match(popHtml, /0 \/ 1\.500/);
       assert.match(popHtml, /Quản lý/);
       assert.match(popHtml, /POS/);
       assert.match(popHtml, /Bếp/);
       assert.doesNotMatch(popHtml, /Đang mở/);
       assert.match(popHtml, /Nâng cấp gói/);
-      assert.match(popHtml, /Cá nhân hóa/);
-      assert.match(popHtml, /Hồ sơ &amp; Tài khoản/);
+      assert.doesNotMatch(popHtml, /Cá nhân hóa/);
+      assert.doesNotMatch(popHtml, /Hồ sơ &amp; Tài khoản/);
       assert.match(popHtml, />Cài đặt</);
       assert.match(popHtml, /Trợ giúp/);
-      assert.match(popHtml, /Lịch sử cập nhật/);
+      assert.doesNotMatch(popHtml, /Tải xuống ứng dụng/);
+      assert.match(popHtml, /UltraViewer/);
+      assert.match(popHtml, /AnyDesk/);
+      assert.doesNotMatch(popHtml, /Lịch sử cập nhật/);
+      assert.doesNotMatch(popHtml, /Điều khoản &amp; Bảo mật/);
       assert.match(popHtml, /Đăng xuất/);
     } finally {
       popCleanup();
     }
 
-    // I.9: ExtraPages Settings Hub removes Lịch sử cập nhật card
+    // I.9 & VI.1: ExtraPages Settings Hub removes Lịch sử cập nhật card and password copy
     const { mod: extraMod, cleanup: extraCleanup } = await loadStubbedModule('pages/ExtraPages.jsx');
     try {
       const SimpleSettingsPage = extraMod.SimpleSettingsPage;
@@ -310,6 +330,7 @@ describe('PLAN 020127 — PHASE I: Shell, AccountPopover & Dashboard (I.1–I.9)
       );
       assert.doesNotMatch(hubHtml, /Lịch sử cập nhật/);
       assert.doesNotMatch(hubHtml, /Theo dõi phiên bản mới của Core/);
+      assert.doesNotMatch(hubHtml, /Hồ sơ cá nhân, đổi mật khẩu và quản lý thiết bị/);
     } finally {
       extraCleanup();
     }
@@ -422,44 +443,43 @@ describe('PLAN 020127 — PHASE I: Shell, AccountPopover & Dashboard (I.1–I.9)
       );
       assert.doesNotMatch(htmlEarly, /data-tour="dash-quota"/);
 
-      // 2. Trial warning (days 10-14): inline badge, concise copy, over-limit hint, primary CTA (I.6)
+      // 2. Trial warning (days 5-7 of 7-day trial): single-line quota bar, over-limit hint, Nâng cấp CTA (I.6 + VI.12)
       capturedCharts.length = 0;
       const htmlWarning = renderToStaticMarkup(
         React.createElement(DashboardPage, {
           ...baseProps,
           staffCount: 2,
-          activeEntitlement: { tier: 'free', trialStartedAt: now - 10 * dayMs },
+          activeEntitlement: { tier: 'free', trialStartedAt: now - 5 * dayMs },
         })
       );
 
-      // I.1
-      assert.match(htmlWarning, /class="[^"]*text-\[11px\] font-semibold[^"]*whitespace-nowrap truncate[^"]*">\s*Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm/);
-      // I.3
-      assert.match(htmlWarning, /md:grid-cols-3 xl:grid-cols-5/);
-      assert.match(htmlWarning, /col-span-2 md:col-span-2 xl:col-span-1/);
-      // I.6
-      assert.match(htmlWarning, /Còn 4 ngày</);
-      assert.match(htmlWarning, /Sau ngày 14, dữ liệu áp dụng theo gói/);
-      assert.match(htmlWarning, /Nhân sự 2\/1 vượt gói 0đ/);
-      assert.match(htmlWarning, /bg-\[var\(--fdl-primary\)\][^"]*Nâng cấp gói|Nâng cấp gói \(từ 29k\/tháng\)/);
-      // I.8 liveFeed quick filters + 2-row compact + color dots
+      // I.1 & VI.4
+      assert.match(htmlWarning, /class="[^"]*text-\[11px\] font-semibold[^"]*whitespace-nowrap[^"]*">\s*Chuyên viên Hỗ trợ: Huỳnh Kiến Cẩm/);
+      // I.3 & VI.3: unified 4-col KPI grids with clean financial metrics
+      assert.match(htmlWarning, /grid-cols-2 lg:grid-cols-4/);
+      assert.match(htmlWarning, /Thực thu|Giá vốn/);
+      assert.doesNotMatch(htmlWarning, /md:grid-cols-3 xl:grid-cols-5/);
+      // VI.12: Dashboard right column no longer embeds dash-quota (moved under TopNavBar in App.jsx)
+      assert.doesNotMatch(htmlWarning, /data-tour="dash-quota"/);
+      const appSrcQuota = readPosFile('App.jsx');
+      assert.match(appSrcQuota, /data-tour="dash-quota"/);
+      assert.match(appSrcQuota, /Dùng thử còn \$\{trialState\.daysLeft\} ngày/);
+      // I.8 & VI.4: liveFeed quick filters + 2-row compact + semantic amount tones
       assert.match(htmlWarning, />Tất cả</);
       assert.match(htmlWarning, />Bán</);
       assert.match(htmlWarning, />Chi</);
       assert.match(htmlWarning, />Kho</);
-      assert.match(htmlWarning, /bg-emerald-500/);
-      assert.match(htmlWarning, /bg-rose-500/);
-      assert.match(htmlWarning, /bg-amber-500/);
-      assert.match(htmlWarning, /POS-100001/);
+      assert.match(htmlWarning, /text-emerald-700/);
+      assert.match(htmlWarning, /vừa bán đơn/);
 
       // I.4 & I.5: Waterfall & Treemap chart options
       const wfChart = capturedCharts.find((c) => c.option?.series?.some((s) => s.stack === 'waterfall'));
       const tmChart = capturedCharts.find((c) => c.option?.series?.[0]?.type === 'treemap');
       assert.ok(wfChart && tmChart);
       const wfBar = wfChart.option.series.find((s) => s.name === 'Dòng tiền Lãi/Lỗ');
-      assert.equal(wfBar.data[2].value, '-', 'Zero payrollAndRent step must render as "-" with markLine');
-      assert.ok(wfBar.markLine?.data?.length >= 1);
-      assert.equal(wfBar.data[4].label.show, true);
+      assert.equal(wfBar.data[3].value, '-', 'Zero payrollAndRent step must render as "-" with markLine');
+      assert.ok(wfBar.markLine?.data?.length >= 5);
+      assert.equal(wfBar.data[5].label.show, true);
       assert.match(tmChart.option.series[0].label.formatter({ name: 'Đồ uống', value: 24000 }), /\(\d+%\)/);
     } finally {
       cleanup();
@@ -533,13 +553,15 @@ describe('PLAN 020127 — PHASE II: Quotas, 4 Add-ons & 2-Step Checkout (II.1–
       assert.match(html, /\+15k\/tháng/);
       assert.match(html, /\+9k\/tháng/);
 
-      // II.3: Sticky comparison wrapper & new module rows
+      // II.3 & VI.20 & VI.22 & VI.23: Sticky comparison wrapper & plain Vietnamese rows
       assert.match(html, /overflow-x-auto lg:overflow-visible/);
+      assert.match(html, /border-separate border-spacing-0/);
       assert.doesNotMatch(html, /max-h-\[72vh\] overflow-auto/);
-      assert.match(html, /Bếp KDS Kanban \+ QR Menu/);
-      assert.match(html, /Đặt lịch Day Timeline &amp; Thẻ liệu trình/);
-      assert.match(html, /Lô\/HSD FEFO &amp; Bảo hành IMEI/);
-      assert.match(html, /Chuyển kho đa CN/);
+      assert.match(html, /Màn hình bếp \/ pha chế &amp; Đặt món qua mã QR/);
+      assert.match(html, /Lịch hẹn theo giờ &amp; Thẻ liệu trình nhiều buổi/);
+      assert.match(html, /Quản lý lô, hạn sử dụng &amp; Phiếu bảo hành/);
+      assert.match(html, /Chuyển hàng giữa các kho &amp; chi nhánh/);
+      assert.match(html, /Thời gian lưu trữ &amp; tra cứu lịch sử/);
     } finally {
       cleanup();
     }
@@ -616,15 +638,19 @@ describe('PLAN 020127 — PHASE III: /ecom, /admin & 100% Google Sign-In (III.1�
     assert.match(adminJs, /visibleIndustryIds/);
   });
 
-  it('III.3 & III.4: LoginPage, HrPages, IndustryPicker & index.html enforce 100% Google Sign-In & visibleIndustryIds filtering', async () => {
-    // LoginPage: 100% Google Sign-In, no password form
+  it('III.3 & III.4: LoginPage supports 2-step Gmail/Password + Google Sign-In, HrPages & IndustryPicker enforce visibleIndustryIds filtering', async () => {
+    // LoginPage: 2-step Gmail -> Password + Google Sign-In + Reset Password (no SĐT)
     const { mod: loginMod, cleanup: loginCleanup } = await loadStubbedModule('pages/LoginPage.jsx');
     try {
       const LoginPage = loginMod.default;
       const html = renderToStaticMarkup(React.createElement(LoginPage, {}));
       assert.match(html, /Tiếp tục với Google/);
-      assert.doesNotMatch(html, /<input[^>]*type="password"/i);
-      assert.doesNotMatch(html, /Quên mật khẩu/);
+      assert.match(html, /id="login-email"/);
+      assert.doesNotMatch(html, /Nhập SĐT/);
+      const loginSrc = readPosFile('pages/LoginPage.jsx');
+      assert.match(loginSrc, /verifyPasswordResetCode/);
+      assert.match(loginSrc, /confirmPasswordReset/);
+      assert.match(loginSrc, /Quên mật khẩu\?/);
     } finally {
       loginCleanup();
     }
@@ -778,9 +804,9 @@ describe('PLAN 020127 — PHASE IV: Power BI Metrics, Freemium Gating, 7 Tabs & 
     }
   });
 
-  it('IV.1–IV.8: enforces Freemium BI gating (Free/Go lock Tabs 2,3,5,6,7; Plus/Pro unlock all 7 tabs, 6 charts/page & 4 tables on Page 7)', async () => {
+  it('IV.1–IV.8 & VII.2: enforces single-tier Sidebar BI navigation, 6 distinct BI payloads, and dual Plan+Role locking', async () => {
     const { mod: biMod, cleanup: biCleanup } = await loadStubbedModule('utils/biMetrics.js');
-    const { BI_TABS, buildAllBiData } = biMod;
+    const { buildAllBiData } = biMod;
     const { mod: repMod, cleanup } = await loadStubbedModule('pages/ReportsCatalogPage.jsx');
     try {
       const ReportsCatalogPage = repMod.default;
@@ -792,61 +818,74 @@ describe('PLAN 020127 — PHASE IV: Power BI Metrics, Freemium Gating, 7 Tabs & 
         onOpenPricing: () => {},
       };
 
-      // Free tier: Tab 1 (overview) unlocked, Tab 2 (trends via state / or report_products -> Tab 3) locked
-      const htmlFreeOverview = renderToStaticMarkup(
-        React.createElement(ReportsCatalogPage, {
-          ...baseProps,
-          activeReportTab: 'report_revenue',
-          tier: 'free',
-          limits: PLAN_LIMITS.free,
-        })
-      );
-      const decodedOverview = htmlFreeOverview.replace(/&amp;/g, '&');
-      for (const t of BI_TABS) {
-        assert.ok(decodedOverview.includes(t.label), `Missing BI tab ${t.label}`);
+      // VII.2: 7-tab strip removed; report_revenue, report_products, report_inventory, report_promotions unlocked on Free
+      for (const openTab of ['report_revenue', 'report_products', 'report_inventory', 'report_promotions']) {
+        const htmlOpen = renderToStaticMarkup(
+          React.createElement(ReportsCatalogPage, {
+            ...baseProps,
+            activeReportTab: openTab,
+            tier: 'free',
+            limits: PLAN_LIMITS.free,
+          })
+        );
+        assert.doesNotMatch(htmlOpen, /data-tour="report-tabs"/, `${openTab} must remove 7-tab BI strip`);
+        assert.doesNotMatch(htmlOpen, /Mở khóa từ gói Nâng cao \(49k\/tháng\)/, `${openTab} must be unlocked on Free`);
       }
-      assert.doesNotMatch(htmlFreeOverview, /Mở khóa từ gói Nâng cao \(49k\/tháng\)/);
 
-      const htmlFreeFinance = renderToStaticMarkup(
-        React.createElement(ReportsCatalogPage, {
-          ...baseProps,
-          activeReportTab: 'report_finance',
-          tier: 'free',
-          limits: PLAN_LIMITS.free,
-        })
-      );
-      assert.doesNotMatch(htmlFreeFinance, /Mở khóa từ gói Nâng cao \(49k\/tháng\)/);
+      // VII.2: report_finance & report_staff locked on Free (plan lock)
+      for (const lockedTab of ['report_finance', 'report_staff']) {
+        const htmlFreeLocked = renderToStaticMarkup(
+          React.createElement(ReportsCatalogPage, {
+            ...baseProps,
+            activeReportTab: lockedTab,
+            tier: 'free',
+            limits: PLAN_LIMITS.free,
+          })
+        );
+        assert.match(htmlFreeLocked, /Mở khóa từ gói Nâng cao \(49k\/tháng\)/, `${lockedTab} must be locked on Free`);
+        assert.match(htmlFreeLocked, /blur-sm pointer-events-none select-none/);
 
-      const htmlFreeLocked = renderToStaticMarkup(
-        React.createElement(ReportsCatalogPage, {
-          ...baseProps,
-          activeReportTab: 'report_products',
-          tier: 'free',
-          limits: PLAN_LIMITS.free,
-        })
-      );
-      assert.match(htmlFreeLocked, /Mở khóa từ gói Nâng cao \(49k\/tháng\)/);
-      assert.match(htmlFreeLocked, /blur-sm pointer-events-none select-none/);
+        // Role permission lock on Pro manager lacking finance/staff permission (no Upgrade CTA)
+        const htmlPermLocked = renderToStaticMarkup(
+          React.createElement(ReportsCatalogPage, {
+            ...baseProps,
+            activeReportTab: lockedTab,
+            tier: 'pro',
+            limits: PLAN_LIMITS.pro,
+            roleMode: 'manager',
+            rolePermissions: {
+              manager: {
+                view_reports: true,
+                view_finance_reports: false,
+                view_staff_reports: false,
+                manage_hr: false,
+              },
+            },
+          })
+        );
+        assert.match(htmlPermLocked, /Chủ tiệm cấp quyền xem báo cáo này/);
+        assert.doesNotMatch(htmlPermLocked, /Mở khóa từ gói Nâng cao \(49k\/tháng\)/);
+      }
 
-      // Plus tier: Tab 3 & Tab 7 (report_staff -> data_tables) unlocked, zero jargon
-      const htmlPlusTables = renderToStaticMarkup(
+      // Plus tier (owner): report_staff unlocked with 6 distinct BI charts + tables & zero English jargon
+      const htmlPlusStaff = renderToStaticMarkup(
         React.createElement(ReportsCatalogPage, {
           ...baseProps,
           activeReportTab: 'report_staff',
           tier: 'plus',
           limits: PLAN_LIMITS.plus,
+          roleMode: 'owner',
         })
       );
-      assert.doesNotMatch(htmlPlusTables, /Mở khóa từ gói Nâng cao \(49k\/tháng\)/);
-      assert.match(htmlPlusTables, /Bảng số liệu &amp; Ma trận/);
-      assert.match(htmlPlusTables, /Thống kê mô tả/);
-      assert.doesNotMatch(htmlPlusTables, /\b(GMROI|DIO|MAPE|RFM|AOV|UPT|Cohort)\b/);
+      assert.doesNotMatch(htmlPlusStaff, /Mở khóa từ gói Nâng cao \(49k\/tháng\)/);
+      assert.match(htmlPlusStaff, /Bảng Chấm công, Doanh số &amp; Hoa hồng Nhân viên/);
+      assert.doesNotMatch(htmlPlusStaff, /\b(GMROI|DIO|MAPE|RFM|AOV|UPT|Cohort)\b/);
     } finally {
       cleanup();
       biCleanup();
     }
 
-    // Verify all 6 chart-grid pages in biChartBuilders produce 6 charts each with plain Vietnamese labels
+    // Verify all 6 Sidebar 1-to-1 BI views in biChartBuilders produce 4 KPIs & 6 charts with plain Vietnamese labels
     const { mod: buildersMod, cleanup: bCleanup } = await loadStubbedModule('components/charts/biChartBuilders.js');
     try {
       const biData = buildAllBiData({
@@ -856,7 +895,7 @@ describe('PLAN 020127 — PHASE IV: Power BI Metrics, Freemium Gating, 7 Tabs & 
         products: sampleProducts,
         periodSelection: 'month',
       });
-      for (const tabId of ['overview', 'trends', 'products_inventory', 'cashflow_pnl', 'customers_channels', 'forecast_whatif']) {
+      for (const tabId of ['report_revenue', 'report_products', 'report_inventory', 'report_promotions', 'report_finance', 'report_staff']) {
         const payload = buildersMod.buildBiPagePayload(tabId, biData);
         assert.equal(payload.kpis.length, 4, `${tabId} must return 4 KPIs`);
         assert.equal(payload.charts.length, 6, `${tabId} must return 6 charts`);
@@ -892,9 +931,15 @@ describe('PLAN 020127 — PHASE V: Cost Guard & Firestore limit() Tightening (V.
     assert.ok(clearFnStart >= 0);
     const clearFnBlock = posStoreSrc.slice(clearFnStart, clearFnStart + 5000);
     assert.match(clearFnBlock, /limit\(400\)/);
-    assert.match(posStoreSrc, /subscribeWorkspaceSubcollection[\s\S]{0,400}limit\(500\)/);
+    const subFnStart = posStoreSrc.indexOf('export function subscribeWorkspaceSubcollection');
+    assert.ok(subFnStart >= 0);
+    const subFnBlock = posStoreSrc.slice(subFnStart, subFnStart + 1400);
+    assert.match(subFnBlock, /limit\(safeLimit\)/);
+    assert.match(subFnBlock, /const safeLimit = Number\.isFinite\(rawLimit\) && rawLimit > 0 \? Math\.floor\(rawLimit\) : 500;/);
 
     const appSrc = readPosFile('App.jsx');
+    assert.match(appSrc, /subscribeWorkspaceSubcollection\(\s*wsId,\s*'orders'/);
+    assert.match(appSrc, /subscribeWorkspaceSubcollection\(\s*wsId,\s*'cashbook'/);
     assert.match(appSrc, /collection\(db,\s*'webapp_workspaces',\s*wsId,\s*'products'\)[\s\S]{0,120}limit\(5000\)/);
     assert.match(appSrc, /collection\(db,\s*'webapp_workspaces',\s*wsId,\s*'partners'\)[\s\S]{0,120}limit\(2000\)/);
     assert.match(appSrc, /collection\(db,\s*'webapp_workspaces',\s*wsId,\s*'sessions'\)[\s\S]{0,120}limit\(100\)/);

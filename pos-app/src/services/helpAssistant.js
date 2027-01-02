@@ -156,8 +156,8 @@ export const HELP_SUGGESTION_CHIPS = [
   },
   {
     id: 'trial_fair_use',
-    label: 'Hạn mức Dùng thử 14 ngày',
-    query: 'Hạn mức dùng thử 14 ngày Fair Use và gói Miễn phí 0đ ra sao?',
+    label: 'Hạn mức Dùng thử 7 ngày',
+    query: 'Hạn mức dùng thử 7 ngày Fair Use và gói Miễn phí 0đ ra sao?',
   },
   {
     id: 'support_escalation',
@@ -1255,14 +1255,14 @@ const NAVIGATION_ROUTES = [
   },
   {
     id: 'nav-trial-fair-use',
-    keywords: ['dung thu 14 ngay', 'fair use', 'han muc goi', 'het han dung thu', 'nang cap goi'],
+    keywords: ['dung thu 7 ngay', 'dung thu 14 ngay', 'fair use', 'han muc goi', 'het han dung thu', 'nang cap goi'],
     synonyms: ['mien phi', 'goi co ban', 'goi nang cao', 'goi chuyen nghiep', 'gioi han san pham'],
-    title: 'Hạn mức Dùng thử 14 ngày (Fair Use) & Gói dịch vụ',
+    title: 'Hạn mức Dùng thử 7 ngày (Fair Use) & Gói dịch vụ',
     answer:
-      'Trong 14 ngày đầu dùng thử, cửa hàng được mở hạn mức Fair Use: 2.000 sản phẩm/NVL, 5.000 đơn hàng, 1 Quản lý + 3 Nhân viên, 200 lượt xuất Excel và dùng thử ĐVVC, Đối soát COD & Phân quyền.',
+      'Trong 7 ngày đầu dùng thử, cửa hàng được mở hạn mức Fair Use: 2.000 sản phẩm/NVL, 5.000 đơn hàng, 1 Quản lý + 3 Nhân viên, 200 lượt xuất Excel và dùng thử ĐVVC, Đối soát COD & Phân quyền.',
     bullets: [
-      'Ngày 1–9 thẻ Hạn mức trên Trang chủ được ẩn cho gọn (chỉ hiện nếu chạm 80% Fair Use); từ Ngày 10–14 hiện thẻ Thời hạn dùng thử & Hạn mức đối chiếu với gói Miễn phí 0đ.',
-      'Sau 14 ngày nếu chưa nâng cấp, toàn bộ dữ liệu vẫn giữ nguyên và chuyển về hạn mức gói Miễn phí 0đ (200 SP, 1.500 đơn/tháng, 1 NV, 30 Excel/tháng).',
+      'Ngày 1–4 thẻ Hạn mức trên Trang chủ được ẩn cho gọn; từ Ngày 5–7 hiện thông báo đối chiếu hạn mức gói Miễn phí 0đ nếu sắp chạm ngưỡng.',
+      'Sau 7 ngày nếu chưa nâng cấp, toàn bộ dữ liệu vẫn giữ nguyên và chuyển về hạn mức gói Miễn phí 0đ (200 SP, 1.500 đơn/tháng, 1 NV, 30 Excel/tháng, lịch sử 30 ngày).',
     ],
     targetTab: 'settings',
     settingsSubTab: 'subscription',

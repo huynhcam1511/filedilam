@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bluetooth, Check, Copy, ExternalLink, Printer } from 'lucide-react';
-import { TICKET_STATUSES } from '../services/industryPresets';
+import { Bluetooth, Copy, ExternalLink, Printer } from 'lucide-react';
+import { isMedicalPharmacyIndustry, resolveIndustryPreset, TICKET_STATUSES } from '../services/industryPresets';
 import { buildVietQrUrl, expandOrderItemsToLabels, resolvePaperSizeForDocType } from '../services/quota';
 import { buildQrSvgDataUrl } from '../services/qrSvg';
 import { loadShopBrand } from '../services/shopTheme';
 import { numberToVietnameseWords } from '../services/vnNumberWords';
 import { findBankByBin } from './BankPicker';
+import SaasSelect from './SaaSSelect';
 import SideDrawer from './SideDrawer';
 
 const PAPER_WIDTHS = {
@@ -91,11 +92,64 @@ const DRAWER_TITLES = {
   warranty: 'Phiếu bảo hành',
 };
 
-function buildCupStickerForReceipt(item = {}, index = 1, totalCount = 1, orderTime = '') {
+export function buildCupStickerForReceipt(
+  item = {},
+  index = 1,
+  totalCount = 1,
+  orderTime = '',
+  docPagerNumber = ''
+) {
+  const hasFnbModifiers = Boolean(
+    item?.fnbModifiers &&
+      typeof item.fnbModifiers === 'object' &&
+      (item.fnbModifiers.size ||
+        item.fnbModifiers.sugar ||
+        item.fnbModifiers.ice ||
+        (Array.isArray(item.fnbModifiers.toppings) && item.fnbModifiers.toppings.length > 0))
+  );
   const mods = item?.fnbModifiers || {};
-  const size = String(mods.size || item?.size || item?.variantName || 'M').trim();
-  const sugar = String(mods.sugar || item?.sugar || '100%').trim();
-  const ice = String(mods.ice || item?.ice || 'Đá chung').trim();
+
+  let parsedSize = '';
+  let parsedSugar = '';
+  let parsedIce = '';
+  const parsedToppings = [];
+
+  if (!hasFnbModifiers && item?.optionSummary) {
+    const tokens = String(item.optionSummary)
+      .split(/[•|]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    tokens.forEach((tok) => {
+      const sizeMatch = /^size\s*([a-z0-9]+)$/i.exec(tok);
+      if (sizeMatch && !parsedSize) {
+        parsedSize = sizeMatch[1].toUpperCase();
+        return;
+      }
+      const sugarMatch = /^(?:đường|duong)\s*(.+)$/i.exec(tok);
+      if (sugarMatch && !parsedSugar) {
+        parsedSugar = sugarMatch[1].trim();
+        return;
+      }
+      if (/^(?:đá|da\b|ít đá|it da|nóng|nong|không đá|khong da|nhiều đá)/i.test(tok) && !parsedIce) {
+        parsedIce = tok;
+        return;
+      }
+      parsedToppings.push(tok);
+    });
+  }
+
+  const rawSize = String(
+    mods.size || item?.size || parsedSize || item?.variantName || 'M'
+  )
+    .replace(/^size\s+/i, '')
+    .trim();
+  const size = rawSize || 'M';
+  const rawSugar = String(mods.sugar || item?.sugar || parsedSugar || '100%')
+    .replace(/^(?:đường|duong)\s+/i, '')
+    .trim();
+  const sugar = rawSugar || '100%';
+  const ice = String(mods.ice || item?.ice || parsedIce || 'Đá chung').trim();
+
   const rawToppings = Array.isArray(mods.toppings)
     ? mods.toppings
     : Array.isArray(item?.toppings)
@@ -112,11 +166,16 @@ function buildCupStickerForReceipt(item = {}, index = 1, totalCount = 1, orderTi
   const toppingsText =
     toppingsFromList.length > 0
       ? toppingsFromList.join(', ')
-      : String(item?.toppingsText || item?.toppings || '').trim();
+      : String(item?.toppingsText || item?.toppings || '').trim() || parsedToppings.join(', ');
+
   const now = new Date();
   const timeStr =
-    String(orderTime || '').trim() ||
+    String(item?.addedAtStr || orderTime || '').trim() ||
     `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const pagerNumber = String(item?.pagerNumber || docPagerNumber || '')
+    .trim()
+    .replace(/^#/, '');
+
   return {
     title: String(item?.baseName || item?.displayName || item?.name || 'Món đồ uống').trim(),
     size,
@@ -126,14 +185,23 @@ function buildCupStickerForReceipt(item = {}, index = 1, totalCount = 1, orderTi
     toppingsText,
     cupIndexLabel: `Ly ${index}/${Math.max(1, totalCount)}`,
     timeStr,
+    pagerNumber,
     tableName: String(item?.tableName || 'Mang về').trim(),
     note: String(item?.note || mods.note || '').trim(),
   };
 }
 
-function expandCupStickers(doc = {}) {
+export function expandCupStickers(doc = {}) {
   const items = Array.isArray(doc?.items) ? doc.items : [];
-  const timeLabel = String(doc?.timeStr || '').trim();
+  const tablePagerMatch = /#(\d+)/.exec(String(doc?.tableName || ''));
+  const docPager = String(doc?.pagerNumber || (tablePagerMatch ? tablePagerMatch[1] : '') || '')
+    .trim()
+    .replace(/^#/, '');
+  const fallbackCreatedTime =
+    doc?.createdAt || doc?.createdAtMs
+      ? getDateParts(doc.createdAt || doc.createdAtMs).timeOnly
+      : '';
+  const timeLabel = String(doc?.timeStr || fallbackCreatedTime || '').trim();
   const channelOrTable = String(doc?.tableName || doc?.channel || 'Mang về').trim();
   if (items.length === 0) {
     if (!doc?.name && !doc?.baseName && !doc?.title) return [];
@@ -142,27 +210,31 @@ function expandCupStickers(doc = {}) {
         { ...doc, tableName: doc.tableName || channelOrTable },
         Number(doc.index) || 1,
         Number(doc.totalLabels) || 1,
-        timeLabel
+        timeLabel,
+        docPager
       ),
     ];
   }
   const expanded = [];
   items.forEach((it) => {
+    if (!it || it.isSessionRedeem) return;
     const count = Math.max(1, Math.min(50, Math.floor(Number(it?.qty) || 1)));
     for (let i = 0; i < count; i += 1) {
       expanded.push({ ...it, tableName: it?.tableName || channelOrTable });
     }
   });
   return expanded.map((it, idx) =>
-    buildCupStickerForReceipt(it, idx + 1, expanded.length, timeLabel)
+    buildCupStickerForReceipt(it, idx + 1, expanded.length, it?.addedAtStr || timeLabel, docPager)
   );
 }
 
 function parseDateValue(val) {
   if (!val) return new Date();
+  if (typeof val === 'number' && Number.isFinite(val)) return new Date(val);
   if (typeof val.toDate === 'function') return val.toDate();
   if (typeof val.seconds === 'number') return new Date(val.seconds * 1000);
   const raw = String(val).trim();
+  if (/^\d{10,13}$/.test(raw)) return new Date(Number(raw));
   const vnMatch = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
   if (vnMatch) {
     return new Date(
@@ -245,6 +317,53 @@ function resolveBranchCode(doc, workspace) {
     String(workspace?.shopCode || workspace?.activeBranchId || '').trim() ||
     'CN-01'
   );
+}
+
+function isRawLocationCode(val) {
+  const s = String(val || '').trim();
+  return /^(KHO|CN|LOC|WH|BR)-[A-Z0-9_-]+$/i.test(s);
+}
+
+function resolveBranchDisplayName(doc, workspace, catalogs, fallbackShopName = '') {
+  const explicitName = String(doc?.branchName || doc?.locationName || '').trim();
+  if (explicitName && !isRawLocationCode(explicitName)) return explicitName;
+
+  const targetId = String(
+    doc?.branchId || doc?.locationId || doc?.warehouseId || workspace?.activeBranchId || ''
+  ).trim();
+
+  const candidates = [
+    ...(Array.isArray(workspace?.branches) ? workspace.branches : []),
+    ...(Array.isArray(workspace?.locations) ? workspace.locations : []),
+    ...(Array.isArray(catalogs?.warehouses) ? catalogs.warehouses : []),
+    ...(Array.isArray(workspace?.masterCatalogs?.warehouses)
+      ? workspace.masterCatalogs.warehouses
+      : []),
+    ...(Array.isArray(workspace?.warehouses) ? workspace.warehouses : []),
+  ].filter((item) => item && typeof item === 'object');
+
+  if (targetId) {
+    const matched = candidates.find(
+      (c) => String(c.id || c.code || '').trim() === targetId
+    );
+    const matchedName = String(matched?.name || matched?.label || matched?.title || '').trim();
+    if (matchedName && !isRawLocationCode(matchedName)) return matchedName;
+  }
+
+  if (candidates.length > 0) {
+    const primary =
+      candidates.find((c) => c.isDefault || c.id === 'main' || c.kind === 'branch') ||
+      candidates[0];
+    const primaryName = String(primary?.name || primary?.label || primary?.title || '').trim();
+    if (primaryName && !isRawLocationCode(primaryName)) return primaryName;
+  }
+
+  const fromBranchCode = String(doc?.branchCode || '').trim();
+  if (fromBranchCode && !isRawLocationCode(fromBranchCode)) return fromBranchCode;
+
+  const cleanShop = String(fallbackShopName || workspace?.shopName || '').trim();
+  if (cleanShop) return cleanShop;
+  return 'Chi nhánh chính';
 }
 
 function resolveShowFeedbackQr(doc, workspace) {
@@ -590,7 +709,9 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
     return stickers
       .map((st) =>
         [
-          `${st.cupIndexLabel} | ${st.timeStr}${st.tableName ? ` | ${st.tableName}` : ''}`,
+          `${st.cupIndexLabel}${st.pagerNumber ? ` | #${st.pagerNumber}` : ''} | ${st.timeStr}${
+            st.tableName ? ` | ${st.tableName}` : ''
+          }`,
           `${st.title} (${st.size})`,
           `Duong ${st.sugar} - ${st.ice}`,
           ...(st.toppingsText ? [`+ ${st.toppingsText}`] : []),
@@ -918,7 +1039,12 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
 
   const serviceModeLabel = resolveServiceModeLabel(doc, resolvedType);
   const terminalId = resolveTerminalId(doc, workspace);
-  const branchCode = resolveBranchCode(doc, workspace);
+  const branchNameDisplay = resolveBranchDisplayName(
+    doc,
+    workspace,
+    options.catalogs,
+    meta.shopName
+  );
   const cashierDisplay =
     doc.cashierName !== undefined
       ? doc.cashierName
@@ -940,7 +1066,7 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
     ...(meta.shopPhone ? [`DT: ${meta.shopPhone}`] : []),
     titleAscii,
     `[ ${serviceModeLabel.toUpperCase()}${tableDisplay ? ` • ${tableDisplay}` : ''}${pagerDisplay ? ` • The #${pagerDisplay}` : ''} ]`,
-    `CN/Shop: ${branchCode} • May: ${terminalId}`,
+    `CN/Shop: ${branchNameDisplay} • May: ${terminalId}`,
     `Ma: ${doc.id || '-'} | Ngay: ${timeStr}`,
     ...(cashierDisplay ? [`Thu ngan: ${cashierDisplay}`] : []),
     ...(doc.customerName
@@ -1025,6 +1151,7 @@ export function DocumentPrintPreview({
   thermalBold = true,
   shopBrand,
   workspace,
+  catalogs,
   preset,
 }) {
   const resolvedType = resolvePrintDocType(docType, order, docData);
@@ -1164,7 +1291,12 @@ export function DocumentPrintPreview({
 
   const serviceModeLabel = resolveServiceModeLabel(srcDoc, resolvedType);
   const terminalId = resolveTerminalId(srcDoc, workspace);
-  const branchCode = resolveBranchCode(srcDoc, workspace);
+  const branchNameDisplay = resolveBranchDisplayName(
+    srcDoc,
+    workspace,
+    catalogs,
+    meta.shopName
+  );
   const rawTableName = String(srcDoc.tableName || '').trim();
   const tableDisplay =
     rawTableName && !/^(tại quầy|mang về|mang đi|giao hàng)$/i.test(rawTableName)
@@ -1523,7 +1655,10 @@ export function DocumentPrintPreview({
             className={`fdl-label-sticker ${stickerCls} bg-white border border-slate-300 rounded-md p-2 text-slate-900 flex flex-col justify-between gap-1`}
           >
             <div className="fdl-label-meta flex items-center justify-between gap-1 text-[11px] border-b border-dashed border-slate-300 pb-0.5 leading-tight">
-              <span className="font-mono font-bold text-slate-900">{st.cupIndexLabel}</span>
+              <span className="font-mono font-bold text-slate-900">
+                {st.cupIndexLabel}
+                {st.pagerNumber ? ` • #${st.pagerNumber}` : ''}
+              </span>
               <span className="font-medium text-slate-700 truncate">{st.tableName}</span>
               <span className="font-mono font-semibold text-slate-900 tabular-nums shrink-0">
                 {st.timeStr}
@@ -2072,7 +2207,7 @@ export function DocumentPrintPreview({
               {srcDoc.courierName || srcDoc.carrier || 'PHIẾU GIAO HÀNG'}
             </div>
             <div className="text-[11px] font-light text-slate-700 mt-0.5">
-              CN/Shop: {branchCode} &bull; Máy: {terminalId}
+              CN/Shop: {branchNameDisplay} &bull; Máy: {terminalId}
             </div>
             <div className="text-[11px] font-light text-slate-700 tabular-nums">
               Ngày: {formattedTime}
@@ -2664,7 +2799,7 @@ export function DocumentPrintPreview({
       {isLargePaper && (
         <div className="mb-3 pb-2 border-b border-dashed border-slate-300 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800">
           <div>
-            CN/Shop: <span className="font-mono font-semibold text-slate-900">{branchCode}</span> &bull; Máy:{' '}
+            CN/Shop: <span className="font-semibold text-slate-900">{branchNameDisplay}</span> &bull; Máy:{' '}
             <span className="font-mono font-semibold text-slate-900">{terminalId}</span>
           </div>
           <div className="tabular-nums">
@@ -2683,8 +2818,8 @@ export function DocumentPrintPreview({
           <div className="text-base font-extrabold font-mono text-slate-900 leading-tight">
             #{String(srcDoc.id || '').replace(/^POS-/, '') || srcDoc.id}
           </div>
-          <div className="text-[11px] font-mono text-slate-700">
-            CN/Shop: {branchCode} &bull; Máy: {terminalId}
+          <div className="text-[11px] text-slate-700">
+            CN/Shop: {branchNameDisplay} &bull; Máy: <span className="font-mono">{terminalId}</span>
           </div>
           <div className="text-[11px] text-slate-700 tabular-nums">
             Ngày: {formattedTime} {cashierDisplay ? `• Thu ngân: ${cashierDisplay}` : ''}
@@ -2693,32 +2828,34 @@ export function DocumentPrintPreview({
       )}
 
       {!isLargePaper && receiptLayout !== 'ticket' && (
-        <div className="pb-2 mb-2 border-b border-dashed border-slate-400 text-[11px] text-slate-800 grid grid-cols-2 gap-x-2 gap-y-0.5 text-left">
-          <div className="truncate">
+        <div className="pb-2 mb-2 border-b border-dashed border-slate-400 text-[11px] text-slate-800 space-y-0.5 text-left">
+          <div>
             <span className="text-slate-600">Mã HĐ:</span>{' '}
-            <span className="font-mono font-semibold text-slate-900">{srcDoc.id}</span>
+            <span className="font-mono font-semibold text-slate-900 break-all">{srcDoc.id}</span>
           </div>
-          <div className="truncate text-right">
-            <span className="text-slate-600">CN/Shop:</span>{' '}
-            <span className="font-mono font-semibold text-slate-900">{branchCode}</span>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="min-w-0">
+              <span className="text-slate-600">CN/Shop:</span>{' '}
+              <span className="font-semibold text-slate-900">{branchNameDisplay}</span>
+            </span>
+            <span className="shrink-0 text-right">
+              <span className="text-slate-600">Máy:</span>{' '}
+              <span className="font-mono font-semibold text-slate-900">{terminalId}</span>
+            </span>
           </div>
-          <div className="truncate">
-            <span className="text-slate-600">Máy:</span>{' '}
-            <span className="font-mono font-semibold text-slate-900">{terminalId}</span>
-          </div>
-          <div className="truncate text-right">
-            <span className="text-slate-600">Thu ngân:</span>{' '}
-            <span className="font-semibold text-slate-900">{cashierDisplay || 'Thu ngân'}</span>
-          </div>
-          <div className="col-span-2 flex items-center justify-between gap-2 tabular-nums">
-            <span className="truncate">
+          <div className="flex items-baseline justify-between gap-2 tabular-nums">
+            <span>
               <span className="text-slate-600">Ngày:</span>{' '}
               <span className="text-slate-900">{formattedTime}</span>
             </span>
-            <span className="truncate text-right">
-              <span className="text-slate-600">KH:</span>{' '}
-              <span className="font-medium text-slate-900">{srcDoc.customerName || 'Khách lẻ'}</span>
+            <span className="text-right">
+              <span className="text-slate-600">Thu ngân:</span>{' '}
+              <span className="font-semibold text-slate-900">{cashierDisplay || 'Thu ngân'}</span>
             </span>
+          </div>
+          <div>
+            <span className="text-slate-600">KH:</span>{' '}
+            <span className="font-medium text-slate-900">{srcDoc.customerName || 'Khách lẻ'}</span>
           </div>
         </div>
       )}
@@ -3131,17 +3268,34 @@ export function buildRawBtPayload(txt, kickDrawerOrOpts = false) {
 }
 
 export default function ReceiptModal({
+  open = true,
   order,
   docType,
   docData,
   paperSize: initialPaperSize,
   autoPrintOnOpen = false,
   workspace,
+  catalogs,
   shopBrand,
   preset,
   onSavePaperSize,
   onClose,
 }) {
+  const effectivePreset = useMemo(() => {
+    const indRaw = preset?.l2Id || preset?.id || workspace?.industryId || workspace?.industry;
+    const resolved = indRaw ? resolveIndustryPreset(indRaw) : null;
+    if (preset && typeof preset === 'object') {
+      return { ...(resolved || {}), ...preset };
+    }
+    return resolved;
+  }, [preset, workspace?.industryId, workspace?.industry]);
+
+  const isCupStickerIndustry =
+    effectivePreset?.l1Id === 'retail_fnb' ||
+    effectivePreset?.indCode === 'IND-482910' ||
+    effectivePreset?.id === 'retail_fnb' ||
+    workspace?.industryId === 'retail_fnb';
+
   const hasShippingInfo = Boolean(
     order &&
       (order.orderMode === 'delivery' ||
@@ -3152,12 +3306,19 @@ export default function ReceiptModal({
         order.trackingCode ||
         (order.shippingStatus && !['none', 'completed'].includes(order.shippingStatus)))
   );
-  const defaultResolvedType = resolvePrintDocType(docType, order, docData);
+  const rawResolvedType = resolvePrintDocType(docType, order, docData);
+  const isMedicalIndustry = isMedicalPharmacyIndustry(effectivePreset || workspace);
+  const defaultResolvedType =
+    rawResolvedType === 'dosage_label' && !isMedicalIndustry
+      ? isCupStickerIndustry
+        ? 'cup_sticker'
+        : 'sales_receipt'
+      : rawResolvedType;
   const [activeDocType, setActiveDocType] = useState(defaultResolvedType);
 
   useEffect(() => {
-    setActiveDocType(resolvePrintDocType(docType, order, docData));
-  }, [docType, order, docData]);
+    setActiveDocType(defaultResolvedType);
+  }, [defaultResolvedType]);
 
   const configuredPaperSize = useMemo(() => {
     if (LABEL_DOC_TYPES.has(activeDocType)) {
@@ -3195,18 +3356,10 @@ export default function ReceiptModal({
   ]);
 
   const [paperSize, setPaperSize] = useState(configuredPaperSize);
-  const [savedDefaultFeedback, setSavedDefaultFeedback] = useState(false);
-  const savedTimerRef = useRef(null);
 
   useEffect(() => {
     setPaperSize(configuredPaperSize);
   }, [configuredPaperSize]);
-
-  useEffect(() => {
-    return () => {
-      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-    };
-  }, []);
 
   const thermalBold = useMemo(() => {
     if (shopBrand?.thermalBold !== undefined) return Boolean(shopBrand.thermalBold);
@@ -3223,10 +3376,12 @@ export default function ReceiptModal({
 
   const [copied, setCopied] = useState(false);
   const autoPrintedRef = useRef('');
-  const autoPrintDocKey = String(order?.id || docData?.id || '');
+  const autoPrintDocKey = String(
+    order?.id || docData?.id || (order || docData ? '__auto__' : '')
+  );
 
   useEffect(() => {
-    if (!order && !docData) {
+    if (open === false || (!order && !docData)) {
       autoPrintedRef.current = '';
       return undefined;
     }
@@ -3239,34 +3394,14 @@ export default function ReceiptModal({
       } catch {}
     }, 180);
     return () => clearTimeout(timer);
-  }, [autoPrintOnOpen, autoPrintDocKey, order, docData]);
-
-  const handleSaveDefaultPaperSize = () => {
-    try {
-      const raw = localStorage.getItem('fdl_pos_print_paper_sizes_by_type');
-      const prev = raw ? JSON.parse(raw) : {};
-      const nextMap = { ...(prev && typeof prev === 'object' ? prev : {}), [activeDocType]: paperSize };
-      localStorage.setItem('fdl_pos_print_paper_sizes_by_type', JSON.stringify(nextMap));
-    } catch {}
-    try {
-      window.dispatchEvent(
-        new CustomEvent('fdl:save-paper-size', {
-          detail: { docType: activeDocType, paperSize },
-        })
-      );
-    } catch {}
-    onSavePaperSize?.(activeDocType, paperSize);
-    setSavedDefaultFeedback(true);
-    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-    savedTimerRef.current = setTimeout(() => setSavedDefaultFeedback(false), 2000);
-  };
+  }, [open, autoPrintOnOpen, autoPrintDocKey, order, docData]);
 
   const meta = useMemo(
-    () => resolveShopMeta(shopBrand, workspace, preset),
-    [shopBrand, workspace, preset]
+    () => resolveShopMeta(shopBrand, workspace, effectivePreset),
+    [shopBrand, workspace, effectivePreset]
   );
 
-  if (!order && !docData) return null;
+  if (open === false || (!order && !docData)) return null;
 
   const isLabelMode = LABEL_DOC_TYPES.has(activeDocType);
   const isLargePaper = paperSize === 'A4' || paperSize === 'A5';
@@ -3278,7 +3413,8 @@ export default function ReceiptModal({
 
   const showQuickDocToggle =
     Boolean(order) &&
-    ['sales_receipt', 'provisional', 'delivery', 'label', 'cup_sticker'].includes(activeDocType);
+    ['sales_receipt', 'provisional', 'delivery', 'cup_sticker'].includes(activeDocType) &&
+    (hasShippingInfo || isCupStickerIndustry || activeDocType === 'cup_sticker');
   const receiptDocType =
     order?.isProvisional || docType === 'provisional' ? 'provisional' : 'sales_receipt';
   const receiptToggleLabel = receiptDocType === 'provisional' ? 'Phiếu tạm tính' : 'Hóa đơn';
@@ -3296,6 +3432,7 @@ export default function ReceiptModal({
       docType: activeDocType,
       docData,
       shopBrand,
+      catalogs,
     });
     navigator.clipboard.writeText(txt).then(() => {
       setCopied(true);
@@ -3317,6 +3454,7 @@ export default function ReceiptModal({
         docType: activeDocType,
         docData,
         shopBrand,
+        catalogs,
       }) + '\n\n\n';
     const kickDrawer = shouldKickCashDrawer(order, workspace, activeDocType);
     window.location.href = buildRawBtPayload(txt, kickDrawer);
@@ -3403,91 +3541,64 @@ export default function ReceiptModal({
         </div>
       }
     >
-      <div className="-mx-5 -mt-5 px-5 py-2.5 border-b border-slate-100 bg-white flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
-            {paperOptions.map((sz) => (
-              <button
-                key={sz}
-                type="button"
-                onClick={() => setPaperSize(sz)}
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition ${
-                  paperSize === sz
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {sz}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={handleSaveDefaultPaperSize}
-            className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 transition"
-          >
-            {savedDefaultFeedback ? (
-              <>
-                <Check className="w-3 h-3 text-[var(--fdl-primary)]" />
-                <span className="text-[var(--fdl-primary-text)]">Đã lưu mặc định</span>
-              </>
-            ) : (
-              <span>Lưu mặc định</span>
-            )}
-          </button>
-        </div>
-
-        {showQuickDocToggle && (
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
-            {hasShippingInfo && (
+      {(showQuickDocToggle || !autoPrintOnOpen) && (
+        <div className="-mx-5 -mt-5 px-5 py-2.5 border-b border-slate-100 bg-white flex items-center justify-between gap-2 flex-wrap">
+          {showQuickDocToggle ? (
+            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
+              {hasShippingInfo && (
+                <button
+                  type="button"
+                  onClick={() => setActiveDocType('delivery')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                    activeDocType === 'delivery'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Phiếu gửi hàng
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setActiveDocType('delivery')}
+                onClick={() => setActiveDocType(receiptDocType)}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                  activeDocType === 'delivery'
+                  activeDocType === 'sales_receipt' || activeDocType === 'provisional'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Phiếu gửi hàng
+                {receiptToggleLabel}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setActiveDocType(receiptDocType)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                activeDocType === 'sales_receipt' || activeDocType === 'provisional'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {receiptToggleLabel}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveDocType('label')}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                activeDocType === 'label'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              In tem
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveDocType('cup_sticker')}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                activeDocType === 'cup_sticker'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Tem ly 35×25
-            </button>
-          </div>
-        )}
-      </div>
+              {isCupStickerIndustry && (
+                <button
+                  type="button"
+                  onClick={() => setActiveDocType('cup_sticker')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                    activeDocType === 'cup_sticker'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Tem ly 35×25
+                </button>
+              )}
+            </div>
+          ) : (
+            <div />
+          )}
+
+          {!autoPrintOnOpen && (
+            <div className="w-24 shrink-0">
+              <SaasSelect
+                size="sm"
+                value={paperSize}
+                onChange={setPaperSize}
+                options={paperOptions.map((sz) => ({ value: sz, label: `Khổ ${sz}` }))}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {isLabelMode && <style media="print">{labelPrintCss}</style>}
 
@@ -3521,7 +3632,8 @@ export default function ReceiptModal({
             thermalBold={thermalBold}
             shopBrand={shopBrand}
             workspace={workspace}
-            preset={preset}
+            catalogs={catalogs}
+            preset={effectivePreset}
           />
         </div>
       </div>

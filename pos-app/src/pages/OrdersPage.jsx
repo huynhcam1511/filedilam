@@ -16,6 +16,7 @@ import { ECOM_CHANNELS, SHIPPING_STATUSES, TICKET_STATUSES, getCodStatusInfo, re
 import { extractAddressDetailFromFull, parseLegacyShippingAddress } from '../services/vnAddressData';
 import { translateAppError } from '../services/errorMessages';
 import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
+import { computeFoodAppCommission } from '../services/fnbHelpers';
 
 const INTERNAL_DEFAULT_CHANNELS = [
   'Tại quầy',
@@ -210,7 +211,7 @@ import {
   resolveOrderWeightGram,
   resolveOrdersDefaultCarrierLabel,
 } from '../services/shippingExcel';
-import { canUseProAction, computeStockDeductions, getTodayKey } from '../services/quota';
+import { canUseProAction, computeStockDeductions, getTodayKey, isWithinHistoryWindow } from '../services/quota';
 import {
   deductLotsFefo,
   deductVariantStock,
@@ -1489,11 +1490,53 @@ export default function OrdersPage({
     }
   };
 
+  const historyDaysLimit = Number(limits?.historyDaysLimit || 0);
+  const shouldEnforceHistoryWindow =
+    !isDemoMode && workspace?.demoCleared !== false && historyDaysLimit > 0;
+
+  const isOpenOrderOutsideHistory = (o) => {
+    if (!o || o.active === false || Boolean(o.deletedAt || o.deletedAtMs)) return false;
+    if (
+      o.status === 'cancelled' ||
+      o.shippingStatus === 'cancelled' ||
+      o.status === 'refunded' ||
+      o.shippingStatus === 'returned'
+    ) {
+      return false;
+    }
+    return (
+      o.status === 'unpaid' ||
+      Number(o.debtAmount) > 0 ||
+      (o.paymentMethod === 'debt' && o.status !== 'paid') ||
+      o.shippingStatus === 'new' ||
+      o.shippingStatus === 'shipping' ||
+      o.codStatus === 'pending' ||
+      o.codStatus === 'overdue'
+    );
+  };
+
+  const { visibleOrdersPool, hiddenByHistoryCount } = useMemo(() => {
+    const raw = Array.isArray(orders) ? orders : [];
+    if (!shouldEnforceHistoryWindow) {
+      return { visibleOrdersPool: raw, hiddenByHistoryCount: 0 };
+    }
+    const kept = [];
+    let hidden = 0;
+    for (const o of raw) {
+      if (!o || o.isDemo === true || isWithinHistoryWindow(o, limits) || isOpenOrderOutsideHistory(o)) {
+        kept.push(o);
+      } else {
+        hidden += 1;
+      }
+    }
+    return { visibleOrdersPool: kept, hiddenByHistoryCount: hidden };
+  }, [orders, shouldEnforceHistoryWindow, limits]);
+
   const ecomSummary = useMemo(() => {
     let shippingCount = 0;
     let pendingCodAmount = 0;
     let overdueCodCount = 0;
-    (orders || []).forEach((o) => {
+    (visibleOrdersPool || []).forEach((o) => {
       const isInactive =
         !o ||
         o.active === false ||
@@ -1511,10 +1554,10 @@ export default function OrdersPage({
       if (codInfo.code === 'overdue') overdueCodCount += 1;
     });
     return { shippingCount, pendingCodAmount, overdueCodCount };
-  }, [orders, todayKey]);
+  }, [visibleOrdersPool, todayKey]);
 
   const pendingCodOrders = useMemo(() => {
-    return (orders || []).filter((o) => {
+    return (visibleOrdersPool || []).filter((o) => {
       if (
         !o ||
         o.active === false ||
@@ -1529,7 +1572,7 @@ export default function OrdersPage({
       const info = getCodStatusInfo(o, todayKey);
       return info.code === 'pending' || info.code === 'overdue';
     });
-  }, [orders, todayKey]);
+  }, [visibleOrdersPool, todayKey]);
 
   const paymentAccounts = useMemo(
     () =>
@@ -1579,6 +1622,10 @@ export default function OrdersPage({
       shippingAddress: o.shippingAddress || '',
       channel: o.channel || (o.orderMode === 'delivery' ? 'Online' : 'Tại quầy'),
       platformOrderId: o.platformOrderId || '',
+      platformCommissionPct:
+        o.platformCommissionPct !== undefined && o.platformCommissionPct !== null && o.platformCommissionPct !== ''
+          ? String(o.platformCommissionPct)
+          : '',
       carrier: o.carrier || '',
       trackingCode: o.trackingCode || '',
       expectedCodDate: formatDateVN(o.expectedCodDate || ''),
@@ -1620,6 +1667,14 @@ export default function OrdersPage({
     const cleanGiftNote = String(detailDraft.giftCardNote || '').trim().slice(0, 1000);
     const cleanSampleImg = sanitizeSampleImageUrl(detailDraft.sampleImageUrl || '', MAX_SAMPLE_IMAGE_CHARS);
     const cleanMilestones = normalizeContractMilestones(detailDraft.contractMilestones || []);
+    const rawFee = Number(String(detailDraft.platformFee || '').replace(/[^\d]/g, '')) || 0;
+    const rawCommPct = Math.max(0, Math.min(100, Number(detailDraft.platformCommissionPct) || 0));
+    const commCalc =
+      rawCommPct > 0
+        ? computeFoodAppCommission(detailOrder.total || 0, rawCommPct)
+        : null;
+    const resolvedPlatformFee = commCalc && rawFee <= 0 ? commCalc.platformFee : rawFee;
+    const resolvedNetRevenue = Math.max(0, Math.round((Number(detailOrder.total) || 0) - resolvedPlatformFee));
     const patch = {
       customerName: detailDraft.customerName.trim(),
       customerPhone: detailDraft.customerPhone.trim(),
@@ -1633,10 +1688,16 @@ export default function OrdersPage({
       ) || detailDraft.shippingAddress.trim(),
       channel: detailDraft.channel,
       platformOrderId: detailDraft.platformOrderId.trim(),
+      ...(rawCommPct > 0 || detailOrder.platformCommissionPct !== undefined
+        ? { platformCommissionPct: rawCommPct }
+        : {}),
+      ...(resolvedPlatformFee > 0 || detailOrder.netRevenue !== undefined || rawCommPct > 0
+        ? { netRevenue: resolvedNetRevenue }
+        : {}),
       carrier: detailDraft.carrier,
       trackingCode: detailDraft.trackingCode.trim(),
       expectedCodDate: toIsoDate(detailDraft.expectedCodDate),
-      platformFee: Number(String(detailDraft.platformFee || '').replace(/[^\d]/g, '')) || 0,
+      platformFee: resolvedPlatformFee,
       weightGram: Math.max(0, Number(detailDraft.weightGram) || resolveOrderWeightGram(detailOrder, productsById)),
       note: detailDraft.note.trim(),
       giftCardNote: cleanGiftNote,
@@ -2128,7 +2189,7 @@ export default function OrdersPage({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const nowMs = Date.now();
-    const list = (orders || []).filter((o) => {
+    const list = (visibleOrdersPool || []).filter((o) => {
       const matchMethod = methodFilter === 'ALL' || o.paymentMethod === methodFilter;
       const matchChannel = channelFilter === 'ALL' || (o.channel || 'Tại quầy') === channelFilter;
       const st = o.shippingStatus || 'completed';
@@ -2179,7 +2240,7 @@ export default function OrdersPage({
       const cmp = typeof va === 'number' ? va - vb : va.localeCompare(vb, 'vi');
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [orders, query, methodFilter, channelFilter, shippingFilter, codFilter, specialFilter, ticketFilter, showTicketFlow, todayKey, sortCol, sortDir]);
+  }, [visibleOrdersPool, query, methodFilter, channelFilter, shippingFilter, codFilter, specialFilter, ticketFilter, showTicketFlow, todayKey, sortCol, sortDir]);
 
   const tableColCount =
     (showShipping ? 1 : 0) +
@@ -2201,9 +2262,9 @@ export default function OrdersPage({
       )}
 
       {/* Toolbar 1 hàng chuẩn Full-Bleed SaaS */}
-      <header data-tour="orders-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-wrap xl:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-wrap xl:flex-nowrap">
-          <div className="relative w-40 xl:w-52 min-w-0 shrink">
+      <header data-tour="orders-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
+          <div className="relative w-40 sm:w-44 xl:w-52 shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -2225,10 +2286,11 @@ export default function OrdersPage({
           </div>
 
           <FilterDropdown
+            stacked
             label="Xử lý"
             value={specialFilter}
             onChange={setSpecialFilter}
-            widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
+            widthClass="w-auto min-w-[96px] max-w-[155px] shrink-0"
             options={[
               { value: 'ALL', label: 'Tất cả đơn' },
               { value: 'debt', label: 'Công nợ cần thu' },
@@ -2238,10 +2300,11 @@ export default function OrdersPage({
           />
 
           <FilterDropdown
+            stacked
             label="Phương thức"
             value={methodFilter}
             onChange={setMethodFilter}
-            widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
+            widthClass="w-auto min-w-[104px] max-w-[165px] shrink-0"
             options={[
               { value: 'ALL', label: 'Tất cả phương thức' },
               { value: 'cash', label: 'Tiền mặt' },
@@ -2255,10 +2318,11 @@ export default function OrdersPage({
 
           {showChannel && (
             <FilterDropdown
+              stacked
               label="Kênh bán"
               value={channelFilter}
               onChange={setChannelFilter}
-              widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
+              widthClass="w-auto min-w-[96px] max-w-[155px] shrink-0"
               options={[
                 { value: 'ALL', label: 'Tất cả kênh' },
                 ...availableChannelOptions.map((ch) => ({ value: ch, label: ch })),
@@ -2269,10 +2333,11 @@ export default function OrdersPage({
           {showShipping ? (
             <>
               <FilterDropdown
+                stacked
                 label="Trạng thái"
                 value={shippingFilter}
                 onChange={setShippingFilter}
-                widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
+                widthClass="w-auto min-w-[108px] max-w-[165px] shrink-0"
                 options={[
                   { value: 'ACTIVE', label: 'Đang hoạt động' },
                   { value: 'ALL', label: 'Tất cả trạng thái' },
@@ -2280,10 +2345,11 @@ export default function OrdersPage({
                 ]}
               />
               <FilterDropdown
+                stacked
                 label="Đối soát COD"
                 value={codFilter}
                 onChange={setCodFilter}
-                widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
+                widthClass="w-auto min-w-[104px] max-w-[160px] shrink-0"
                 options={[
                   { value: 'ALL', label: 'Tất cả COD' },
                   { value: 'pending', label: 'COD chờ về' },
@@ -2295,10 +2361,11 @@ export default function OrdersPage({
             </>
           ) : (
             <FilterDropdown
+              stacked
               label="Trạng thái"
               value={shippingFilter}
               onChange={setShippingFilter}
-              widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
+              widthClass="w-auto min-w-[108px] max-w-[165px] shrink-0"
               options={[
                 { value: 'ACTIVE', label: 'Đang hoạt động' },
                 { value: 'ALL', label: 'Tất cả trạng thái' },
@@ -2310,10 +2377,11 @@ export default function OrdersPage({
 
           {showTicketFlow && (
             <FilterDropdown
+              stacked
               label="Phiếu nhận"
               value={ticketFilter}
               onChange={setTicketFilter}
-              widthClass="w-auto min-w-0 max-w-[132px] 2xl:max-w-[176px] shrink"
+              widthClass="w-auto min-w-[100px] max-w-[155px] shrink-0"
               options={[
                 { value: 'ALL', label: 'Tất cả phiếu' },
                 ...TICKET_STATUSES.map((s) => ({ value: s.id, label: s.label })),
@@ -2593,25 +2661,78 @@ export default function OrdersPage({
         </div>
       </header>
 
+      {shouldEnforceHistoryWindow && (
+        <div className="border-b border-slate-200 bg-slate-50/70 px-4 xl:px-5 py-2 flex items-center justify-between gap-3 flex-wrap shrink-0">
+          <span className="text-xs text-slate-700">
+            Đang hiển thị dữ liệu <strong>{historyDaysLimit} ngày gần nhất</strong> theo gói hiện tại — Dữ liệu cũ vẫn được lưu trữ an toàn
+            {hiddenByHistoryCount > 0 ? ` (đang giữ ${hiddenByHistoryCount} đơn cũ ở kho lưu trữ)` : ''}.
+          </span>
+          {roleMode === 'owner' && typeof onOpenPricing === 'function' && (
+            <button
+              type="button"
+              onClick={() => onOpenPricing('plus')}
+              className="text-xs font-semibold text-[var(--fdl-primary-text)] hover:underline whitespace-nowrap shrink-0"
+            >
+              Nâng cấp để xem toàn bộ
+            </button>
+          )}
+        </div>
+      )}
+
       {showShipping && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
-          <div className="px-5 py-3">
-            <p className="text-[11px] font-light text-slate-900">Tổng đơn hiển thị</p>
-            <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{filtered.length} đơn</p>
+        <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white flex-shrink-0">
+          <div className="px-4 sm:px-5 py-3 flex flex-col justify-center gap-1 min-w-0">
+            <p className="text-[11px] font-light text-slate-900 truncate">Tổng đơn hiển thị</p>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <p className="text-base font-bold font-heading text-slate-900 tabular-nums truncate">{filtered.length} đơn</p>
+              <div className="text-right text-[11px] leading-tight tabular-nums shrink-0 space-y-0.5">
+                <div className="text-slate-700 font-medium">
+                  {orders.length > 0 ? `So toàn bộ ${Math.round((filtered.length / orders.length) * 100)}%` : '—'}
+                </div>
+                <div className="font-light text-slate-500">Tổng {orders.length} đơn</div>
+              </div>
+            </div>
           </div>
-          <div className="px-5 py-3">
-            <p className="text-[11px] font-light text-slate-900">Đang giao hàng</p>
-            <p className="text-base font-bold font-heading text-sky-700 tabular-nums mt-0.5">{ecomSummary.shippingCount} đơn</p>
+          <div className="px-4 sm:px-5 py-3 flex flex-col justify-center gap-1 min-w-0">
+            <p className="text-[11px] font-light text-slate-900 truncate">Đang giao hàng</p>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <p className="text-base font-bold font-heading text-sky-700 tabular-nums truncate">{ecomSummary.shippingCount} đơn</p>
+              <div className="text-right text-[11px] leading-tight tabular-nums shrink-0 space-y-0.5">
+                <div className="text-slate-700 font-medium">
+                  {filtered.length > 0 ? `So đơn lọc ${Math.round((ecomSummary.shippingCount / filtered.length) * 100)}%` : '—'}
+                </div>
+                <div className="font-light text-slate-500">Đang vận chuyển</div>
+              </div>
+            </div>
           </div>
-          <div className="px-5 py-3">
-            <p className="text-[11px] font-light text-slate-900">Tiền COD chờ về</p>
-            <p className="text-base font-bold font-heading text-[var(--fdl-primary-text)] tabular-nums mt-0.5">{formatVnd(ecomSummary.pendingCodAmount)}</p>
+          <div className="px-4 sm:px-5 py-3 flex flex-col justify-center gap-1 min-w-0">
+            <p className="text-[11px] font-light text-slate-900 truncate">Tiền COD chờ về</p>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <p className="text-base font-bold font-heading text-[var(--fdl-primary-text)] tabular-nums truncate">{formatVnd(ecomSummary.pendingCodAmount)}</p>
+              <div className="text-right text-[11px] leading-tight tabular-nums shrink-0 space-y-0.5">
+                <div className="text-slate-700 font-medium">
+                  {pendingCodOrders.length} đơn COD
+                </div>
+                <div className="font-light text-slate-500">Chờ ĐVVC đối soát</div>
+              </div>
+            </div>
           </div>
-          <div className="px-5 py-3">
-            <p className="text-[11px] font-light text-slate-900">COD quá hạn đối soát</p>
-            <p className={`text-base font-bold font-heading tabular-nums mt-0.5 ${ecomSummary.overdueCodCount > 0 ? 'text-amber-600' : 'text-slate-700'}`}>
-              {ecomSummary.overdueCodCount} đơn
-            </p>
+          <div className="px-4 sm:px-5 py-3 flex flex-col justify-center gap-1 min-w-0">
+            <p className="text-[11px] font-light text-slate-900 truncate">COD quá hạn đối soát</p>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <p className={`text-base font-bold font-heading tabular-nums truncate ${ecomSummary.overdueCodCount > 0 ? 'text-amber-600' : 'text-slate-700'}`}>
+                {ecomSummary.overdueCodCount} đơn
+              </p>
+              <div className="text-right text-[11px] leading-tight tabular-nums shrink-0 space-y-0.5">
+                <div className={ecomSummary.overdueCodCount > 0 ? 'text-amber-700 font-medium' : 'text-emerald-700 font-medium' // semantic-status
+                }>
+                  {ecomSummary.overdueCodCount > 0 ? 'Cần nhắc ĐVVC' : 'Đúng hạn'}
+                </div>
+                <div className="font-light text-slate-500">
+                  {pendingCodOrders.length > 0 ? `So chờ thu ${Math.round((ecomSummary.overdueCodCount / pendingCodOrders.length) * 100)}%` : '0% quá hạn'}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -2881,6 +3002,13 @@ export default function OrdersPage({
                           {(() => {
                             const chLabel = o.channel || 'Tại quầy';
                             const chMeta = getChannelDisplayMeta(chLabel);
+                            const commPct = Number(o.platformCommissionPct) || 0;
+                            const netRev =
+                              o.netRevenue !== undefined && o.netRevenue !== null
+                                ? Number(o.netRevenue) || 0
+                                : commPct > 0 || Number(o.platformFee) > 0
+                                ? Math.max(0, (Number(o.total) || 0) - (Number(o.platformFee) || Math.round(((Number(o.total) || 0) * commPct) / 100)))
+                                : null;
                             return (
                               <div className="space-y-0.5">
                                 <span className={`inline-flex items-center gap-1.5 ${chMeta.textClass}`}>
@@ -2895,6 +3023,12 @@ export default function OrdersPage({
                                     title={o.platformOrderId}
                                   >
                                     {o.platformOrderId}
+                                  </div>
+                                )}
+                                {(commPct > 0 || netRev !== null) && (
+                                  <div className="text-[11px] font-medium text-[var(--fdl-primary-text)] tabular-nums">
+                                    {commPct > 0 ? `HH ${commPct}% • ` : ''}
+                                    {netRev !== null ? `Thực nhận ${formatVnd(netRev)}` : ''}
                                   </div>
                                 )}
                               </div>
@@ -3059,6 +3193,23 @@ export default function OrdersPage({
                             <Tag className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <span>In tem</span>
                           </button>
+                          {(preset?.id === 'retail_fnb' ||
+                            preset?.id === 'restaurant' ||
+                            Boolean(o.tableName) ||
+                            Boolean(o.pagerNumber) ||
+                            (o.items || []).some((it) => Boolean(it?.fnbModifiers || it?.addedAtStr || it?.roundNumber))) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                openPrintReceipt(o, 'cup_sticker');
+                              }}
+                              className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] whitespace-nowrap text-left"
+                            >
+                              <Printer className="w-3.5 h-3.5 shrink-0" />
+                              <span>In lại tem ly</span>
+                            </button>
+                          )}
                           {Boolean(formatZaloPhone(o.customerPhone)) && (
                             <button
                               type="button"
@@ -3858,27 +4009,29 @@ export default function OrdersPage({
               </div>
             </div>
 
-            {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier) || Boolean(detailOrder.shippingAddress)) && (
+            {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier) || Boolean(detailOrder.shippingAddress) || /grabfood|shopeefood|xanh\s*sm|befood/i.test(String(detailDraft.channel || detailOrder.channel || '')) || Boolean(detailOrder.platformOrderId)) && (
               <>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Địa chỉ giao hàng</label>
-                  <AddressPicker2Level
-                    compact
-                    province={detailDraft.shippingProvince || ''}
-                    ward={detailDraft.shippingWard || ''}
-                    detail={detailDraft.shippingAddressDetail ?? detailDraft.shippingAddress ?? ''}
-                    onChangeAll={(next) =>
-                      setDetailDraft((d) => ({
-                        ...d,
-                        shippingProvince: next.province,
-                        shippingWard: next.ward,
-                        shippingAddressDetail: next.detail,
-                        shippingAddress: composeFullAddress(next.detail, next.ward, next.province),
-                      }))
-                    }
-                    detailPlaceholder="Số nhà, tên đường..."
-                  />
-                </div>
+                {(showShipping || detailOrder.orderMode === 'delivery' || Boolean(detailOrder.carrier) || Boolean(detailOrder.shippingAddress)) && (
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Địa chỉ giao hàng</label>
+                    <AddressPicker2Level
+                      compact
+                      province={detailDraft.shippingProvince || ''}
+                      ward={detailDraft.shippingWard || ''}
+                      detail={detailDraft.shippingAddressDetail ?? detailDraft.shippingAddress ?? ''}
+                      onChangeAll={(next) =>
+                        setDetailDraft((d) => ({
+                          ...d,
+                          shippingProvince: next.province,
+                          shippingWard: next.ward,
+                          shippingAddressDetail: next.detail,
+                          shippingAddress: composeFullAddress(next.detail, next.ward, next.province),
+                        }))
+                      }
+                      detailPlaceholder="Số nhà, tên đường..."
+                    />
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Kênh bán</label>
@@ -3908,17 +4061,73 @@ export default function OrdersPage({
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Mã tham chiếu</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Mã đơn app / Tham chiếu</label>
                     <input
                       type="text"
                       value={detailDraft.platformOrderId || ''}
                       onChange={(e) => setDetailDraft((d) => ({ ...d, platformOrderId: e.target.value }))}
-                      placeholder="Mã ghi chú ngoài..."
+                      placeholder="GF-..., SPF-..."
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Mã vận đơn (tự nhập)</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Hoa hồng sàn (%)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      value={detailDraft.platformCommissionPct ?? ''}
+                      onChange={(e) => {
+                        const pctVal = e.target.value;
+                        const pctNum = Math.max(0, Math.min(100, Number(pctVal) || 0));
+                        const calc = computeFoodAppCommission(detailOrder.total || 0, pctNum);
+                        setDetailDraft((d) => ({
+                          ...d,
+                          platformCommissionPct: pctVal,
+                          platformFee: pctNum > 0 ? String(calc.platformFee) : d.platformFee,
+                        }));
+                      }}
+                      placeholder="0"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-mono tabular-nums"
+                    />
+                  </div>
+                </div>
+                {(() => {
+                  const gross = Math.max(0, Number(detailOrder.total) || 0);
+                  const fee = Number(String(detailDraft.platformFee || '').replace(/[^\d]/g, '')) || 0;
+                  const pct = Number(detailDraft.platformCommissionPct) || Number(detailOrder.platformCommissionPct) || 0;
+                  const netRev =
+                    detailOrder.netRevenue !== undefined &&
+                    Number(detailDraft.platformFee || 0) === Number(detailOrder.platformFee || 0) &&
+                    Number(detailDraft.platformCommissionPct || 0) === Number(detailOrder.platformCommissionPct || 0)
+                      ? Number(detailOrder.netRevenue) || 0
+                      : Math.max(0, gross - fee);
+                  if (fee <= 0 && pct <= 0 && !detailOrder.platformOrderId && detailOrder.netRevenue === undefined) {
+                    return null;
+                  }
+                  return (
+                    <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1.5 grid grid-cols-3 gap-2 text-xs">
+                      <div>
+                        <span className="block text-[11px] font-light text-slate-900">Mã đơn app</span>
+                        <span className="font-mono font-semibold text-slate-900">{detailDraft.platformOrderId || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[11px] font-light text-slate-900">Hoa hồng sàn</span>
+                        <span className="font-semibold text-rose-600 tabular-nums">
+                          {pct > 0 ? `${pct}% (-${formatVnd(fee)})` : fee > 0 ? `-${formatVnd(fee)}` : '0%'}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-[11px] font-light text-slate-900">Tiền thực nhận</span>
+                        <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">{formatVnd(netRev)}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Mã vận đơn</label>
                     <input
                       type="text"
                       value={detailDraft.trackingCode || ''}
@@ -3927,8 +4136,6 @@ export default function OrdersPage({
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono"
                     />
                   </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Ngày COD dự kiến</label>
                     <input
@@ -3940,7 +4147,7 @@ export default function OrdersPage({
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Phí giao / Chiết khấu kênh</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Phí giao / Sàn (đ)</label>
                     <input
                       type="number"
                       min="0"
@@ -3979,24 +4186,53 @@ export default function OrdersPage({
             <div className="pt-3 border-t border-slate-100">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <div className="text-xs font-semibold text-slate-700">Danh sách sản phẩm</div>
-                {(detailOrder.items || []).some(
-                  (it) => (Array.isArray(it?.selectedSerials) && it.selectedSerials.length > 0) || Number(it?.warrantyMonths) > 0
-                ) && (
-                  <button
-                    type="button"
-                    onClick={() => setPrintOrderModal({ docType: 'warranty', order: detailOrder })}
-                    className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1"
-                  >
-                    <ShieldCheck className="w-3 h-3 text-[var(--fdl-primary-text)]" />
-                    <span>In phiếu BH</span>
-                  </button>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {(preset?.id === 'retail_fnb' ||
+                    preset?.id === 'restaurant' ||
+                    Boolean(detailOrder.tableName) ||
+                    Boolean(detailOrder.pagerNumber) ||
+                    (detailOrder.items || []).some((it) => Boolean(it?.fnbModifiers || it?.addedAtStr || it?.roundNumber))) && (
+                    <button
+                      type="button"
+                      onClick={() => openPrintReceipt(detailOrder, 'cup_sticker')}
+                      className="h-7 px-2.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[11px] font-semibold text-[var(--fdl-primary-text)] inline-flex items-center gap-1"
+                    >
+                      <Printer className="w-3 h-3" />
+                      <span>In lại tem ly</span>
+                    </button>
+                  )}
+                  {(detailOrder.items || []).some(
+                    (it) => (Array.isArray(it?.selectedSerials) && it.selectedSerials.length > 0) || Number(it?.warrantyMonths) > 0
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => setPrintOrderModal({ docType: 'warranty', order: detailOrder })}
+                      className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1"
+                    >
+                      <ShieldCheck className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                      <span>In phiếu BH</span>
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="divide-y divide-slate-100 border-t border-slate-100">
                 {(detailOrder.items || []).map((it, idx) => {
                   const variantLabel = it.variantName || [it.size, it.color].filter(Boolean).join(' / ');
                   const lotAllocs = Array.isArray(it.lotAllocations) ? it.lotAllocations : [];
                   const selSerials = Array.isArray(it.selectedSerials) ? it.selectedSerials : [];
+                  const fnbMod = it.fnbModifiers && typeof it.fnbModifiers === 'object' ? it.fnbModifiers : null;
+                  const fnbLine = fnbMod
+                    ? [
+                        fnbMod.size ? `Size ${fnbMod.size}` : '',
+                        fnbMod.sugar ? `Đường ${fnbMod.sugar}` : '',
+                        fnbMod.ice || '',
+                        ...(Array.isArray(fnbMod.toppings)
+                          ? fnbMod.toppings.map((t) => (Number(t.qty || 1) > 1 ? `${t.name} x${t.qty}` : t.name))
+                          : []),
+                      ]
+                        .filter(Boolean)
+                        .join(' • ')
+                    : '';
                   return (
                     <div key={idx} className="py-2 flex items-start justify-between gap-2">
                       <div className="min-w-0 flex items-start gap-2.5">
@@ -4019,6 +4255,18 @@ export default function OrdersPage({
                             {Number(it.goldWeightChi) > 0 ? ` • ${it.goldWeightChi} chỉ` : ''}
                             {Number(it.craftFee) > 0 ? ` • Công ${formatVnd(it.craftFee)}` : ''}
                           </div>
+                          {fnbLine && (
+                            <div className="text-[11px] font-light text-slate-700 mt-0.5">
+                              {fnbLine}
+                            </div>
+                          )}
+                          {(it.addedAtStr || Number(it.roundNumber) >= 1) && (
+                            <div className="text-[11px] font-mono font-light text-slate-700 mt-0.5">
+                              {it.addedAtStr ? `Giờ gọi: ${it.addedAtStr}` : ''}
+                              {it.addedAtStr && Number(it.roundNumber) >= 1 ? ' • ' : ''}
+                              {Number(it.roundNumber) >= 1 ? `Lượt báo Bar #${it.roundNumber}` : ''}
+                            </div>
+                          )}
                           {selSerials.length > 0 && (
                             <div className="text-[11px] font-mono text-[var(--fdl-primary-text)] mt-0.5">
                               IMEI / Serial: {selSerials.join(', ')}
@@ -5930,6 +6178,7 @@ export default function OrdersPage({
           workspace={workspace}
           shopBrand={shopBrand}
           preset={preset}
+          catalogs={catalogs}
           onClose={() => setPrintOrderModal(null)}
         />
       )}

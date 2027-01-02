@@ -142,12 +142,13 @@ async function loadStubbedPosStore({ docsState = new Map(), onSetDoc = null, get
 
 async function loadStubbedUiModule(
   relPathFromSrc,
-  { forceSupportOpen = false, forceChatChannel = '', openFeedbackDrawer = false, posToastText = '', posToastError = null } = {}
+  { forceSupportOpen = false, forcePopoverOpen = false, forceChatChannel = '', openFeedbackDrawer = false, posToastText = '', posToastError = null } = {}
 ) {
   globalThis.__fdlErrUiHooks = {
     React,
     LucideAll,
     forceSupportOpen,
+    forcePopoverOpen,
     forceChatChannel,
     openFeedbackDrawer,
     posToastText,
@@ -196,6 +197,9 @@ async function loadStubbedUiModule(
             let _boolFlip = false;
             export function useState(init) {
               const hooks = globalThis.__fdlErrUiHooks || {};
+              if (hooks.forcePopoverOpen && init === false) {
+                return R.useState(true);
+              }
               if (hooks.forceSupportOpen && init === false && !_boolFlip) {
                 _boolFlip = true;
                 return R.useState(true);
@@ -771,22 +775,25 @@ describe('errorTelemetry & Global Error Capture (M1 / M3 Acceptance)', () => {
         }
       }
 
-      // B) TopNavBar renders Báo lỗi & Góp ý in support dropdown
+      // B) TopNavBar delegates support actions to AccountPopover Trợ giúp > (VI.27: no standalone Hỗ trợ dropdown)
       {
         const { mod, cleanup } = await loadStubbedUiModule('components/TopNavBar.jsx', {
-          forceSupportOpen: true,
+          forcePopoverOpen: true,
         });
         try {
           const html = renderToStaticMarkup(
             React.createElement(mod.default, {
+              user: { uid: 'u1', email: 'chu@shop.vn', displayName: 'Chủ tiệm' },
               industryId: 'retail_fnb',
               preset: resolveIndustryPreset('retail_fnb'),
               workspace: { shopName: 'Shop 3012' },
               tab: 'dashboard',
             })
           );
+          assert.doesNotMatch(html, />Hỗ trợ</);
           assert.match(html, /Báo lỗi &amp; Góp ý/);
-          assert.match(html, /Zalo 0938 134 576/);
+          assert.match(html, /Nhắn Zalo hỗ trợ/);
+          assert.match(html, /https:\/\/zalo\.me\/0938134576/);
         } finally {
           cleanup();
         }

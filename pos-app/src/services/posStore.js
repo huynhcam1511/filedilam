@@ -1,4 +1,7 @@
-import {
+import * as firestorePkg from 'firebase/firestore';
+
+const {
+  Timestamp,
   addDoc,
   collection,
   deleteDoc,
@@ -8,13 +11,14 @@ import {
   increment,
   limit,
   onSnapshot,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
   setDoc,
   where,
   writeBatch,
-} from 'firebase/firestore';
+} = firestorePkg;
 import { db } from '../firebase';
 import {
   APP_ID,
@@ -29,6 +33,7 @@ import {
   resolveCartItemEffectiveQty,
   slugifyShopName,
 } from './quota';
+import { sanitizeFnbModifiersForStorage } from './fnbHelpers';
 import {
   DEMO_PRODUCTS,
   DEMO_CASHBOOK,
@@ -874,51 +879,75 @@ export async function ensureWorkspaceAndSeed(user, industryId = 'retail_fnb', op
 
 export async function upgradeLegacySeedProducts(wsId, legacyDocs = []) {
   if (!wsId || !Array.isArray(legacyDocs) || legacyDocs.length === 0) return;
-  const batch = writeBatch(db);
+  const writeOps = [];
   legacyDocs.forEach((d) => {
     if (/^sp-\d+$/i.test(d.id)) {
-      batch.delete(doc(db, 'webapp_workspaces', wsId, 'products', d.id));
+      writeOps.push({ type: 'delete', ref: doc(db, 'webapp_workspaces', wsId, 'products', d.id) });
     }
   });
   for (const item of DEMO_PRODUCTS) {
-    batch.set(doc(db, 'webapp_workspaces', wsId, 'products', item.id), {
-      ...item,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+    writeOps.push({
+      type: 'set',
+      ref: doc(db, 'webapp_workspaces', wsId, 'products', item.id),
+      data: {
+        ...item,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
     });
   }
-  await batch.commit();
+  for (let i = 0; i < writeOps.length; i += 400) {
+    const batch = writeBatch(db);
+    writeOps.slice(i, i + 400).forEach((op) => {
+      if (op.type === 'delete') batch.delete(op.ref);
+      else batch.set(op.ref, op.data);
+    });
+    await batch.commit();
+  }
 }
 
 export async function upgradeLegacySeedCashbook(wsId, legacyDocs = []) {
   if (!wsId || !Array.isArray(legacyDocs) || legacyDocs.length === 0) return;
-  const batch = writeBatch(db);
+  const writeOps = [];
   legacyDocs.forEach((d) => {
     if (d.type === 'debt' && /^TXN-/i.test(String(d.id || ''))) {
-      batch.delete(doc(db, 'webapp_workspaces', wsId, 'cashbook', d.id));
+      writeOps.push({ type: 'delete', ref: doc(db, 'webapp_workspaces', wsId, 'cashbook', d.id) });
     }
   });
   for (const item of DEMO_CASHBOOK) {
-    batch.set(doc(db, 'webapp_workspaces', wsId, 'cashbook', item.id), {
-      ...item,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+    writeOps.push({
+      type: 'set',
+      ref: doc(db, 'webapp_workspaces', wsId, 'cashbook', item.id),
+      data: {
+        ...item,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
     });
   }
-  await batch.commit();
+  for (let i = 0; i < writeOps.length; i += 400) {
+    const batch = writeBatch(db);
+    writeOps.slice(i, i + 400).forEach((op) => {
+      if (op.type === 'delete') batch.delete(op.ref);
+      else batch.set(op.ref, op.data);
+    });
+    await batch.commit();
+  }
 }
 
 export async function upgradeLegacySeedCollection(wsId, subcol, items = []) {
   if (!wsId || !subcol || !Array.isArray(items) || items.length === 0) return;
-  const batch = writeBatch(db);
-  for (const item of items) {
-    batch.set(doc(db, 'webapp_workspaces', wsId, subcol, item.id), {
-      ...item,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+  for (let i = 0; i < items.length; i += 400) {
+    const batch = writeBatch(db);
+    items.slice(i, i + 400).forEach((item) => {
+      batch.set(doc(db, 'webapp_workspaces', wsId, subcol, item.id), {
+        ...item,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
     });
+    await batch.commit();
   }
-  await batch.commit();
 }
 
 const MODULE_SUBCOL_KEYS = [
@@ -1051,35 +1080,39 @@ export async function clearWorkspaceDemoData(wsId, { isDemoMode = false } = {}) 
   if (isDemoMode) return;
 
   for (const [subcol, idSet] of Object.entries(demoSets)) {
-    const colRef = collection(db, 'webapp_workspaces', wsId, subcol);
-    const kind = kindBySubcol[subcol];
+    try {
+      const colRef = collection(db, 'webapp_workspaces', wsId, subcol);
+      const kind = kindBySubcol[subcol];
 
-    while (true) {
-      const demoSnap = await getDocs(query(colRef, where('isDemo', '==', true), limit(400)));
-      if (demoSnap.empty) break;
-      const batch = writeBatch(db);
-      demoSnap.docs.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-      if (demoSnap.docs.length < 400) break;
-    }
+      while (true) {
+        const demoSnap = await getDocs(query(colRef, where('isDemo', '==', true), limit(400)));
+        if (demoSnap.empty) break;
+        const batch = writeBatch(db);
+        demoSnap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+        if (demoSnap.docs.length < 400) break;
+      }
 
-    let safetyRounds = 0;
-    while (safetyRounds < 25) {
-      safetyRounds += 1;
-      const snap = await getDocs(query(colRef, limit(400)));
-      if (snap.empty) break;
-      const toDelete = snap.docs.filter((d) => {
-        const data = d.data() || {};
-        if (data.isDemo === false) return false;
-        if (data.isDemo === true) return true;
-        if (subcol === 'roster') return d.id === 'default';
-        return isDemoRecord({ ...data, id: d.id }, kind, idSet);
-      });
-      if (toDelete.length === 0) break;
-      const batch = writeBatch(db);
-      toDelete.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-      if (snap.docs.length < 400) break;
+      let safetyRounds = 0;
+      while (safetyRounds < 25) {
+        safetyRounds += 1;
+        const snap = await getDocs(query(colRef, limit(400)));
+        if (snap.empty) break;
+        const toDelete = snap.docs.filter((d) => {
+          const data = d.data() || {};
+          if (data.isDemo === false) return false;
+          if (data.isDemo === true) return true;
+          if (subcol === 'roster') return d.id === 'default';
+          return isDemoRecord({ ...data, id: d.id }, kind, idSet);
+        });
+        if (toDelete.length === 0) break;
+        const batch = writeBatch(db);
+        toDelete.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+        if (snap.docs.length < 400) break;
+      }
+    } catch (subErr) {
+      console.warn(`[clearWorkspaceDemoData] skipped ${subcol}:`, subErr?.code || subErr?.message || subErr);
     }
   }
 
@@ -1135,9 +1168,10 @@ export async function seedIndustryDemoData(wsId, industryId = 'retail_fnb', { us
       saveDemoSubcollection(wsId, subcol, [...items, ...existing]);
     });
     if (ds.roster && typeof ds.roster === 'object') {
-      saveDemoSubcollection(wsId, 'roster', [{ id: 'default', ...ds.roster, isDemo: true }]);
+      const existingRoster = loadDemoSubcollection(wsId, 'roster', []).filter((it) => it && it.isDemo === false);
+      saveDemoSubcollection(wsId, 'roster', [{ id: 'default', ...ds.roster, isDemo: true }, ...existingRoster]);
     }
-    return { ok: true, industryId: canonicalInd, isDemoMode: true };
+    return { ok: true, industryId: canonicalInd, isDemoMode: true, writtenCount: 0 };
   }
 
   // Write batched Firestore documents
@@ -1202,7 +1236,7 @@ export async function seedIndustryDemoData(wsId, industryId = 'retail_fnb', { us
     { merge: true }
   );
 
-  return { ok: true, industryId: canonicalInd, isDemoMode: false };
+  return { ok: true, industryId: canonicalInd, isDemoMode: false, writtenCount: writeOps.length };
 }
 
 export function getLocalTodayKey(dateInput = new Date()) {
@@ -1813,6 +1847,10 @@ export async function checkoutOrderTransaction({
   carrier = '',
   trackingCode = '',
   platformOrderId = '',
+  platformCommissionPct = 0,
+  netRevenue = undefined,
+  priceBookId = '',
+  priceBookName = '',
   shippingAddress = '',
   shippingProvince = '',
   shippingWard = '',
@@ -1963,7 +2001,22 @@ export async function checkoutOrderTransaction({
           }
         });
       }
+      if (pData?.toppingBomMap && typeof pData.toppingBomMap === 'object') {
+        Object.values(pData.toppingBomMap).forEach((tb) => {
+          if (tb?.materialId && !snapMap.has(tb.materialId)) {
+            materialIdsToFetch.add(tb.materialId);
+          }
+        });
+      }
     });
+    for (const item of cartItems || []) {
+      const toppings = Array.isArray(item?.fnbModifiers?.toppings) ? item.fnbModifiers.toppings : [];
+      for (const top of toppings) {
+        if (top?.materialId && !snapMap.has(top.materialId)) {
+          materialIdsToFetch.add(String(top.materialId).trim());
+        }
+      }
+    }
 
     for (const matId of materialIdsToFetch) {
       const mRef = doc(db, 'webapp_workspaces', wsId, 'products', matId);
@@ -2150,6 +2203,40 @@ export async function checkoutOrderTransaction({
       }
     });
 
+    const soldQtyByProductId = {};
+    for (const it of cartItems || []) {
+      if (!it || it.isSessionRedeem || !it.id) continue;
+      const q = Math.max(0, Number(it.qty) || 0);
+      if (q > 0) {
+        soldQtyByProductId[it.id] = (soldQtyByProductId[it.id] || 0) + q;
+      }
+    }
+
+    const buildDailyCapPatch = (pData, soldQty) => {
+      const qtyNum = Math.max(0, Number(soldQty) || 0);
+      if (qtyNum <= 0) return null;
+      const isNewDay = Boolean(pData?.dailySoldDate) && pData.dailySoldDate !== todayIso;
+      const prevSold =
+        pData?.dailySoldDate === todayIso ? Math.max(0, Number(pData?.dailySoldCount) || 0) : 0;
+      const nextSold = Math.round((prevSold + qtyNum) * 10000) / 10000;
+      const dailyCap = Math.max(0, Math.floor(Number(pData?.dailyCap) || 0));
+      const capReached = dailyCap > 0 && nextSold >= dailyCap;
+      const wasCapLockedPrevDay =
+        isNewDay &&
+        (pData?.dailyCapLockedDate
+          ? pData.dailyCapLockedDate === pData.dailySoldDate
+          : dailyCap > 0 && Number(pData?.dailySoldCount || 0) >= dailyCap);
+      return {
+        dailySoldCount: nextSold,
+        dailySoldDate: todayIso,
+        ...(capReached
+          ? { isOutOfStock: true, availabilityStatus: 'out_of_stock', dailyCapLockedDate: todayIso }
+          : wasCapLockedPrevDay
+          ? { isOutOfStock: false, availabilityStatus: 'available', dailyCapLockedDate: '' }
+          : {}),
+      };
+    };
+
     const updatedProductIds = new Set();
     for (const [targetId, deductQty] of Object.entries(deductions)) {
       const entry = snapMap.get(targetId);
@@ -2191,9 +2278,13 @@ export async function checkoutOrderTransaction({
             : branchSalePatch
             ? branchSalePatch.stock
             : Math.max(0, Math.round((curStock - deductQty) * 10000) / 10000);
+        const dailyCapPatch = soldQtyByProductId[targetId]
+          ? buildDailyCapPatch(pData, soldQtyByProductId[targetId])
+          : null;
         const productUpdate = {
           stock: nextStock,
           ...(branchSalePatch ? { branchStocks: branchSalePatch.branchStocks } : {}),
+          ...(dailyCapPatch || {}),
           updatedAt: serverTimestamp(),
         };
         if (variantsTouched.has(targetId)) productUpdate.variants = nextVariants;
@@ -2207,10 +2298,30 @@ export async function checkoutOrderTransaction({
       if (updatedProductIds.has(targetId)) continue;
       const entry = snapMap.get(targetId);
       if (entry?.pSnap?.exists()) {
+        const pData = entry.pSnap.data() || {};
+        const dailyCapPatch = soldQtyByProductId[targetId]
+          ? buildDailyCapPatch(pData, soldQtyByProductId[targetId])
+          : null;
         tx.update(entry.pRef, {
           serials: workingSerials[targetId],
+          ...(dailyCapPatch || {}),
           updatedAt: serverTimestamp(),
         });
+        updatedProductIds.add(targetId);
+      }
+    }
+    for (const [prodId, soldQty] of Object.entries(soldQtyByProductId)) {
+      if (updatedProductIds.has(prodId)) continue;
+      const entry = snapMap.get(prodId);
+      if (entry?.pSnap?.exists()) {
+        const dailyCapPatch = buildDailyCapPatch(entry.pSnap.data() || {}, soldQty);
+        if (dailyCapPatch) {
+          tx.update(entry.pRef, {
+            ...dailyCapPatch,
+            updatedAt: serverTimestamp(),
+          });
+          updatedProductIds.add(prodId);
+        }
       }
     }
 
@@ -2266,6 +2377,12 @@ export async function checkoutOrderTransaction({
       const serialAlloc = itemSerialAllocations[idx];
       const cleanItemImg = sanitizeSampleImageUrl(it.sampleImageUrl || '');
       const cleanItemGiftNote = String(it.giftCardNote || '').trim().slice(0, 500);
+      const cleanFnbModifiers = sanitizeFnbModifiersForStorage(it.fnbModifiers);
+      const cleanAddedAtStr = String(it.addedAtStr || '').trim().slice(0, 16);
+      const cleanRoundNum =
+        Number.isFinite(Number(it.roundNumber)) && Number(it.roundNumber) >= 1
+          ? Math.floor(Number(it.roundNumber))
+          : 0;
       return {
         id: it.id,
         productId: it.id,
@@ -2285,6 +2402,9 @@ export async function checkoutOrderTransaction({
         ...(it.variantName ? { variantName: String(it.variantName) } : {}),
         ...(it.size ? { size: String(it.size) } : {}),
         ...(it.color ? { color: String(it.color) } : {}),
+        ...(cleanFnbModifiers ? { fnbModifiers: cleanFnbModifiers } : {}),
+        ...(cleanAddedAtStr ? { addedAtStr: cleanAddedAtStr } : {}),
+        ...(cleanRoundNum >= 1 ? { roundNumber: cleanRoundNum } : {}),
         ...(Array.isArray(allocs) && allocs.length > 0 ? { lotAllocations: allocs } : {}),
         ...(serialAlloc?.selectedSerials?.length > 0
           ? {
@@ -2365,6 +2485,18 @@ export async function checkoutOrderTransaction({
       carrier: carrier || '',
       trackingCode: trackingCode || '',
       platformOrderId: platformOrderId || '',
+      ...(Number(platformCommissionPct) > 0
+        ? { platformCommissionPct: Math.max(0, Math.min(100, Number(platformCommissionPct))) }
+        : {}),
+      ...(netRevenue !== undefined && netRevenue !== null && netRevenue !== ''
+        ? { netRevenue: Math.max(0, Math.round(Number(netRevenue) || 0)) }
+        : {}),
+      ...(String(priceBookId || '').trim()
+        ? { priceBookId: String(priceBookId).trim().slice(0, 64) }
+        : {}),
+      ...(String(priceBookName || '').trim()
+        ? { priceBookName: String(priceBookName).trim().slice(0, 120) }
+        : {}),
       shippingProvince: cleanShippingProvince,
       shippingWard: cleanShippingWard,
       shippingAddressDetail: cleanShippingDetail,
@@ -3311,7 +3443,22 @@ export async function deleteOrderTransaction({
               }
             });
           }
+          if (pData?.toppingBomMap && typeof pData.toppingBomMap === 'object') {
+            Object.values(pData.toppingBomMap).forEach((tb) => {
+              if (tb?.materialId && !snapMap.has(tb.materialId)) {
+                materialIds.add(tb.materialId);
+              }
+            });
+          }
         });
+        for (const item of curOrder.items || []) {
+          const toppings = Array.isArray(item?.fnbModifiers?.toppings) ? item.fnbModifiers.toppings : [];
+          for (const top of toppings) {
+            if (top?.materialId && !snapMap.has(top.materialId)) {
+              materialIds.add(String(top.materialId).trim());
+            }
+          }
+        }
 
         for (const matId of materialIds) {
           const mRef = doc(db, 'webapp_workspaces', wsId, 'products', matId);
@@ -3789,11 +3936,30 @@ export function saveDemoSubcollection(wsId, subcol, list = []) {
   } catch {}
 }
 
-export function subscribeWorkspaceSubcollection(wsId, subcol, onData, onError) {
+export function subscribeWorkspaceSubcollection(wsId, subcol, onData, onError, options = {}) {
   if (!wsId || !subcol) return () => {};
   const colRef = collection(db, 'webapp_workspaces', wsId, subcol);
+  const rawLimit = Number(options?.limit);
+  const safeLimit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 500;
+  const rawSinceMs = Number(options?.sinceMs);
+  const hasSince = Number.isFinite(rawSinceMs) && rawSinceMs > 0;
+  const sinceVal =
+    hasSince && Timestamp && typeof Timestamp.fromMillis === 'function'
+      ? Timestamp.fromMillis(rawSinceMs)
+      : hasSince
+      ? new Date(rawSinceMs)
+      : null;
+  const rawFilters = !hasSince && Array.isArray(options?.filters) ? options.filters : [];
+  const filterClauses = rawFilters
+    .filter((f) => Array.isArray(f) && f.length === 3 && f[0] && f[1] && f[2] !== undefined)
+    .map(([field, op, val]) => where(field, op, val));
+  const subQuery = hasSince
+    ? query(colRef, where('createdAt', '>=', sinceVal), ...(typeof orderBy === 'function' ? [orderBy('createdAt', 'desc')] : []), limit(safeLimit))
+    : filterClauses.length > 0
+    ? query(colRef, ...filterClauses, limit(safeLimit))
+    : query(colRef, limit(safeLimit));
   return onSnapshot(
-    query(colRef, limit(500)),
+    subQuery,
     (snap) => {
       const items = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
       onData?.(items);
@@ -6626,6 +6792,10 @@ export async function saveProductionOrderTransaction({
   const todayVn = formatDmyFromDateObj(now);
   const timeHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const targetQty = Math.max(0, Math.round((Number(order?.qty) || 0) * 10000) / 10000);
+  const rawYieldFactor = Number(order?.yieldConversionFactor);
+  const yieldConversionFactor =
+    Number.isFinite(rawYieldFactor) && rawYieldFactor > 0 ? rawYieldFactor : 1;
+  const producedStockQty = Math.round(targetQty * yieldConversionFactor * 10000) / 10000;
   const wastageQty = Math.max(0, Math.round((Number(order?.wastageQty) || 0) * 10000) / 10000);
   const laborCost = Math.max(0, Math.round(Number(order?.laborCost) || 0));
   const overheadCost = Math.max(0, Math.round(Number(order?.overheadCost) || 0));
@@ -6640,7 +6810,7 @@ export async function saveProductionOrderTransaction({
 
   const matCostTotal = materials.reduce((s, m) => s + m.qtyNeeded * m.unitCost, 0);
   const computedUnitCost =
-    targetQty > 0 ? Math.round((matCostTotal + laborCost + overheadCost) / targetQty) : 0;
+    producedStockQty > 0 ? Math.round((matCostTotal + laborCost + overheadCost) / producedStockQty) : 0;
 
   const isCompletingNow = order?.status === 'completed' && order?.stockApplied !== true;
   const savedOrder = {
@@ -6649,6 +6819,7 @@ export async function saveProductionOrderTransaction({
     isDemo: false,
     active: order?.active !== false,
     qty: targetQty,
+    ...(yieldConversionFactor !== 1 ? { yieldConversionFactor, producedStockQty } : {}),
     wastageQty,
     laborCost,
     overheadCost,
@@ -6670,7 +6841,7 @@ export async function saveProductionOrderTransaction({
       const byId = new Map((products || []).map((p) => [p.id, { ...p }]));
       if (savedOrder.productId && byId.has(savedOrder.productId)) {
         const tp = byId.get(savedOrder.productId);
-        tp.stock = Math.round(((Number(tp.stock) || 0) + targetQty) * 10000) / 10000;
+        tp.stock = Math.round(((Number(tp.stock) || 0) + producedStockQty) * 10000) / 10000;
         if (computedUnitCost > 0) tp.cost = computedUnitCost;
         updatedProducts.push(tp);
       }
@@ -6730,14 +6901,14 @@ export async function saveProductionOrderTransaction({
                   [savedOrder.branchId]:
                     Math.round(
                       ((Number(resolveProductBranchStocks(pData, savedOrder.branchId)[savedOrder.branchId]) || 0) +
-                        targetQty) *
+                        producedStockQty) *
                         10000
                     ) / 10000,
                 }
               : null;
           const nextStock = nextBranchStocks
             ? computeProductTotalWithInTransit(nextBranchStocks, pData.inTransitStocks)
-            : Math.round(((Number(pData.stock) || 0) + targetQty) * 10000) / 10000;
+            : Math.round(((Number(pData.stock) || 0) + producedStockQty) * 10000) / 10000;
           const patch = {
             stock: nextStock,
             ...(nextBranchStocks ? { branchStocks: nextBranchStocks } : {}),
@@ -6805,7 +6976,7 @@ export async function saveProductionOrderTransaction({
         isDemo: false,
         action: 'UPDATE',
         module: 'Lệnh sản xuất',
-        summary: `Hoàn thành lệnh ${mfgId}: +${targetQty} ${savedOrder.unit || ''} ${savedOrder.productName || ''}`,
+        summary: `Hoàn thành lệnh ${mfgId}: +${producedStockQty} ${savedOrder.outputUnit || savedOrder.unit || ''} ${savedOrder.productName || ''}`,
         actorUid: user.uid,
         actorName: user.displayName || user.email || '',
         createdAt: serverTimestamp(),
@@ -7606,13 +7777,23 @@ export async function createLossAdjustmentTransaction({
 } = {}) {
   const adjId = String(adjustment?.id || '').trim() || generateRecordId('ADJ');
   const now = new Date();
+  const cleanQty = Math.max(0, Math.round((Number(adjustment?.qty) || 0) * 10000) / 10000);
+  const explicitCostImpact =
+    adjustment?.costImpact !== undefined && adjustment?.costImpact !== null && adjustment?.costImpact !== ''
+      ? Math.max(0, Math.round(Number(adjustment.costImpact) || 0))
+      : null;
+  const fallbackUnitCost = Math.max(0, Number(adjustment?.unitCost) || 0);
   const adjRecord = {
     ...adjustment,
     id: adjId,
     isDemo: false,
     active: true,
     entryType: adjustment?.entryType || 'loss',
-    qty: Math.max(0, Math.round((Number(adjustment?.qty) || 0) * 10000) / 10000),
+    qty: cleanQty,
+    costImpact:
+      explicitCostImpact !== null
+        ? explicitCostImpact
+        : Math.round(cleanQty * fallbackUnitCost),
     date: adjustment?.date || getTodayKey(now),
     dateStr: adjustment?.dateStr || formatDmyFromDateObj(now),
     staffName: String(adjustment?.staffName || user?.displayName || user?.email || '').trim(),
@@ -7623,6 +7804,7 @@ export async function createLossAdjustmentTransaction({
     return { adjustment: adjRecord };
   }
 
+  let finalAdjRecord = adjRecord;
   await runTransaction(db, async (tx) => {
     const adjRef = doc(db, 'webapp_workspaces', wsId, 'loss_adjustments', adjId);
     const prodId = String(adjRecord.productId || '').trim();
@@ -7632,22 +7814,47 @@ export async function createLossAdjustmentTransaction({
     const targetRef = targetId ? doc(db, 'webapp_workspaces', wsId, 'products', targetId) : null;
     const targetSnap = targetRef ? await tx.get(targetRef) : null;
 
+    if (explicitCostImpact === null && prodSnap?.exists() && cleanQty > 0) {
+      const unitCost = Math.max(0, Number(adjustment?.unitCost ?? prodSnap.data()?.cost) || 0);
+      finalAdjRecord = {
+        ...adjRecord,
+        costImpact: Math.round(cleanQty * unitCost),
+      };
+    }
+
     tx.set(adjRef, {
-      ...adjRecord,
+      ...finalAdjRecord,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
 
-    if (adjRecord.entryType !== 'gpp_log' && adjRecord.qty > 0 && prodRef && prodSnap?.exists()) {
-      const curStock = Number(prodSnap.data()?.stock || 0);
-      tx.update(prodRef, {
-        stock: Math.max(0, Math.round((curStock - adjRecord.qty) * 10000) / 10000),
-        updatedAt: serverTimestamp(),
+    if (finalAdjRecord.entryType !== 'gpp_log' && finalAdjRecord.qty > 0 && prodRef && prodSnap?.exists()) {
+      const prodData = prodSnap.data() || {};
+      const curStock = Number(prodData.stock || 0);
+      const branchPatch = applyBranchSaleToProduct(prodData, {
+        branchId: finalAdjRecord.branchId || '',
+        qty: finalAdjRecord.qty,
       });
+      const nextStock = branchPatch
+        ? branchPatch.stock
+        : Math.max(0, Math.round((curStock - finalAdjRecord.qty) * 10000) / 10000);
+      const prodUpdate = {
+        stock: nextStock,
+        ...(branchPatch ? { branchStocks: branchPatch.branchStocks } : {}),
+        updatedAt: serverTimestamp(),
+      };
+      if (Array.isArray(prodData.lots) && prodData.lots.length > 0) {
+        const { nextLots } = deductLotsFefo(prodData.lots, finalAdjRecord.qty, {
+          blockExpired: false,
+          todayIso: finalAdjRecord.date,
+        });
+        prodUpdate.lots = nextLots;
+      }
+      tx.update(prodRef, prodUpdate);
     }
 
-    const yieldQty = Math.max(0, Math.round((Number(adjRecord.yieldQty) || 0) * 10000) / 10000);
-    if (adjRecord.entryType === 'preprocess' && yieldQty > 0 && targetRef && targetSnap?.exists()) {
+    const yieldQty = Math.max(0, Math.round((Number(finalAdjRecord.yieldQty) || 0) * 10000) / 10000);
+    if (finalAdjRecord.entryType === 'preprocess' && yieldQty > 0 && targetRef && targetSnap?.exists()) {
       const curTarget = Number(targetSnap.data()?.stock || 0);
       tx.update(targetRef, {
         stock: Math.round((curTarget + yieldQty) * 10000) / 10000,
@@ -7656,7 +7863,7 @@ export async function createLossAdjustmentTransaction({
     }
   });
 
-  return { adjustment: adjRecord };
+  return { adjustment: finalAdjRecord };
 }
 
 /**

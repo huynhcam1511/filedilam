@@ -27,6 +27,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  QrCode,
   Receipt,
   RefreshCw,
   Search,
@@ -60,6 +61,7 @@ import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
 import PasswordConfirmDialog from '../components/PasswordConfirmDialog';
 import ReceiptModal, { DocumentPrintPreview } from '../components/ReceiptModal';
+import { buildQrSvgDataUrl } from '../services/qrSvg';
 import SaasSelect from '../components/SaaSSelect';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import AddressPicker2Level, { composeFullAddress } from '../components/AddressPicker2Level';
@@ -578,8 +580,8 @@ export function DailyReportPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
           <span className="w-2 h-2 rounded-full bg-[var(--fdl-primary)] inline-block shrink-0" />
           <span className="text-sm font-bold text-slate-900 whitespace-nowrap">Tóm tắt Lời / Lỗ</span>
           <span className="text-xs font-light text-slate-900 truncate">&bull; {formatPeriodLabel(periodMode)}</span>
@@ -604,7 +606,7 @@ export function DailyReportPage({
       </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
-        <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white">
+        <div className="grid grid-cols-2 md:grid-cols-4 border border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white">
           <div className="px-4 py-3">
             <div className="text-[11px] font-light text-slate-900">Tổng thu ({summary.orderCount} đơn)</div>
             <div className="text-base font-bold text-[var(--fdl-primary-text)] tabular-nums mt-0.5">{formatVnd(summary.totalIn)}</div>
@@ -731,9 +733,9 @@ export function LowStockPage({ products = [], onGoInventory, onOpenTour }) {
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
-          <div className="relative w-44 xl:w-56 min-w-0 shrink">
+      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
+          <div className="relative w-40 sm:w-44 xl:w-56 shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -1021,14 +1023,19 @@ export function CustomersPage({
 
   // Loyalty Config state (LOY / default)
   const resolvedInitialLoyalty = useMemo(() => {
+    const baseDefaults = {
+      freeDrinkPoints: 100,
+      freeDrinkMaxValue: 45000,
+      ...DEFAULT_LOYALTY_CONFIG,
+    };
     if (loyaltyConfigProp && typeof loyaltyConfigProp === 'object') {
       if (Array.isArray(loyaltyConfigProp)) {
-        return { ...DEFAULT_LOYALTY_CONFIG, ...(loyaltyConfigProp[0] || {}) };
+        return { ...baseDefaults, ...(loyaltyConfigProp[0] || {}) };
       }
-      return { ...DEFAULT_LOYALTY_CONFIG, ...loyaltyConfigProp };
+      return { ...baseDefaults, ...loyaltyConfigProp };
     }
     const cached = loadDemoSubcollection(wsId || 'demo', 'loyaltyConfig', []);
-    return { ...DEFAULT_LOYALTY_CONFIG, ...(cached[0] || {}) };
+    return { ...baseDefaults, ...(cached[0] || {}) };
   }, [loyaltyConfigProp, wsId]);
 
   const [loyaltyForm, setLoyaltyForm] = useState(resolvedInitialLoyalty);
@@ -1980,6 +1987,8 @@ export function CustomersPage({
         pointValueVnd: Math.max(100, Number(loyaltyForm.pointValueVnd) || 1000),
         minRedeemPoints: Math.max(1, Number(loyaltyForm.minRedeemPoints) || 10),
         maxRedeemPercent: Math.max(1, Math.min(100, Number(loyaltyForm.maxRedeemPercent) || 50)),
+        freeDrinkPoints: Math.max(0, Math.floor(Number(loyaltyForm.freeDrinkPoints) || 0)),
+        freeDrinkMaxValue: Math.max(0, Math.round(Number(loyaltyForm.freeDrinkMaxValue) || 0)),
         applyOnDiscountedOrder: Boolean(loyaltyForm.applyOnDiscountedOrder),
       };
       if (typeof onSaveSubdoc === 'function') {
@@ -2194,7 +2203,7 @@ export function CustomersPage({
       {activeSubTab === 'list' && (
         <>
           {/* Flat KPI Strip (no nested cards) */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+          <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white flex-shrink-0">
             <div className="px-5 py-3">
               <p className="text-[11px] font-light text-slate-900">Phải thu khách hàng</p>
               <p className="text-base font-bold text-rose-600 tabular-nums mt-0.5">{formatVnd(stats.totalDebt)}</p>
@@ -2308,51 +2317,41 @@ export function CustomersPage({
                       {r.id}
                     </td>
                     <td className="px-4 py-3 text-xs font-semibold text-slate-900">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span>{r.partner}</span>
-                        {r.groupBadge && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-slate-200 bg-slate-50 text-[11px] font-medium text-slate-600">
-                            {r.groupBadge}
-                          </span>
-                        )}
-                        {r.typeBadge && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-sky-200 bg-sky-50 text-[11px] font-medium text-sky-700">
-                            {r.typeBadge}
-                          </span>
-                        )}
-                        {r.taxId && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-amber-200 bg-amber-50 text-[11px] font-mono font-medium text-amber-800">
-                            MST {r.taxId}
-                          </span>
-                        )}
-                        {r.province && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-slate-200 bg-white text-[11px] font-normal text-slate-500">
-                            {r.province}
-                          </span>
-                        )}
-                        {(r.loyaltyPoints > 0 || (loyaltyForm?.enabled && r.rowType === 'partner' && r.debtType === 'customer')) && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[11px] font-mono font-semibold text-[var(--fdl-primary-text)] tabular-nums">
-                            {r.loyaltyPoints} điểm
-                          </span>
-                        )}
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="truncate">{r.partner}</span>
                         {r.lastRating > 0 && (
                           <span
                             title={r.lastFeedback || `Đánh giá ${r.lastRating}/5 sao`}
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border border-amber-200 bg-amber-50 text-[11px] font-semibold text-amber-800 tabular-nums"
+                            className="inline-flex items-center gap-0.5 text-[11px] font-medium text-amber-700 tabular-nums shrink-0"
                           >
                             <Star className="w-3 h-3 fill-amber-400 text-amber-500 shrink-0" />
                             <span>{r.lastRating}/5</span>
                           </span>
                         )}
                       </div>
+                      {(() => {
+                        const showPoints =
+                          r.loyaltyPoints > 0 ||
+                          (loyaltyForm?.enabled && r.rowType === 'partner' && r.debtType === 'customer');
+                        const metaParts = [
+                          r.phone,
+                          r.email,
+                          r.groupBadge,
+                          r.typeBadge,
+                          r.taxId ? `MST ${r.taxId}` : '',
+                          r.province,
+                          showPoints ? `${r.loyaltyPoints} điểm` : '',
+                        ].filter(Boolean);
+                        if (metaParts.length === 0) return null;
+                        return (
+                          <div className="text-[11px] font-light text-slate-600 mt-0.5 tabular-nums truncate">
+                            {metaParts.join(' • ')}
+                          </div>
+                        );
+                      })()}
                       {r.lastFeedback && (
                         <div className="text-[11px] italic text-slate-700 mt-0.5 line-clamp-1">
                           &ldquo;{r.lastFeedback}&rdquo;
-                        </div>
-                      )}
-                      {(r.phone || r.email) && (
-                        <div className="text-[11px] font-light text-slate-900 mt-0.5">
-                          {[r.phone, r.email].filter(Boolean).join(' • ')}
                         </div>
                       )}
                       {Array.isArray(r.raw?.vehicles) && r.raw.vehicles.length > 0 && (
@@ -2747,6 +2746,35 @@ export function CustomersPage({
                       value={loyaltyForm.maxRedeemPercent}
                       onChange={(e) =>
                         setLoyaltyForm((p) => ({ ...p, maxRedeemPercent: Number(e.target.value) || 50 }))
+                      }
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Điểm đổi 1 ly miễn phí (0 = tắt)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={loyaltyForm.freeDrinkPoints ?? 100}
+                      onChange={(e) =>
+                        setLoyaltyForm((p) => ({ ...p, freeDrinkPoints: Number(e.target.value) || 0 }))
+                      }
+                      className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Giá trị tối đa ly miễn phí (VNĐ)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1000"
+                      value={loyaltyForm.freeDrinkMaxValue ?? 45000}
+                      onChange={(e) =>
+                        setLoyaltyForm((p) => ({ ...p, freeDrinkMaxValue: Number(e.target.value) || 0 }))
                       }
                       className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                     />
@@ -4662,6 +4690,20 @@ export function SimpleSettingsPage({
       return false;
     }
   });
+  const [quickPrintOnCheckout, setQuickPrintOnCheckout] = useState(() => {
+    if (workspace?.printConfig?.quickPrintOnCheckout !== undefined) {
+      return Boolean(workspace.printConfig.quickPrintOnCheckout);
+    }
+    if (workspace?.quickPrintOnCheckout !== undefined) {
+      return Boolean(workspace.quickPrintOnCheckout);
+    }
+    try {
+      return localStorage.getItem('fdl_pos_quick_print_on_checkout') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [buffetMode, setBuffetMode] = useState(() => Boolean(workspace?.buffetMode));
   const [showColorCustom, setShowColorCustom] = useState(false);
   const [posShowImages, setPosShowImages] = useState(() => loadShopBrand(scope).posShowImages !== false);
   const [currency, setCurrency] = useState(() => workspace?.currency || 'VND');
@@ -4756,6 +4798,7 @@ export function SimpleSettingsPage({
   const [editingAreaId, setEditingAreaId] = useState('');
   const [editAreaName, setEditAreaName] = useState('');
   const [editAreaTablesText, setEditAreaTablesText] = useState('');
+  const [selectedQrSpot, setSelectedQrSpot] = useState('');
   const [confirmDeleteArea, setConfirmDeleteArea] = useState(null);
   const [shopSlug, setShopSlug] = useState(
     () =>
@@ -5152,6 +5195,7 @@ export function SimpleSettingsPage({
       localStorage.setItem('fdl_pos_print_paper_sizes_by_type', JSON.stringify(printPaperSizesByType));
       localStorage.setItem('fdl_pos_thermal_bw', thermalBold ? '1' : '0');
       localStorage.setItem('fdl_pos_open_cash_drawer', openCashDrawerOnCash ? '1' : '0');
+      localStorage.setItem('fdl_pos_quick_print_on_checkout', quickPrintOnCheckout ? '1' : '0');
       localStorage.setItem('fdl_pos_terminal_id', posTerminalId.trim() || 'POS01');
       localStorage.setItem('fdl_pos_show_feedback_qr', invoiceToggles?.showFeedbackQr ? '1' : '0');
       localStorage.setItem(sk('fdl_require_open_shift_pos'), requireOpenShiftBeforePos ? '1' : '0');
@@ -5200,10 +5244,13 @@ export function SimpleSettingsPage({
         printCopies: Math.max(1, Number(printCopies) || 1),
         thermalBold,
         openCashDrawerOnCash: Boolean(openCashDrawerOnCash),
+        quickPrintOnCheckout: Boolean(quickPrintOnCheckout),
         invoiceToggles,
       },
       defaultTerminalId: posTerminalId.trim() || 'POS01',
       openCashDrawerOnCash: Boolean(openCashDrawerOnCash),
+      quickPrintOnCheckout: Boolean(quickPrintOnCheckout),
+      buffetMode: Boolean(buffetMode),
       printPaperSizesByType,
       bankBin: cleanBin,
       accountNo: cleanAcc,
@@ -5316,6 +5363,8 @@ export function SimpleSettingsPage({
     printPaperSizesByType,
     thermalBold,
     openCashDrawerOnCash,
+    quickPrintOnCheckout,
+    buffetMode,
     currency,
     timezone,
     enableBomDeduct,
@@ -6723,7 +6772,11 @@ export function SimpleSettingsPage({
     () =>
       devicesCount !== undefined && devicesCount !== null
         ? Math.max(1, Number(devicesCount) || 1)
-        : (activeSessions || []).filter((s) => !s.revoked && s.status !== 'revoked').length || 1,
+        : (activeSessions || []).filter((s) =>
+            typeof quotaService.isSessionFresh === 'function'
+              ? quotaService.isSessionFresh(s)
+              : !s?.revoked && s?.status !== 'revoked'
+          ).length || 1,
     [devicesCount, activeSessions]
   );
   const resolvedProActionsCount = useMemo(
@@ -6766,7 +6819,7 @@ export function SimpleSettingsPage({
     ? activeEntitlement.billingCycle
     : '6month';
 
-  // 3 Groups x 14 Hub Items (Zero Vaporware!)
+  // 3 Groups x 15 Hub Items (Zero secondary desc clutter)
   const hubGroups = useMemo(
     () => [
       {
@@ -6775,32 +6828,27 @@ export function SimpleSettingsPage({
           {
             id: 'profile',
             title: 'Thông tin cửa hàng',
-            desc: 'Tên cửa hàng, logo, link nhân viên, địa chỉ, MST & ngành nghề kinh doanh',
             icon: Store,
           },
           {
             id: 'account_jump',
             title: 'Thiết lập tài khoản',
-            desc: 'Hồ sơ cá nhân, đổi mật khẩu và quản lý thiết bị',
             icon: UserCheck,
             action: 'account',
           },
           {
             id: 'theme',
             title: 'Giao diện & Chủ đề',
-            desc: 'Chọn bảng màu thương hiệu 2 sắc độ và xem trước trực quan',
             icon: Palette,
           },
           {
             id: 'branches',
             title: 'Quản lý chi nhánh',
-            desc: 'Danh sách chi nhánh, kho lưu trữ hàng hóa và người phụ trách',
             icon: Building2,
           },
           {
             id: 'subscription',
             title: 'Gói dịch vụ & Hạn mức',
-            desc: 'Bảng giá 4 gói, mức dùng thực tế, add-on & lịch sử thanh toán gói',
             icon: Sparkles,
           },
         ],
@@ -6811,43 +6859,36 @@ export function SimpleSettingsPage({
           {
             id: 'catalogs',
             title: 'Thiết lập hàng hóa & Đơn vị',
-            desc: 'Định lượng BOM, cảnh báo tồn kho, đơn vị tính & nhóm sản phẩm',
             icon: Package,
           },
           {
             id: 'orders_shifts',
             title: 'Thiết lập đơn hàng & Ca làm',
-            desc: 'Tiền tố mã đơn, khóa sửa giờ giao dịch, bật/tắt kết ca & kênh bán nội bộ',
             icon: Receipt,
           },
           {
             id: 'shipping',
             title: 'Kết nối vận chuyển',
-            desc: 'ĐVVC mặc định, kết nối Viettel Post, GHN, GHTK & hướng dẫn lấy Token',
             icon: Truck,
           },
           {
             id: 'notifications',
             title: 'Cài đặt thông báo',
-            desc: 'Cảnh báo tồn kho, nhắc COD, chênh lệch két, âm thanh POS & email tổng kết',
             icon: Bell,
           },
           {
             id: 'payment',
             title: 'Sổ quỹ & Phương thức thanh toán',
-            desc: 'Tài khoản VietQR, ví MoMo, PTTT, khoản mục Thu–Chi & tài khoản quỹ',
             icon: CreditCard,
           },
           {
             id: 'print',
             title: 'Thiết lập in & Mẫu in',
-            desc: 'Khổ giấy K58/K80/A5/A4, số liên, lời cảm ơn, Wi-Fi & 8 mẫu chứng từ',
             icon: Printer,
           },
           {
             id: 'roles',
             title: 'Quản lý người dùng & Phân quyền',
-            desc: 'Vai trò, ma trận phân quyền chi tiết và lối tắt hồ sơ nhân sự',
             icon: Users,
           },
         ],
@@ -6858,25 +6899,22 @@ export function SimpleSettingsPage({
           {
             id: 'security',
             title: 'Kiểm soát GPS & Khóa sổ',
-            desc: 'Khóa GPS chấm công & bán hàng, mật khẩu POS sang Quản lý & ngày khóa sổ',
             icon: ShieldCheck,
           },
           {
             id: 'logs',
             title: 'Nhật ký hệ thống',
-            desc: 'Tra cứu lịch sử thao tác LOG-XXXXXX, lọc theo vai trò và xuất Excel',
             icon: Clock,
           },
           {
             id: 'clear_demo',
             title: 'Xóa dữ liệu mẫu',
-            desc: 'Làm sạch dữ liệu dùng thử ban đầu để sẵn sàng nhập số liệu thật',
             icon: Trash2,
           },
         ],
       },
     ],
-    [versionInfo?.hasUpdate]
+    []
   );
 
   useEffect(() => {
@@ -7134,10 +7172,12 @@ export function SimpleSettingsPage({
         printCopies: Math.max(1, Number(printCopies) || 1),
         thermalBold,
         openCashDrawerOnCash: Boolean(openCashDrawerOnCash),
+        quickPrintOnCheckout: Boolean(quickPrintOnCheckout),
         receiptLayout,
         invoiceToggles,
       },
       openCashDrawerOnCash: Boolean(openCashDrawerOnCash),
+      quickPrintOnCheckout: Boolean(quickPrintOnCheckout),
       receiptLayout,
       printPaperSizesByType,
     }),
@@ -7160,6 +7200,7 @@ export function SimpleSettingsPage({
       printCopies,
       thermalBold,
       openCashDrawerOnCash,
+      quickPrintOnCheckout,
       receiptLayout,
       invoiceToggles,
     ]
@@ -7725,31 +7766,25 @@ export function SimpleSettingsPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Spoke Sub-Page Top Bar (ONLY shown when inside a Spoke) */}
-      {settingsTab !== 'hub' && (
-        <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
-            {!(settingsTab === 'subscription' && isSubscriptionCheckoutActive) && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveCatalogId(null);
-                    setIsSubscriptionCheckoutActive(false);
-                    setSettingsTab('hub');
-                  }}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[var(--fdl-primary-text)] transition whitespace-nowrap shrink-0"
-                >
-                  <ChevronLeft className="w-4 h-4 shrink-0" />
-                  <span>Quay lại thiết lập cửa hàng</span>
-                </button>
-                <span className="text-slate-300 select-none shrink-0">/</span>
-              </>
-            )}
+      {/* Spoke Sub-Page Top Bar (ONLY shown when inside a Spoke, hidden during subscription checkout) */}
+      {settingsTab !== 'hub' && !(settingsTab === 'subscription' && isSubscriptionCheckoutActive) && (
+        <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveCatalogId(null);
+                setIsSubscriptionCheckoutActive(false);
+                setSettingsTab('hub');
+              }}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[var(--fdl-primary-text)] transition whitespace-nowrap shrink-0"
+            >
+              <ChevronLeft className="w-4 h-4 shrink-0" />
+              <span>Quay lại thiết lập cửa hàng</span>
+            </button>
+            <span className="text-slate-300 select-none shrink-0">/</span>
             <h1 className="text-sm sm:text-base font-bold font-heading text-slate-900 truncate">
-              {settingsTab === 'subscription' && isSubscriptionCheckoutActive
-                ? 'Thanh toán nâng cấp gói'
-                : SPOKE_TITLES[settingsTab] || 'Thiết lập cửa hàng'}
+              {SPOKE_TITLES[settingsTab] || 'Thiết lập cửa hàng'}
             </h1>
           </div>
 
@@ -7835,9 +7870,9 @@ export function SimpleSettingsPage({
                             setActiveCatalogId(null);
                             setSettingsTab(item.id);
                           }}
-                          className="group flex items-start gap-3.5 text-left p-2.5 -m-2.5 rounded-xl hover:bg-slate-50/90 transition"
+                          className="group flex items-center gap-3 text-left p-2.5 -m-2.5 rounded-xl hover:bg-slate-50/90 transition"
                         >
-                          <div className="w-8 h-8 rounded-lg text-slate-600 group-hover:text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0 mt-0.5 transition">
+                          <div className="w-8 h-8 rounded-lg text-slate-600 group-hover:text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0 transition">
                             <Icon className="w-4 h-4" strokeWidth={1.6} />
                           </div>
                           <div className="min-w-0 flex-1">
@@ -7847,9 +7882,6 @@ export function SimpleSettingsPage({
                                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
                               )}
                             </div>
-                            <p className="text-xs font-light text-slate-900 mt-0.5 leading-relaxed line-clamp-2">
-                              {item.desc}
-                            </p>
                           </div>
                         </button>
                       );
@@ -8327,55 +8359,59 @@ export function SimpleSettingsPage({
                 </div>
               </SpokeSection>
 
-              {/* Gói dịch vụ & 7 hạn mức đang dùng (XXI.5) */}
+              {/* Gói dịch vụ & 7 hạn mức đang dùng (VI.17) */}
               <SpokeSection
                 id="sec-profile-usage"
                 title="Gói dịch vụ & Hạn mức đang dùng"
                 description="Theo dõi 7 chỉ số sử dụng thực tế trong tháng và gia hạn nhanh chỉ với 1 chạm."
               >
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-bold font-heading text-slate-900">
-                          Gói {getTierDisplayName(normTier)}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <span className="text-sm font-bold font-heading text-slate-900">
+                        Gói {getTierDisplayName(normTier)}
+                      </span>
+                      {expiryMeta.kind === 'lifetime' ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fdl-primary-text)]">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                          <span>{expiryMeta.label}</span>
                         </span>
-                        {expiryMeta.kind === 'lifetime' ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fdl-primary-text)]">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                            <span>{expiryMeta.label}</span>
+                      ) : expiryMeta.kind === 'unlimited' ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                          <span>
+                            {/không giới hạn/i.test(expiryMeta.label || '')
+                              ? normTier === 'free'
+                                ? 'Đang sử dụng'
+                                : 'Đang hoạt động'
+                              : expiryMeta.label}
                           </span>
-                        ) : expiryMeta.kind === 'unlimited' ? (
-                          <span className="text-xs font-light text-slate-900">{expiryMeta.label}</span>
-                        ) : (
+                        </span>
+                      ) : (
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums ${
+                            expiryMeta.kind === 'danger' || expiryMeta.kind === 'expired'
+                              ? 'text-rose-700'
+                              : expiryMeta.kind === 'warn'
+                              ? 'text-amber-700'
+                              : 'text-[var(--fdl-primary-text)]'
+                          }`}
+                        >
                           <span
-                            className={`inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums ${
+                            className={`w-1.5 h-1.5 rounded-full ${
                               expiryMeta.kind === 'danger' || expiryMeta.kind === 'expired'
-                                ? 'text-rose-700'
+                                ? 'bg-rose-600'
                                 : expiryMeta.kind === 'warn'
-                                ? 'text-amber-700'
-                                : 'text-[var(--fdl-primary-text)]'
+                                ? 'bg-amber-500'
+                                : 'bg-[var(--fdl-primary)]'
                             }`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                expiryMeta.kind === 'danger' || expiryMeta.kind === 'expired'
-                                  ? 'bg-rose-600'
-                                  : expiryMeta.kind === 'warn'
-                                  ? 'bg-amber-500'
-                                  : 'bg-[var(--fdl-primary)]'
-                              }`}
-                            />
-                            <span>
-                              {expiryMeta.label}
-                              {expiryMeta.dateStr ? ` • Hết hạn ${expiryMeta.dateStr}` : ''}
-                            </span>
+                          />
+                          <span>
+                            {expiryMeta.label}
+                            {expiryMeta.dateStr ? ` • Hết hạn ${expiryMeta.dateStr}` : ''}
                           </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] font-light text-slate-900">
-                        {currentPlanLabel} &bull; {effectiveBranchesCount}/{maxBranchesLabel} Chi nhánh &bull; {effectiveWarehousesCount}/{maxWarehousesLabel} Kho
-                      </div>
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap">
@@ -8414,29 +8450,15 @@ export function SimpleSettingsPage({
                     </div>
                   </div>
 
-                  {(profileUsageMeters.some((m) => m.isWarning || m.isExhausted) || expiryMeta.isExpiringSoon) && (
-                    <div className="border-l-2 border-amber-500 pl-3 py-1.5 text-xs text-slate-900 space-y-0.5">
-                      {profileUsageMeters.some((m) => m.isWarning || m.isExhausted) && (
-                        <div>
-                          <strong className="font-semibold text-amber-700">Cảnh báo hạn mức (&ge; 80%):</strong>{' '}
-                          {profileUsageMeters
-                            .filter((m) => m.isWarning || m.isExhausted)
-                            .map((m) => `${m.label} (${m.pct}%)`)
-                            .join(', ')}
-                          .
-                        </div>
-                      )}
-                      {expiryMeta.isExpiringSoon && (
-                        <div>
-                          <strong className="font-semibold text-amber-700">Sắp hết hạn gói:</strong>{' '}
-                          {expiryMeta.label}
-                          {expiryMeta.dateStr ? ` (${expiryMeta.dateStr})` : ''}. Gia hạn sớm để cộng dồn ngày sử dụng còn lại.
-                        </div>
-                      )}
+                  {expiryMeta.isExpiringSoon && (
+                    <div className="border-l-2 border-amber-500 pl-3 py-1 text-xs text-slate-900">
+                      <strong className="font-semibold text-amber-700">Sắp hết hạn gói:</strong>{' '}
+                      {expiryMeta.label}
+                      {expiryMeta.dateStr ? ` (${expiryMeta.dateStr})` : ''}. Gia hạn sớm để cộng dồn ngày sử dụng còn lại.
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
                     {profileUsageMeters.map((m) => {
                       const isUnlimited = m.max === -1;
                       const barColor =
@@ -8445,12 +8467,20 @@ export function SimpleSettingsPage({
                           : !isUnlimited && m.isWarning
                           ? 'bg-amber-500'
                           : 'bg-[var(--fdl-primary)]';
+                      const fullNote = String(m.extraNote || '')
+                        .replace(/\bNV\b/g, 'Nhân viên')
+                        .replace(/\bTK\b/g, 'tài khoản');
                       return (
-                        <div key={m.key} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-medium text-slate-900 truncate">{m.label}</span>
+                        <div key={m.key} className="py-2.5 flex items-center justify-between gap-4">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="text-xs font-medium text-slate-900">{m.label}</div>
+                            {fullNote && (
+                              <div className="text-[11px] font-light text-slate-900 leading-snug">{fullNote}</div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
                             <span
-                              className={`font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                              className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
                                 !isUnlimited && m.isExhausted
                                   ? 'text-rose-600'
                                   : !isUnlimited && m.isWarning
@@ -8460,13 +8490,10 @@ export function SimpleSettingsPage({
                             >
                               {m.used.toLocaleString('vi-VN')} / {isUnlimited ? '∞' : m.max.toLocaleString('vi-VN')}
                             </span>
+                            <div className="w-24 sm:w-32 h-1.5 rounded-sm bg-slate-100 overflow-hidden shrink-0">
+                              <div className={`h-full rounded-sm transition-all ${barColor}`} style={{ width: `${m.pct}%` }} />
+                            </div>
                           </div>
-                          <div className="h-1.5 w-full rounded-sm bg-slate-100 overflow-hidden">
-                            <div className={`h-full rounded-sm transition-all ${barColor}`} style={{ width: `${m.pct}%` }} />
-                          </div>
-                          {m.extraNote && (
-                            <div className="text-[11px] font-light text-slate-900 leading-tight">{m.extraNote}</div>
-                          )}
                         </div>
                       );
                     })}
@@ -9150,6 +9177,33 @@ export function SimpleSettingsPage({
                     </div>
                   )}
 
+                  <div className="py-3.5 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-900">
+                        Chế độ Buffet &amp; Đếm giờ theo bàn
+                      </div>
+                      <div className="text-[11px] font-light text-slate-900">
+                        Hiển thị thiết lập vé Buffet và đồng hồ đếm ngược thời gian dùng bữa tại quầy POS
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={buffetMode}
+                      aria-label="Chế độ Buffet và Đếm giờ theo bàn"
+                      onClick={() => setBuffetMode((v) => !v)}
+                      className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                        buffetMode ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                          buffetMode ? 'translate-x-5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
                   <div className="py-3.5 flex items-center justify-between gap-4 flex-wrap">
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-slate-900">Đơn vị tiền tệ</div>
@@ -9380,15 +9434,69 @@ export function SimpleSettingsPage({
                 </div>
               </SpokeSection>
 
-              {(isSpaIndustry ? Boolean(posFeatureToggles?.enableSpotMap) : enableKitchenFlow) && (
+              {(() => {
+                const resolvedMatrixPos = resolveIndustryPosFeatures(activeSettingsPreset, workspace);
+                const showTableAreasSection =
+                  Boolean(posFeatureToggles?.tableServiceMode) ||
+                  Boolean(resolvedMatrixPos?.tableServiceMode) ||
+                  enabledModules.includes('table_kds_qr') ||
+                  Boolean(enableKitchenFlow) ||
+                  Boolean(posFeatureToggles?.enableSpotMap);
+                if (!showTableAreasSection) return null;
+                const spotLower = spotLabels.spotNoun.toLowerCase();
+                const allQrSpots = tableAreas.flatMap((a) =>
+                  (Array.isArray(a.tables) ? a.tables : []).map((tName) => ({
+                    zone: a.name,
+                    name: tName,
+                  }))
+                );
+                const activeQrSpotName =
+                  (selectedQrSpot && allQrSpots.some((s) => s.name === selectedQrSpot)
+                    ? selectedQrSpot
+                    : allQrSpots[0]?.name) || `${spotLabels.spotNoun} 01`;
+                const qrScopeCode = shopCode || resolvedWsId || 'demo';
+                const activeQrUrl = `https://filedilam.web.app/?s=${encodeURIComponent(qrScopeCode)}&table=${encodeURIComponent(activeQrSpotName)}`;
+                const activeQrImg = buildQrSvgDataUrl(activeQrUrl, { size: 132, margin: 2 });
+
+                const handleDownloadSpotQr = () => {
+                  if (typeof document === 'undefined' || !activeQrImg) return;
+                  const a = document.createElement('a');
+                  a.href = activeQrImg;
+                  a.download = `QR_${activeQrSpotName.replace(/\s+/g, '_')}.svg`;
+                  a.click();
+                };
+
+                const handlePrintAllQrSheet = () => {
+                  if (typeof window === 'undefined') return;
+                  const list =
+                    allQrSpots.length > 0
+                      ? allQrSpots
+                      : [{ zone: spotLabels.areaHeadingFallback, name: `${spotLabels.spotNoun} 01` }];
+                  const cardsHtml = list
+                    .map((item) => {
+                      const itemUrl = `https://filedilam.web.app/?s=${encodeURIComponent(qrScopeCode)}&table=${encodeURIComponent(item.name)}`;
+                      const itemSvg = buildQrSvgDataUrl(itemUrl, { size: 140, margin: 2 });
+                      const safeName = String(item.name || '').replace(/[<>&"]/g, '');
+                      const safeZone = String(item.zone || '').replace(/[<>&"]/g, '');
+                      const safeShop = String(shopName || 'Cửa hàng').replace(/[<>&"]/g, '');
+                      return `<div style="border:1px solid #cbd5e1;border-radius:10px;padding:14px;text-align:center;break-inside:avoid;"><div style="font-size:11px;color:#475569;">${safeShop}</div><div style="font-size:15px;font-weight:700;margin:4px 0 8px;color:#0f172a;">${safeName}</div><img src="${itemSvg}" alt="${safeName}" style="width:132px;height:132px;margin:0 auto;display:block;" /><div style="font-size:11px;color:#475569;margin-top:6px;">${safeZone} • Quét QR gọi món</div></div>`;
+                    })
+                    .join('');
+                  const w = window.open('', '_blank', 'width=820,height=720');
+                  if (!w) return;
+                  w.document.write(
+                    `<!doctype html><html><head><meta charset="utf-8" /><title>Bảng mã QR Menu</title><style>body{font-family:Inter,Arial,sans-serif;padding:20px;margin:0;}@media print{@page{margin:10mm;}}</style></head><body><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;">${cardsHtml}</div></body></html>`
+                  );
+                  w.document.close();
+                  w.focus();
+                  setTimeout(() => w.print(), 250);
+                };
+
+                return (
                 <SpokeSection
                   id="sec-orders-table-areas"
-                  title={isSpaIndustry ? 'Khu vực & Danh sách giường' : 'Khu vực & Danh sách bàn'}
-                  description={
-                    isSpaIndustry
-                      ? 'Khai báo khu vực phòng và tên giường để hiển thị trên sơ đồ giường và chọn nhanh tại quầy POS.'
-                      : 'Khai báo khu vực và tên bàn để hiển thị trên sơ đồ bàn và chọn nhanh tại quầy POS.'
-                  }
+                  title={`Khu vực & Danh sách ${spotLower}`}
+                  description={`Khai báo khu vực, tên ${spotLower} và tải / in mã QR Menu để hiển thị trên ${spotLabels.mapLabel.toLowerCase()} tại quầy POS.`}
                 >
                   <div className="space-y-4">
                     <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
@@ -9412,13 +9520,19 @@ export function SimpleSettingsPage({
                                 </div>
                                 <div className="sm:col-span-8">
                                   <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                                    Danh sách bàn cách nhau bằng dấu phẩy
+                                    Danh sách {spotLower} cách nhau bằng dấu phẩy
                                   </label>
                                   <input
                                     type="text"
                                     value={editAreaTablesText}
                                     onChange={(e) => setEditAreaTablesText(e.target.value)}
-                                    placeholder="Bàn 01, Bàn 02, Bàn 03"
+                                    placeholder={
+                                      spotLabels.spotNoun === 'Giường'
+                                        ? 'Giường 01, Giường 02, Phòng VIP'
+                                        : spotLabels.spotNoun === 'Phòng'
+                                        ? 'Phòng 101, Phòng 102, VIP 01'
+                                        : 'Bàn 01, Bàn 02, Bàn 03'
+                                    }
                                     className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                                   />
                                 </div>
@@ -9459,13 +9573,13 @@ export function SimpleSettingsPage({
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-xs font-semibold text-slate-900">{area.name}</span>
                                 <span className="text-[11px] font-light text-slate-900 tabular-nums">
-                                  {area.tables.length} {spotLabels.spotNoun.toLowerCase()}
+                                  {area.tables.length} {spotLower}
                                 </span>
                               </div>
                               <div className="text-[11px] font-light text-slate-900 leading-relaxed break-words">
                                 {area.tables.length > 0
                                   ? area.tables.join(', ')
-                                  : `Chưa có ${spotLabels.spotNoun.toLowerCase()} nào trong khu vực này`}
+                                  : `Chưa có ${spotLower} nào trong khu vực này`}
                               </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
@@ -9501,7 +9615,7 @@ export function SimpleSettingsPage({
                       })}
                       {tableAreas.length === 0 && (
                         <div className="py-4 text-xs font-light text-slate-900">
-                          Chưa có khu vực {spotLabels.spotNoun.toLowerCase()} nào. Thêm khu vực mới bên dưới để sử dụng {spotLabels.mapLabel.toLowerCase()} tại POS.
+                          Chưa có khu vực {spotLower} nào. Thêm khu vực mới bên dưới để sử dụng {spotLabels.mapLabel.toLowerCase()} tại POS.
                         </div>
                       )}
                     </div>
@@ -9515,19 +9629,31 @@ export function SimpleSettingsPage({
                           type="text"
                           value={newAreaName}
                           onChange={(e) => setNewAreaName(e.target.value)}
-                          placeholder={isSpaIndustry ? 'VD: Phòng VIP, Tầng 2' : 'VD: Sân vườn, Tầng 2'}
+                          placeholder={
+                            spotLabels.spotNoun === 'Giường'
+                              ? 'VD: Phòng VIP, Tầng 2'
+                              : spotLabels.spotNoun === 'Phòng'
+                              ? 'VD: Tầng 1, Tầng 2'
+                              : 'VD: Sân vườn, Tầng 2'
+                          }
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
                       </div>
                       <div className="sm:col-span-5">
                         <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                          Tên các {spotLabels.spotNoun.toLowerCase()} cách nhau bằng dấu phẩy
+                          Tên các {spotLower} cách nhau bằng dấu phẩy
                         </label>
                         <input
                           type="text"
                           value={newAreaTablesText}
                           onChange={(e) => setNewAreaTablesText(e.target.value)}
-                          placeholder={isSpaIndustry ? 'Giường 01, Giường 02, Phòng VIP' : 'Bàn 13, Bàn 14, VIP 01'}
+                          placeholder={
+                            spotLabels.spotNoun === 'Giường'
+                              ? 'Giường 01, Giường 02, Phòng VIP'
+                              : spotLabels.spotNoun === 'Phòng'
+                              ? 'Phòng 101, Phòng 102, VIP 01'
+                              : 'Bàn 13, Bàn 14, VIP 01'
+                          }
                           className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
                         />
                       </div>
@@ -9554,9 +9680,58 @@ export function SimpleSettingsPage({
                         </button>
                       </div>
                     </div>
+
+                    <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={activeQrImg}
+                          alt={`QR Menu ${activeQrSpotName}`}
+                          className="w-20 h-20 rounded-lg border border-slate-200 bg-white p-1 shrink-0"
+                        />
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="text-xs font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                            <QrCode className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
+                            <span>QR Menu tại {spotLower}: {activeQrSpotName}</span>
+                          </div>
+                          <div className="w-52 max-w-full">
+                            <SaasSelect
+                              size="sm"
+                              value={activeQrSpotName}
+                              onChange={setSelectedQrSpot}
+                              options={(allQrSpots.length > 0
+                                ? allQrSpots
+                                : [{ zone: spotLabels.areaHeadingFallback, name: `${spotLabels.spotNoun} 01` }]
+                              ).map((s) => ({
+                                value: s.name,
+                                label: `${s.name} (${s.zone})`,
+                              }))}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleDownloadSpotQr}
+                          className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Tải mã QR</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handlePrintAllQrSheet}
+                          className="h-9 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>In bảng QR tất cả {spotLower}</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </SpokeSection>
-              )}
+                );
+              })()}
 
               <SpokeSection
                 id="sec-hybrid-modules"
@@ -11370,6 +11545,21 @@ export function SimpleSettingsPage({
                       />
                       <span>Tự mở két tiền khi thu tiền mặt</span>
                     </label>
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={quickPrintOnCheckout}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setQuickPrintOnCheckout(checked);
+                          try {
+                            localStorage.setItem('fdl_pos_quick_print_on_checkout', checked ? '1' : '0');
+                          } catch {}
+                        }}
+                        className="w-4 h-4 accent-[var(--fdl-primary)]"
+                      />
+                      <span>In nhanh 1 chạm ngay khi thu tiền</span>
+                    </label>
                   </div>
 
                   <div className="pt-3 border-t border-slate-100 space-y-2">
@@ -12872,7 +13062,7 @@ export function SimpleSettingsPage({
 
               {!isSubscriptionCheckoutActive && (
                 <>
-                  <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white">
+                  <div className="grid grid-cols-2 md:grid-cols-4 border border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white">
                 <div className="px-4 py-3 space-y-1">
                   <div className="text-[11px] font-light text-slate-900">Gói hiện tại</div>
                   <div className="text-sm font-bold font-heading text-slate-900 truncate">{currentPlanLabel}</div>
@@ -12880,7 +13070,7 @@ export function SimpleSettingsPage({
                 <div className="px-4 py-3 space-y-1">
                   <div className="text-[11px] font-light text-slate-900">Chi nhánh / Kho</div>
                   <div className="text-sm font-bold font-heading text-slate-900 tabular-nums">
-                    {effectiveBranchesCount}/{maxBranchesLabel} CN • {effectiveWarehousesCount}/{maxWarehousesLabel} Kho
+                    {effectiveBranchesCount}/{maxBranchesLabel} Chi nhánh • {effectiveWarehousesCount}/{maxWarehousesLabel} Kho
                   </div>
                 </div>
                 <div className="px-4 py-3 space-y-1">
@@ -12896,7 +13086,13 @@ export function SimpleSettingsPage({
                         <span>{expiryMeta.label}</span>
                       </span>
                     ) : expiryMeta.kind === 'unlimited' ? (
-                      <span className="text-sm font-bold font-heading text-slate-900">{expiryMeta.label}</span>
+                      <span className="text-sm font-bold font-heading text-slate-900">
+                        {/không giới hạn/i.test(expiryMeta.label || '')
+                          ? normTier === 'free'
+                            ? 'Đang sử dụng'
+                            : 'Đang hoạt động'
+                          : expiryMeta.label}
+                      </span>
                     ) : (
                       <>
                         <span
@@ -13023,6 +13219,7 @@ export function SimpleSettingsPage({
           order={testPrintPayload.order}
           docData={testPrintPayload.docData}
           workspace={livePreviewWorkspace}
+          catalogs={safeCatalogs}
           shopBrand={livePreviewShopBrand}
           preset={preset}
           onClose={() => setTestPrintPayload(null)}
@@ -13630,6 +13827,8 @@ export function SimpleSettingsPage({
             await onClearDemoData?.();
             onLogAudit?.('DELETE', 'Dữ liệu mẫu', 'Xóa toàn bộ dữ liệu mẫu khởi tạo');
             setClearedDemoMsg('Đã xóa sạch toàn bộ dữ liệu mẫu. Bạn có thể bắt đầu nhập dữ liệu thật.');
+          } catch (err) {
+            setClearedDemoMsg(`Không thể xóa hết dữ liệu mẫu: ${err?.message || 'Vui lòng thử lại'}`);
           } finally {
             setClearingDemo(false);
           }

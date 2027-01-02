@@ -284,6 +284,35 @@ for (const file of files) {
         msg: 'Không dùng min-h-screen bên trong shell pages/ và modules/ — dùng layout full-bleed chuẩn của AppShell',
       });
     }
+
+    // 14. Zero wrapping <header> toolbars in pages/ and modules/
+    if (
+      (isPage || isModule) &&
+      !isCommentLine &&
+      /<header\b[^>]*\bflex-wrap\b/.test(line)
+    ) {
+      issues.push({
+        file: rel,
+        line: ln,
+        rule: 'NO_WRAPPING_TOOLBAR_HEADER',
+        msg: 'Không dùng flex-wrap trên <header> toolbar — dùng flex-nowrap + overflow-x-auto no-scrollbar để giữ 1 hàng trên iPad/Desktop',
+      });
+    }
+
+    // 15. MobileBottomBar must hide at md: (768px+), never lg:hidden
+    if (
+      rel === 'components/MobileBottomBar.jsx' &&
+      !isCommentLine &&
+      /\blg:hidden\b/.test(line) &&
+      /\bfixed bottom-0\b/.test(line)
+    ) {
+      issues.push({
+        file: rel,
+        line: ln,
+        rule: 'NO_LG_HIDDEN_BOTTOM_BAR',
+        msg: 'MobileBottomBar phải dùng md:hidden (không dùng lg:hidden) để không trùng với Sidebar trái trên iPad',
+      });
+    }
   });
 }
 

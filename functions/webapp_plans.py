@@ -307,6 +307,7 @@ _STANDARD_TIERS = {
         "maxStaffDevices": 1,
         "maxDevices": 4,
         "monthlyProActions": 30,
+        "historyDaysLimit": 30,
         "shiftsPayroll": True,
         "codReconcile": False,
         "autoBomDeduct": True,
@@ -326,8 +327,9 @@ _STANDARD_TIERS = {
         "maxWarehouses": 1,
         "maxOwnerDevices": 4,
         "maxStaffDevices": 1,
-        "maxDevices": 7,
+        "maxDevices": 8,
         "monthlyProActions": 80,
+        "historyDaysLimit": 90,
         "shiftsPayroll": True,
         "codReconcile": False,
         "autoBomDeduct": True,
@@ -337,7 +339,7 @@ _STANDARD_TIERS = {
         "auditLog": False,
     },
     "plus": {
-        "label": "Plus (49k/tháng • 4 Quản lý & 10 NV)",
+        "label": "Plus (49k/tháng • 4 Quản lý & 10 Nhân viên)",
         "maxProducts": 2000,
         "monthlyOrders": 8000,
         "weeklyOrders": -1,
@@ -347,8 +349,9 @@ _STANDARD_TIERS = {
         "maxWarehouses": 2,
         "maxOwnerDevices": 4,
         "maxStaffDevices": 1,
-        "maxDevices": 14,
+        "maxDevices": 18,
         "monthlyProActions": 200,
+        "historyDaysLimit": 365,
         "shiftsPayroll": True,
         "codReconcile": True,
         "autoBomDeduct": True,
@@ -358,7 +361,7 @@ _STANDARD_TIERS = {
         "auditLog": False,
     },
     "starter": {
-        "label": "Plus (49k/tháng • 4 Quản lý & 10 NV)",
+        "label": "Plus (49k/tháng • 4 Quản lý & 10 Nhân viên)",
         "maxProducts": 2000,
         "monthlyOrders": 8000,
         "weeklyOrders": -1,
@@ -368,8 +371,9 @@ _STANDARD_TIERS = {
         "maxWarehouses": 2,
         "maxOwnerDevices": 4,
         "maxStaffDevices": 1,
-        "maxDevices": 14,
+        "maxDevices": 18,
         "monthlyProActions": 200,
+        "historyDaysLimit": 365,
         "shiftsPayroll": True,
         "codReconcile": True,
         "autoBomDeduct": True,
@@ -389,8 +393,9 @@ _STANDARD_TIERS = {
         "maxWarehouses": 2,
         "maxOwnerDevices": 4,
         "maxStaffDevices": 1,
-        "maxDevices": 14,
+        "maxDevices": 18,
         "monthlyProActions": 200,
+        "historyDaysLimit": 365,
         "shiftsPayroll": True,
         "codReconcile": True,
         "autoBomDeduct": True,
@@ -400,7 +405,7 @@ _STANDARD_TIERS = {
         "auditLog": False,
     },
     "lifetime": {
-        "label": "Pro Trọn đời (5 CN, 8 Quản lý & 30 Nhân viên)",
+        "label": "Pro Trọn đời (5 Chi nhánh, 8 Quản lý & 30 Nhân viên)",
         "maxProducts": 5000,
         "monthlyOrders": 20000,
         "weeklyOrders": -1,
@@ -412,6 +417,7 @@ _STANDARD_TIERS = {
         "maxStaffDevices": 1,
         "maxDevices": -1,
         "monthlyProActions": -1,
+        "historyDaysLimit": -1,
         "shiftsPayroll": True,
         "codReconcile": True,
         "autoBomDeduct": True,
@@ -421,7 +427,7 @@ _STANDARD_TIERS = {
         "auditLog": True,
     },
     "lifetime_pro": {
-        "label": "Pro Trọn đời (5 CN, 8 Quản lý & 30 Nhân viên)",
+        "label": "Pro Trọn đời (5 Chi nhánh, 8 Quản lý & 30 Nhân viên)",
         "maxProducts": 5000,
         "monthlyOrders": 20000,
         "weeklyOrders": -1,
@@ -433,6 +439,7 @@ _STANDARD_TIERS = {
         "maxStaffDevices": 1,
         "maxDevices": -1,
         "monthlyProActions": -1,
+        "historyDaysLimit": -1,
         "shiftsPayroll": True,
         "codReconcile": True,
         "autoBomDeduct": True,
@@ -442,7 +449,7 @@ _STANDARD_TIERS = {
         "auditLog": True,
     },
     "pro": {
-        "label": "Pro (99k/tháng • 8 Quản lý & 30 NV)",
+        "label": "Pro (99k/tháng • 8 Quản lý & 30 Nhân viên)",
         "maxProducts": 5000,
         "monthlyOrders": 20000,
         "weeklyOrders": -1,
@@ -454,6 +461,7 @@ _STANDARD_TIERS = {
         "maxStaffDevices": 1,
         "maxDevices": -1,
         "monthlyProActions": -1,
+        "historyDaysLimit": -1,
         "shiftsPayroll": True,
         "codReconcile": True,
         "autoBomDeduct": True,
@@ -476,6 +484,7 @@ NUMERIC_QUOTA_KEYS = (
     "maxOwnerDevices",
     "maxStaffDevices",
     "monthlyProActions",
+    "historyDaysLimit",
 )
 
 WEBAPP_PLAN_CONFIG = {
@@ -483,10 +492,10 @@ WEBAPP_PLAN_CONFIG = {
     "pos": _STANDARD_TIERS,
 }
 
-TRIAL_FAIR_USE_DAYS = 14
+TRIAL_FAIR_USE_DAYS = 7
 TRIAL_FAIR_USE_LIMITS = {
     **_STANDARD_TIERS["free"],
-    "label": "Dùng thử 14 ngày (Fair Use)",
+    "label": "Dùng thử 7 ngày (Fair Use)",
     "maxProducts": 2000,
     "monthlyOrders": 5000,
     "weeklyOrders": -1,
@@ -496,8 +505,9 @@ TRIAL_FAIR_USE_LIMITS = {
     "maxWarehouses": 1,
     "maxOwnerDevices": 3,
     "maxStaffDevices": 1,
-    "maxDevices": 4,
+    "maxDevices": 7,
     "monthlyProActions": 200,
+    "historyDaysLimit": 365,
     "shiftsPayroll": True,
     "codReconcile": True,
     "autoBomDeduct": True,
@@ -666,7 +676,7 @@ def resolve_trial_window_state(
     auth_creation_ms_resolver=None,
     now=None,
 ) -> dict:
-    """Giải mã trạng thái dùng thử 14 ngày (Fair Use) đồng bộ 100% với quota.js."""
+    """Giải mã trạng thái dùng thử 7 ngày (Fair Use) đồng bộ 100% với quota.js."""
     clean_tier = str(tier or "free").strip().lower()
     if clean_tier != "free":
         return {
@@ -730,7 +740,7 @@ def resolve_trial_window_state(
 
     return {
         "isTrialActive": True,
-        "phase": "trial_early" if diff_days < 9 else "trial_warning",
+        "phase": "trial_early" if diff_days < 4 else "trial_warning",
         "trialDay": diff_days + 1,
         "daysLeft": TRIAL_FAIR_USE_DAYS - diff_days,
     }
@@ -763,7 +773,7 @@ def _resolve_owner_pos_limits(
     auth_creation_ms=None,
     auth_creation_ms_resolver=None,
 ) -> dict:
-    """Giải mã hạn mức POS thực tế của Chủ tiệm (hỗ trợ Fair Use 14 ngày, industryPlans, grandfathering & add-ons)."""
+    """Giải mã hạn mức POS thực tế của Chủ tiệm (hỗ trợ Fair Use 7 ngày, industryPlans, grandfathering & add-ons)."""
     ent_doc = db_conn.collection("webapp_entitlements").document(owner_uid).get()
     ent_data = ent_doc.to_dict() if ent_doc.exists else {}
     pos_app = dict((ent_data.get("apps") or {}).get("pos") or {})
@@ -834,6 +844,9 @@ def _resolve_owner_pos_limits(
         base["maxManagers"] = int(base.get("maxManagers", 0)) + extra_managers
     if base.get("maxStaff", 0) != -1:
         base["maxStaff"] = int(base.get("maxStaff", 0)) + extra_staff + extra_managers
+    if base.get("maxDevices", 4) != -1:
+        staff_dev_factor = max(1, int(base.get("maxStaffDevices", 1) or 1))
+        base["maxDevices"] = int(base.get("maxDevices", 4)) + (extra_staff + extra_managers) * staff_dev_factor
     if base.get("maxBranches", 1) != -1:
         base["maxBranches"] = int(base.get("maxBranches", 1)) + extra_branches
     if base.get("maxWarehouses", 1) != -1:

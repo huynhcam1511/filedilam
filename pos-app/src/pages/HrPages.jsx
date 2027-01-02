@@ -743,6 +743,7 @@ export function HrStaffPage({
         (staffList || []).filter(
           (e) =>
             e &&
+            !e.isDemo &&
             e.active !== false &&
             e.status !== 'cancelled' &&
             !e.deletedAt &&
@@ -1129,11 +1130,11 @@ export function HrStaffPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Unified Sticky Toolbar */}
-      <header data-tour="hr-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+      <header data-tour="hr-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
           {subTab === 'directory' ? (
             <>
-              <div className="relative w-44 xl:w-56 min-w-0 shrink">
+              <div className="relative w-40 sm:w-44 xl:w-56 shrink-0">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -3196,8 +3197,8 @@ export function HrPayrollPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng chuẩn SaaS */}
-      <header data-tour="hr-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+      <header data-tour="hr-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
           <FilterDropdown
             label="Kỳ tháng"
             value={monthFilter}

@@ -11,7 +11,6 @@ import {
   CalendarCheck2,
   CalendarClock,
   CalendarDays,
-  ChefHat,
   ChevronDown,
   ClipboardCheck,
   Clock,
@@ -21,6 +20,7 @@ import {
   Layers,
   LayoutDashboard,
   ListChecks,
+  Menu,
   MessageSquareText,
   Package,
   PackageMinus,
@@ -415,12 +415,6 @@ export function buildSidebarGroups({
       icon: Receipt,
       items: [
         { id: 'orders', label: 'Hóa đơn & Vận đơn', icon: Receipt },
-        ...(hasModule('table_kds_qr')
-          ? [{ id: 'table_map', label: modLabel('table_kds_qr'), icon: Receipt }]
-          : []),
-        ...(resolvedKitchenEnabled
-          ? [{ id: 'kitchen', label: 'Màn hình bếp / Bar', icon: ChefHat }]
-          : []),
         ...(showBookings
           ? [
               {
@@ -472,7 +466,7 @@ export function buildSidebarGroups({
         { id: 'inventory', label: 'Tất cả mặt hàng', icon: Package },
         { id: 'product_categories', label: 'Danh mục', icon: FolderTree },
         { id: 'product_options', label: getProductOptionsLabel(normInd, preset), icon: SlidersHorizontal },
-        ...(hasModule('variants_matrix')
+        ...(hasModule('variants_matrix') && !FNB_OPTION_INDUSTRIES.has(normInd)
           ? [{ id: 'variants_matrix', label: modLabel('variants_matrix'), icon: SlidersHorizontal }]
           : []),
         { id: 'product_combos', label: 'Combo', icon: Layers },
@@ -685,7 +679,7 @@ export default function SidebarNav({
         const hasActiveChild = grp.items.some((it) => it.id === activeRouteId);
 
         return (
-          <div key={grp.id} className="space-y-0.5">
+          <div key={grp.id}>
             <button
               type="button"
               title={compact ? grp.label : undefined}
@@ -702,11 +696,7 @@ export default function SidebarNav({
                   handleToggleGroup(grp.id);
                 }
               }}
-              className={`group h-9 rounded-lg flex items-center text-xs transition ${
-                compact
-                  ? 'w-10 mx-auto px-0 justify-center'
-                  : 'w-full px-2.5 justify-between gap-2'
-              } ${
+              className={`group w-full h-9 pl-[14px] pr-2.5 rounded-lg flex items-center justify-between gap-2 text-xs transition-colors ${
                 (isSingleItem || compact) && hasActiveChild
                   ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold'
                   : hasActiveChild
@@ -714,22 +704,20 @@ export default function SidebarNav({
                   : 'text-slate-800 font-semibold hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
-              <span
-                className={`flex items-center min-w-0 ${
-                  compact ? 'justify-center' : 'gap-2.5 flex-1'
-                }`}
-              >
+              <span className="flex items-center gap-2.5 min-w-0 flex-1">
                 <GroupIcon
                   strokeWidth={1.6}
                   className={`w-4 h-4 shrink-0 ${
                     hasActiveChild ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
                   }`}
                 />
-                {!compact && (
-                  <span className="text-left whitespace-nowrap overflow-hidden flex-1 truncate transition-opacity duration-200">
-                    {grp.label}
-                  </span>
-                )}
+                <span
+                  className={`text-left whitespace-nowrap overflow-hidden flex-1 truncate transition-opacity duration-200 ${
+                    compact ? 'opacity-0 w-0' : 'opacity-100'
+                  }`}
+                >
+                  {grp.label}
+                </span>
               </span>
               {!isSingleItem && !compact && (
                 <span className="flex items-center gap-1.5 shrink-0">
@@ -737,7 +725,7 @@ export default function SidebarNav({
                     <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                   )}
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-slate-500 transition-all duration-150 ${
+                    className={`w-3.5 h-3.5 text-slate-500 transition-[transform,opacity] duration-150 ${
                       isGroupOpen
                         ? 'rotate-180 opacity-0 group-hover:opacity-100 text-slate-700'
                         : 'opacity-0 group-hover:opacity-100'
@@ -751,7 +739,7 @@ export default function SidebarNav({
               <div
                 aria-hidden={!isGroupOpen}
                 className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                  isGroupOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 invisible'
+                  isGroupOpen ? 'mt-0.5 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 invisible'
                 }`}
               >
                 <div className="overflow-hidden">
@@ -838,16 +826,16 @@ export default function SidebarNav({
                   window.location.assign('/');
                 }
               }}
-              className={`h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center transition ${
-                compact ? 'w-10 mx-auto px-0 justify-center' : 'w-full px-2.5 gap-2.5'
-              }`}
+              className="lg:hidden w-full h-8 pl-[14px] pr-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-2.5 transition"
             >
               <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              {!compact && (
-                <span className="whitespace-nowrap overflow-hidden truncate">
-                  Về trang chủ
-                </span>
-              )}
+              <span
+                className={`whitespace-nowrap overflow-hidden truncate transition-opacity duration-200 ${
+                  compact ? 'opacity-0 w-0' : 'opacity-100'
+                }`}
+              >
+                Về trang chủ
+              </span>
             </button>
           )}
         </div>
@@ -857,7 +845,7 @@ export default function SidebarNav({
 
   return (
     <>
-      {/* Desktop Left Sidebar Accordion + Icon Rail with Hover Slide-Out */}
+      {/* Desktop & iPad Landscape Left Sidebar Accordion + Icon Rail with Hover Slide-Out */}
       <aside
         aria-label="Thanh điều hướng chính"
         className={`hidden lg:block relative shrink-0 h-full bg-white select-none transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
@@ -884,7 +872,7 @@ export default function SidebarNav({
         </div>
       </aside>
 
-      {/* Mobile Navigation Slide-Over Drawer (< lg) */}
+      {/* Mobile & iPad Portrait Navigation Slide-Over Drawer (< lg) */}
       {mobileOpen && (
         <div
           className="lg:hidden fixed inset-0 z-50 flex justify-start bg-slate-900/40 animate-fade-in"
@@ -896,14 +884,10 @@ export default function SidebarNav({
             className="w-72 max-w-[85vw] h-full bg-white border-r border-slate-200 flex flex-col justify-between overflow-hidden shadow-2xl"
           >
             <div className="h-12 px-4 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <img
-                  src={shopBrand?.logoUrl || '/assets/logo.jpg'}
-                  alt={displayShopName}
-                  className="w-7 h-7 rounded-md object-cover border border-slate-200 shrink-0"
-                />
-                <span className="font-semibold text-sm text-slate-900 truncate">
-                  {displayShopName}
+              <div className="flex items-center gap-2 min-w-0 text-slate-800">
+                <Menu className="w-4 h-4 text-slate-600 shrink-0" />
+                <span className="font-semibold text-xs uppercase tracking-wider truncate">
+                  Menu
                 </span>
               </div>
               <button

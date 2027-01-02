@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CORE_12_MODULES, INDUSTRY_CATEGORIES_L1, getL2IndustriesByL1 } from '../src/services/industryPresets.js';
+import {
+  CORE_12_MODULES,
+  INDUSTRY_CATEGORIES_L1,
+  getL2IndustriesByL1,
+  resolveIndustryPosFeatures,
+} from '../src/services/industryPresets.js';
 import { PLAN_PRICING, PLAN_LIMITS } from '../src/services/quota.js';
 import { SEEDED_INDUSTRY_KEYS } from '../src/services/demoData.js';
 import { VN_PROVINCES } from '../src/services/vnProvinces.js';
@@ -492,10 +497,9 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     ? 'v1.0.0'
     : (planTogglesCount === 0 ? 'v2.2.0' : (doneTogglesCount >= 2 ? 'v2.1.0' : 'v2.0.0'));
 
-  const requiredCaps = REQUIRED_ONBOARDING_CAPS[l1.id] || [];
-  const readyForOnboarding = Boolean(
-    hasDemoSeed && requiredCaps.every((cap) => Boolean(VERIFIED_CAPABILITY_BY_SLUG[cap]))
-  );
+  // VII.4: Default readyForOnboarding to false across all 29 L1 industries (explicitly opened via /admin matrix)
+  const readyForOnboarding = false;
+  const resolvedPosFeatures = resolveIndustryPosFeatures(l1, null);
 
   return {
     id: l1.id,
@@ -507,6 +511,8 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     unit: l1.unitDefault || 'Cái / Phần',
     hasDemoSeed,
     readyForOnboarding,
+    posFeatures: { ...resolvedPosFeatures.posFeatures },
+    tableModeLabel: resolvedPosFeatures.tableModeLabel || 'Theo bàn',
     plusPrice: PLAN_PRICING.plus,
     proPrice: PLAN_PRICING.pro,
     fullPrice: PLAN_PRICING.pro * 12,

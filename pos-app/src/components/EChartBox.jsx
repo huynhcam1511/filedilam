@@ -82,36 +82,13 @@ export default function EChartBox({ option, className = 'w-full h-56', style }) 
     });
     ro.observe(el);
 
-    let io = null;
-    if (typeof IntersectionObserver !== 'undefined') {
-      io = new IntersectionObserver(
-        (entries) => {
-          const entry = entries[0];
-          if (!entry) return;
-          isVisibleRef.current = entry.isIntersecting;
-          if (entry.isIntersecting) {
-            const firstEnter = !hasEnteredRef.current;
-            hasEnteredRef.current = true;
-            if ((firstEnter || needsReplayRef.current) && latestOptionRef.current) {
-              const shouldClear = needsReplayRef.current;
-              needsReplayRef.current = false;
-              applyChartOption(chart, latestOptionRef.current, shouldClear);
-            }
-            setInView(true);
-          }
-        },
-        { threshold: 0.15 }
-      );
-      io.observe(el);
-    } else {
-      hasEnteredRef.current = true;
-      isVisibleRef.current = true;
-      setInView(true);
-    }
+    applyChartOption(chart, latestOptionRef.current, false);
+    hasEnteredRef.current = true;
+    isVisibleRef.current = true;
+    setInView(true);
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
-      if (io) io.disconnect();
       ro.disconnect();
       chart.dispose();
       chartRef.current = null;
@@ -121,13 +98,12 @@ export default function EChartBox({ option, className = 'w-full h-56', style }) 
 
   useEffect(() => {
     if (!chartRef.current || !option) return;
-    if (hasEnteredRef.current && (isVisibleRef.current || inView)) {
-      if (lastAppliedOptRef.current === option) return;
-      applyChartOption(chartRef.current, option, false);
-    } else if (hasEnteredRef.current) {
-      needsReplayRef.current = true;
+    if (lastAppliedOptRef.current === option) return;
+    applyChartOption(chartRef.current, option, false);
+    if (!chartRef.current.isDisposed()) {
+      chartRef.current.resize();
     }
-  }, [option, inView]);
+  }, [option]);
 
   return <div ref={containerRef} className={className} style={style} />;
 }

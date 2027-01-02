@@ -426,7 +426,7 @@ export default function ProductionOrdersPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* 1-row Sticky Toolbar */}
-      <header className="sm:sticky sm:top-0 z-30 shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+      <header className="sm:sticky sm:top-0 z-30 shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-2 min-w-0">
           <Factory className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
           <span className="text-sm font-bold text-slate-900 truncate">
@@ -467,7 +467,7 @@ export default function ProductionOrdersPage({
       </header>
 
       {/* Flat Divider 4-KPI Strip */}
-      <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white">
+      <div className="shrink-0 grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white">
         <div className="px-4 py-2.5">
           <div className="text-[11px] font-light text-slate-600">Chờ sản xuất / Nháp</div>
           <div className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">{kpiStats.queued} lệnh</div>

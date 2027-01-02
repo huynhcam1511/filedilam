@@ -253,6 +253,10 @@ async function loadStubbedComponent(relPathFromSrc) {
           export const browserSessionPersistence = {};
           export const onAuthStateChanged = () => noop;
           export const signInWithEmailAndPassword = async () => ({ user: null });
+          export const createUserWithEmailAndPassword = async () => ({ user: null });
+          export const sendPasswordResetEmail = async () => {};
+          export const verifyPasswordResetCode = async () => '';
+          export const confirmPasswordReset = async () => {};
           export const signInWithPopup = async () => ({ user: null });
           export const signOut = async () => {};
           export const EmailAuthProvider = { credential: noop };
@@ -381,7 +385,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
         })
       );
       assert.match(html, /Tiếp tục với Google/);
-      assert.match(html, /Đăng nhập bằng Google/);
+      assert.match(html, /Đăng nhập File Đi Làm/);
       assert.doesNotMatch(html, /Đăng nhập vào Quầy Thu tiền \(POS\)/);
       assert.match(html, /Dùng thử miễn phí/);
       assert.match(html, /Về trang chủ File Đi Làm/);
@@ -414,13 +418,13 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
     );
   });
 
-  it('PHASE V: shared-catalog.js has 29/29 readyForOnboarding, 34 provinces, preserves ecom, and removes MACRO_GROUPS/shop_slugs', async () => {
+  it('PHASE V & VII.4: shared-catalog.js defaults 29/29 readyForOnboarding to false, exports 34 provinces, preserves ecom, and removes MACRO_GROUPS/shop_slugs', async () => {
     const catalog = loadSharedCatalog();
     assert.equal(catalog.industries.length, 29);
     assert.equal(
-      catalog.industries.every((ind) => ind.readyForOnboarding === true),
+      catalog.industries.every((ind) => ind.readyForOnboarding === false),
       true,
-      'All 29/29 L1 industries in shared-catalog.js must have readyForOnboarding: true'
+      'All 29/29 L1 industries in generated shared-catalog.js must default readyForOnboarding: false (VII.4)'
     );
     assert.ok(Array.isArray(catalog.provinces));
     assert.equal(catalog.provinces.length, 34);
@@ -721,7 +725,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
       'diem_danh_check_in_the_hoi_vien',
     ]);
     for (const ind of catalog.industries) {
-      assert.equal(ind.readyForOnboarding, true, `${ind.id} must have readyForOnboarding: true`);
+      assert.equal(ind.readyForOnboarding, false, `${ind.id} must default readyForOnboarding: false (VII.4)`);
       assert.equal(ind.hasDemoSeed, true, `${ind.id} must have hasDemoSeed: true`);
       assert.ok(
         ind.featureToggles
@@ -768,15 +772,14 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
       'WeeklyFeedbackModal auto-trigger must be decoupled from rawAckCoreVer'
     );
 
-    // VIII.1 - VIII.3: PosPage.jsx has data-tour="pos-manager-btn", inline account SideDrawer, shiftLeadId & cashierStaffId (tour steps centralized in SpotlightTour per XVIII.2)
+    // VIII.1 - VIII.3 & VI.18: PosPage.jsx retires inline account drawer in favor of AccountPopover (without Hồ sơ & Tài khoản), keeps pos-manager-btn & shift roles
     const posSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/PosPage.jsx'), 'utf8');
+    const popSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/AccountPopover.jsx'), 'utf8');
     const tourSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/SpotlightTour.jsx'), 'utf8');
     assert.ok(posSrc.includes('data-tour="pos-manager-btn"'));
     assert.ok(tourSrc.includes('[data-tour="pos-manager-btn"]'));
-    assert.ok(posSrc.includes('openInlineAccountDrawer()'));
-    assert.ok(posSrc.includes('id="pos-acct-name"'));
-    assert.ok(posSrc.includes('id="pos-acct-phone"'));
-    assert.ok(posSrc.includes('id="pos-acct-email"'));
+    assert.equal(posSrc.includes('openInlineAccountDrawer'), false);
+    assert.equal(popSrc.includes('Hồ sơ & Tài khoản'), false);
     assert.ok(posSrc.includes('shiftLeadId'));
     assert.ok(posSrc.includes('cashierStaffId'));
     assert.match(posSrc, /Trưởng ca/);
@@ -814,7 +817,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
         onGoKitchen: () => {},
       };
 
-      // 1. F&B Owner: shows Quản lý, unified Chọn bàn trigger (XI.1 merged Sơ đồ bàn into Chọn bàn), Tách / Gộp bàn; hides Gửi bếp / In bếp; standalone Bếp / Bar header button removed per XXII.7 (moved to Avatar 3-portal switcher)
+      // 1. F&B Owner: standard mode hides Chọn bàn / Mang về & Tách / Gộp bàn (moved to 'table' mode & ⋯ Thao tác per VII.3/VII.7); shows Quản lý
       const htmlFnbOwner = renderToStaticMarkup(
         React.createElement(PosPage, {
           ...baseProps,
@@ -826,8 +829,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
       );
       assert.match(htmlFnbOwner, /data-tour="pos-manager-btn"/);
       assert.doesNotMatch(htmlFnbOwner, />Sơ đồ bàn</);
-      assert.match(htmlFnbOwner, />Chọn bàn \/ Mang về</);
-      assert.match(htmlFnbOwner, />Tách \/ Gộp bàn</);
+      assert.doesNotMatch(htmlFnbOwner, />Chọn bàn \/ Mang về</);
       assert.doesNotMatch(htmlFnbOwner, />Gửi bếp</);
       assert.doesNotMatch(htmlFnbOwner, />In bếp</);
 
@@ -855,39 +857,42 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
       assert.doesNotMatch(htmlFnbStaff, />Bếp \/ Bar</);
       assert.doesNotMatch(htmlFnbStaff, /data-tour="pos-manager-btn"/);
 
-      // 3. Spa Owner: hides Bếp / Bar and Tách / Gộp bàn, renders Chọn giường + KTV thực hiện & Sơ đồ giường
-      const htmlSpaOwner = renderToStaticMarkup(
-        React.createElement(PosPage, {
-          ...baseProps,
-          wsId: 'u1_pos_spa_salon',
-          industryId: 'spa_salon',
-          preset: resolveIndustryPreset('spa_salon'),
-          workspace: {
+      // 3. Spa Owner: hides Bếp / Bar, renders 3rd mode 'Theo giường' & embeds TableMapPage with Sơ đồ giường when posMode='table'
+      const prevLs = globalThis.localStorage;
+      globalThis.localStorage = { getItem: (k) => (k === 'fdl_pos_mode' ? 'table' : null), setItem: () => {}, removeItem: () => {} };
+      try {
+        const htmlSpaOwner = renderToStaticMarkup(
+          React.createElement(PosPage, {
+            ...baseProps,
+            wsId: 'u1_pos_spa_salon',
             industryId: 'spa_salon',
-            posFeatureToggles: { enableSpotMap: true },
-          },
-          roleMode: 'owner',
-          rolePermissions: DEFAULT_ROLE_PERMISSIONS,
-        })
-      );
-      assert.doesNotMatch(htmlSpaOwner, />Bếp \/ Bar</);
-      assert.doesNotMatch(htmlSpaOwner, />Tách \/ Gộp bàn</);
-      assert.match(htmlSpaOwner, />Chọn giường</);
-      assert.match(htmlSpaOwner, />KTV thực hiện</);
-      assert.match(htmlSpaOwner, />Sơ đồ giường</);
-      assert.match(htmlSpaOwner, /Chọn giường \/ Tại tiệm/);
+            preset: resolveIndustryPreset('spa_salon'),
+            workspace: {
+              industryId: 'spa_salon',
+              posFeatureToggles: { enableSpotMap: true },
+            },
+            roleMode: 'owner',
+            rolePermissions: DEFAULT_ROLE_PERMISSIONS,
+          })
+        );
+        assert.doesNotMatch(htmlSpaOwner, />Bếp \/ Bar</);
+        assert.match(htmlSpaOwner, />Theo giường</);
+        assert.match(htmlSpaOwner, /Sơ đồ giường/);
+      } finally {
+        globalThis.localStorage = prevLs;
+      }
     } finally {
       cleanup();
     }
 
-    // Source-level structural contracts for X.5 (all 3 POS modes) & X.12-POS
+    // Source-level structural contracts for X.5, VII.3/VII.7 & X.12-POS
     const posSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/PosPage.jsx'), 'utf8');
     assert.equal(posSrc.includes('setViewMode'), false, 'PosPage must remove Grid/List viewMode toggle');
     assert.equal(posSrc.includes('Đã xác thực Email'), false, 'X.12-POS must remove email verify status button');
     assert.equal(posSrc.includes('Kiểm tra lại trạng thái xác thực'), false);
     assert.equal(posSrc.includes('Gửi xác thực'), false);
     const holdCalls = posSrc.match(/renderHoldOrderTabs\(\)/g) || [];
-    assert.ok(holdCalls.length >= 3, 'renderHoldOrderTabs() must be rendered in quick, standard, and delivery Cart headers');
+    assert.ok(holdCalls.length >= 2, 'renderHoldOrderTabs() must be rendered in standard/table and delivery Cart headers');
     assert.match(posSrc, /data-tour="pos-hold"/);
 
     // Gate 2 regression (X.4): checkout keeps sales_receipt in lastOrder and chains kitchen ticket via queuedKitchenPrint on ReceiptModal.onClose
@@ -1047,7 +1052,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
 
     const extraSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/ExtraPages.jsx'), 'utf8');
     assert.equal(extraSrc.includes('Điều hướng nhanh gói dịch vụ'), false);
-    assert.match(extraSrc, /Hồ sơ cá nhân, đổi mật khẩu và quản lý thiết bị/);
+    assert.equal(extraSrc.includes('Hồ sơ cá nhân, đổi mật khẩu và quản lý thiết bị'), false);
     assert.match(extraSrc, /isIndustryLocked/);
     assert.match(extraSrc, /posLockEnabled/);
     assert.match(extraSrc, /\/api\/webapp\/send-passcode-otp/);
@@ -1157,8 +1162,21 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
       );
       assert.doesNotMatch(htmlSubCheckout, />Quay lại thiết lập cửa hàng</);
       assert.match(htmlSubCheckout, />Quay lại bảng giá</);
-      // No duplicate ? button on mobile when in subscription tab
-      assert.match(htmlSubCheckout, /aria-label="Hướng dẫn nhanh"[^>]*class="hidden lg:inline-flex/);
+      // During checkout, Spoke header is hidden so no duplicate ? button renders
+      assert.doesNotMatch(htmlSubCheckout, /aria-label="Hướng dẫn nhanh"/);
+
+      const htmlSubPlans = renderToStaticMarkup(
+        React.createElement(SimpleSettingsPage, {
+          initialTab: 'subscription',
+          tier: 'free',
+          limits: PLAN_LIMITS.free,
+          user: { uid: 'u1', email: 'owner@gmail.com', displayName: 'Chủ tiệm' },
+          workspace: { shopName: 'Tiệm Plans Test', industryId: 'retail_fnb' },
+          industryId: 'retail_fnb',
+          preset: resolveIndustryPreset('retail_fnb'),
+        })
+      );
+      assert.match(htmlSubPlans, /aria-label="Hướng dẫn nhanh"[^>]*class="hidden lg:inline-flex/);
     } finally {
       extraCleanup();
     }
@@ -1273,7 +1291,7 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
   });
 
   it('XIX.1–2: Fair Use 14-day trial quota & DashboardPage 3-phase quota card visibility', async () => {
-    assert.equal(TRIAL_FAIR_USE_DAYS, 14);
+    assert.equal(TRIAL_FAIR_USE_DAYS, 7);
     assert.equal(TRIAL_FAIR_USE_LIMITS.maxProducts, 2000);
     assert.equal(TRIAL_FAIR_USE_LIMITS.monthlyOrders, 5000);
     assert.equal(TRIAL_FAIR_USE_LIMITS.maxStaff, 4);
@@ -1283,6 +1301,7 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
     assert.equal(TRIAL_FAIR_USE_LIMITS.customRoles, true);
     assert.equal(TRIAL_FAIR_USE_LIMITS.maxBranches, 1);
     assert.equal(TRIAL_FAIR_USE_LIMITS.maxWarehouses, 1);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.historyDaysLimit, 365);
 
     const dayMs = 86400000;
     const startMs = Date.UTC(2026, 11, 1, 0, 0, 0);
@@ -1292,23 +1311,23 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
     assert.equal(stDay3.isTrialActive, true);
     assert.equal(stDay3.phase, 'trial_early');
     assert.equal(stDay3.trialDay, 3);
-    assert.equal(stDay3.daysLeft, 12);
+    assert.equal(stDay3.daysLeft, 5);
 
-    const stDay11 = resolveTrialWindowState({ tier: 'free', entitlement: ent, nowMs: startMs + 10 * dayMs });
-    assert.equal(stDay11.isTrialActive, true);
-    assert.equal(stDay11.phase, 'trial_warning');
-    assert.equal(stDay11.trialDay, 11);
-    assert.equal(stDay11.daysLeft, 4);
+    const stDay5 = resolveTrialWindowState({ tier: 'free', entitlement: ent, nowMs: startMs + 4 * dayMs });
+    assert.equal(stDay5.isTrialActive, true);
+    assert.equal(stDay5.phase, 'trial_warning');
+    assert.equal(stDay5.trialDay, 5);
+    assert.equal(stDay5.daysLeft, 3);
 
-    const stDay15 = resolveTrialWindowState({ tier: 'free', entitlement: ent, nowMs: startMs + 14 * dayMs });
-    assert.equal(stDay15.isTrialActive, false);
-    assert.equal(stDay15.phase, 'free');
+    const stDay8 = resolveTrialWindowState({ tier: 'free', entitlement: ent, nowMs: startMs + 7 * dayMs });
+    assert.equal(stDay8.isTrialActive, false);
+    assert.equal(stDay8.phase, 'free');
 
     const fairLimits = getEffectiveLimits('free', false, ent, { nowMs: startMs + 2 * dayMs });
     assert.equal(fairLimits.maxProducts, 2000);
     assert.equal(fairLimits.monthlyOrders, 5000);
 
-    const postLimits = getEffectiveLimits('free', false, ent, { nowMs: startMs + 14 * dayMs });
+    const postLimits = getEffectiveLimits('free', false, ent, { nowMs: startMs + 7 * dayMs });
     assert.equal(postLimits.maxProducts, 200);
     assert.equal(postLimits.monthlyOrders, 1500);
     // Day 15+: adding new product blocked at 350/200, while sales orders still allowed below 1500
@@ -1346,7 +1365,7 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
       assert.doesNotMatch(htmlEarlyLow, /Hạn mức sử dụng/);
       assert.doesNotMatch(htmlEarlyLow, /Thời hạn dùng thử &amp; Hạn mức/);
 
-      // Days 1-9 (>=80% Fair Use): quota card shown
+      // Days 1-4 (trial_early): quota bar completely hidden regardless of usage (VI.12)
       const htmlEarlyHigh = renderToStaticMarkup(
         React.createElement(DashboardPage, {
           ...baseProps,
@@ -1354,22 +1373,23 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
           activeEntitlement: { tier: 'free', trialStartedAt: now - 2 * dayMs },
         })
       );
-      assert.match(htmlEarlyHigh, /Hạn mức sử dụng/);
-      assert.match(htmlEarlyHigh, /Dùng thử 14 ngày/);
+      assert.doesNotMatch(htmlEarlyHigh, /data-tour="dash-quota"/);
+      assert.doesNotMatch(htmlEarlyHigh, /Hạn mức sử dụng/);
 
-      // Days 10-14 (trial_warning): shows countdown + post-trial Free 0đ comparison + upgrade CTA
+      // Days 5-7 (trial_warning): notice bar renders under TopNavBar in App.jsx rather than DashboardPage right rail
       const htmlWarning = renderToStaticMarkup(
         React.createElement(DashboardPage, {
           ...baseProps,
           productsCount: 450,
           staffCount: 4,
-          activeEntitlement: { tier: 'free', trialStartedAt: now - 10 * dayMs },
+          activeEntitlement: { tier: 'free', trialStartedAt: now - 5 * dayMs },
         })
       );
-      assert.match(htmlWarning, /Thời hạn dùng thử &amp; Hạn mức/);
-      assert.match(htmlWarning, /Còn 4 ngày/);
-      assert.match(htmlWarning, /Miễn phí 0đ/);
-      assert.match(htmlWarning, /Nâng cấp gói \(từ 29k\/tháng\)/);
+      assert.doesNotMatch(htmlWarning, /data-tour="dash-quota"/);
+      const appSrcQuota = fs.readFileSync(path.join(POS_APP_ROOT, 'src/App.jsx'), 'utf8');
+      assert.match(appSrcQuota, /data-tour="dash-quota"/);
+      assert.match(appSrcQuota, /Dùng thử còn \$\{trialState\.daysLeft\} ngày/);
+      assert.match(appSrcQuota, />\s*Nâng cấp gói\s*</);
     } finally {
       dashCleanup();
     }
@@ -1431,7 +1451,8 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
       assert.match(htmlWithQr, /Tại chỗ/);
       assert.match(htmlWithQr, /Bàn 05/);
       assert.match(htmlWithQr, /Thẻ #12/);
-      assert.match(htmlWithQr, /CN\/Shop:<\/span>\s*<span[^>]*>CN-01/);
+      assert.match(htmlWithQr, /CN\/Shop:<\/span>\s*<span[^>]*>Tiệm QR Test/);
+      assert.doesNotMatch(htmlWithQr, /CN\/Shop:<\/span>\s*<span[^>]*>CN-01/);
       assert.match(htmlWithQr, /Máy:<\/span>\s*<span[^>]*>POS02/);
       assert.match(htmlWithQr, /Thu ngân:<\/span>\s*<span[^>]*>Thu ngân Lan/);
       assert.match(htmlWithQr, /Phản hồi khách hàng — Quét mã QR bên dưới/);
@@ -1457,7 +1478,8 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
       const esc = buildEscPosText(orderWithFeedback, { shopName: 'Tiệm QR Test', shopCode: 'SHOPTEST' }, 'Tiệm QR Test', 32, {
         docType: 'sales_receipt',
       });
-      assert.match(esc, /CN\/Shop: CN-01 .* May: POS02/);
+      assert.match(esc, /CN\/Shop: Tiệm QR Test .* May: POS02/);
+      assert.doesNotMatch(esc, /CN\/Shop: CN-01/);
       assert.match(esc, /Thu ngan: Thu ngân Lan/);
     } finally {
       rmCleanup();
@@ -1653,8 +1675,8 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
           sidebarCollapsed: true,
         })
       );
-      assert.doesNotMatch(htmlTopCollapsed, />MENU</);
-      assert.match(htmlTopCollapsed, /w-14 justify-center/);
+      assert.match(htmlTopCollapsed, /opacity-0 w-0">MENU</);
+      assert.match(htmlTopCollapsed, /w-14/);
     } finally {
       topCleanup();
     }

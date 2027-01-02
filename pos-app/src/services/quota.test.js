@@ -57,6 +57,8 @@ import {
   buildUsageMeters,
   getPlanExpiryMeta,
   calculateSubscriptionMonths,
+  computeHistoryCutoffMs,
+  isWithinHistoryWindow,
 } from './quota.js';
 import { VN_PROVINCES } from './vnProvinces.js';
 import {
@@ -71,6 +73,7 @@ import {
   getCodStatusInfo,
   getChannelDefaults,
   INDUSTRY_PRESETS,
+  isMedicalPharmacyIndustry,
 } from './industryPresets.js';
 import { getDefaultCatalogs, DEFAULT_SHIFT_CHECKLISTS, DEFAULT_CASHBOOK_CATEGORIES } from './masterCatalogs.js';
 import { getDemoDataset, getExtraDemoCollections, SEEDED_INDUSTRY_KEYS } from './demoData.js';
@@ -133,6 +136,7 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(free.maxOwnerDevices, 3);
     assert.equal(free.maxStaffDevices, 1);
     assert.equal(free.maxDevices, 4);
+    assert.equal(free.historyDaysLimit, 30);
     assert.equal(free.monthlyProActions, 30);
     assert.equal(free.shiftsPayroll, true);
     assert.equal(free.autoBomDeduct, true);
@@ -160,7 +164,7 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(go.maxManagers, 0);
     assert.equal(go.maxOwnerDevices, 4);
     assert.equal(go.maxStaffDevices, 1);
-    assert.equal(go.maxDevices, 7);
+    assert.equal(go.maxDevices, 8);
     assert.equal(go.maxBranches, 1);
     assert.equal(go.maxWarehouses, 1);
     assert.equal(canUseProAction(79, go), true);
@@ -178,7 +182,7 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(plus.maxWarehouses, 2);
     assert.equal(plus.maxOwnerDevices, 4);
     assert.equal(plus.maxStaffDevices, 1);
-    assert.equal(plus.maxDevices, 14);
+    assert.equal(plus.maxDevices, 18);
     assert.equal(plus.codReconcile, true);
     assert.equal(plus.customRoles, true);
     assert.equal(canUseProAction(199, plus), true);
@@ -192,7 +196,7 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(lifePlus.maxWarehouses, 2);
     assert.equal(lifePlus.maxStaff, 14);
     assert.equal(lifePlus.maxManagers, 4);
-    assert.equal(lifePlus.maxDevices, 14);
+    assert.equal(lifePlus.maxDevices, 18);
 
     const lifetime = getEffectiveLimits('lifetime_pro', false);
     assert.equal(canCreateProduct(4999, lifetime), true);
@@ -685,6 +689,28 @@ describe('setupProgress & blank workspace helpers', () => {
       orders: [{ id: 'POS-450003', total: 35000 }],
     });
     assert.equal(full.completed, 5);
+
+    // VI.16: Keeping default shop name with phone or address completes store_info,
+    // while province or trialSetup alone does NOT.
+    const withPhoneOnly = evaluateStoreSetup({
+      workspace: { shopName: 'Cửa hàng của tôi', phone: '0938134576' },
+    });
+    assert.equal(withPhoneOnly.steps[0].done, true);
+
+    const withAddressOnly = evaluateStoreSetup({
+      workspace: { shopName: 'Tiệm Cà Phê & Bánh Mì' },
+      shopBrand: { name: 'Cửa hàng của tôi', address: '123 Lê Lợi' },
+    });
+    assert.equal(withAddressOnly.steps[0].done, true);
+
+    const withProvinceAndTrialSetupOnly = evaluateStoreSetup({
+      workspace: {
+        shopName: 'Cửa hàng của tôi',
+        province: 'TP. Hồ Chí Minh',
+        trialSetup: { completed: true },
+      },
+    });
+    assert.equal(withProvinceAndTrialSetupOnly.steps[0].done, false);
   });
 
   it('evaluates 4-step HR Setup accurately across demo and real records', () => {
@@ -1023,7 +1049,7 @@ describe('Vietnamese tier display names, grandfathering & add-on quotas', () => 
     assert.equal(limits.maxStaff, 14);
     assert.equal(limits.maxManagers, 4);
     assert.equal(limits.maxBranches, 2);
-    assert.equal(limits.maxDevices, 14);
+    assert.equal(limits.maxDevices, 18);
     assert.equal(limits.monthlyProActions, 250);
 
     // Pro grandfathered subscriber with stale finite limits upgrades to -1 unlimited & 38 staff
@@ -1592,7 +1618,7 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
     assert.equal(gfPlus.maxStaff, 14);
     assert.equal(gfPlus.maxManagers, 4);
     assert.equal(gfPlus.monthlyOrders, 8000);
-    assert.equal(gfPlus.maxDevices, 14);
+    assert.equal(gfPlus.maxDevices, 18);
 
     const gfPlusUnlimOrders = getEffectiveLimits('plus', false, {
       tier: 'plus',
@@ -2008,6 +2034,8 @@ describe('Phase IV M2: shopCode, CORE_VERSION v2.1.0 & pickNewerSemver', async (
       return await fn(tx);
     }
     export function serverTimestamp() { return { __serverTimestamp: true }; }
+    export const Timestamp = { fromMillis(ms) { return { __tsMs: ms, toMillis: () => ms }; } };
+    export function orderBy(field, dir) { return { __orderBy: [field, dir] }; }
     export function writeBatch() { return { set() {}, delete() {}, async commit() {} }; }
   `;
 
@@ -3008,8 +3036,8 @@ describe('Phase XVII & XVIII M1 helpers (legacy address parser, loadPromotions f
   });
 });
 
-describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/catalog resolution', () => {
-  it('generates 150–200 demo records across 8 Cores for all 29 L1 groups with valid isDemoRecordId prefixes', () => {
+describe('Phase XVI.3, XXVII & VII.1: 29 L1 6-month demo datasets, demo ID matching & preset/catalog resolution', () => {
+  it('generates 6-month demo records across 8 Cores for all 29 L1 groups with valid isDemoRecordId prefixes', () => {
     assert.equal(INDUSTRY_CATEGORIES_L1.length, 29);
 
     for (const l1 of INDUSTRY_CATEGORIES_L1) {
@@ -3018,12 +3046,12 @@ describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/ca
 
       const coreCollections = [
         ['products', 'product', ds.products, 15],
-        ['orders', 'order', ds.orders, 40],
-        ['cashbook', 'cashbook', ds.cashbook, 20],
+        ['orders', 'order', ds.orders, 150],
+        ['cashbook', 'cashbook', ds.cashbook, 35],
         ['partners', 'partner', extra.partners, 15],
-        ['stockIns', 'stockIn', ds.stockIns, 6],
+        ['stockIns', 'stockIn', ds.stockIns, 12],
         ['staff', 'staff', ds.staff, 3],
-        ['shifts', 'shift', ds.shifts, 6],
+        ['shifts', 'shift', ds.shifts, 18],
         ['attendance', 'attendance', ds.attendance, 6],
         ['bookings', 'booking', extra.bookings, 3],
         ['combos', 'combo', extra.combos, 3],
@@ -3045,8 +3073,8 @@ describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/ca
       }
 
       assert.ok(
-        totalCoreRecords >= 150 && totalCoreRecords <= 200,
-        `${l1.id} 8-Core demo record count expected 150..200, got ${totalCoreRecords}`
+        totalCoreRecords >= 250 && totalCoreRecords <= 330,
+        `${l1.id} 8-Core 6-month demo record count expected 250..330, got ${totalCoreRecords}`
       );
     }
 
@@ -3056,9 +3084,9 @@ describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/ca
       assert.ok(ds.products.length >= 25 && ds.products.length <= 40, `${priorityId} products 25..40`);
       assert.ok(ds.products.some((p) => Boolean(p.isMaterial) || String(p.id).startsWith('MAT-')), `${priorityId} has MAT- materials`);
       assert.ok(ds.products.some((p) => Boolean(p.isSemiFinished) && Array.isArray(p.recipe) && p.recipe.length > 0), `${priorityId} has SEM- BOM`);
-      assert.ok(ds.orders.length >= 40 && ds.orders.length <= 60, `${priorityId} orders 40..60`);
+      assert.equal(ds.orders.length, 150, `${priorityId} 6-month orders === 150`);
       assert.ok(ds.orders.some((o) => Number(o.platformFee || 0) > 0), `${priorityId} has platformFee > 0 order`);
-      assert.ok(ds.cashbook.length >= 20 && ds.cashbook.length <= 30, `${priorityId} cashbook 20..30`);
+      assert.equal(ds.cashbook.length, 35, `${priorityId} 6-month cashbook === 35`);
       const outCategories = ds.cashbook.filter((c) => c.type === 'out').map((c) => String(c.category || '').toLowerCase());
       assert.ok(outCategories.some((c) => c.includes('nhập hàng')), `${priorityId} has Nhập hàng expense`);
       assert.ok(outCategories.some((c) => c.includes('lương') || c.includes('nhân viên')), `${priorityId} has Lương expense`);
@@ -3070,9 +3098,10 @@ describe('Phase XVI.3 & XXVII: 29 L1 demo datasets, demo ID matching & preset/ca
       assert.ok(outCategories.some((c) => !c.includes('nhập hàng') && !c.includes('lương') && !c.includes('nhân viên') && !c.includes('mặt bằng') && !c.includes('thuê') && !c.includes('phí sàn') && !c.includes('chiết khấu kênh')), `${priorityId} has Khác expense`);
       assert.ok(extra.partners.length >= 15 && extra.partners.length <= 25, `${priorityId} partners 15..25`);
       assert.ok(extra.partners.some((p) => String(p.id).startsWith('SUP-910')), `${priorityId} has SUP-910xxx supplier`);
-      assert.ok(ds.stockIns.length >= 6 && ds.stockIns.length <= 10, `${priorityId} stockIns 6..10`);
+      assert.equal(ds.stockIns.length, 12, `${priorityId} 6-month stockIns === 12`);
+      assert.equal(ds.shifts.length, 18, `${priorityId} 6-month shifts === 18`);
       const hrCount = ds.staff.length + ds.shifts.length + ds.attendance.length;
-      assert.ok(hrCount >= 10 && hrCount <= 16, `${priorityId} HR+shifts 10..16, got ${hrCount}`);
+      assert.ok(hrCount >= 24 && hrCount <= 32, `${priorityId} 6-month HR+shifts 24..32, got ${hrCount}`);
       assert.ok(ds.shifts.some((s) => s.status === 'open'), `${priorityId} has an open shift`);
       const marketingCount = extra.bookings.length + extra.combos.length + extra.promotions.length;
       assert.ok(marketingCount >= 6 && marketingCount <= 12, `${priorityId} bookings+combos+promotions 6..12, got ${marketingCount}`);
@@ -3168,12 +3197,27 @@ describe('PHASE XXI: 7 Usage Meters, 80% Warning Threshold, Expiry Meta & 2-Tier
     assert.equal(meters[1].isExhausted, true);
 
     assert.equal(meters[2].extraNote, '+1 đã mua thêm');
-    assert.equal(meters[3].extraNote, 'Chủ tối đa 3 • NV 1/tài khoản');
+    assert.equal(meters[3].extraNote, 'Chủ tối đa 3 máy • Nhân viên 1 máy/tài khoản');
     assert.equal(meters[4].extraNote, '+2 đã mua thêm');
     assert.equal(meters[5].extraNote, '+1 đã mua thêm');
 
     assert.equal(meters[6].pct, 80);
     assert.equal(meters[6].isWarning, true);
+
+    // Exact 80% boundary check: 159/200 (79.5%) must NOT warn, 160/200 (80.0%) MUST warn
+    const boundaryBelow = buildUsageMeters({
+      limits: PLAN_LIMITS.free,
+      productsCount: 159,
+    });
+    assert.equal(boundaryBelow[0].isWarning, false);
+    assert.equal(boundaryBelow[0].isExhausted, false);
+
+    const boundaryAt = buildUsageMeters({
+      limits: PLAN_LIMITS.free,
+      productsCount: 160,
+    });
+    assert.equal(boundaryAt[0].isWarning, true);
+    assert.equal(boundaryAt[0].isExhausted, false);
 
     const proMeters = buildUsageMeters({
       limits: PLAN_LIMITS.pro,
@@ -3197,6 +3241,8 @@ describe('PHASE XXI: 7 Usage Meters, 80% Warning Threshold, Expiry Meta & 2-Tier
 
     assert.equal(getPlanExpiryMeta('lifetime_pro', {}, nowMs).kind, 'lifetime');
     assert.equal(getPlanExpiryMeta('free', {}, nowMs).kind, 'unlimited');
+    assert.equal(getPlanExpiryMeta('free', {}, nowMs).label, 'Đang sử dụng');
+    assert.notEqual(getPlanExpiryMeta('free', {}, nowMs).label, 'Không giới hạn ngày');
     assert.equal(getPlanExpiryMeta('free', {}, nowMs).isExpiringSoon, false);
 
     const okMeta = getPlanExpiryMeta('go', { expiresAt: '2027-01-20T00:00:00Z' }, nowMs);
@@ -3527,11 +3573,16 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
             export const deleteDoc = async () => {};
             export const increment = (n) => ({ __inc: n });
             export const limit = (n) => ({ __limit: n });
-            export const onSnapshot = () => () => {};
-            export const query = (x) => x;
+            export const onSnapshot = (q, onData) => {
+              if (h.onSnapshot) h.onSnapshot(q, onData);
+              return () => {};
+            };
+            export const query = (col, ...constraints) => ({ col, constraints });
             export const runTransaction = async () => {};
             export const serverTimestamp = () => ({ __ts: true });
-            export const where = () => ({});
+            export const Timestamp = { fromMillis: (ms) => ({ __tsMs: ms, toMillis: () => ms }) };
+            export const orderBy = (field, dir) => ({ __orderBy: [field, dir] });
+            export const where = (f, op, v) => ({ __where: [f, op, v] });
             export const writeBatch = () => ({ set: () => {}, delete: () => {}, commit: async () => {} });
           `,
           loader: 'js',
@@ -3661,6 +3712,19 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
         () => mod.syncFoodAppOrders(user, 'ws_owner_1', { provider: 'grabfood' }),
         /Chưa cấu hình API đối tác GrabFood/
       );
+
+      // VI.20: subscribeWorkspaceSubcollection applies where('createdAt', '>=', Timestamp.fromMillis(sinceMs)) + orderBy + limit(500)
+      const capturedQueries = [];
+      globalThis.__fdlPosStoreTestHooks.onSnapshot = (q) => capturedQueries.push(q);
+      mod.subscribeWorkspaceSubcollection('ws_hist_1', 'orders', () => {}, () => {});
+      mod.subscribeWorkspaceSubcollection('ws_hist_1', 'orders', () => {}, () => {}, { sinceMs: 1700000000000 });
+      assert.equal(capturedQueries.length, 2);
+      assert.deepEqual(capturedQueries[0].constraints, [{ __limit: 500 }]);
+      assert.deepEqual(capturedQueries[1].constraints, [
+        { __where: ['createdAt', '>=', { __tsMs: 1700000000000, toMillis: capturedQueries[1].constraints[0].__where[2].toMillis }] },
+        { __orderBy: ['createdAt', 'desc'] },
+        { __limit: 500 },
+      ]);
     } finally {
       delete globalThis.__fdlPosStoreTestHooks;
       globalThis.fetch = origFetch;
@@ -3715,14 +3779,15 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
     assert.equal(await verifyManagerPasscode('007007', 'ws_lock_1', ''), false);
   });
 
-  it('XIX.2: enforces 14-day Fair Use trial limits, phases (1-9, 10-14, 15+), and Day 15+ product-vs-order rules', () => {
-    assert.equal(TRIAL_FAIR_USE_DAYS, 14);
+  it('XIX.2 & VI.12/VI.20: enforces 7-day Fair Use trial (1-4, 5-7, 8+), historyDaysLimit windows & isMedicalPharmacyIndustry', () => {
+    assert.equal(TRIAL_FAIR_USE_DAYS, 7);
     assert.equal(TRIAL_FAIR_USE_LIMITS.maxProducts, 2000);
     assert.equal(TRIAL_FAIR_USE_LIMITS.monthlyOrders, 5000);
     assert.equal(TRIAL_FAIR_USE_LIMITS.weeklyOrders, -1);
     assert.equal(TRIAL_FAIR_USE_LIMITS.maxStaff, 4);
     assert.equal(TRIAL_FAIR_USE_LIMITS.maxManagers, 1);
     assert.equal(TRIAL_FAIR_USE_LIMITS.monthlyProActions, 200);
+    assert.equal(TRIAL_FAIR_USE_LIMITS.historyDaysLimit, 365);
     assert.equal(TRIAL_FAIR_USE_LIMITS.codReconcile, true);
     assert.equal(TRIAL_FAIR_USE_LIMITS.customRoles, true);
     // Anti-abuse locks remain unchanged
@@ -3733,11 +3798,21 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
     assert.equal(TRIAL_FAIR_USE_LIMITS.gpsLock, false);
     assert.equal(TRIAL_FAIR_USE_LIMITS.auditLog, false);
 
+    // historyDaysLimit across all tiers
+    assert.equal(PLAN_LIMITS.free.historyDaysLimit, 30);
+    assert.equal(PLAN_LIMITS.go.historyDaysLimit, 90);
+    assert.equal(PLAN_LIMITS.plus.historyDaysLimit, 365);
+    assert.equal(PLAN_LIMITS.starter.historyDaysLimit, 365);
+    assert.equal(PLAN_LIMITS.lifetime_plus.historyDaysLimit, 365);
+    assert.equal(PLAN_LIMITS.pro.historyDaysLimit, -1);
+    assert.equal(PLAN_LIMITS.lifetime.historyDaysLimit, -1);
+    assert.equal(PLAN_LIMITS.lifetime_pro.historyDaysLimit, -1);
+
     const day1Start = new Date('2026-12-01T00:00:00Z').getTime();
     const day3Now = day1Start + 2 * 86400000 + 3600000;
-    const day10Now = day1Start + 9 * 86400000;
-    const day14Now = day1Start + 13 * 86400000;
-    const day15Now = day1Start + 14 * 86400000;
+    const day5Now = day1Start + 4 * 86400000;
+    const day7Now = day1Start + 6 * 86400000;
+    const day8Now = day1Start + 7 * 86400000;
 
     // Missing timestamps stay deterministic free
     assert.deepEqual(
@@ -3745,7 +3820,7 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
       { isTrialActive: false, phase: 'free', trialDay: null, daysLeft: 0, trialStartMs: null }
     );
 
-    // Days 1-9 -> trial_early
+    // Days 1-4 -> trial_early
     const early = resolveTrialWindowState({
       tier: 'free',
       workspace: { createdAt: new Date(day1Start).toISOString() },
@@ -3754,7 +3829,7 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
     assert.equal(early.isTrialActive, true);
     assert.equal(early.phase, 'trial_early');
     assert.equal(early.trialDay, 3);
-    assert.equal(early.daysLeft, 12);
+    assert.equal(early.daysLeft, 5);
 
     const earlyLimits = getEffectiveLimits('free', false, null, {
       workspace: { createdAt: new Date(day1Start).toISOString() },
@@ -3765,6 +3840,7 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
     assert.equal(earlyLimits.maxStaff, 4);
     assert.equal(earlyLimits.maxManagers, 1);
     assert.equal(earlyLimits.monthlyProActions, 200);
+    assert.equal(earlyLimits.historyDaysLimit, 365);
     assert.equal(earlyLimits.codReconcile, true);
     assert.equal(earlyLimits.customRoles, true);
     assert.equal(earlyLimits.maxBranches, 1);
@@ -3772,26 +3848,26 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
     assert.equal(earlyLimits.maxOwnerDevices, 3);
     assert.equal(earlyLimits.gpsLock, false);
 
-    // Days 10-14 -> trial_warning (still Fair Use active)
-    const warn10 = resolveTrialWindowState({
+    // Days 5-7 -> trial_warning (still Fair Use active)
+    const warn5 = resolveTrialWindowState({
       tier: 'free',
       user: { metadata: { creationTime: new Date(day1Start).toUTCString() } },
-      nowMs: day10Now,
+      nowMs: day5Now,
     });
-    assert.equal(warn10.isTrialActive, true);
-    assert.equal(warn10.phase, 'trial_warning');
-    assert.equal(warn10.trialDay, 10);
-    assert.equal(warn10.daysLeft, 5);
+    assert.equal(warn5.isTrialActive, true);
+    assert.equal(warn5.phase, 'trial_warning');
+    assert.equal(warn5.trialDay, 5);
+    assert.equal(warn5.daysLeft, 3);
 
-    const warn14 = resolveTrialWindowState({
+    const warn7 = resolveTrialWindowState({
       tier: 'free',
       entitlement: { tier: 'free', trialStartedAt: day1Start },
-      nowMs: day14Now,
+      nowMs: day7Now,
     });
-    assert.equal(warn14.isTrialActive, true);
-    assert.equal(warn14.phase, 'trial_warning');
-    assert.equal(warn14.trialDay, 14);
-    assert.equal(warn14.daysLeft, 1);
+    assert.equal(warn7.isTrialActive, true);
+    assert.equal(warn7.phase, 'trial_warning');
+    assert.equal(warn7.trialDay, 7);
+    assert.equal(warn7.daysLeft, 1);
 
     // Prior paid expiration NEVER re-enters trial
     const expiredPaidState = resolveTrialWindowState({
@@ -3801,7 +3877,7 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
         expiresAt: new Date(day1Start + 5 * 86400000).toISOString(),
         trialStartedAt: day1Start,
       },
-      nowMs: day10Now,
+      nowMs: day5Now,
     });
     assert.equal(expiredPaidState.isTrialActive, false);
     assert.equal(expiredPaidState.phase, 'free');
@@ -3809,28 +3885,69 @@ describe('M1b (PHASE XXXI–XXXVI): label expansion, passcode hashing, security 
     // Paid tier -> phase: 'paid'
     assert.equal(resolveTrialWindowState({ tier: 'plus', nowMs: day3Now }).phase, 'paid');
 
-    // Day 15+ -> reverts to PLAN_LIMITS.free; blocks new products >= 200 (350/200) while allowing orders < 1500
-    const day15State = resolveTrialWindowState({
+    // Day 8+ -> reverts to PLAN_LIMITS.free; blocks new products >= 200 (350/200) while allowing orders < 1500
+    const day8State = resolveTrialWindowState({
       tier: 'free',
       workspace: { createdAt: day1Start },
-      nowMs: day15Now,
+      nowMs: day8Now,
     });
-    assert.equal(day15State.isTrialActive, false);
-    assert.equal(day15State.phase, 'free');
+    assert.equal(day8State.isTrialActive, false);
+    assert.equal(day8State.phase, 'free');
 
-    const day15Limits = getEffectiveLimits('free', false, null, {
+    const day8Limits = getEffectiveLimits('free', false, null, {
       workspace: { createdAt: day1Start },
-      nowMs: day15Now,
+      nowMs: day8Now,
     });
-    assert.equal(day15Limits.maxProducts, 200);
-    assert.equal(day15Limits.monthlyOrders, 1500);
-    assert.equal(day15Limits.maxStaff, 1);
-    assert.equal(day15Limits.maxManagers, 0);
-    assert.equal(canCreateProduct(350, day15Limits), false);
-    assert.match(getProductQuotaMessage(350, day15Limits), /Đã hết hạn mức thêm sản phẩm \(350\/200\)/);
-    assert.equal(canCreateOrder(1499, day15Limits), true);
-    assert.equal(getOrderQuotaMessage(1499, day15Limits), '');
-    assert.equal(canCreateOrder(1800, day15Limits), false);
-    assert.match(getOrderQuotaMessage(1800, day15Limits), /Hóa đơn tháng này đã đạt hạn mức \(1\.800\/1\.500\)/);
+    assert.equal(day8Limits.maxProducts, 200);
+    assert.equal(day8Limits.monthlyOrders, 1500);
+    assert.equal(day8Limits.maxStaff, 1);
+    assert.equal(day8Limits.maxManagers, 0);
+    assert.equal(day8Limits.maxDevices, 4);
+    assert.equal(day8Limits.historyDaysLimit, 30);
+    assert.equal(canCreateProduct(350, day8Limits), false);
+    assert.match(getProductQuotaMessage(350, day8Limits), /Đã hết hạn mức thêm sản phẩm \(350\/200\)/);
+    assert.equal(canCreateOrder(1499, day8Limits), true);
+    assert.equal(getOrderQuotaMessage(1499, day8Limits), '');
+    assert.equal(canCreateOrder(1800, day8Limits), false);
+    assert.match(getOrderQuotaMessage(1800, day8Limits), /Hóa đơn tháng này đã đạt hạn mức \(1\.800\/1\.500\)/);
+
+    // computeHistoryCutoffMs & isWithinHistoryWindow
+    const refNow = new Date('2026-12-31T12:00:00Z').getTime();
+    assert.equal(computeHistoryCutoffMs(PLAN_LIMITS.pro, refNow), null);
+    assert.equal(computeHistoryCutoffMs(PLAN_LIMITS.free, refNow), refNow - 30 * 86400000);
+    assert.equal(computeHistoryCutoffMs(PLAN_LIMITS.go, refNow), refNow - 90 * 86400000);
+    assert.equal(computeHistoryCutoffMs(PLAN_LIMITS.plus, refNow), refNow - 365 * 86400000);
+
+    assert.equal(isWithinHistoryWindow({ createdAtMs: refNow - 10 * 86400000 }, PLAN_LIMITS.free, refNow), true);
+    assert.equal(isWithinHistoryWindow({ createdAtMs: refNow - 31 * 86400000 }, PLAN_LIMITS.free, refNow), false);
+    assert.equal(isWithinHistoryWindow({ createdAt: { seconds: Math.floor((refNow - 31 * 86400000) / 1000) } }, PLAN_LIMITS.free, refNow), false);
+    assert.equal(isWithinHistoryWindow({ dateStr: '15/12/2026' }, PLAN_LIMITS.free, refNow), true);
+    assert.equal(isWithinHistoryWindow({ dateStr: '15/10/2026' }, PLAN_LIMITS.free, refNow), false);
+    assert.equal(isWithinHistoryWindow({ dateStr: '15/10/2026' }, PLAN_LIMITS.pro, refNow), true);
+    assert.equal(isWithinHistoryWindow({ id: 'no-date' }, PLAN_LIMITS.free, refNow), true);
+
+    // VI.6: isMedicalPharmacyIndustry helper
+    for (const id of [
+      'pharmacy',
+      'retail_pharmacy',
+      'medical_clinic',
+      'clinic',
+      'general_clinic',
+      'vet_clinic',
+      'dental_clinic',
+      'dermatology_clinic',
+      'optometry_clinic',
+      'IND-417935',
+      'IND-863420',
+    ]) {
+      assert.equal(isMedicalPharmacyIndustry(id), true, `expected true for ${id}`);
+      assert.equal(isMedicalPharmacyIndustry(resolveIndustryPreset(id)), true, `expected true for preset ${id}`);
+    }
+    for (const id of ['medical_device_shop', 'waxing_laser_clinic', 'retail_fnb', 'fashion', 'spa_salon']) {
+      assert.equal(isMedicalPharmacyIndustry(id), false, `expected false for ${id}`);
+      assert.equal(isMedicalPharmacyIndustry(resolveIndustryPreset(id)), false, `expected false for preset ${id}`);
+    }
+    assert.equal(isMedicalPharmacyIndustry(null), false);
+    assert.equal(isMedicalPharmacyIndustry(''), false);
   });
 });

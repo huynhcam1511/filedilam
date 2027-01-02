@@ -32,10 +32,14 @@ import {
   buildKitchenTicketPayload,
   mergeOrderTables,
   resolveItemStation,
+  sanitizeKitchenTicketPayload,
   splitOrderTableItems,
 } from '../services/kitchenTickets';
+import { computeEffectiveProductAvailability } from '../services/fnbHelpers';
+import { getServiceSpotLabels } from '../services/industryPresets';
 import { generateRecordId } from '../services/posStore';
 import { buildQrSvgDataUrl } from '../services/qrSvg';
+import { getTodayKey } from '../services/quota';
 import { isSoftDeletedRecord } from '../services/setupProgress';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + ' đ';
@@ -794,6 +798,9 @@ export default function TableMapPage({
   heldInvoices = [],
   activeInvoiceId = '',
   shopBrand = null,
+  embeddedInPos = false,
+  renderMenuSlot = null,
+  onSelectTableOrder,
   onOpenTableInPos,
   onTransferTable,
   onMergeTables,
@@ -804,10 +811,15 @@ export default function TableMapPage({
   onUpdateWorkspace,
   onPrintCupStickers,
   onPrintKitchenTicket,
+  onReprintCupStickers,
+  onReprintBarTicket,
   onToast,
   onLogAudit,
 }) {
-  const [subTab, setSubTab] = useState('map'); // 'map' | 'qr' | 'log' | 'oos'
+  const [subTab, setSubTab] = useState('map'); // 'map' | 'menu' | 'qr' | 'log' | 'oos'
+  const spotLabels = useMemo(() => getServiceSpotLabels(preset), [preset]);
+  const hasMenuSlot = typeof renderMenuSlot === 'function';
+  const spotNounLower = spotLabels.spotNoun.toLowerCase();
   const [query, setQuery] = useState('');
   const [zoneFilter, setZoneFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -874,12 +886,30 @@ export default function TableMapPage({
   );
 
   const tableSlots = useMemo(() => {
-    const configured = Array.isArray(workspace?.tables) && workspace.tables.length > 0
-      ? workspace.tables
-      : DEFAULT_TABLE_SLOTS;
+    let configured = [];
+    if (Array.isArray(workspace?.tables) && workspace.tables.length > 0) {
+      configured = workspace.tables;
+    } else if (Array.isArray(workspace?.tableAreas) && workspace.tableAreas.length > 0) {
+      workspace.tableAreas.forEach((area, aIdx) => {
+        const areaName = String(area?.name || `Khu vực ${aIdx + 1}`).trim();
+        (Array.isArray(area?.tables) ? area.tables : []).forEach((tName, tIdx) => {
+          const cleanName = String(tName || '').trim();
+          if (!cleanName) return;
+          configured.push({
+            id: `TBL-${aIdx + 1}-${tIdx + 1}`,
+            name: cleanName,
+            zone: areaName,
+            seats: 4,
+          });
+        });
+      });
+    }
+    if (configured.length === 0) {
+      configured = DEFAULT_TABLE_SLOTS;
+    }
     const byName = new Map();
     configured.forEach((t, idx) => {
-      const name = String(t?.name || `Bàn ${idx + 1}`).trim();
+      const name = String(t?.name || `${spotLabels.spotNoun} ${idx + 1}`).trim();
       byName.set(name.toLowerCase(), {
         id: t?.id || `TBL-${String(idx + 1).padStart(2, '0')}`,
         name,
@@ -913,13 +943,18 @@ export default function TableMapPage({
     [kitchenTickets]
   );
 
+  const todayIso = useMemo(() => getTodayKey(new Date(nowMs)), [nowMs]);
+
   const enrichedTables = useMemo(() => {
     return tableSlots.map((slot) => {
       const slotLow = slot.name.toLowerCase();
       const matchedInvoices = (heldInvoices || []).filter(
-        (inv) => inv && String(inv.tableName || '').trim().toLowerCase() === slotLow && Array.isArray(inv.cart) && inv.cart.length > 0
+        (inv) => inv && String(inv.tableName || '').trim().toLowerCase() === slotLow
       );
-      const primaryInvoice = matchedInvoices[0] || null;
+      const primaryInvoice =
+        matchedInvoices.find((inv) => Array.isArray(inv.cart) && inv.cart.length > 0) ||
+        matchedInvoices[0] ||
+        null;
       const localEntry = localTableCarts[slot.name] || null;
       const cartItems = primaryInvoice?.cart || localEntry?.cart || [];
       const tableTickets = activeTickets.filter(
@@ -941,6 +976,7 @@ export default function TableMapPage({
         0
       );
       const enteredAtMs =
+        Number(primaryInvoice?.enteredAtMs) ||
         Number(primaryInvoice?.createdAtMs) ||
         Number(localEntry?.enteredAtMs) ||
         Number(tableTickets[0]?.createdAtMs) ||
@@ -983,11 +1019,12 @@ export default function TableMapPage({
     const buffetAlert = enrichedTables.filter(
       (t) => t.buffetRemainingMins !== null && t.buffetRemainingMins <= 15
     ).length;
-    const oosCount = sellableProducts.filter(
-      (p) => p.isOutOfStock || p.availabilityStatus === 'out_of_stock' || p.availabilityStatus === 'off_online'
-    ).length;
+    const oosCount = sellableProducts.filter((p) => {
+      const eff = computeEffectiveProductAvailability(p, todayIso);
+      return eff.isOutOfStock || eff.isOffOnline;
+    }).length;
     return { occupied, empty, reserved, buffetAlert, oosCount };
-  }, [enrichedTables, sellableProducts]);
+  }, [enrichedTables, sellableProducts, todayIso]);
 
   const filteredTables = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1004,22 +1041,38 @@ export default function TableMapPage({
     });
   }, [enrichedTables, zoneFilter, statusFilter, query]);
 
-  // Order Log entries from kitchenTickets + recent orders
+  // Order Log entries from kitchenTickets
   const orderLogs = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = (kitchenTickets || [])
       .filter((t) => t && !isSoftDeletedRecord(t))
-      .map((t, idx) => ({
-        id: t.id || `LOG-${idx}`,
-        tableName: t.tableName || 'Tại quầy',
-        cashierName: t.cashierName || 'Thu ngân',
-        sourceLabel: t.source === 'qr_menu' ? 'QR Tự gọi' : 'Thu ngân POS',
-        timeStr: formatHmFromMs(t.createdAtMs) || 'Vừa gửi',
-        createdAtMs: Number(t.createdAtMs) || 0,
-        status: t.status || 'pending',
-        items: Array.isArray(t.items) ? t.items : [],
-        rawTicket: t,
-      }))
+      .map((t, idx) => {
+        const items = Array.isArray(t.items) ? t.items : [];
+        const roundNumber =
+          Number(items.find((it) => Number(it?.roundNumber) >= 1)?.roundNumber) || 1;
+        const pagerNumber = String(
+          items.find((it) => String(it?.pagerNumber || '').trim())?.pagerNumber || ''
+        ).trim();
+        const firstAddedAt = String(
+          items.find((it) => String(it?.addedAtStr || '').trim())?.addedAtStr || ''
+        ).trim();
+        return {
+          id: t.id || `LOG-${idx}`,
+          tableName: t.tableName || 'Tại quầy',
+          cashierName: t.cashierName || 'Thu ngân',
+          sourceLabel:
+            t.channel === 'QR Tự gọi'
+              ? 'QR Tự gọi'
+              : String(t.channel || '').trim() || 'Thu ngân POS',
+          roundNumber,
+          pagerNumber,
+          timeStr: firstAddedAt || formatHmFromMs(t.createdAtMs) || 'Vừa gửi',
+          createdAtMs: Number(t.createdAtMs) || 0,
+          status: t.status || 'pending',
+          items,
+          rawTicket: t,
+        };
+      })
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
     if (!q) return list;
     return list.filter(
@@ -1040,16 +1093,13 @@ export default function TableMapPage({
   const qrVisibleProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
     return sellableProducts.filter((p) => {
-      const avStatus = p.availabilityStatus || (p.isOutOfStock ? 'out_of_stock' : 'available');
-      if (avStatus === 'out_of_stock' || avStatus === 'off_online' || p.isOutOfStock) return false;
-      const cap = Math.max(0, Number(p.dailyCap) || 0);
-      const sold = Math.max(0, Number(p.dailySoldCount) || 0);
-      if (cap > 0 && sold >= cap) return false;
+      const eff = computeEffectiveProductAvailability(p, todayIso);
+      if (eff.isOutOfStock || eff.isOffOnline) return false;
       if (qrCategoryFilter !== 'ALL' && (p.category || 'Khác') !== qrCategoryFilter) return false;
       if (!q) return true;
       return String(p.displayName || p.name || '').toLowerCase().includes(q);
     });
-  }, [sellableProducts, qrCategoryFilter, query]);
+  }, [sellableProducts, qrCategoryFilter, query, todayIso]);
 
   const qrUrlPayload = useMemo(() => {
     const code = workspace?.shopCode || workspace?.id || 'demo';
@@ -1067,6 +1117,21 @@ export default function TableMapPage({
   );
 
   const handleOpenTable = (tbl) => {
+    if (typeof onSelectTableOrder === 'function') {
+      onSelectTableOrder({
+        ...tbl,
+        tableId: tbl.id,
+        tableName: tbl.name,
+        zone: tbl.zone,
+        invoice: tbl.invoice || null,
+        invoiceId: tbl.invoiceId || '',
+        party: tbl.party || null,
+      });
+      if (embeddedInPos && hasMenuSlot) {
+        setSubTab('menu');
+      }
+      return;
+    }
     if (typeof onOpenTableInPos === 'function') {
       onOpenTableInPos(tbl.invoice || { tableName: tbl.name, party: tbl.party || null });
       return;
@@ -1181,6 +1246,7 @@ export default function TableMapPage({
       onConvertBookingToTable(
         {
           id: party.id,
+          tableName: party.tableNames.join(' + '),
           customerName: party.partyName,
           customerPhone: party.customerPhone,
           depositAmount: party.depositAmount,
@@ -1224,29 +1290,36 @@ export default function TableMapPage({
       onToast?.('Chưa có món nào trong giỏ QR Menu.', 'info');
       return;
     }
+    const nowTimeStr = formatHmFromMs(Date.now());
+    const stampedItems = qrCart.map((it) => ({
+      ...it,
+      addedAtStr: it.addedAtStr || nowTimeStr,
+    }));
     const payload = {
       tableName: qrTableName,
       guestName: qrGuestName.trim() || 'Khách QR tại bàn',
       note: qrOrderNote.trim(),
-      items: qrCart,
-      source: 'qr_menu',
+      channel: 'QR Tự gọi',
+      items: stampedItems,
     };
     if (typeof onSubmitQrSelfOrder === 'function') {
       await onSubmitQrSelfOrder(payload);
     } else {
-      const ktkPayload = buildKitchenTicketPayload({
-        invoice: {
-          id: `QR-${Date.now().toString().slice(-6)}`,
+      const ktkPayload = sanitizeKitchenTicketPayload(
+        buildKitchenTicketPayload({
+          invoice: {
+            id: `QR-${Date.now().toString().slice(-6)}`,
+            tableName: qrTableName,
+            channel: 'QR Tự gọi',
+            cashierName: payload.guestName,
+            orderNote: payload.note,
+            cart: stampedItems,
+          },
           tableName: qrTableName,
           channel: 'QR Tự gọi',
           cashierName: payload.guestName,
-          orderNote: payload.note,
-          cart: qrCart,
-        },
-        tableName: qrTableName,
-        cashierName: payload.guestName,
-      });
-      ktkPayload.source = 'qr_menu';
+        })
+      );
       await onSaveSubdoc?.('kitchen_tickets', ktkPayload);
       setLocalTableCarts((prev) => ({
         ...prev,
@@ -1254,7 +1327,7 @@ export default function TableMapPage({
           id: ktkPayload.invoiceId,
           tableName: qrTableName,
           enteredAtMs: prev[qrTableName]?.enteredAtMs || Date.now(),
-          cart: [...(prev[qrTableName]?.cart || []), ...qrCart],
+          cart: [...(prev[qrTableName]?.cart || []), ...stampedItems],
         },
       }));
     }
@@ -1298,39 +1371,39 @@ export default function TableMapPage({
     );
   };
 
-  return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* Sticky Toolbar */}
-      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
-          <div className="relative w-44 xl:w-56 min-w-0 shrink">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm bàn, món, khách..."
-              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-base lg:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label="Xóa tìm kiếm"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+  const subTabs = useMemo(
+    () => [
+      { id: 'map', label: spotLabels.mapLabel },
+      ...(hasMenuSlot ? [{ id: 'menu', label: 'Thực đơn' }] : []),
+      { id: 'qr', label: 'QR Menu' },
+      ...(!embeddedInPos ? [{ id: 'log', label: 'Nhật ký Order' }] : []),
+      { id: 'oos', label: `Hết món (${kpis.oosCount})` },
+    ],
+    [spotLabels.mapLabel, hasMenuSlot, embeddedInPos, kpis.oosCount]
+  );
 
+  useEffect(() => {
+    if (subTab === 'menu' && !hasMenuSlot) setSubTab('map');
+    if (subTab === 'log' && embeddedInPos) setSubTab('map');
+  }, [subTab, hasMenuSlot, embeddedInPos]);
+
+  return (
+    <div
+      className={
+        embeddedInPos
+          ? 'flex-1 min-w-0 min-h-0 flex flex-col bg-white overflow-hidden'
+          : 'flex h-full min-h-0 w-full flex-col bg-white overflow-hidden'
+      }
+    >
+      {/* Sticky Toolbar */}
+      <header
+        className={`flex-shrink-0 border-b border-slate-200 bg-white flex items-center justify-between gap-2 flex-nowrap ${
+          embeddedInPos ? 'px-3 py-2' : 'sm:sticky sm:top-0 z-30 px-4 xl:px-5 py-2.5'
+        }`}
+      >
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
           <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shrink-0">
-            {[
-              { id: 'map', label: 'Sơ đồ bàn' },
-              { id: 'qr', label: 'QR Menu' },
-              { id: 'log', label: 'Nhật ký Order' },
-              { id: 'oos', label: `Hết món (${kpis.oosCount})` },
-            ].map((t) => (
+            {subTabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -1346,6 +1419,29 @@ export default function TableMapPage({
             ))}
           </div>
 
+          {subTab !== 'menu' && (
+            <div className="relative w-44 xl:w-52 min-w-[140px] shrink-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={`Tìm ${spotNounLower}, món, khách...`}
+                className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 bg-white text-base lg:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Xóa tìm kiếm"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
           {subTab === 'map' && (
             <>
               <FilterDropdown
@@ -1360,11 +1456,11 @@ export default function TableMapPage({
                 value={statusFilter}
                 onChange={setStatusFilter}
                 options={[
-                  { value: 'ALL', label: 'Tất cả bàn' },
-                  { value: 'occupied', label: 'Đang ngồi' },
+                  { value: 'ALL', label: `Tất cả ${spotNounLower}` },
+                  { value: 'occupied', label: 'Đang phục vụ' },
                   { value: 'buffet', label: 'Buffet Timer' },
-                  { value: 'reserved', label: 'Đặt tiệc / Giữ' },
-                  { value: 'empty', label: 'Bàn trống' },
+                  { value: 'reserved', label: 'Đặt trước / Giữ' },
+                  { value: 'empty', label: `${spotLabels.spotNoun} trống` },
                 ]}
                 widthClass="w-36"
               />
@@ -1372,45 +1468,50 @@ export default function TableMapPage({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              const occupied = enrichedTables.filter((t) => t.invoiceId);
-              if (occupied.length < 2) {
-                onToast?.('Cần ít nhất 2 bàn đang mở đơn để gộp bàn.', 'info');
-                return;
-              }
-              setMergeTargetId(occupied[0].invoiceId);
-              setMergeSelectedIds([]);
-              setMergeDrawer(true);
-            }}
-            className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Combine className="w-3.5 h-3.5" />
-            <span>Gộp bàn</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPartyDrawerOpen(true)}
-            className="h-9 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Đặt tiệc nhiều bàn</span>
-          </button>
-        </div>
+        {subTab !== 'menu' && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const occupied = enrichedTables.filter((t) => t.invoiceId);
+                if (occupied.length < 2) {
+                  onToast?.(`Cần ít nhất 2 ${spotNounLower} đang mở đơn để gộp.`, 'info');
+                  return;
+                }
+                setMergeTargetId(occupied[0].invoiceId);
+                setMergeSelectedIds([]);
+                setMergeDrawer(true);
+              }}
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Combine className="w-3.5 h-3.5" />
+              <span>Gộp {spotNounLower}</span>
+            </button>
+            {!embeddedInPos && (
+              <button
+                type="button"
+                onClick={() => setPartyDrawerOpen(true)}
+                className="h-9 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Đặt tiệc nhiều bàn</span>
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+      {/* KPI Strip (standalone mode only) */}
+      {!embeddedInPos && (
+      <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white flex-shrink-0">
         <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Đang phục vụ</p>
           <p className="text-base font-bold font-heading text-[var(--fdl-primary-text)] tabular-nums mt-0.5">
-            {kpis.occupied} / {enrichedTables.length} bàn
+            {kpis.occupied} / {enrichedTables.length} {spotNounLower}
           </p>
         </div>
         <div className="px-5 py-3">
-          <p className="text-[11px] font-light text-slate-900">Trống / Đặt tiệc</p>
+          <p className="text-[11px] font-light text-slate-900">Trống / Đặt trước</p>
           <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">
             {kpis.empty} trống • {kpis.reserved} giữ
           </p>
@@ -1418,7 +1519,7 @@ export default function TableMapPage({
         <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Buffet sắp hết giờ</p>
           <p className={`text-base font-bold font-heading tabular-nums mt-0.5 ${kpis.buffetAlert > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
-            {kpis.buffetAlert} bàn (&lt; 15p)
+            {kpis.buffetAlert} {spotNounLower} (&lt; 15p)
           </p>
         </div>
         <div className="px-5 py-3">
@@ -1428,18 +1529,26 @@ export default function TableMapPage({
           </p>
         </div>
       </div>
+      )}
 
       {/* Content Area */}
+      {subTab === 'menu' && hasMenuSlot ? (
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{renderMenuSlot()}</div>
+      ) : (
       <div className="flex-1 min-h-0 overflow-auto">
         {subTab === 'map' && (
           <>
-            <MobileListView isEmpty={filteredTables.length === 0} emptyText="Không tìm thấy bàn phù hợp.">
+            <MobileListView isEmpty={filteredTables.length === 0} emptyText={`Không tìm thấy ${spotNounLower} phù hợp.`}>
               {filteredTables.map((tbl) => (
                 <MobileListRow
                   key={`mob-${tbl.id}`}
-                  onClick={() => setSelectedTable(tbl)}
+                  onClick={() =>
+                    embeddedInPos && typeof onSelectTableOrder === 'function'
+                      ? handleOpenTable(tbl)
+                      : setSelectedTable(tbl)
+                  }
                   title={`${tbl.name} • ${tbl.zone}`}
-                  rightTop={tbl.subtotal > 0 ? formatVnd(tbl.subtotal) : tbl.status === 'reserved' ? 'Đặt tiệc' : 'Trống'}
+                  rightTop={tbl.subtotal > 0 ? formatVnd(tbl.subtotal) : tbl.status === 'reserved' ? 'Đặt trước' : 'Trống'}
                   subtitle={`${tbl.seats} chỗ${tbl.enteredTimeStr ? ` • Vào ${tbl.enteredTimeStr}` : ''}${tbl.itemCount > 0 ? ` • ${tbl.itemCount} món` : ''}`}
                   rightBottom={
                     tbl.buffetRemainingMins !== null ? (
@@ -1466,7 +1575,14 @@ export default function TableMapPage({
                 return (
                   <div
                     key={tbl.id}
+                    onClick={() => {
+                      if (embeddedInPos && typeof onSelectTableOrder === 'function') {
+                        handleOpenTable(tbl);
+                      }
+                    }}
                     className={`rounded-xl border p-3.5 bg-white flex flex-col justify-between gap-3 transition ${
+                      embeddedInPos && typeof onSelectTableOrder === 'function' ? 'cursor-pointer' : ''
+                    } ${
                       tbl.isActiveInPos
                         ? 'border-[var(--fdl-primary)] ring-1 ring-[var(--fdl-primary-border)]'
                         : isOccupied
@@ -1502,7 +1618,7 @@ export default function TableMapPage({
                             : isOccupied
                             ? 'Đang ngồi'
                             : isReserved
-                            ? 'Đặt tiệc'
+                            ? 'Đặt trước'
                             : 'Trống'}
                         </span>
                       </div>
@@ -1547,37 +1663,45 @@ export default function TableMapPage({
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <button
                         type="button"
-                        onClick={() => handleOpenTable(tbl)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenTable(tbl);
+                        }}
                         className="flex-1 h-8 px-2.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition whitespace-nowrap"
                       >
-                        {isOccupied ? 'Mở bàn POS' : 'Gọi món'}
+                        {isOccupied ? 'Mở đơn POS' : 'Gọi món'}
                       </button>
                       {tbl.party && !isOccupied && (
                         <button
                           type="button"
-                          onClick={() => handleSeatParty(tbl.party)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSeatParty(tbl.party);
+                          }}
                           className="h-8 px-2.5 rounded-lg border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold whitespace-nowrap"
                         >
-                          Chuyển vào bàn
+                          Chuyển vào
                         </button>
                       )}
                       {isOccupied && (
                         <>
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setTransferDrawer(tbl);
                               const firstEmpty = enrichedTables.find((x) => x.status === 'empty');
                               setTransferTargetName(firstEmpty?.name || '');
                             }}
-                            title="Chuyển bàn"
+                            title={`Chuyển ${spotNounLower}`}
                             className="h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center"
                           >
                             <ArrowLeftRight className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setSplitDrawer(tbl);
                               setSplitMap({});
                             }}
@@ -1590,11 +1714,12 @@ export default function TableMapPage({
                       )}
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setQrTableName(tbl.name);
                           setSubTab('qr');
                         }}
-                        title="QR Menu bàn này"
+                        title={`QR Menu ${spotNounLower} này`}
                         className="h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center"
                       >
                         <QrCode className="w-3.5 h-3.5" />
@@ -1647,9 +1772,8 @@ export default function TableMapPage({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
                 {qrVisibleProducts.map((p) => {
-                  const cap = Math.max(0, Number(p.dailyCap) || 0);
-                  const sold = Math.max(0, Number(p.dailySoldCount) || 0);
-                  const leftCap = cap > 0 ? Math.max(0, cap - sold) : null;
+                  const eff = computeEffectiveProductAvailability(p, todayIso);
+                  const leftCap = eff.remainingCap;
                   return (
                     <button
                       key={p.id}
@@ -1761,41 +1885,79 @@ export default function TableMapPage({
         {subTab === 'log' && (
           <>
             <MobileListView isEmpty={orderLogs.length === 0} emptyText="Chưa có lượt gọi món nào.">
-              {orderLogs.map((log) => (
-                <MobileListRow
-                  key={`mob-${log.id}`}
-                  title={`${log.tableName} • ${log.id}`}
-                  rightTop={log.timeStr}
-                  subtitle={`${log.cashierName} (${log.sourceLabel}) • ${log.items.map((it) => `${it.qty}x ${it.name}`).join(', ')}`}
-                  footer={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPrintKitchenTicket?.(log.rawTicket);
-                        onToast?.(`Đã gửi lệnh in lại phiếu ${log.id}.`, 'success');
-                      }}
-                      className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700"
-                    >
-                      In lại phiếu / tem
-                    </button>
+              {orderLogs.map((log) => {
+                const handleReprintBar = () => {
+                  if (typeof onReprintBarTicket === 'function') {
+                    onReprintBarTicket(log.rawTicket);
+                  } else if (typeof onPrintKitchenTicket === 'function') {
+                    onPrintKitchenTicket(log.rawTicket);
                   }
-                />
-              ))}
+                  onToast?.(`Đã gửi lệnh in lại phiếu báo Bar ${log.id}.`, 'success');
+                };
+                const handleReprintStickers = () => {
+                  if (typeof onReprintCupStickers === 'function') {
+                    onReprintCupStickers(log.rawTicket);
+                  } else if (typeof onPrintCupStickers === 'function') {
+                    onPrintCupStickers(
+                      log.items.map((it, idx) =>
+                        buildCupStickerData(it, idx + 1, log.items.length, it.addedAtStr || log.timeStr)
+                      )
+                    );
+                  }
+                  onToast?.(`Đã gửi lệnh in lại tem ly lượt ${log.id}.`, 'success');
+                };
+                return (
+                  <MobileListRow
+                    key={`mob-${log.id}`}
+                    title={`${log.tableName} • Lượt #${log.roundNumber}${
+                      log.pagerNumber ? ` • Thẻ #${log.pagerNumber}` : ''
+                    }`}
+                    rightTop={log.timeStr}
+                    subtitle={`${log.cashierName} (${log.sourceLabel}) • ${log.items
+                      .map((it) => `${it.qty}x ${it.name}`)
+                      .join(', ')}`}
+                    footer={
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleReprintStickers}
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700"
+                        >
+                          In lại tem ly
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleReprintBar}
+                          className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700"
+                        >
+                          In lại phiếu báo Bar
+                        </button>
+                      </div>
+                    }
+                  />
+                );
+              })}
             </MobileListView>
             <table className="hidden md:table w-full text-left border-collapse">
               <thead>
                 <tr className="text-xs font-semibold text-slate-700">
-                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-28">Mã lượt</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-32">Bàn / Kênh</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-32">Mã lượt</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-36">Bàn / Kênh</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-36">Người gọi • Giờ</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Chi tiết món & Ghi chú</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-36 text-right">In lại</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-64 text-right">In lại</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
                 {orderLogs.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-2.5 font-semibold text-slate-900 tabular-nums">{log.id}</td>
+                    <td className="px-4 py-2.5">
+                      <p className="font-semibold text-slate-900 tabular-nums">{log.id}</p>
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        Lượt #{log.roundNumber}
+                        {log.pagerNumber ? ` • Thẻ #${log.pagerNumber}` : ''}
+                      </p>
+                    </td>
                     <td className="px-4 py-2.5">
                       <p className="font-semibold text-slate-900">{log.tableName}</p>
                       <p className="text-[11px] text-slate-500">{log.sourceLabel}</p>
@@ -1806,27 +1968,51 @@ export default function TableMapPage({
                     </td>
                     <td className="px-4 py-2.5 text-slate-700">
                       {log.items.map((it, i) => (
-                        <span key={i} className="inline-block mr-2">
+                        <span key={i} className="inline-block mr-2.5">
                           <span className="font-semibold tabular-nums">{it.qty}×</span> {it.name}
                           {it.variantName ? ` (${it.variantName})` : ''}
+                          {it.addedAtStr ? (
+                            <span className="text-[11px] text-slate-400 ml-1 tabular-nums">
+                              [{it.addedAtStr}]
+                            </span>
+                          ) : null}
                         </span>
                       ))}
                     </td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => {
-                          if (typeof onPrintKitchenTicket === 'function') {
-                            onPrintKitchenTicket(log.rawTicket);
+                          if (typeof onReprintCupStickers === 'function') {
+                            onReprintCupStickers(log.rawTicket);
                           } else if (typeof onPrintCupStickers === 'function') {
-                            onPrintCupStickers(log.items.map((it, idx) => buildCupStickerData(it, idx + 1, log.items.length, log.timeStr)));
+                            onPrintCupStickers(
+                              log.items.map((it, idx) =>
+                                buildCupStickerData(it, idx + 1, log.items.length, it.addedAtStr || log.timeStr)
+                              )
+                            );
                           }
-                          onToast?.(`Đã in lại phiếu/tem cho lượt ${log.id}.`, 'success');
+                          onToast?.(`Đã in lại tem ly cho lượt ${log.id}.`, 'success');
                         }}
                         className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1"
                       >
                         <Printer className="w-3.5 h-3.5" />
-                        In lại
+                        In lại tem ly
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof onReprintBarTicket === 'function') {
+                            onReprintBarTicket(log.rawTicket);
+                          } else if (typeof onPrintKitchenTicket === 'function') {
+                            onPrintKitchenTicket(log.rawTicket);
+                          }
+                          onToast?.(`Đã in lại phiếu báo Bar ${log.id}.`, 'success');
+                        }}
+                        className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        In lại phiếu báo Bar
                       </button>
                     </td>
                   </tr>
@@ -1847,18 +2033,20 @@ export default function TableMapPage({
           <>
             <MobileListView isEmpty={sellableProducts.length === 0} emptyText="Chưa có món nào.">
               {sellableProducts.map((p) => {
-                const avState = p.availabilityStatus || (p.isOutOfStock ? 'out_of_stock' : 'available');
+                const eff = computeEffectiveProductAvailability(p, todayIso);
                 return (
                   <MobileListRow
                     key={`mob-oos-${p.id}`}
                     title={p.displayName || p.name}
                     rightTop={formatVnd(p.price)}
-                    subtitle={`${p.category || 'Món'} • Giới hạn: ${Number(p.dailyCap) > 0 ? `${p.dailyCap}/ngày` : 'Không giới hạn'}`}
+                    subtitle={`${p.category || 'Món'} • ${
+                      eff.dailyCap > 0 ? `Đã bán ${eff.dailySoldCount}/${eff.dailyCap}` : 'Không giới hạn ngày'
+                    }`}
                     footer={
                       <div className="w-full flex items-center gap-2">
                         <div className="flex-1">
                           <SaasSelect
-                            value={avState}
+                            value={eff.availabilityStatus}
                             onChange={(v) => handleChangeProductAvailability(p, v)}
                             options={[
                               { value: 'available', label: 'Đang bán' },
@@ -1879,14 +2067,14 @@ export default function TableMapPage({
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200">Tên món</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-36">Trạm chế biến</th>
                   <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-44">Trạng thái 3 mức</th>
-                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-36 text-right">Giới hạn SL/ngày</th>
+                  <th className="sticky top-0 z-20 bg-white px-4 py-2.5 border-b border-slate-200 w-44 text-right">Giới hạn SL/ngày</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
                 {sellableProducts
                   .filter((p) => !query.trim() || String(p.displayName || p.name || '').toLowerCase().includes(query.trim().toLowerCase()))
                   .map((p) => {
-                    const avState = p.availabilityStatus || (p.isOutOfStock ? 'out_of_stock' : 'available');
+                    const eff = computeEffectiveProductAvailability(p, todayIso);
                     const stId = resolveDetailedKitchenStation(p);
                     const stMeta = KITCHEN_STATIONS_4.find((s) => s.id === stId);
                     return (
@@ -1895,12 +2083,13 @@ export default function TableMapPage({
                           <p className="font-semibold text-slate-900">{p.displayName || p.name}</p>
                           <p className="text-[11px] text-slate-500">
                             {p.category || 'Khác'} • {formatVnd(p.price)}
+                            {eff.dailyCap > 0 ? ` • Đã bán ${eff.dailySoldCount}/${eff.dailyCap}` : ''}
                           </p>
                         </td>
                         <td className="px-4 py-2.5 text-slate-700">{stMeta?.label || 'Quầy Bar'}</td>
                         <td className="px-4 py-2.5">
                           <SaasSelect
-                            value={avState}
+                            value={eff.availabilityStatus}
                             onChange={(v) => handleChangeProductAvailability(p, v)}
                             options={[
                               { value: 'available', label: 'Đang bán' },
@@ -1926,6 +2115,7 @@ export default function TableMapPage({
           </>
         )}
       </div>
+      )}
 
       {/* Selected Table Detail Drawer */}
       <SideDrawer
@@ -1945,7 +2135,32 @@ export default function TableMapPage({
                   Hủy đặt tiệc
                 </button>
               )}
-              <div className="flex items-center gap-2 ml-auto">
+              <div className="flex items-center gap-2 ml-auto flex-wrap">
+                {selectedTable.cartItems.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTransferDrawer(selectedTable);
+                        const firstEmpty = enrichedTables.find((x) => x.status === 'empty');
+                        setTransferTargetName(firstEmpty?.name || '');
+                      }}
+                      className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                    >
+                      Chuyển bàn
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSplitDrawer(selectedTable);
+                        setSplitMap({});
+                      }}
+                      className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                    >
+                      Tách món
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1972,7 +2187,14 @@ export default function TableMapPage({
         {selectedTable && (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-600">Tạm tính hiện tại</span>
+              <div>
+                <span className="text-slate-600">Tạm tính hiện tại</span>
+                {selectedTable.enteredTimeStr && (
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    Giờ vào bàn: {selectedTable.enteredTimeStr}
+                  </p>
+                )}
+              </div>
               <span className="text-sm font-bold text-slate-900 tabular-nums">
                 {formatVnd(selectedTable.subtotal)}
               </span>
@@ -1985,6 +2207,7 @@ export default function TableMapPage({
                       <p className="text-xs font-semibold text-slate-900 truncate">{it.name}</p>
                       <p className="text-[11px] text-slate-500 tabular-nums">
                         SL {it.qty} × {formatVnd(it.price)}
+                        {it.addedAtStr ? ` • Giờ gọi ${it.addedAtStr}` : ''}
                       </p>
                     </div>
                     <span className="text-xs font-bold text-slate-900 tabular-nums">
@@ -2308,8 +2531,12 @@ export default function TableMapPage({
         product={modifierProduct}
         tableName={qrTableName}
         onConfirm={(configuredItem) => {
-          setQrCart((prev) => [...prev, configuredItem]);
-          onToast?.(`Đã thêm ${configuredItem.baseName} vào giỏ QR ${qrTableName}.`, 'success');
+          const stamped = {
+            ...configuredItem,
+            addedAtStr: configuredItem.addedAtStr || formatHmFromMs(Date.now()),
+          };
+          setQrCart((prev) => [...prev, stamped]);
+          onToast?.(`Đã thêm ${stamped.baseName} vào giỏ QR ${qrTableName}.`, 'success');
         }}
       />
 

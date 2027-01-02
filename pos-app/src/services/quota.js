@@ -1,3 +1,5 @@
+import { DEFAULT_SIZE_BOM_MULTIPLIERS } from './fnbHelpers.js';
+
 export const APP_ID = 'pos';
 
 export function formatUserIdentity(rawValue) {
@@ -34,7 +36,7 @@ export const PLAN_PRICING = {
 export const USAGE_WARNING_THRESHOLD_PCT = 80;
 export const EXPIRY_WARNING_DAYS = 7;
 
-export const TRIAL_FAIR_USE_DAYS = 14;
+export const TRIAL_FAIR_USE_DAYS = 7;
 
 export const PLAN_LIMITS = {
   free: {
@@ -50,6 +52,7 @@ export const PLAN_LIMITS = {
     maxStaffDevices: 1,
     maxDevices: 4,
     monthlyProActions: 30,
+    historyDaysLimit: 30,
     shiftsPayroll: true,
     codReconcile: false,
     autoBomDeduct: true,
@@ -69,8 +72,9 @@ export const PLAN_LIMITS = {
     maxWarehouses: 2,
     maxOwnerDevices: 4,
     maxStaffDevices: 1,
-    maxDevices: 14,
+    maxDevices: 18,
     monthlyProActions: 200,
+    historyDaysLimit: 365,
     shiftsPayroll: true,
     codReconcile: true,
     autoBomDeduct: true,
@@ -80,7 +84,7 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   lifetime_pro: {
-    label: 'Pro Trọn đời (5 CN, 8 Quản lý & 30 Nhân viên)',
+    label: 'Pro Trọn đời (5 Chi nhánh, 8 Quản lý & 30 Nhân viên)',
     maxProducts: 5000,
     monthlyOrders: 20000,
     weeklyOrders: -1,
@@ -92,6 +96,7 @@ export const PLAN_LIMITS = {
     maxStaffDevices: 1,
     maxDevices: -1,
     monthlyProActions: -1,
+    historyDaysLimit: -1,
     shiftsPayroll: true,
     codReconcile: true,
     autoBomDeduct: true,
@@ -101,7 +106,7 @@ export const PLAN_LIMITS = {
     auditLog: true,
   },
   lifetime: {
-    label: 'Pro Trọn đời (5 CN, 8 Quản lý & 30 Nhân viên)',
+    label: 'Pro Trọn đời (5 Chi nhánh, 8 Quản lý & 30 Nhân viên)',
     maxProducts: 5000,
     monthlyOrders: 20000,
     weeklyOrders: -1,
@@ -113,6 +118,7 @@ export const PLAN_LIMITS = {
     maxStaffDevices: 1,
     maxDevices: -1,
     monthlyProActions: -1,
+    historyDaysLimit: -1,
     shiftsPayroll: true,
     codReconcile: true,
     autoBomDeduct: true,
@@ -132,8 +138,9 @@ export const PLAN_LIMITS = {
     maxWarehouses: 1,
     maxOwnerDevices: 4,
     maxStaffDevices: 1,
-    maxDevices: 7,
+    maxDevices: 8,
     monthlyProActions: 80,
+    historyDaysLimit: 90,
     shiftsPayroll: true,
     codReconcile: false,
     autoBomDeduct: true,
@@ -143,7 +150,7 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   plus: {
-    label: 'Plus (49k/tháng • 4 Quản lý & 10 NV)',
+    label: 'Plus (49k/tháng • 4 Quản lý & 10 Nhân viên)',
     maxProducts: 2000,
     monthlyOrders: 8000,
     weeklyOrders: -1,
@@ -153,8 +160,9 @@ export const PLAN_LIMITS = {
     maxWarehouses: 2,
     maxOwnerDevices: 4,
     maxStaffDevices: 1,
-    maxDevices: 14,
+    maxDevices: 18,
     monthlyProActions: 200,
+    historyDaysLimit: 365,
     shiftsPayroll: true,
     codReconcile: true,
     autoBomDeduct: true,
@@ -164,7 +172,7 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   starter: {
-    label: 'Plus (49k/tháng • 4 Quản lý & 10 NV)',
+    label: 'Plus (49k/tháng • 4 Quản lý & 10 Nhân viên)',
     maxProducts: 2000,
     monthlyOrders: 8000,
     weeklyOrders: -1,
@@ -174,8 +182,9 @@ export const PLAN_LIMITS = {
     maxWarehouses: 2,
     maxOwnerDevices: 4,
     maxStaffDevices: 1,
-    maxDevices: 14,
+    maxDevices: 18,
     monthlyProActions: 200,
+    historyDaysLimit: 365,
     shiftsPayroll: true,
     codReconcile: true,
     autoBomDeduct: true,
@@ -185,7 +194,7 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   pro: {
-    label: 'Pro (99k/tháng • 8 Quản lý & 30 NV)',
+    label: 'Pro (99k/tháng • 8 Quản lý & 30 Nhân viên)',
     maxProducts: 5000,
     monthlyOrders: 20000,
     weeklyOrders: -1,
@@ -197,6 +206,7 @@ export const PLAN_LIMITS = {
     maxStaffDevices: 1,
     maxDevices: -1,
     monthlyProActions: -1,
+    historyDaysLimit: -1,
     shiftsPayroll: true,
     codReconcile: true,
     autoBomDeduct: true,
@@ -209,7 +219,7 @@ export const PLAN_LIMITS = {
 
 export const TRIAL_FAIR_USE_LIMITS = {
   ...PLAN_LIMITS.free,
-  label: 'Dùng thử 14 ngày (Fair Use)',
+  label: 'Dùng thử 7 ngày (Fair Use)',
   maxProducts: 2000,
   monthlyOrders: 5000,
   weeklyOrders: -1,
@@ -219,8 +229,9 @@ export const TRIAL_FAIR_USE_LIMITS = {
   maxWarehouses: 1,
   maxOwnerDevices: 3,
   maxStaffDevices: 1,
-  maxDevices: 4,
+  maxDevices: 7,
   monthlyProActions: 200,
+  historyDaysLimit: 365,
   shiftsPayroll: true,
   codReconcile: true,
   autoBomDeduct: true,
@@ -364,6 +375,13 @@ export function applyAddonsToLimits(baseLimits = PLAN_LIMITS.free, entitlement =
     base.maxStaff === -1
       ? -1
       : Math.max(0, Number(base.maxStaff ?? 0) + extraStaff + extraManagers);
+  const staffDevFactor = Math.max(1, Number(base.maxStaffDevices ?? 1) || 1);
+  const nextDevices =
+    base.maxDevices === -1
+      ? -1
+      : base.maxDevices !== undefined
+      ? Math.max(1, Number(base.maxDevices) + (extraStaff + extraManagers) * staffDevFactor)
+      : undefined;
 
   return {
     ...base,
@@ -371,6 +389,7 @@ export function applyAddonsToLimits(baseLimits = PLAN_LIMITS.free, entitlement =
     maxWarehouses: nextWarehouses,
     maxManagers: nextManagers,
     maxStaff: nextStaff,
+    ...(nextDevices !== undefined ? { maxDevices: nextDevices } : {}),
   };
 }
 
@@ -386,6 +405,7 @@ const NUMERIC_QUOTA_KEYS = [
   'maxOwnerDevices',
   'maxStaffDevices',
   'monthlyProActions',
+  'historyDaysLimit',
 ];
 
 export function mergeGrandfatheredLimits(standardBase = PLAN_LIMITS.free, lockedLimits = {}) {
@@ -509,7 +529,7 @@ export function resolveTrialWindowState({
 
   return {
     isTrialActive: true,
-    phase: diffDays < 9 ? 'trial_early' : 'trial_warning',
+    phase: diffDays < 4 ? 'trial_early' : 'trial_warning',
     trialDay: diffDays + 1,
     daysLeft: TRIAL_FAIR_USE_DAYS - diffDays,
     trialStartMs,
@@ -653,7 +673,10 @@ export function computeRecipeCost(recipe = [], products = []) {
   return (recipe || []).reduce((sum, r) => {
     const mat = byId.get(r.materialId);
     const unitCost = Number(mat?.cost || 0);
-    const qty = Math.max(0, Number(r.qty) || 0);
+    const rawConv = Number(r.conversionFactor ?? r.bomConversionFactor);
+    const safeConv = Number.isFinite(rawConv) && rawConv > 0 ? rawConv : 1;
+    const rawQty = Math.max(0, Number(r.qty) || 0);
+    const qty = safeConv !== 1 ? rawQty / safeConv : rawQty;
     return sum + Math.round(unitCost * qty);
   }, 0);
 }
@@ -663,7 +686,10 @@ export function computeRecipeRetailValue(recipe = [], products = []) {
   return (recipe || []).reduce((sum, r) => {
     const mat = byId.get(r.materialId);
     const unitPrice = Number(mat?.price || 0);
-    const qty = Math.max(0, Number(r.qty) || 0);
+    const rawConv = Number(r.conversionFactor ?? r.bomConversionFactor);
+    const safeConv = Number.isFinite(rawConv) && rawConv > 0 ? rawConv : 1;
+    const rawQty = Math.max(0, Number(r.qty) || 0);
+    const qty = safeConv !== 1 ? rawQty / safeConv : rawQty;
     return sum + Math.round(unitPrice * qty);
   }, 0);
 }
@@ -694,16 +720,62 @@ export function computeStockDeductions(cartItems = [], productDocsMap = {}) {
     const pData = productDocsMap[item.id];
     const recipe = Array.isArray(pData?.recipe) ? pData.recipe : [];
     const useRecipeOnSale = recipe.length > 0 && pData?.deductMode !== 'finished';
+
+    const rawSize = String(item?.fnbModifiers?.size || '').trim().toUpperCase();
+    const hasSizeModifier = Boolean(rawSize);
+
     if (useRecipeOnSale) {
       for (const r of recipe) {
         if (!r.materialId) continue;
-        const matQty = Math.max(0, Number(r.qty) || 0) * effectiveQty;
+        const rowConv = Number(r.conversionFactor ?? r.bomConversionFactor);
+        const safeConv = Number.isFinite(rowConv) && rowConv > 0 ? rowConv : 1;
+        const rawRowQty = Math.max(0, Number(r.qty) || 0);
+        const baseRowQty = safeConv !== 1 ? rawRowQty / safeConv : rawRowQty;
+
+        let sizeMultiplier = 1;
+        if (hasSizeModifier) {
+          const rowSizeMult = Number(r.sizeMultipliers?.[rawSize]);
+          const prodSizeMult = Number(pData?.sizeBomMultipliers?.[rawSize]);
+          const defSizeMult = Number(DEFAULT_SIZE_BOM_MULTIPLIERS[rawSize]);
+          if (Number.isFinite(rowSizeMult) && rowSizeMult > 0) sizeMultiplier = rowSizeMult;
+          else if (Number.isFinite(prodSizeMult) && prodSizeMult > 0) sizeMultiplier = prodSizeMult;
+          else if (Number.isFinite(defSizeMult) && defSizeMult > 0) sizeMultiplier = defSizeMult;
+        }
+
+        const matQty =
+          sizeMultiplier === 1 ? baseRowQty * effectiveQty : baseRowQty * sizeMultiplier * effectiveQty;
         if (matQty > 0) {
           deductions[r.materialId] = (deductions[r.materialId] || 0) + matQty;
         }
       }
     } else {
       deductions[item.id] = (deductions[item.id] || 0) + effectiveQty;
+    }
+
+    const toppings = Array.isArray(item?.fnbModifiers?.toppings) ? item.fnbModifiers.toppings : [];
+    for (const top of toppings) {
+      if (!top) continue;
+      const topQty =
+        top.qty === undefined || top.qty === null ? 1 : Math.max(0, Number(top.qty) || 0);
+      if (topQty <= 0) continue;
+      const prodTopBom =
+        pData?.toppingBomMap?.[top.id] || pData?.toppingBomMap?.[top.name] || null;
+      const matId = String(top.materialId || prodTopBom?.materialId || '').trim();
+      if (!matId) continue;
+      const rawBomQty = Number(top.bomQty ?? top.qtyPerCup ?? prodTopBom?.bomQty ?? prodTopBom?.qty ?? 0);
+      if (!Number.isFinite(rawBomQty) || rawBomQty <= 0) continue;
+      const rawConv = Number(
+        top.conversionFactor ??
+          top.bomConversionFactor ??
+          prodTopBom?.conversionFactor ??
+          prodTopBom?.bomConversionFactor ??
+          1
+      );
+      const safeConv = Number.isFinite(rawConv) && rawConv > 0 ? rawConv : 1;
+      const topDeduction = (rawBomQty / safeConv) * topQty * effectiveQty;
+      if (topDeduction > 0) {
+        deductions[matId] = (deductions[matId] || 0) + topDeduction;
+      }
     }
   }
   return deductions;
@@ -1882,6 +1954,12 @@ export function buildUsageMeters({
   const extraWarehouses = Math.max(0, Number(entitlement?.extraWarehouses || 0) || 0);
   const ownerDevMax = Math.max(1, Number(safeLimits.maxOwnerDevices) || 3);
   const staffDevMax = Math.max(1, Number(safeLimits.maxStaffDevices) || 1);
+  const rawMaxDevices = Number(safeLimits.maxDevices ?? 4);
+  const maxStaffNum = Number(safeLimits.maxStaff ?? 0);
+  const effectiveMaxDevices =
+    rawMaxDevices === -1 || maxStaffNum === -1
+      ? -1
+      : Math.max(rawMaxDevices, ownerDevMax + Math.max(0, maxStaffNum) * staffDevMax);
 
   const rawItems = [
     {
@@ -1909,8 +1987,8 @@ export function buildUsageMeters({
       key: 'devices',
       label: 'Thiết bị đồng thời',
       used: Math.max(0, Number(devicesCount) || 0),
-      max: Number(safeLimits.maxDevices ?? 4),
-      extraNote: `Chủ tối đa ${ownerDevMax} • NV ${staffDevMax}/tài khoản`,
+      max: effectiveMaxDevices,
+      extraNote: `Chủ tối đa ${ownerDevMax} máy • Nhân viên ${staffDevMax} máy/tài khoản`,
     },
     {
       key: 'branches',
@@ -1937,15 +2015,17 @@ export function buildUsageMeters({
 
   return rawItems.map((m) => {
     const isUnlimited = m.max === -1;
+    const rawRatio = !isUnlimited && m.max > 0 ? m.used / m.max : 0;
     const pct = isUnlimited
       ? 15
       : m.max > 0
-      ? Math.min(100, Math.round((m.used / m.max) * 100))
+      ? Math.min(100, Math.round(rawRatio * 100))
       : m.used > 0
       ? 100
       : 0;
-    const isWarning = !isUnlimited && pct >= USAGE_WARNING_THRESHOLD_PCT && pct < 100;
-    const isExhausted = !isUnlimited && pct >= 100;
+    const isExhausted = !isUnlimited && (m.max > 0 ? m.used >= m.max : m.used > 0);
+    const isWarning =
+      !isUnlimited && !isExhausted && m.max > 0 && rawRatio >= USAGE_WARNING_THRESHOLD_PCT / 100;
     return {
       ...m,
       pct,
@@ -1982,7 +2062,7 @@ export function getPlanExpiryMeta(tier = 'free', entitlement = null, nowMs = Dat
     return {
       kind: 'unlimited',
       daysLeft: null,
-      label: cleanTier === 'free' ? 'Không giới hạn ngày' : 'Đang hoạt động',
+      label: cleanTier === 'free' ? 'Đang sử dụng' : 'Đang hoạt động',
       dateStr: '',
       isExpiringSoon: false,
     };
@@ -2062,4 +2142,30 @@ export function calculateSubscriptionMonths({
     totalMonths,
     durationDays: totalMonths * 30,
   };
+}
+
+export function computeHistoryCutoffMs(limits, nowMs = Date.now()) {
+  if (!limits || typeof limits !== 'object') return null;
+  const rawDays = limits.historyDaysLimit;
+  if (rawDays === undefined || rawDays === null) return null;
+  const days = Number(rawDays);
+  if (!Number.isFinite(days) || days === -1 || days <= 0) return null;
+  const safeNowMs = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+  return safeNowMs - days * 86400000;
+}
+
+export function isWithinHistoryWindow(record, limits, nowMs = Date.now()) {
+  const cutoffMs = computeHistoryCutoffMs(limits, nowMs);
+  if (cutoffMs === null) return true;
+  if (!record || typeof record !== 'object') return true;
+  let tsMs = parseTimestampMs(record.createdAtMs);
+  if (tsMs === null) tsMs = parseTimestampMs(record.createdAt);
+  if (tsMs === null) {
+    const parsedDate = parseItemDate(record);
+    if (parsedDate && !Number.isNaN(parsedDate.getTime())) {
+      tsMs = parsedDate.getTime();
+    }
+  }
+  if (tsMs === null || !Number.isFinite(tsMs)) return true;
+  return tsMs >= cutoffMs;
 }

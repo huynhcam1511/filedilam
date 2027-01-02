@@ -194,6 +194,22 @@ export default function BookingsPage({
     [staffList]
   );
 
+  const tableOptions = useMemo(() => {
+    const areas = Array.isArray(workspace?.tableAreas) ? workspace.tableAreas : [];
+    const seen = new Set();
+    const out = [];
+    areas.forEach((a) => {
+      (Array.isArray(a?.tables) ? a.tables : []).forEach((t) => {
+        const clean = String(t || '').trim();
+        if (clean && !seen.has(clean)) {
+          seen.add(clean);
+          out.push(clean);
+        }
+      });
+    });
+    return out;
+  }, [workspace?.tableAreas]);
+
   // SideDrawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState(null);
@@ -207,6 +223,7 @@ export default function BookingsPage({
       customerPhone: '',
       bookingDate: getTodayDmy(),
       bookingTime: '09:00',
+      tableName: '',
       staffId: activeStaffList[0]?.id || '',
       status: 'confirmed',
       pickProductId: firstProd?.id || '',
@@ -245,6 +262,7 @@ export default function BookingsPage({
   const formCustomerPhone = activeForm.customerPhone || '';
   const formDate = activeForm.bookingDate || '';
   const formTime = activeForm.bookingTime || '09:00';
+  const formTableName = activeForm.tableName || '';
   const formStaffId = activeForm.staffId || '';
   const formStatus = activeForm.status || 'confirmed';
   const formItems = Array.isArray(activeForm.items) ? activeForm.items : [];
@@ -366,6 +384,8 @@ export default function BookingsPage({
       const itemsText = (b.items || []).map((it) => it.name || '').join(' ').toLowerCase();
       return (
         String(b.id || '').toLowerCase().includes(q) ||
+        String(b.bookingCode || '').toLowerCase().includes(q) ||
+        String(b.tableName || '').toLowerCase().includes(q) ||
         String(b.customerName || '').toLowerCase().includes(q) ||
         String(b.customerPhone || '').toLowerCase().includes(q) ||
         String(b.staffName || '').toLowerCase().includes(q) ||
@@ -411,6 +431,7 @@ export default function BookingsPage({
       customerPhone: b.customerPhone || '',
       bookingDate: parseDmyStrict(b.bookingDate || b.dateStr || b.date) || getTodayDmy(),
       bookingTime: b.bookingTime || b.timeStr || '09:00',
+      tableName: b.tableName || '',
       staffId: b.staffId || '',
       status: b.status || 'confirmed',
       pickProductId: bookableProducts[0]?.id || '',
@@ -483,12 +504,14 @@ export default function BookingsPage({
     const payload = {
       ...(editingBooking || {}),
       id: bookingId,
+      bookingCode: editingBooking?.bookingCode || bookingId,
       isDemo: editingBooking?.isDemo !== undefined ? editingBooking.isDemo : false,
       customerId: formCustomerId || '',
       customerName: cleanName,
       customerPhone: formCustomerPhone.trim(),
       bookingDate: cleanDate,
       bookingTime: formTime.trim() || '09:00',
+      tableName: formTableName.trim(),
       staffId: matchedStaff?.id || formStaffId || '',
       staffName: matchedStaff?.name || editingBooking?.staffName || '',
       status: formStatus || 'confirmed',
@@ -587,11 +610,20 @@ export default function BookingsPage({
     if (!booking) return;
     setOpenMenuId(null);
     if (typeof onCreateOrderFromBooking === 'function') {
-      onCreateOrderFromBooking(booking);
+      const normalizedPayload = {
+        ...booking,
+        bookingCode: booking.bookingCode || booking.id,
+        tableName: String(booking.tableName || '').trim(),
+        depositAmount: Math.max(0, Number(booking.depositAmount) || 0),
+        items: Array.isArray(booking.items) ? booking.items : [],
+      };
+      onCreateOrderFromBooking(normalizedPayload);
       onLogAudit?.(
         'UPDATE',
         'Đặt lịch & Lịch hẹn',
-        `Chuyển lịch hẹn ${booking.id} (${booking.customerName}) sang Quầy POS`
+        `Chuyển lịch hẹn ${normalizedPayload.bookingCode} (${booking.customerName})${
+          normalizedPayload.tableName ? ` vào ${normalizedPayload.tableName}` : ''
+        } sang Quầy POS`
       );
     } else {
       onToast?.('Chức năng chuyển sang Quầy POS chưa được kết nối.', 'error');
@@ -653,9 +685,9 @@ export default function BookingsPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Unified Sticky Toolbar */}
-      <header data-tour="bookings-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
-          <div className="relative w-44 xl:w-56 min-w-0 shrink">
+      <header data-tour="bookings-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
+          <div className="relative w-40 sm:w-44 xl:w-52 shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -770,7 +802,7 @@ export default function BookingsPage({
       </header>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+      <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white flex-shrink-0">
         <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Tổng lịch hẹn</p>
           <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">
@@ -852,7 +884,7 @@ export default function BookingsPage({
                 onClick={() => openEditDrawer(b)}
                 title={`${b.customerName || 'Khách đặt lịch'} • ${(b.items || []).map((it) => it.name).join(', ') || b.cardBannerText || b.note || 'Đặt lịch'}`}
                 rightTop={formatVnd(b.depositAmount || 0)}
-                subtitle={`${b.id} • ${b.bookingDate || b.dateStr || ''} ${b.bookingTime || b.timeStr || ''}${b.staffName ? ` • ${b.staffName}` : ''}`}
+                subtitle={`${b.id} • ${b.bookingDate || b.dateStr || ''} ${b.bookingTime || b.timeStr || ''}${b.tableName ? ` • ${b.tableName}` : ''}${b.staffName ? ` • ${b.staffName}` : ''}`}
                 rightBottom={
                   <span className="inline-flex items-center gap-2 flex-wrap justify-end">
                     {(dlAlert.level === 'overdue' || dlAlert.level === 'due_soon') && (
@@ -883,7 +915,7 @@ export default function BookingsPage({
                       className="h-8 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1.5"
                     >
                       <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
-                      <span>Chuyển vào POS</span>
+                      <span>{b.tableName || industryId === 'retail_fnb' || preset?.id === 'retail_fnb' ? 'Chuyển vào bàn' : 'Chuyển vào POS'}</span>
                     </button>
                   ) : null
                 }
@@ -987,7 +1019,10 @@ export default function BookingsPage({
                       )}
                     </td>
                     <td className="px-3.5 py-2.5 text-xs font-light text-slate-900 whitespace-nowrap">
-                      {b.staffName || '—'}
+                      <div>{b.staffName || '—'}</div>
+                      {b.tableName && (
+                        <div className="text-[11px] font-medium text-[var(--fdl-primary-text)]">{b.tableName}</div>
+                      )}
                     </td>
                     <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                       {dep > 0 ? (
@@ -1021,7 +1056,7 @@ export default function BookingsPage({
                             className="h-7 px-2.5 rounded-md border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold inline-flex items-center gap-1 transition"
                           >
                             <ShoppingCart className="w-3 h-3 shrink-0" />
-                            <span>Chuyển vào POS</span>
+                            <span>{b.tableName || industryId === 'retail_fnb' || preset?.id === 'retail_fnb' ? 'Chuyển vào bàn' : 'Chuyển vào POS'}</span>
                           </button>
                         )}
                         {b.convertedOrderId && (
@@ -1116,7 +1151,7 @@ export default function BookingsPage({
                   className="h-9 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
                 >
                   <ShoppingCart className="w-3.5 h-3.5" />
-                  <span>Chuyển vào POS</span>
+                  <span>{editingBooking.tableName || industryId === 'retail_fnb' || preset?.id === 'retail_fnb' ? 'Chuyển vào bàn' : 'Chuyển vào POS'}</span>
                 </button>
               )}
             </div>
@@ -1278,21 +1313,49 @@ export default function BookingsPage({
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">Nhân viên / KTV phụ trách</label>
-          <SaasSelect
-            size="md"
-            value={formStaffId}
-            placeholder="Chọn nhân viên phụ trách..."
-            onChange={(v) => updateActiveForm({ staffId: v })}
-            options={[
-              { value: '', label: '-- Chưa phân công --' },
-              ...activeStaffList.map((s) => ({
-                value: s.id,
-                label: `${s.name}${s.role ? ` (${s.role})` : ''}`,
-              })),
-            ]}
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Bàn đặt</label>
+            <input
+              type="text"
+              value={formTableName}
+              onChange={(e) => updateActiveForm({ tableName: e.target.value })}
+              placeholder="VD: Bàn 04, VIP 01..."
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+            />
+            {tableOptions.length > 0 && (
+              <div className="mt-1.5">
+                <SaasSelect
+                  size="xs"
+                  value={tableOptions.includes(formTableName) ? formTableName : ''}
+                  placeholder="Chọn nhanh bàn có sẵn..."
+                  onChange={(val) => {
+                    if (val) updateActiveForm({ tableName: val });
+                  }}
+                  options={[
+                    { value: '', label: '-- Chọn nhanh bàn --' },
+                    ...tableOptions.map((t) => ({ value: t, label: t })),
+                  ]}
+                />
+              </div>
+            )}
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Nhân viên / KTV phụ trách</label>
+            <SaasSelect
+              size="md"
+              value={formStaffId}
+              placeholder="Chọn nhân viên phụ trách..."
+              onChange={(v) => updateActiveForm({ staffId: v })}
+              options={[
+                { value: '', label: '-- Chưa phân công --' },
+                ...activeStaffList.map((s) => ({
+                  value: s.id,
+                  label: `${s.name}${s.role ? ` (${s.role})` : ''}`,
+                })),
+              ]}
+            />
+          </div>
         </div>
 
         {/* Dịch vụ / Món / Tài sản đặt trước */}

@@ -2790,10 +2790,23 @@ class TestSupportRequestAndWeeklyFeedback(unittest.TestCase):
         self.assertIn("SATISFIED", subj)
         self.assertIn("Dễ sử dụng, Tốc độ nhanh", plain)
 
-    def test_fair_use_14_day_trial_parity_limits_and_staff_account_quota(self):
+    def test_fair_use_7_day_trial_parity_limits_and_staff_account_quota(self):
         now = datetime(2026, 12, 31, 12, 0, 0, tzinfo=timezone.utc)
         day3_created = (now - timedelta(days=2)).isoformat()
-        day15_created = (now - timedelta(days=14)).isoformat()
+        day6_created = (now - timedelta(days=5)).isoformat()
+        day8_created = (now - timedelta(days=7)).isoformat()
+
+        self.assertEqual(webapp_plans.TRIAL_FAIR_USE_DAYS, 7)
+        self.assertEqual(webapp_plans.get_plan_limits("pos", "free")["maxDevices"], 4)
+        self.assertEqual(webapp_plans.get_plan_limits("pos", "free")["historyDaysLimit"], 30)
+        self.assertEqual(webapp_plans.get_plan_limits("pos", "go")["historyDaysLimit"], 90)
+        self.assertEqual(webapp_plans.get_plan_limits("pos", "plus")["historyDaysLimit"], 365)
+        self.assertEqual(webapp_plans.get_plan_limits("pos", "starter")["historyDaysLimit"], 365)
+        self.assertEqual(webapp_plans.get_plan_limits("pos", "lifetime_plus")["historyDaysLimit"], 365)
+        self.assertEqual(webapp_plans.get_plan_limits("pos", "pro")["historyDaysLimit"], -1)
+        self.assertEqual(webapp_plans.get_plan_limits("pos", "lifetime")["historyDaysLimit"], -1)
+        self.assertEqual(webapp_plans.get_plan_limits("pos", "lifetime_pro")["historyDaysLimit"], -1)
+        self.assertEqual(webapp_plans.TRIAL_FAIR_USE_LIMITS["historyDaysLimit"], 365)
 
         db = MockFirestoreDB({
             "webapp_workspaces": {
@@ -2802,10 +2815,15 @@ class TestSupportRequestAndWeeklyFeedback(unittest.TestCase):
                     "industry": "retail_fnb",
                     "createdAt": day3_created,
                 },
+                "ws_trial_warning": {
+                    "ownerUid": "uid_trial_warning",
+                    "industry": "retail_fnb",
+                    "createdAt": day6_created,
+                },
                 "ws_trial_expired": {
                     "ownerUid": "uid_trial_expired",
                     "industry": "retail_fnb",
-                    "createdAt": day15_created,
+                    "createdAt": day8_created,
                 },
                 "ws_prior_paid": {
                     "ownerUid": "uid_prior_paid",
@@ -2827,16 +2845,18 @@ class TestSupportRequestAndWeeklyFeedback(unittest.TestCase):
             },
         })
 
-        # 1) webapp_plans._resolve_owner_pos_limits unlocks Fair Use during Days 1-14
+        # 1) webapp_plans._resolve_owner_pos_limits unlocks Fair Use during Days 1-7 (Days 1-4 early, Days 5-7 warning)
         trial_limits = webapp_plans._resolve_owner_pos_limits(db, "uid_trial_active", now=now)
         self.assertEqual(trial_limits["tier"], "free")
         self.assertTrue(trial_limits["isTrialActive"])
         self.assertEqual(trial_limits["trialPhase"], "trial_early")
+        self.assertEqual(trial_limits["trialDaysLeft"], 5)
         self.assertEqual(trial_limits["maxStaff"], 4)
         self.assertEqual(trial_limits["maxManagers"], 1)
         self.assertEqual(trial_limits["maxProducts"], 2000)
         self.assertEqual(trial_limits["monthlyOrders"], 5000)
         self.assertEqual(trial_limits["monthlyProActions"], 200)
+        self.assertEqual(trial_limits["historyDaysLimit"], 365)
         self.assertTrue(trial_limits["codReconcile"])
         self.assertTrue(trial_limits["customRoles"])
         self.assertEqual(trial_limits["maxBranches"], 1)
@@ -2846,13 +2866,21 @@ class TestSupportRequestAndWeeklyFeedback(unittest.TestCase):
         self.assertFalse(trial_limits["gpsLock"])
         self.assertFalse(trial_limits["auditLog"])
 
-        # 2) Day 15+ reverts to standard free (1 staff, 0 managers, 200 products)
+        warn_limits = webapp_plans._resolve_owner_pos_limits(db, "uid_trial_warning", now=now)
+        self.assertTrue(warn_limits["isTrialActive"])
+        self.assertEqual(warn_limits["trialPhase"], "trial_warning")
+        self.assertEqual(warn_limits["trialDay"], 6)
+        self.assertEqual(warn_limits["trialDaysLeft"], 2)
+
+        # 2) Day 8+ reverts to standard free (1 staff, 0 managers, 200 products, 30d history)
         expired_trial_limits = webapp_plans._resolve_owner_pos_limits(db, "uid_trial_expired", now=now)
         self.assertEqual(expired_trial_limits["tier"], "free")
         self.assertFalse(expired_trial_limits["isTrialActive"])
         self.assertEqual(expired_trial_limits["maxStaff"], 1)
         self.assertEqual(expired_trial_limits["maxManagers"], 0)
         self.assertEqual(expired_trial_limits["maxProducts"], 200)
+        self.assertEqual(expired_trial_limits["maxDevices"], 4)
+        self.assertEqual(expired_trial_limits["historyDaysLimit"], 30)
 
         # 3) Prior paid expired account NEVER gets Fair Use trial again
         prior_paid_limits = webapp_plans._resolve_owner_pos_limits(db, "uid_prior_paid", now=now)

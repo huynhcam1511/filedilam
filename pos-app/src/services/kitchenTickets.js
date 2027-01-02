@@ -14,6 +14,54 @@ export const KITCHEN_STATIONS = [
   { id: 'bar', label: 'Quầy Bar / Pha chế' },
 ];
 
+export const ALLOWED_KITCHEN_TICKET_FIELDS = [
+  'id',
+  'tableName',
+  'orderRef',
+  'invoiceId',
+  'station',
+  'channel',
+  'cashierName',
+  'kitchenStaffName',
+  'kitchenShiftSlot',
+  'status',
+  'active',
+  'isDemo',
+  'note',
+  'items',
+  'createdAtMs',
+  'updatedAtMs',
+  'deletedAtMs',
+  'createdAt',
+  'updatedAt',
+  'deletedAt',
+];
+
+const ALLOWED_KITCHEN_TICKET_FIELD_SET = new Set(ALLOWED_KITCHEN_TICKET_FIELDS);
+
+export function sanitizeKitchenTicketPayload(ticket = {}) {
+  if (!ticket || typeof ticket !== 'object') return {};
+  const out = {};
+  for (const [k, v] of Object.entries(ticket)) {
+    if (ALLOWED_KITCHEN_TICKET_FIELD_SET.has(k) && v !== undefined) {
+      out[k] = v;
+    }
+  }
+  if (Array.isArray(out.items)) {
+    out.items = out.items.map((it) => {
+      if (!it || typeof it !== 'object') return it;
+      const cleanItem = { ...it };
+      delete cleanItem.price;
+      delete cleanItem.total;
+      delete cleanItem.subtotal;
+      delete cleanItem.discount;
+      delete cleanItem.surcharge;
+      return cleanItem;
+    });
+  }
+  return out;
+}
+
 const BAR_KEYWORDS = [
   'trà',
   'tra ',
@@ -286,6 +334,24 @@ function parseItemModifiersForTicket(item = {}) {
       optionSummary: explicitOption,
     };
   }
+  const fnbMods = item?.fnbModifiers && typeof item.fnbModifiers === 'object' ? item.fnbModifiers : null;
+  if (fnbMods) {
+    const modParts = [];
+    if (fnbMods.sugar) modParts.push(`Đường ${fnbMods.sugar}`);
+    if (fnbMods.ice) modParts.push(String(fnbMods.ice));
+    if (Array.isArray(fnbMods.toppings)) {
+      fnbMods.toppings.forEach((t) => {
+        if (!t || Number(t.qty ?? 1) <= 0) return;
+        const q = Number(t.qty ?? 1);
+        modParts.push(q > 1 ? `${t.name} x${q}` : String(t.name || '').trim());
+      });
+    }
+    return {
+      cleanName: rawName,
+      variantName: fnbMods.size ? `Size ${String(fnbMods.size).trim().toUpperCase()}` : '',
+      optionSummary: modParts.filter(Boolean).join(' • '),
+    };
+  }
   const parenMatch = /^(.+?)\s*\(([^)]+)\)\s*$/.exec(rawName);
   if (!parenMatch) {
     return {
@@ -313,6 +379,12 @@ export function buildKitchenTicketPayload({
   orderId = '',
   tableName = '',
   cashierName = '',
+  kitchenStaffName = '',
+  kitchenShiftSlot = '',
+  channel = '',
+  pagerNumber = '',
+  roundNumber = undefined,
+  note = '',
   station = 'all',
   ticketId = '',
   existingItems = [],
@@ -335,6 +407,12 @@ export function buildKitchenTicketPayload({
     }
   });
 
+  const cleanDefaultPager = String(pagerNumber || invoice?.pagerNumber || '').trim().replace(/^#/, '').slice(0, 16);
+  const resolvedDefaultRound =
+    Number.isFinite(Number(roundNumber ?? invoice?.roundNumber)) && Number(roundNumber ?? invoice?.roundNumber) >= 1
+      ? Math.floor(Number(roundNumber ?? invoice?.roundNumber))
+      : undefined;
+
   const ticketItems = srcItems
     .filter((it) => it && Number(it.qty) > 0 && !it.isSessionRedeem)
     .slice(0, 100)
@@ -343,6 +421,16 @@ export function buildKitchenTicketPayload({
       const mods = parseItemModifiersForTicket(it);
       const itemStation = resolveItemStation(it);
       const prevItemStatus = prevStatusByKey.get(cartKey);
+      const itemAddedAt = String(it.addedAtStr || '').trim().slice(0, 16);
+      const itemRoundRaw = it.roundNumber ?? resolvedDefaultRound;
+      const itemRound =
+        Number.isFinite(Number(itemRoundRaw)) && Number(itemRoundRaw) >= 1
+          ? Math.floor(Number(itemRoundRaw))
+          : undefined;
+      const itemPager = String(it.pagerNumber || cleanDefaultPager || '').trim().replace(/^#/, '').slice(0, 16);
+      const itemNote = String(it.note || it.fnbModifiers?.note || '').trim();
+      const stationDetailed = String(it.stationDetailed || it.kitchenStation || '').trim();
+
       return {
         cartKey,
         id: String(it.id || ''),
@@ -350,9 +438,13 @@ export function buildKitchenTicketPayload({
         qty: Number(it.qty) || 1,
         ...(mods.variantName ? { variantName: mods.variantName } : {}),
         ...(mods.optionSummary ? { optionSummary: mods.optionSummary } : {}),
-        ...(it.note ? { note: String(it.note).trim() } : {}),
+        ...(itemNote ? { note: itemNote } : {}),
         itemStatus: prevItemStatus || 'pending',
         station: itemStation,
+        ...(stationDetailed ? { stationDetailed } : {}),
+        ...(itemAddedAt ? { addedAtStr: itemAddedAt } : {}),
+        ...(itemRound !== undefined ? { roundNumber: itemRound } : {}),
+        ...(itemPager ? { pagerNumber: itemPager } : {}),
       };
     });
 
@@ -365,9 +457,12 @@ export function buildKitchenTicketPayload({
       ? 'kitchen'
       : 'all';
 
+  const resolvedChannel = (String(channel || invoice?.channel || 'Tại quầy').trim() || 'Tại quầy').slice(0, 64);
+
   const resolvedTable = (
     String(tableName || invoice?.tableName || '').trim() ||
-    (invoice?.channel && invoice.channel !== 'Tại quầy' ? invoice.channel : '') ||
+    (cleanDefaultPager ? `Mang về (#${cleanDefaultPager.padStart(2, '0')})` : '') ||
+    (resolvedChannel && resolvedChannel !== 'Tại quầy' ? resolvedChannel : '') ||
     'Tại quầy'
   ).slice(0, 120);
 
@@ -375,23 +470,28 @@ export function buildKitchenTicketPayload({
     String(ticketId || invoice?.kitchenTicketId || '').trim() ||
     generateRecordId('KTK');
 
-  return {
+  const cleanKitchenStaff = String(kitchenStaffName || invoice?.kitchenStaffName || '').trim().slice(0, 150);
+  const cleanShiftSlot = String(kitchenShiftSlot || invoice?.kitchenShiftSlot || '').trim().slice(0, 120);
+
+  return sanitizeKitchenTicketPayload({
     id: /^KTK-\d{6}$/.test(cleanId) ? cleanId : generateRecordId('KTK'),
     tableName: resolvedTable,
     orderRef: String(orderId || invoice?.orderRef || '').trim().slice(0, 64),
     invoiceId: String(invoice?.id || '').trim().slice(0, 64),
     station: resolvedStation,
-    channel: (String(invoice?.channel || 'Tại quầy').trim() || 'Tại quầy').slice(0, 64),
+    channel: resolvedChannel,
     cashierName: String(cashierName || invoice?.cashierName || 'Thu ngân').trim().slice(0, 150),
+    ...(cleanKitchenStaff ? { kitchenStaffName: cleanKitchenStaff } : {}),
+    ...(cleanShiftSlot ? { kitchenShiftSlot: cleanShiftSlot } : {}),
     status: ['pending', 'preparing', 'ready', 'served', 'cancelled'].includes(existingStatus)
       ? existingStatus
       : 'pending',
     active: true,
     isDemo: false,
-    note: String(invoice?.orderNote || invoice?.note || '').trim().slice(0, 2000),
+    note: String(note || invoice?.orderNote || invoice?.note || '').trim().slice(0, 2000),
     items: ticketItems,
     ...(createdAt !== undefined && createdAt !== null ? { createdAt } : {}),
     createdAtMs: Number(invoice?.createdAtMs) || nowMs,
     updatedAtMs: nowMs,
-  };
+  });
 }

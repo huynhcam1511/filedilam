@@ -567,12 +567,12 @@ describe('PLAN 010127 — Section 2: Modular Architecture & Protected Invariants
       assert.match(line, /Tìm (hàng hóa|mã đơn)|Chọn (?:mã )?Serial/);
     }
 
-    const step1Idx = posSrc.indexOf('Step 1: Bottom Freeze ONLY 3-line Totals + Proceed CTA');
-    const step2Idx = posSrc.indexOf('Step 2: Back Bar');
-    const deliveryIdx = posSrc.indexOf("posMode === 'delivery'", step2Idx);
+    const step1Idx = posSrc.indexOf('Step 1: Bottom Freeze Totals + Proceed CTA');
+    const step3Idx = posSrc.indexOf('Step 3: Back Bar');
+    const deliveryIdx = posSrc.indexOf("posMode === 'delivery'", step3Idx);
     assert.ok(step1Idx > 0, 'Step 1 marker missing in PosPage.jsx');
-    assert.ok(step2Idx > step1Idx, 'Step 2 marker missing or out of order in PosPage.jsx');
-    assert.ok(deliveryIdx > step2Idx, 'Delivery mode marker missing or out of order in PosPage.jsx');
+    assert.ok(step3Idx > step1Idx, 'Step 3 marker missing or out of order in PosPage.jsx');
+    assert.ok(deliveryIdx > step3Idx, 'Delivery mode marker missing or out of order in PosPage.jsx');
   });
 
   it('PLAN_3112.md is unmodified and SUBCOL_ID_PREFIX registers all 20 module subcollections', async () => {

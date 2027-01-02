@@ -12064,7 +12064,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     } else if (typeof defItem?.readyForOnboarding === 'boolean') {
       base.readyForOnboarding = defItem.readyForOnboarding;
     } else {
-      base.readyForOnboarding = base.readyForOnboarding !== false;
+      base.readyForOnboarding = false;
     }
     return base;
   }
@@ -13895,7 +13895,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           catalogIndustries = catalogIndustries.map((ind) => ({
             ...ind,
             version: pickNewerSemver(cfgData.industryVersions[ind.id], ind.version),
-            readyForOnboarding: hasVisibleArray ? visibleIdSet.has(ind.id) : (ind.readyForOnboarding !== false),
+            readyForOnboarding: hasVisibleArray ? visibleIdSet.has(ind.id) : (typeof ind.readyForOnboarding === 'boolean' ? ind.readyForOnboarding : false),
           }));
         } else if (hasVisibleArray) {
           catalogIndustries = catalogIndustries.map((ind) => ({
@@ -14526,9 +14526,29 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     lb.style.display = 'flex';
   }
 
+  function formatContactLineHtml(shopName, email, phone, fallbackText = '') {
+    const parts = [];
+    const cleanShop = String(shopName || '').trim();
+    if (cleanShop) parts.push(`<span>${escapeHtml(cleanShop)}</span>`);
+    const seen = new Set();
+    for (const raw of [email, phone]) {
+      const val = formatAdminUserIdentity(raw);
+      if (val && !seen.has(val.toLowerCase())) {
+        seen.add(val.toLowerCase());
+        parts.push(`<span class="wa-contact-email">${escapeHtml(val)}</span>`);
+      }
+    }
+    if (!parts.length && fallbackText) {
+      parts.push(`<span class="wa-contact-email">${escapeHtml(fallbackText)}</span>`);
+    }
+    return parts.join(' &bull; ') || '-';
+  }
+
   function renderSupportTicketsTable() {
     const body = document.getElementById('waTicketsBody');
     const sumEl = document.getElementById('waTicketCountSummary');
+    const tabCountEl = document.getElementById('waTabTicketCount');
+    if (tabCountEl) tabCountEl.textContent = String(cachedSupportTickets.length);
     if (!body) return;
     const kw = (document.getElementById('waTicketSearchInput')?.value || '').trim().toLowerCase();
     const stFilter = document.getElementById('waTicketStatusFilter')?.value || 'ALL';
@@ -14578,8 +14598,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const lastMsg = msgs[msgs.length - 1] || {};
       const stMeta = getTicketStatusMeta(t.status);
       const catInfo = parseTicketCategory(t);
-      const contactLine = formatUniqueContactParts(t.contactEmail || '', t.contactPhone || '');
-      const shopPrimary = [t.shopName || 'Cửa hàng', contactLine].filter(Boolean).join(' • ');
+      const shopPrimaryHtml = formatContactLineHtml(t.shopName || 'Cửa hàng', t.contactEmail || '', t.contactPhone || '');
       let shortCode = String(t.shopCode || '').trim();
       if (!shortCode) {
         const rawUid = String(t.uid || '').trim();
@@ -14603,28 +14622,35 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const rawErrSnippet = ec ? String(ec.rawError || ec.stack || '').slice(0, 120) : '';
       const safeShot = getSafeTicketScreenshotUrl(t.screenshotDataUrl);
       const hasErrBlock = Boolean(errBits || rawErrSnippet);
+      const rawLastText = String(lastMsg.text || '');
+      const parsedLastText = parseWaTicketMessageContent(rawLastText).mainText;
+      const cleanLastPreview = (parsedLastText || rawLastText)
+        .replace(/\[Ngữ cảnh:[^\]]*\]/gi, '')
+        .replace(/\[Lỗi kỹ thuật:[^\]]*\]/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim() || '-';
       return `
         <tr>
           <td style="white-space:nowrap; vertical-align:top;">
             <div class="font-mono wa-ticket-row-title" style="font-weight:700;">${escapeHtml(t.id)}</div>
             <div class="wa-ticket-row-meta" style="font-size:0.73rem; margin-top:2px;">${escapeHtml(formatTicketMs(t.lastMessageAtMs))}</div>
           </td>
-          <td style="min-width:190px; max-width:265px; vertical-align:top;">
-            <div class="wa-ticket-row-title" style="font-weight:600; word-break:break-word; line-height:1.35;">${escapeHtml(shopPrimary)}</div>
-            ${metaBits ? `<div class="wa-ticket-row-meta" style="font-size:0.71rem; margin-top:3px;">${escapeHtml(metaBits)}</div>` : ''}
+          <td style="min-width:240px; max-width:300px; vertical-align:top;">
+            <div class="wa-ticket-row-title" style="font-weight:600; word-break:normal; overflow-wrap:break-word; line-height:1.4;">${shopPrimaryHtml}</div>
+            ${metaBits ? `<div class="wa-ticket-row-meta" style="font-size:0.71rem; margin-top:3px; word-break:normal; overflow-wrap:break-word;">${escapeHtml(metaBits)}</div>` : ''}
           </td>
-          <td style="max-width:360px; vertical-align:top;">
+          <td style="min-width:280px; max-width:420px; vertical-align:top;">
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
               <span class="wa-ticket-cat-pill" style="background:${catInfo.bg}; color:${catInfo.color}; border-color:${catInfo.border};">${escapeHtml(catInfo.label)}</span>
               ${errCodeBadge ? `<span class="font-mono" style="display:inline-flex; align-items:center; padding:1px 6px; border-radius:4px; font-size:0.70rem; font-weight:700; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca;">${escapeHtml(errCodeBadge)}</span>` : ''}
               ${t.unreadByAdmin ? '<span style="font-size:0.70rem; font-weight:700; color:#dc2626;">• Chưa đọc</span>' : ''}
               ${safeShot ? `<img src="${safeShot}" alt="Ảnh lỗi" class="wa-ticket-row-thumb btn-wa-ticket-thumb" data-id="${escapeHtml(t.id)}" title="Bấm để phóng to ảnh màn hình" />` : ''}
             </div>
-            <div class="wa-ticket-row-title" style="word-break:break-word;">
+            <div class="wa-ticket-row-title" style="word-break:normal; overflow-wrap:break-word;">
               ${escapeHtml(catInfo.cleanSubject)}
             </div>
             <div class="wa-ticket-row-sub" style="font-size:0.76rem; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-              ${lastMsg.senderRole === 'admin' ? 'CSKH: ' : 'Khách: '}${escapeHtml(lastMsg.text || '-')}
+              ${lastMsg.senderRole === 'admin' ? 'CSKH: ' : 'Khách: '}${escapeHtml(cleanLastPreview)}
             </div>
             ${hasErrBlock ? `<div class="wa-ticket-row-err">${errBits ? `<b>${escapeHtml(errBits)}</b>` : ''}${errBits && rawErrSnippet ? ' — ' : ''}${rawErrSnippet ? escapeHtml(rawErrSnippet) : ''}</div>` : ''}
           </td>
@@ -14642,58 +14668,116 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }).join('');
   }
 
-  function renderWaTicketErrorDetail(ticket) {
-    const wrap = document.getElementById('waTicketErrorDetailWrap');
-    if (!wrap) return;
-    if (!ticket) {
-      wrap.style.display = 'none';
-      wrap.innerHTML = '';
-      return;
+  function extractBracketTag(input, tagPattern, onExtract) {
+    let out = '';
+    let i = 0;
+    const len = input.length;
+    while (i < len) {
+      if (input[i] === '[') {
+        const slice = input.slice(i);
+        const m = slice.match(tagPattern);
+        if (m) {
+          let j = i + m[0].length;
+          let depth = 1;
+          let lineLastClose = -1;
+          let sawNewline = false;
+          while (j < len && depth > 0) {
+            const ch = input[j];
+            if (ch === '[') {
+              depth += 1;
+            } else if (ch === ']') {
+              depth -= 1;
+              if (!sawNewline) lineLastClose = j;
+              if (depth === 0) {
+                const inner = input.slice(i + m[0].length, j).trim();
+                if (typeof onExtract === 'function') onExtract(inner);
+                i = j + 1;
+                break;
+              }
+            } else if (ch === '\n' || ch === '\r') {
+              if (depth > 1 && lineLastClose !== -1) {
+                const inner = input.slice(i + m[0].length, lineLastClose).trim();
+                if (typeof onExtract === 'function') onExtract(inner);
+                i = lineLastClose + 1;
+                depth = 0;
+                break;
+              }
+              sawNewline = true;
+            }
+            j += 1;
+          }
+          if (depth === 0) continue;
+          if (lineLastClose !== -1) {
+            const inner = input.slice(i + m[0].length, lineLastClose).trim();
+            if (typeof onExtract === 'function') onExtract(inner);
+            i = lineLastClose + 1;
+            continue;
+          }
+        }
+      }
+      out += input[i];
+      i += 1;
     }
+    return out;
+  }
+
+  function parseWaTicketMessageContent(rawText) {
+    let text = String(rawText || '').replace(/\r\n/g, '\n');
+    const techErrors = [];
+    text = extractBracketTag(text, /^\[Ngữ cảnh:\s*/i);
+    text = extractBracketTag(text, /^\[Lỗi kỹ thuật:\s*/i, (detail) => {
+      if (detail) techErrors.push(detail);
+    });
+    const mainText = text
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    return { mainText, techErrors };
+  }
+
+  function buildTicketTechExtrasHtml(ticket) {
+    if (!ticket) return '';
     const ec = ticket.errorContext && typeof ticket.errorContext === 'object' ? ticket.errorContext : {};
     const safeShot = getSafeTicketScreenshotUrl(ticket.screenshotDataUrl);
-    const hasErrFields = Boolean(
-      ec.rawError || ec.friendlyError || ec.stack || ec.tab || ec.action || ec.httpStatus !== undefined && ec.httpStatus !== null
-    );
-    if (!hasErrFields && !safeShot) {
-      wrap.style.display = 'none';
-      wrap.innerHTML = '';
-      return;
-    }
-    const metaParts = [
-      ec.tab ? `<span><b>Tab:</b> ${escapeHtml(ec.tab)}</span>` : '',
-      ec.action ? `<span><b>Thao tác:</b> ${escapeHtml(ec.action)}</span>` : '',
-      ec.httpStatus !== undefined && ec.httpStatus !== null ? `<span><b>HTTP:</b> ${escapeHtml(String(ec.httpStatus))}</span>` : '',
-      ticket.fingerprint ? `<span><b>Fingerprint:</b> <span class="font-mono">${escapeHtml(ticket.fingerprint)}</span></span>` : '',
+    const techParts = [
+      ec.tab ? `Tab: ${ec.tab}` : '',
+      ec.action ? `Thao tác: ${ec.action}` : '',
+      ec.httpStatus !== undefined && ec.httpStatus !== null ? `HTTP: ${ec.httpStatus}` : '',
+      ticket.fingerprint ? `Mã lỗi: ${ticket.fingerprint}` : '',
+      ec.rawError ? `Chi tiết: ${ec.rawError}` : '',
+      ec.stack ? `Stack: ${ec.stack}` : '',
     ].filter(Boolean);
-
-    wrap.innerHTML = `
-      <div class="wa-ticket-error-head">
-        <span>Ngữ cảnh lỗi &amp; Ảnh màn hình đính kèm</span>
-        ${ticket.source ? `<span class="font-mono" style="font-weight:600; font-size:0.70rem;">${escapeHtml(ticket.source)}</span>` : ''}
-      </div>
-      ${metaParts.length ? `<div class="wa-ticket-error-meta">${metaParts.join(' &bull; ')}</div>` : ''}
-      ${ec.rawError ? `<pre class="wa-ticket-error-pre">${escapeHtml(ec.rawError)}</pre>` : ''}
-      ${ec.stack ? `<details class="wa-ticket-stack-details"><summary>Xem Stack trace rút gọn</summary><pre class="wa-ticket-stack-pre">${escapeHtml(ec.stack)}</pre></details>` : ''}
-      ${safeShot ? `<div><img id="waTicketScreenshotImg" src="${safeShot}" alt="Ảnh chụp màn hình lỗi" class="wa-ticket-screenshot-img" title="Bấm để xem kích thước đầy đủ" /></div>` : ''}
-    `;
-    wrap.style.display = 'flex';
-    const shotImg = document.getElementById('waTicketScreenshotImg');
-    if (shotImg) {
-      shotImg.addEventListener('click', () => openWaTicketScreenshotLightbox(safeShot));
-    }
+    if (!techParts.length && !safeShot) return '';
+    return `<details class="wa-ticket-tech-details"><summary class="wa-ticket-tech-badge">Chi tiết kỹ thuật &amp; ảnh đính kèm</summary>${
+      techParts.length ? `<pre class="wa-ticket-tech-pre">${escapeHtml(techParts.join('\n'))}</pre>` : ''
+    }${safeShot ? `<div style="margin-top:6px;"><img src="${safeShot}" alt="Ảnh chụp màn hình lỗi" class="wa-ticket-screenshot-img btn-wa-drawer-shot" title="Bấm để xem kích thước đầy đủ" /></div>` : ''}</details>`;
   }
 
   function renderWaTicketMessages(ticket) {
     const wrap = document.getElementById('waTicketMessagesWrap');
     if (!wrap || !ticket) return;
     const msgs = Array.isArray(ticket.messages) ? ticket.messages : [];
+    const ticketExtrasHtml = buildTicketTechExtrasHtml(ticket);
     if (!msgs.length) {
-      wrap.innerHTML = '<div style="text-align:center; padding:28px; color:#64748b; font-size:0.82rem;">Chưa có tin nhắn nào trong hội thoại này.</div>';
+      wrap.innerHTML = ticketExtrasHtml
+        ? `<div class="wa-ticket-msg-bubble">${ticketExtrasHtml}</div>`
+        : '<div style="text-align:center; padding:28px; color:#64748b; font-size:0.82rem;">Chưa có tin nhắn nào trong hội thoại này.</div>';
+      wrap.querySelector('.btn-wa-drawer-shot')?.addEventListener('click', () => openWaTicketScreenshotLightbox(ticket.screenshotDataUrl));
       return;
     }
-    wrap.innerHTML = msgs.map((m) => {
+    let attachedExtras = false;
+    wrap.innerHTML = msgs.map((m, idx) => {
       const isAdminMsg = m.senderRole === 'admin';
+      const parsed = parseWaTicketMessageContent(m.text || '');
+      const techBlockHtml = parsed.techErrors.length
+        ? `<details class="wa-ticket-tech-details"><summary class="wa-ticket-tech-badge">Lỗi kỹ thuật đính kèm${parsed.techErrors.length > 1 ? ` (${parsed.techErrors.length})` : ''}</summary><pre class="wa-ticket-tech-pre">${escapeHtml(parsed.techErrors.join('\n'))}</pre></details>`
+        : '';
+      let extraAttachment = '';
+      if (!attachedExtras && ticketExtrasHtml && (!isAdminMsg || idx === msgs.length - 1)) {
+        attachedExtras = true;
+        extraAttachment = ticketExtrasHtml;
+      }
+      const displayMainText = parsed.mainText || (parsed.techErrors.length ? 'Báo cáo lỗi kỹ thuật tự động' : '');
       return `
         <div style="display:flex; flex-direction:column; align-items:${isAdminMsg ? 'flex-end' : 'flex-start'};">
           <div class="wa-ticket-msg-bubble${isAdminMsg ? ' is-admin' : ''}">
@@ -14701,11 +14785,14 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
               <span class="wa-ticket-msg-sender">${escapeHtml(m.senderName || (isAdminMsg ? 'CSKH File Đi Làm' : 'Khách hàng'))}</span>
               <span class="wa-ticket-msg-time">${escapeHtml(formatTicketMs(m.createdAtMs))}</span>
             </div>
-            <div>${escapeHtml(m.text || '')}</div>
+            ${displayMainText ? `<div>${escapeHtml(displayMainText)}</div>` : ''}
+            ${techBlockHtml}
+            ${extraAttachment}
           </div>
         </div>
       `;
     }).join('');
+    wrap.querySelector('.btn-wa-drawer-shot')?.addEventListener('click', () => openWaTicketScreenshotLightbox(ticket.screenshotDataUrl));
     wrap.scrollTop = wrap.scrollHeight;
   }
 
@@ -14739,31 +14826,25 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
 
     document.getElementById('waTicketDrawerTitle').textContent = catInfo.cleanSubject;
-    document.getElementById('waTicketDrawerSub').textContent =
-      [ticket.shopCode, ticket.shopName, ticket.appVersion, ticket.currentHost].filter(Boolean).join(' • ') || ticket.uid;
-
-    const ctxEl = document.getElementById('waTicketShopContext');
-    if (ctxEl) {
-      const cleanPhone = normalizePhoneNumber(ticket.contactPhone || '') || String(ticket.contactPhone || '').replace(/\D/g, '');
-      const chips = [
-        ticket.shopCode ? `<span class="wa-ticket-meta-chip"><b>Mã shop:</b> <span class="font-mono">${escapeHtml(ticket.shopCode)}</span></span>` : '',
-        ticket.shopName ? `<span class="wa-ticket-meta-chip"><b>Cửa hàng:</b> ${escapeHtml(ticket.shopName)}</span>` : '',
-        ticket.contactPhone
-          ? `<span class="wa-ticket-meta-chip"><b>SĐT:</b> <a href="tel:${escapeHtml(cleanPhone)}" class="wa-ticket-phone-link">${escapeHtml(formatAdminUserIdentity(ticket.contactPhone))}</a>${cleanPhone ? ` <a href="https://zalo.me/${escapeHtml(cleanPhone)}" target="_blank" rel="noopener noreferrer" class="wa-ticket-zalo-link">Zalo</a>` : ''}</span>`
-          : '',
-        ticket.contactEmail ? `<span class="wa-ticket-meta-chip"><b>Email:</b> ${escapeHtml(formatAdminUserIdentity(ticket.contactEmail))}</span>` : '',
-        ticket.roleMode ? `<span class="wa-ticket-meta-chip"><b>Vai trò:</b> ${escapeHtml(ticket.roleMode)}</span>` : '',
-        ticket.appVersion ? `<span class="wa-ticket-meta-chip"><b>Phiên bản:</b> ${escapeHtml(ticket.appVersion)}</span>` : '',
-        ticket.currentHost ? `<span class="wa-ticket-meta-chip"><b>Nguồn:</b> ${escapeHtml(ticket.currentHost)}</span>` : '',
-      ].filter(Boolean);
-      ctxEl.innerHTML = chips.join('');
+    const wsDisplay = String(ticket.wsId || ticket.shopCode || ticket.uid || '').trim();
+    const shopDisplay = String(ticket.shopName || '').trim();
+    const contactDisplay = formatUniqueContactParts(ticket.contactEmail || '', ticket.contactPhone || '');
+    const roleDisplay = String(ticket.roleMode || '').trim();
+    const versionDisplay = String(ticket.appVersion || '').trim();
+    const subLine = [wsDisplay, shopDisplay, contactDisplay, roleDisplay, versionDisplay]
+      .filter(Boolean)
+      .join(' • ');
+    const subEl = document.getElementById('waTicketDrawerSub');
+    if (subEl) {
+      subEl.textContent = subLine;
+      subEl.title = subLine;
     }
+
     const statusSel = document.getElementById('waTicketDetailStatus');
     if (statusSel) {
       statusSel.value = ticket.status || 'Mới tiếp nhận';
       syncSaasSelect(statusSel);
     }
-    renderWaTicketErrorDetail(ticket);
     renderWaTicketMessages(ticket);
     drawer.style.display = 'flex';
   }
@@ -14789,7 +14870,6 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         if (openId && drawer && drawer.style.display === 'flex') {
           const refreshed = cachedSupportTickets.find((x) => x.id === openId);
           if (refreshed) {
-            renderWaTicketErrorDetail(refreshed);
             renderWaTicketMessages(refreshed);
           }
         }
@@ -14814,6 +14894,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   function renderFeedbackTable() {
     const fbBody = document.getElementById('waFeedbackBody');
     const fbSummaryEl = document.getElementById('waFeedbackCountSummary');
+    const tabFbCountEl = document.getElementById('waTabFeedbackCount');
     const showSkipped = Boolean(document.getElementById('waShowSkippedFeedback')?.checked);
     const SENTIMENT_MAP = {
       satisfied: { label: 'Hài lòng', color: '#059669' },
@@ -14833,6 +14914,9 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     cachedNewFeedbackCount = newCount;
     updateSidebarFeedbackBadge();
 
+    if (tabFbCountEl) {
+      tabFbCountEl.textContent = String(visibleItems.length);
+    }
     if (fbSummaryEl) {
       fbSummaryEl.textContent = `${visibleItems.length} phản hồi (${newCount} mới${skippedCount > 0 ? ` • ẩn ${skippedCount} bỏ qua` : ''})`;
     }
@@ -14851,17 +14935,21 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         : `<span style="font-weight:600; color:#059669;">${escapeHtml(d.appId || 'pos')}</span>`;
 
       const sentInfo = SENTIMENT_MAP[String(d.sentiment || '').toLowerCase()] || { label: 'Góp ý', color: '#059669' };
-      const reasonsList = Array.isArray(d.reasons) ? d.reasons.filter(Boolean) : [];
+      const reasonsList = Array.isArray(d.reasons) ? d.reasons.map((r) => String(r || '').trim()).filter(Boolean) : [];
       const topicFallback = d.category || (Array.isArray(d.topics) ? d.topics.join(', ') : '') || '';
       const pageText = d.page || d.industryId || '';
       const reasonsHtml = reasonsList.length
-        ? `<div style="margin-top:4px; font-size:0.76rem; color:#334155; line-height:1.45;">${reasonsList.map(r => `&bull; ${escapeHtml(r)}`).join('<br/>')}</div>`
+        ? `<div class="wa-fb-reason-list">${reasonsList.map((r) => `<span class="wa-fb-reason-tag">${escapeHtml(r)}</span>`).join('')}</div>`
         : (topicFallback || pageText
-          ? `<div style="margin-top:3px; font-size:0.76rem; color:#64748b;">${escapeHtml([topicFallback, pageText].filter(Boolean).join(' • '))}</div>`
+          ? `<div class="wa-fb-reason-list"><span class="wa-fb-reason-tag">${escapeHtml([topicFallback, pageText].filter(Boolean).join(' • '))}</span></div>`
           : '');
 
-      const contactIdentity = formatUniqueContactParts(d.email || '', d.phone || '');
-      const primaryIdent = [d.shopName || '', contactIdentity].filter(Boolean).join(' • ') || formatAdminUserIdentity(d.uid || '') || '-';
+      const primaryIdentHtml = formatContactLineHtml(
+        d.shopName || '',
+        d.email || '',
+        d.phone || '',
+        formatAdminUserIdentity(d.uid || '') || '-'
+      );
       const roleLabel = ROLE_MAP[String(d.roleMode || '').toLowerCase()] || (d.roleMode || '');
       const rawIdVal = String(d.memberCode || d.shopCode || d.uid || '').trim();
       let shortIdVal = rawIdVal;
@@ -14872,27 +14960,44 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       }
       const secondaryBits = [roleLabel, shortIdVal].filter(Boolean).join(' • ');
 
+      const rawNote = String(d.note ?? d.message ?? '').trim();
+      const joinedReasons = reasonsList.join(', ').trim();
+      const normStr = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const normNote = normStr(rawNote);
+      const isDuplicateOrAutoSummary = !rawNote
+        || Boolean(d.dismissed)
+        || isSkipped
+        || (joinedReasons && normNote === normStr(joinedReasons))
+        || (joinedReasons && normNote === normStr(`${sentInfo.label}: ${joinedReasons}`))
+        || (joinedReasons && normNote === normStr(`Hài lòng: ${joinedReasons}`))
+        || (joinedReasons && normNote === normStr(`Không hài lòng: ${joinedReasons}`))
+        || normNote === normStr(`${sentInfo.label} (Tuần ${d.weekLabel || ''})`)
+        || normNote === normStr('(Bỏ qua tuần này)')
+        || normNote === normStr('Bỏ qua tuần này')
+        || /^(hài lòng|không hài lòng|bỏ qua tuần này)\s*(\(tuần [^)]+\))?$/i.test(rawNote);
+      const customNoteDisplay = isDuplicateOrAutoSummary ? '—' : rawNote;
+
       const isDone = status === 'done' || isSkipped;
       return `
         <tr>
-          <td style="font-size:0.78rem; color:#64748b; white-space:nowrap;">${escapeHtml(dt)}</td>
-          <td style="white-space:nowrap;">${weekOrApp}</td>
-          <td style="min-width:160px; max-width:260px;">
+          <td style="font-size:0.78rem; color:#64748b; white-space:nowrap; vertical-align:top;">${escapeHtml(dt)}</td>
+          <td style="white-space:nowrap; vertical-align:top;">${weekOrApp}</td>
+          <td style="min-width:220px; max-width:300px; vertical-align:top;">
             <div style="font-weight:700; font-size:0.82rem; color:${sentInfo.color};">${escapeHtml(sentInfo.label)}</div>
             ${reasonsHtml}
           </td>
-          <td style="min-width:160px; max-width:250px;">
-            <div style="font-weight:600; color:#0f172a; font-size:0.82rem; word-break:break-word;">${escapeHtml(primaryIdent)}</div>
+          <td style="min-width:240px; max-width:290px; vertical-align:top;">
+            <div style="font-weight:600; color:#0f172a; font-size:0.82rem; word-break:normal; overflow-wrap:break-word; line-height:1.4;">${primaryIdentHtml}</div>
             ${secondaryBits ? `<div style="font-size:0.74rem; color:#64748b; margin-top:2px;">${escapeHtml(secondaryBits)}</div>` : ''}
           </td>
-          <td style="font-size:0.84rem; color:#0f172a; max-width:340px; word-break:break-word;">${escapeHtml(d.message || (d.dismissed ? '(Bỏ qua tuần này)' : '-'))}</td>
-          <td style="white-space:nowrap;">
+          <td style="font-size:0.83rem; color:${customNoteDisplay === '—' ? '#94a3b8' : '#0f172a'}; min-width:200px; max-width:340px; word-break:normal; overflow-wrap:break-word; vertical-align:top;">${escapeHtml(customNoteDisplay)}</td>
+          <td style="white-space:nowrap; vertical-align:top;">
             <span style="display:inline-flex; align-items:center; gap:6px; font-size:0.80rem; font-weight:600; color:${isDone ? '#059669' : '#d97706'};">
               <span class="wa-status-dot" style="background:${isDone ? '#10b981' : '#f59e0b'};"></span>
               ${isSkipped ? 'Bỏ qua' : (status === 'done' ? 'Đã xử lý' : 'Mới')}
             </span>
           </td>
-          <td style="text-align:right; white-space:nowrap;">
+          <td style="text-align:right; white-space:nowrap; vertical-align:top;">
             ${!isDone ? `<button type="button" class="wa-action-btn wa-action-btn--primary btn-wa-resolve-fb" data-id="${escapeHtml(id)}">Đã xử lý</button>` : ''}
           </td>
         </tr>
@@ -14900,26 +15005,50 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }).join('');
   }
 
+  function switchFeedbackInboxSubTab(tabKey) {
+    const target = tabKey === 'feedback' ? 'feedback' : 'tickets';
+    const ticketsBtn = document.getElementById('btnWaInboxTabTickets');
+    const feedbackBtn = document.getElementById('btnWaInboxTabFeedback');
+    const ticketsPanel = document.getElementById('waTicketTabPanel');
+    const feedbackPanel = document.getElementById('waWeeklyFeedbackTabPanel');
+    if (ticketsBtn) {
+      ticketsBtn.classList.toggle('active', target === 'tickets');
+      ticketsBtn.setAttribute('aria-selected', target === 'tickets' ? 'true' : 'false');
+    }
+    if (feedbackBtn) {
+      feedbackBtn.classList.toggle('active', target === 'feedback');
+      feedbackBtn.setAttribute('aria-selected', target === 'feedback' ? 'true' : 'false');
+    }
+    if (ticketsPanel) ticketsPanel.style.display = target === 'tickets' ? '' : 'none';
+    if (feedbackPanel) feedbackPanel.style.display = target === 'feedback' ? '' : 'none';
+  }
+
+  async function loadWeeklyFeedback() {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return;
+    const db = firebase.firestore();
+    const fbSnap = await db.collection('webapp_feedback').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_feedback').limit(100).get());
+    const nextFeedbackItems = [];
+    if (fbSnap && typeof fbSnap.forEach === 'function') {
+      fbSnap.forEach(doc => {
+        const d = doc.data() || {};
+        const isSkipped = String(d.sentiment || '').toLowerCase() === 'skipped' || d.dismissed === true;
+        const status = d.status === 'done' ? 'done' : 'new';
+        nextFeedbackItems.push({ id: doc.id, d, isSkipped, status });
+      });
+    }
+    cachedFeedbackItems = nextFeedbackItems;
+    renderFeedbackTable();
+  }
+
   async function loadWebAppFeedbackTab() {
     if (typeof firebase === 'undefined' || !firebase.firestore) return;
     const db = firebase.firestore();
     ensureSupportTicketsListener();
     try {
-      const [fbSnap, ticketsSnap] = await Promise.all([
-        db.collection('webapp_feedback').orderBy('createdAt', 'desc').limit(100).get().catch(() => db.collection('webapp_feedback').limit(100).get()),
+      const [, ticketsSnap] = await Promise.all([
+        loadWeeklyFeedback(),
         db.collection('webapp_support_tickets').orderBy('lastMessageAtMs', 'desc').limit(100).get().catch(() => db.collection('webapp_support_tickets').limit(100).get().catch(() => null)),
       ]);
-
-      const nextFeedbackItems = [];
-      if (fbSnap && typeof fbSnap.forEach === 'function') {
-        fbSnap.forEach(doc => {
-          const d = doc.data() || {};
-          const isSkipped = String(d.sentiment || '').toLowerCase() === 'skipped' || d.dismissed === true;
-          const status = d.status === 'done' ? 'done' : 'new';
-          nextFeedbackItems.push({ id: doc.id, d, isSkipped, status });
-        });
-      }
-      cachedFeedbackItems = nextFeedbackItems;
 
       if (ticketsSnap && typeof ticketsSnap.forEach === 'function') {
         const ticketRows = [];
@@ -15382,6 +15511,29 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     }
   });
 
+  const btnHideAllMatrixIndustries = document.getElementById('btnHideAllMatrixIndustries');
+  if (btnHideAllMatrixIndustries) {
+    btnHideAllMatrixIndustries.addEventListener('click', async () => {
+      if (typeof firebase === 'undefined' || !firebase.firestore) return;
+      const prevIndustries = catalogIndustries.map((x) => ({ ...x }));
+      catalogIndustries = catalogIndustries.map((x) => ({ ...x, readyForOnboarding: false }));
+      if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+      try {
+        await persistIndustryMatrixState(catalogModules, catalogIndustries, {
+          toastMessage: `Đã đưa toàn bộ ${catalogIndustries.length} nhóm ngành về trạng thái Đang ẩn (viền vàng)`,
+        });
+        logAdminAction({
+          action: 'HIDE_ALL_INDUSTRIES',
+          summary: `Đưa toàn bộ ${catalogIndustries.length} nhóm ngành về Đang ẩn trên Web App`,
+        });
+      } catch (err) {
+        catalogIndustries = prevIndustries;
+        if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+        if (typeof showToast === 'function') showToast('Lỗi cập nhật ẩn ngành: ' + (err?.message || err), true);
+      }
+    });
+  }
+
   const btnSaveMatrixCatalog = document.getElementById('btnSaveMatrixCatalog');
   if (btnSaveMatrixCatalog) {
     btnSaveMatrixCatalog.addEventListener('click', async () => {
@@ -15599,6 +15751,8 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
   if (btnRefreshTelemetry) btnRefreshTelemetry.addEventListener('click', loadWebAppTelemetryTab);
   if (btnRefreshEntitlements) btnRefreshEntitlements.addEventListener('click', loadWebAppEntitlementsTab);
   if (btnRefreshFeedback) btnRefreshFeedback.addEventListener('click', loadWebAppFeedbackTab);
+  document.getElementById('btnWaInboxTabTickets')?.addEventListener('click', () => switchFeedbackInboxSubTab('tickets'));
+  document.getElementById('btnWaInboxTabFeedback')?.addEventListener('click', () => switchFeedbackInboxSubTab('feedback'));
   document.getElementById('waShowSkippedFeedback')?.addEventListener('change', renderFeedbackTable);
   document.getElementById('waTicketSearchInput')?.addEventListener('input', renderSupportTicketsTable);
   document.getElementById('waTicketCategoryFilter')?.addEventListener('change', renderSupportTicketsTable);

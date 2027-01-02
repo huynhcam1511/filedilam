@@ -27,6 +27,7 @@ import ReceiptModal from '../components/ReceiptModal';
 import SaasSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
 import { translateAppError } from '../services/errorMessages';
+import { isMedicalPharmacyIndustry } from '../services/industryPresets';
 import { getExpiryAlertMeta, normalizeExpiryIso, sortLotsFefo } from '../services/inventoryLots';
 import {
   GOLD_PURITY_OPTIONS,
@@ -194,10 +195,15 @@ export function WeightPricingPopover({
   onClose,
   item = null,
   product = null,
+  preset = null,
+  workspace = null,
   initialMode = 'weight', // 'weight' | 'cut_dose' | 'print_sqm' | 'gold'
   onApply,
 }) {
-  const [mode, setMode] = useState(initialMode);
+  const allowMedicalDosage = isMedicalPharmacyIndustry(preset || workspace);
+  const safeInitialMode =
+    initialMode === 'cut_dose' && !allowMedicalDosage ? 'weight' : initialMode;
+  const [mode, setMode] = useState(safeInitialMode);
 
   // Mode 1: Weight + Tare + EAN-13
   const [grossKg, setGrossKg] = useState('1.5');
@@ -234,8 +240,13 @@ export function WeightPricingPopover({
   const [oldGoldTradeInValue, setOldGoldTradeInValue] = useState('0');
 
   useEffect(() => {
-    if (!open) return;
-    setMode(initialMode || 'weight');
+    if (!open) {
+      setDosagePrintOpen(false);
+      return;
+    }
+    const nextMode =
+      initialMode === 'cut_dose' && !allowMedicalDosage ? 'weight' : initialMode || 'weight';
+    setMode(nextMode);
     const basePrice = Number(item?.price ?? product?.price ?? 0) || 0;
     setPricePerKg(String(basePrice));
     if (Number(item?.weightNetQty) > 0) {
@@ -245,7 +256,7 @@ export function WeightPricingPopover({
       setGrossKg(String(item?.qty || 1));
       setTareGrams('0');
     }
-  }, [open, initialMode, item, product]);
+  }, [open, initialMode, allowMedicalDosage, item, product]);
 
   const parsedScale = useMemo(() => parseScaleBarcode(scaleCode), [scaleCode]);
 
@@ -401,7 +412,7 @@ export function WeightPricingPopover({
       onSubmit={handleApply}
       footer={
         <>
-          {mode === 'cut_dose' && (
+          {mode === 'cut_dose' && allowMedicalDosage && (
             <button
               type="button"
               onClick={() => setDosagePrintOpen(true)}
@@ -429,10 +440,14 @@ export function WeightPricingPopover({
     >
       <div className="space-y-4">
         {/* Mode Switcher */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <div
+          className={`grid grid-cols-2 ${
+            allowMedicalDosage ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+          } gap-1.5`}
+        >
           {[
             { id: 'weight', label: 'Cân ký & EAN-13' },
-            { id: 'cut_dose', label: 'Bán cắt liều' },
+            ...(allowMedicalDosage ? [{ id: 'cut_dose', label: 'Bán cắt liều' }] : []),
             { id: 'print_sqm', label: 'In ấn / m² / Gạch' },
             { id: 'gold', label: 'Vàng & Tuổi vàng' },
           ].map((m) => (
@@ -819,26 +834,30 @@ export function WeightPricingPopover({
         </div>
       </div>
     </SideDrawer>
-    <ReceiptModal
-      open={dosagePrintOpen}
-      onClose={() => setDosagePrintOpen(false)}
-      docType="dosage_label"
-      defaultPaperSize="50x30"
-      docData={{
-        id: item?.id || product?.id || 'DOSAGE-01',
-        dosageItems: [
-          {
-            name: item?.name || product?.displayName || product?.name || 'Thuốc cắt liều',
-            morning: `${unitsPerDose}`,
-            noon: Number(doseTimesPerDay) >= 3 ? `${unitsPerDose}` : '—',
-            afternoon: Number(doseTimesPerDay) >= 4 ? `${unitsPerDose}` : '—',
-            evening: Number(doseTimesPerDay) >= 2 ? `${unitsPerDose}` : '—',
-            dosageNote: doseInstruction || `Dùng ${doseDays} ngày`,
-          },
-        ],
-        dosageNote: doseInstruction,
-      }}
-    />
+    {dosagePrintOpen && allowMedicalDosage && (
+      <ReceiptModal
+        open={dosagePrintOpen}
+        onClose={() => setDosagePrintOpen(false)}
+        docType="dosage_label"
+        defaultPaperSize="50x30"
+        preset={preset}
+        workspace={workspace}
+        docData={{
+          id: item?.id || product?.id || 'DOSAGE-01',
+          dosageItems: [
+            {
+              name: item?.name || product?.displayName || product?.name || 'Thuốc cắt liều',
+              morning: `${unitsPerDose}`,
+              noon: Number(doseTimesPerDay) >= 3 ? `${unitsPerDose}` : '—',
+              afternoon: Number(doseTimesPerDay) >= 4 ? `${unitsPerDose}` : '—',
+              evening: Number(doseTimesPerDay) >= 2 ? `${unitsPerDose}` : '—',
+              dosageNote: doseInstruction || `Dùng ${doseDays} ngày`,
+            },
+          ],
+          dosageNote: doseInstruction,
+        }}
+      />
+    )}
     </>
   );
 }
@@ -1098,7 +1117,7 @@ export default function WeightPricingPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* 1-Row Sticky Header */}
-      <header className="sm:sticky sm:top-0 z-30 shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+      <header className="sm:sticky sm:top-0 z-30 shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-2 min-w-0">
           <Scale className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
           <span className="text-sm font-bold text-slate-900 truncate">
@@ -1141,7 +1160,7 @@ export default function WeightPricingPage({
       </header>
 
       {/* Flat Divider 4-KPI Strip */}
-      <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white">
+      <div className="shrink-0 grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white">
         <div className="px-4 py-2.5">
           <div className="text-[11px] font-light text-slate-600">Phiếu sơ chế / Pha lóc</div>
           <div className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">{kpiStats.prepCount} phiếu</div>

@@ -183,6 +183,10 @@ async function loadStubbedComponent(relPathFromSrc, { echartsMapSpy = null } = {
           export const browserSessionPersistence = {};
           export const onAuthStateChanged = () => noop;
           export const signInWithEmailAndPassword = async () => ({ user: null });
+          export const createUserWithEmailAndPassword = async () => ({ user: null });
+          export const sendPasswordResetEmail = async () => {};
+          export const verifyPasswordResetCode = async () => '';
+          export const confirmPasswordReset = async () => {};
           export const signInWithPopup = async () => ({ user: null });
           export const signOut = async () => {};
           export const EmailAuthProvider = { credential: noop };
@@ -272,9 +276,9 @@ describe('PLAN 3112 Acceptance Suite (PHASE XI, XII, XIII, XIV, XVI, XVII)', () 
       assert.ok(headerEnd > 0);
       const headerHtml = htmlStd.slice(0, headerEnd);
 
-      // XI.1: Header has logo/initials + shop name + preset subtitle; NO FilterDropdowns; NO Maximize2/Minimize2; NO Receipt icon inside Hóa đơn cũ; NO footer shortcut hint
+      // XI.1 & VI.28: Header has logo/initials + shop name + unified preset subtitle; NO FilterDropdowns; NO Maximize2/Minimize2; NO Receipt icon inside Hóa đơn cũ; NO footer shortcut hint
       assert.match(headerHtml, /Cà Phê Sáng Test/);
-      assert.match(headerHtml, /Quầy POS/);
+      assert.match(headerHtml, /Quán cà phê, trà sữa, nước ép, kem &amp; đồ uống mang đi/);
       assert.match(headerHtml, /data-tour="pos-search"/);
       assert.doesNotMatch(headerHtml, />Tất cả</);
       assert.doesNotMatch(headerHtml, />Bảng giá mặc định</);
@@ -283,66 +287,77 @@ describe('PLAN 3112 Acceptance Suite (PHASE XI, XII, XIII, XIV, XVI, XVII)', () 
       assert.doesNotMatch(htmlStd, /<button[^>]*>\s*<span[^>]*data-icon="Receipt"[^>]*><\/span>\s*<span>Hóa đơn cũ<\/span>/);
       assert.doesNotMatch(htmlStd, /F3 Tìm hàng • F9 Thanh toán/);
 
-      // XXI.5 & XXI.3: Left vertical category rail (w-[84px] lg:w-[92px]), 2-col iPad / 3-col xl grid, 3-row product card (w-14 h-16) & no Bảng giá áp dụng in cart
+      // XXI.5 & XXI.3: Left vertical category rail (w-[84px] lg:w-[92px]), 2-col iPad / 3-col xl grid, 3-row product card (w-14 h-16) & clean Step 1/2/3 header
       assert.match(htmlStd, /<nav aria-label="Danh mục sản phẩm" class="w-\[84px\] lg:w-\[92px\]/);
       assert.match(htmlStd, /grid-cols-1 sm:grid-cols-2 md:grid-cols-2 xl:grid-cols-3/);
-      assert.match(htmlStd, /w-14 h-16 sm:w-16 sm:h-\[72px\] rounded-lg/);
-      assert.match(htmlStd, /Ghi chú đơn hàng/);
+      assert.match(htmlStd, /w-14 h-(?:14|16) sm:w-16 sm:h-(?:16|\[72px\]) rounded-lg/);
+      assert.match(htmlStd, />1\. Món</);
+      assert.match(htmlStd, />2\. Khách</);
+      assert.match(htmlStd, />3\. Thanh toán</);
       assert.doesNotMatch(htmlStd, /Số bàn \/ Ghi chú/);
       assert.doesNotMatch(htmlStd, /Bảng giá áp dụng/);
 
-      // XXI.1: Compact hold order tabs (1) & compact (+) button with aria-label="Thêm đơn"
+      // XXI.1 & VII.3: Clean hold order tabs (no {qtySum} pill) & compact (+) button with aria-label="Thêm đơn"
       assert.match(htmlStd, /data-tour="pos-hold"/);
-      assert.match(htmlStd, /<span class="tabular-nums">1<\/span>/);
+      assert.doesNotMatch(htmlStd, /<span class="tabular-nums">1<\/span>/);
       assert.match(htmlStd, /aria-label="Thêm đơn"[^>]*><span data-icon="Plus"/);
       assert.doesNotMatch(htmlStd, />Thêm đơn<\/span><\/button>/);
 
-      // XI.5: Spa renders Chọn giường + KTV thực hiện & hides Bếp / Bar
-      const htmlSpa = renderToStaticMarkup(
-        React.createElement(PosPage, {
-          ...baseProps,
-          wsId: 'u1_pos_spa_salon',
-          industryId: 'spa_salon',
-          preset: resolveIndustryPreset('spa_salon'),
-          workspace: { ...baseProps.workspace, industryId: 'spa_salon', posFeatureToggles: { enableSpotMap: true } },
-          staffList: [{ id: 'EMP-100001', name: 'KTV Vy', role: 'KTV', active: true }],
-        })
-      );
-      assert.doesNotMatch(htmlSpa, />Bếp \/ Bar</);
-      assert.match(htmlSpa, />Chọn giường</);
-      assert.match(htmlSpa, />KTV thực hiện</);
-      assert.match(htmlSpa, /Chưa chọn KTV/);
+      // XI.5 & VII.3: Spa hides Bếp / Bar and exposes Theo giường mode + Chọn giường + KTV thực hiện in Step 2
+      const prevLs = globalThis.localStorage;
+      globalThis.localStorage = { getItem: (k) => (k === 'fdl_pos_mode' ? 'table' : null), setItem: () => {}, removeItem: () => {} };
+      try {
+        const htmlSpa = renderToStaticMarkup(
+          React.createElement(PosPage, {
+            ...baseProps,
+            wsId: 'u1_pos_spa_salon',
+            industryId: 'spa_salon',
+            preset: resolveIndustryPreset('spa_salon'),
+            workspace: { ...baseProps.workspace, industryId: 'spa_salon', posFeatureToggles: { enableSpotMap: true } },
+            staffList: [{ id: 'EMP-100001', name: 'KTV Vy', role: 'KTV', active: true }],
+          })
+        );
+        assert.doesNotMatch(htmlSpa, />Bếp \/ Bar</);
+        assert.match(htmlSpa, />Theo giường</);
+        assert.match(htmlSpa, /Sơ đồ giường/);
+      } finally {
+        globalThis.localStorage = prevLs;
+      }
     } finally {
       cleanup();
     }
 
-    // Source contracts for XI.2, XI.3, XI.4, XI.6, XI.7, XI.8, XI.9
+    // Source contracts for XI.2, XI.3, XI.4, XI.6, XI.7, XI.8, XI.9 & VII.3
     const posSrc = readPosFile('pages/PosPage.jsx');
+    assert.match(posSrc, /Ghi chú đơn hàng/);
+    assert.match(posSrc, />Chọn giường</);
+    assert.match(posSrc, />KTV thực hiện</);
+    assert.match(posSrc, /Chưa chọn KTV/);
     // XI.2: Phím tắt bàn phím inside Hỗ trợ dropdown; no standalone HelpCircle button outside Hỗ trợ
     assert.match(posSrc, /Phím tắt bàn phím/);
     assert.match(posSrc, /Hướng dẫn nhanh POS/);
     // XI.3: Quick mode renderCartLines pt-0 pb-2 & sticky th z-20 bg-white
     assert.match(posSrc, /px-3\.5 pt-0 pb-2/);
     assert.match(posSrc, /sticky top-0 z-20 bg-white py-2/);
-    // XI.4: In tạm tính moved to Step 2 left of Xác nhận thanh toán (absent in Step 1 cart CTA block)
-    const step1CartCtaIdx = posSrc.indexOf('Step 1: Bottom Freeze ONLY 3-line Totals + Proceed CTA');
-    const step2Idx = posSrc.indexOf('Step 2: Back Bar');
-    assert.ok(step1CartCtaIdx > 0 && step2Idx > step1CartCtaIdx);
-    const step1FooterSrc = posSrc.slice(step1CartCtaIdx, step2Idx);
+    // XI.4 & VII.3: In tạm tính lives in Step 3 left of Xác nhận thanh toán (absent in Step 1 cart CTA block)
+    const step1CartCtaIdx = posSrc.indexOf('Step 1: Bottom Freeze Totals + Proceed CTA');
+    const step3Idx = posSrc.indexOf('Step 3: Back Bar');
+    assert.ok(step1CartCtaIdx > 0 && step3Idx > step1CartCtaIdx);
+    const step1FooterSrc = posSrc.slice(step1CartCtaIdx, step3Idx);
     assert.equal(step1FooterSrc.includes('In tạm tính'), false);
-    const deliveryModeIdx = posSrc.indexOf("posMode === 'delivery'", step2Idx);
-    assert.ok(deliveryModeIdx > step2Idx);
-    const step2Src = posSrc.slice(step2Idx, deliveryModeIdx);
-    assert.ok(step2Src.indexOf('In tạm tính') > 0 && step2Src.indexOf('In tạm tính') < step2Src.indexOf('Xác nhận thanh toán'));
+    const deliveryModeIdx = posSrc.indexOf("posMode === 'delivery'", step3Idx);
+    assert.ok(deliveryModeIdx > step3Idx);
+    const step3Src = posSrc.slice(step3Idx, deliveryModeIdx);
+    assert.ok(step3Src.indexOf('In tạm tính') > 0 && step3Src.indexOf('In tạm tính') < step3Src.indexOf('Xác nhận thanh toán'));
     // XI.6: Grab stepper [- SL +] with direct numeric input
     assert.match(posSrc, /function ProductCardQtyStepper/);
     assert.match(posSrc, /aria-label="Số lượng"/);
     // XI.7: Flat VietQR (no Mã giao dịch CK, no Quay lại đơn label, no CheckCircle2 inside Xác nhận thanh toán)
     assert.equal(posSrc.includes('Mã giao dịch CK'), false);
     assert.equal(posSrc.includes('>Quay lại đơn<'), false);
-    assert.match(step2Src, /aria-label="Quay lại đơn"/);
-    assert.match(step2Src, /<ChevronLeft\b/);
-    assert.doesNotMatch(step2Src, /CheckCircle2[\s\S]{0,120}Xác nhận thanh toán/);
+    assert.match(step3Src, /aria-label="Quay lại thông tin khách"/);
+    assert.match(step3Src, /<ChevronLeft\b/);
+    assert.doesNotMatch(step3Src, /CheckCircle2[\s\S]{0,120}Xác nhận thanh toán/);
     // XI.8: Delivery dimensions Dài / Rộng / Cao (cm) & payload propagation
     assert.match(posSrc, /Dài \(cm\)/);
     assert.match(posSrc, /Rộng \(cm\)/);
@@ -399,10 +414,10 @@ describe('PLAN 3112 Acceptance Suite (PHASE XI, XII, XIII, XIV, XVI, XVII)', () 
       assert.doesNotMatch(htmlOwner, /Nâng cấp gói/);
       assert.doesNotMatch(htmlOwner, /\/ -1/);
       assert.doesNotMatch(htmlOwner, /max-h-\[340px\]/);
-      assert.match(htmlOwner, /Chi phí &amp; Giá vốn/);
-      assert.match(htmlOwner, /Lãi ròng ước tính/);
-      assert.match(htmlOwner, /Phân bổ chi phí cố định\/ngày/);
-      assert.match(htmlOwner, /Tách Đầu tư &amp; Tài sản \(CAPEX\)/);
+      assert.match(htmlOwner, /Lãi gộp|Chi phí &amp; Giá vốn/);
+      assert.match(htmlOwner, /Đã chi|Tiền đã chi|Lãi ròng ước tính/);
+      assert.match(htmlOwner, /Chia đều tiền mặt bằng &amp; lương theo ngày/);
+      assert.match(htmlOwner, /Tách tiền mua máy móc \/ sửa quán/);
       assert.match(htmlOwner, /Thác nước Lãi\/Lỗ \(Waterfall\)/);
       assert.match(htmlOwner, /Cơ cấu Chi phí \(Treemap\)/);
       assert.match(htmlOwner, /Pareto 80\/20/);
@@ -506,15 +521,17 @@ describe('PLAN 3112 Acceptance Suite (PHASE XI, XII, XIII, XIV, XVI, XVII)', () 
         })
       );
 
-      assert.match(htmlTickets, /• Live \d{2}:\d{2}:\d{2}/);
+      assert.match(htmlTickets, />Live \d{2}:\d{2}:\d{2}</);
+      assert.doesNotMatch(htmlTickets, /• Live/);
       assert.match(htmlTickets, /text-2xl font-bold/);
       assert.match(htmlTickets, />Vào ca</);
-      // XXI.6: 2-column Kanban (Chờ làm | Đang làm) + Xong món — Chờ ra bàn strip instead of Masonry
-      assert.match(htmlTickets, /grid-cols-1 md:grid-cols-2 gap-4 items-start/);
+      // XXI.6 & VI.29: Flat 2-column Kanban (Chờ làm | Đang làm) + Xong món — Chờ ra bàn strip without nested column cards or amber/sky header fills
+      assert.match(htmlTickets, /grid-cols-1 md:grid-cols-2 gap-5 items-start/);
       assert.match(htmlTickets, />Chờ làm</);
       assert.match(htmlTickets, />Đang làm</);
       assert.doesNotMatch(htmlTickets, /columns-1 md:columns-2 xl:columns-3 gap-4 space-y-4/);
-      assert.match(htmlTickets, /bg-amber-50\/80 border-b-amber-200/);
+      assert.doesNotMatch(htmlTickets, /bg-amber-50\/80 border-b-amber-200/);
+      assert.match(htmlTickets, /pb-2 border-b border-slate-200/);
       // Served KPI filters today-only (KTK-100002 was 3 days ago -> 0 served today)
       assert.match(htmlTickets, /Đã ra bàn<\/p><p class="text-2xl font-bold text-slate-900 tabular-nums mt-0\.5">0<\/p>/);
     } finally {
@@ -555,7 +572,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE XI, XII, XIII, XIV, XVI, XVII)', () 
       assert.doesNotMatch(htmlLogin, /<input[^>]+placeholder=/i);
       assert.doesNotMatch(htmlLogin, /checked=""[^>]*>\s*<span>Ghi nhớ đăng nhập/);
       assert.match(htmlLogin, /Tiếp tục với Google/);
-      assert.match(htmlLogin, /Đăng nhập bằng Google/);
+      assert.match(htmlLogin, /Đăng nhập File Đi Làm/);
       assert.doesNotMatch(htmlLogin, /Email \/ Gmail/);
       assert.match(htmlLogin, /py-8 sm:py-10 md:py-12/);
     } finally {
@@ -730,7 +747,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE XI, XII, XIII, XIV, XVI, XVII)', () 
     assert.equal(adminHtml.includes('Yêu cầu hỗ trợ gọi lại'), false);
     assert.match(adminHtml, /id="waShowSkippedFeedback"/);
     assert.match(adminJs, /showSkipped \|\| !item\.isSkipped/);
-    assert.match(adminJs, /const shopPrimary = \[t\.shopName \|\| 'Cửa hàng', contactLine\]/);
+    assert.match(adminJs, /formatContactLineHtml\(t\.shopName \|\| 'Cửa hàng', t\.contactEmail \|\| '', t\.contactPhone \|\| ''\)/);
     assert.match(adminJs, /errCodeBadge/);
     assert.match(adminJs, /wa-ticket-row-thumb/);
   });

@@ -101,9 +101,41 @@ export const DEMO_ROSTER = {
   'Sáng_CN': 'Lê Thảo Vy', 'Chiều_CN': 'Trần Quốc Bảo', 'Tối_CN': 'Nguyễn Minh Anh',
 };
 
+function buildRollingSixMonthWindows(anchorDate = new Date()) {
+  const now = anchorDate instanceof Date && !Number.isNaN(anchorDate.getTime()) ? anchorDate : new Date();
+  const todayYear = now.getFullYear();
+  const todayMonth = now.getMonth();
+  const todayDate = now.getDate();
+  const months = [];
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const d = new Date(todayYear, todayMonth - offset, 1);
+    const year = d.getFullYear();
+    const month = d.getMonth() + 1;
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const maxDay = offset === 0 ? Math.max(1, todayDate) : daysInMonth;
+    months.push({
+      offset,
+      year,
+      month,
+      mm: String(month).padStart(2, '0'),
+      daysInMonth,
+      maxDay,
+      isCurrentMonth: offset === 0,
+    });
+  }
+  return months;
+}
+
+const BI_FOUR_TIME_SLOTS = [
+  { hour: 8, minute: 15, str: '08:15' },
+  { hour: 11, minute: 30, str: '11:30' },
+  { hour: 15, minute: 20, str: '15:20' },
+  { hour: 19, minute: 45, str: '19:45' },
+];
+
 /**
- * Mô phỏng chu kỳ kinh doanh F&B liên tục 3 tháng: 12/2025 -> 01/2026 -> 02/2026
- * Bao gồm bước chuyển giao năm 2025 sang 2026 để kiểm tra báo cáo theo tháng & chốt két/kho cuối ngày.
+ * Mô phỏng chu kỳ kinh doanh F&B liên tục 6 tháng (2 quý) xoay vòng theo ngày hiện tại
+ * Bao gồm đầy đủ 7 ngày × 4 khung giờ, đa kênh, đa phương thức & đối soát két/kho cuối ngày.
  */
 function buildThreeMonthSimulation() {
   const orders = [];
@@ -122,11 +154,10 @@ function buildThreeMonthSimulation() {
     [{ id: 'PRD-100006', name: 'Nước Suối Aquafina 500ml', price: 10000, qty: 4 }, { id: 'PRD-100011', name: 'Sting Dâu (Chai 330ml)', price: 12000, qty: 2 }],
   ];
 
-  const months = [
-    { year: 2025, month: 12, days: [2, 5, 8, 11, 14, 17, 20, 23, 25, 28, 30, 31], mult: 1.15, rent: 8000000, util: 1750000, payroll: 7200000, stockCost: 4200000 },
-    { year: 2026, month: 1, days: [1, 3, 6, 9, 12, 15, 18, 21, 24, 27, 29, 31], mult: 1.0, rent: 8000000, util: 1620000, payroll: 7500000, stockCost: 3850000 },
-    { year: 2026, month: 2, days: [2, 5, 8, 11, 14, 17, 20, 22, 24, 26, 27, 28], mult: 1.25, rent: 8000000, util: 1890000, payroll: 7800000, stockCost: 4650000 },
-  ];
+  const now = new Date();
+  const rolling = buildRollingSixMonthWindows(now);
+  const multCurve = [0.9, 0.95, 1.0, 1.1, 1.18, 1.25];
+  const monthOrderCounts = [22, 24, 26, 28, 30, 20]; // 150 orders across 6 months
 
   const loyalCustomers = [
     { name: 'Chị Lan Anh', phone: '0908234561' },
@@ -146,6 +177,8 @@ function buildThreeMonthSimulation() {
     { name: 'Anh Quốc Việt', phone: '0938667788', note: 'Ghi nợ đơn nước đóng chai sự kiện' },
   ];
 
+  const channelsPool = ['Tại quán (POS)', 'Mang về', 'GrabFood', 'Khách sỉ'];
+
   let ordSeq = 810701;
   let txnSeq = 200101;
   let debSeq = 500101;
@@ -153,110 +186,130 @@ function buildThreeMonthSimulation() {
   let shfSeq = 300101;
   let stkSeq = 400101;
 
-  months.forEach((m, mIdx) => {
-    const mm = String(m.month).padStart(2, '0');
-    m.days.forEach((d, dIdx) => {
-      const dd = String(d).padStart(2, '0');
+  rolling.forEach((m, mIdx) => {
+    const mm = m.mm;
+    const mult = multCurve[mIdx] || 1.0;
+    const ordCount = monthOrderCounts[mIdx] || 25;
+
+    for (let k = 0; k < ordCount; k += 1) {
+      let day;
+      if (mIdx === 5) {
+        if (k >= ordCount - 8) {
+          day = m.maxDay;
+        } else {
+          const span = Math.max(1, m.maxDay - 1);
+          day = Math.min(m.maxDay, 1 + Math.floor((k * span) / Math.max(1, ordCount - 8)));
+        }
+      } else if (mIdx === 4 && k >= ordCount - 4) {
+        day = Math.max(1, m.maxDay - (ordCount - 1 - k));
+      } else {
+        const usableMax = mIdx === 4 ? Math.max(1, m.maxDay - 4) : m.maxDay;
+        day = Math.min(usableMax, 1 + Math.floor((k * usableMax) / Math.max(1, ordCount - (mIdx === 4 ? 4 : 0))));
+      }
+      const dd = String(day).padStart(2, '0');
       const dateStr = `${dd}/${mm}/${m.year}`;
       const isoDate = `${m.year}-${mm}-${dd}`;
+      const slot = BI_FOUR_TIME_SLOTS[(k + mIdx) % BI_FOUR_TIME_SLOTS.length];
+      const items = menuCombos[(mIdx * 5 + k) % menuCombos.length].map((it) => ({
+        ...it,
+        qty: Math.max(1, Math.round(it.qty * mult)),
+      }));
+      const subtotal = items.reduce((s, it) => s + it.price * it.qty, 0);
+      const discount = k % 5 === 1 ? 5000 : 0;
+      const total = Math.max(0, subtotal - discount);
+      const channel = channelsPool[(k + mIdx) % channelsPool.length];
+      const pm = k % 9 === 4 ? 'debt' : k % 4 === 0 ? 'vietqr' : k % 6 === 3 ? 'split' : 'cash';
+      const splitCashAmount = pm === 'split' ? Math.round(total * 0.4) : 0;
+      const splitQrAmount = pm === 'split' ? total - splitCashAmount : 0;
+      const loyalCust = k % 5 !== 4 ? loyalCustomers[(mIdx + k) % loyalCustomers.length] : null;
+      const platformFee = /GrabFood|Shopee/i.test(channel) ? Math.round(total * 0.2) : 0;
 
-      // 3 đơn tiêu biểu mỗi ngày chọn (sáng / trưa / chiều) -> tổng 36 ngày * 3 đơn = 108 đơn qua 3 tháng
-      const times = ['08:15', '11:30', '16:20'];
-      times.forEach((timeStr, tIdx) => {
-        const items = menuCombos[(mIdx * 5 + dIdx + tIdx) % menuCombos.length].map((it) => ({
-          ...it,
-          qty: Math.max(1, Math.round(it.qty * m.mult)),
-        }));
-        const subtotal = items.reduce((s, it) => s + it.price * it.qty, 0);
-        const discount = tIdx === 1 && dIdx % 3 === 0 ? 5000 : 0;
-        const total = Math.max(0, subtotal - discount);
-        const pm = (dIdx + tIdx) % 3 === 0 ? 'vietqr' : (dIdx + tIdx) % 5 === 0 ? 'split' : 'cash';
-        const splitCashAmount = pm === 'split' ? Math.round(total * 0.4) : 0;
-        const splitQrAmount = pm === 'split' ? total - splitCashAmount : 0;
-        const loyalCust = (dIdx + tIdx) % 4 === 0 ? loyalCustomers[(mIdx + dIdx + tIdx) % loyalCustomers.length] : null;
-
-        orders.push({
-          id: `POS-${ordSeq++}`,
-          items,
-          subtotal,
-          discount,
-          total,
-          paymentMethod: pm,
-          splitCashAmount,
-          splitQrAmount,
-          ...(loyalCust ? { customerName: loyalCust.name, customerPhone: loyalCust.phone } : {}),
-          dateStr,
-          timeStr,
-        });
+      orders.push({
+        id: `POS-${ordSeq++}`,
+        items,
+        subtotal,
+        discount,
+        total,
+        channel,
+        ...(platformFee > 0 ? { platformFee } : {}),
+        paymentMethod: pm,
+        ...(pm === 'debt' ? { debtAmount: total, status: 'unpaid' } : {}),
+        splitCashAmount,
+        splitQrAmount,
+        ...(loyalCust ? { customerName: loyalCust.name, customerPhone: loyalCust.phone } : {}),
+        date: isoDate,
+        dateStr,
+        timeStr: slot.str,
       });
+    }
 
-      // Lưu lịch sử ca đã chốt (trừ ngày cuối 28/02/2026 để mở sẵn ca cho người dùng test Chốt ngày)
-      const isLastDay = m.year === 2026 && m.month === 2 && d === 28;
-      if (!isLastDay && dIdx % 3 === 0) {
-        shifts.push({
-          id: `SHF-${shfSeq++}`,
-          status: 'closed',
-          staffName: DEMO_STAFF[dIdx % DEMO_STAFF.length].name,
-          openingCash: 500000,
-          cashSales: 380000 + dIdx * 12000,
-          qrSales: 410000 + dIdx * 15000,
-          cashOut: 150000,
-          expectedCash: 730000 + dIdx * 12000,
-          closingCash: 730000 + dIdx * 12000,
-          diff: 0,
-          note: `Khóa sổ cuối ngày ${dateStr}`,
-          openedAtStr: `${dateStr} 07:00`,
-          closedAtStr: `${dateStr} 22:05`,
-          date: isoDate,
-        });
-      }
+    // 3 shifts per month = 18 shifts across 6 months (newest on today is open)
+    const shiftDays = [
+      Math.min(m.maxDay, 6),
+      Math.min(m.maxDay, 16),
+      mIdx === 5 ? m.maxDay : Math.min(m.maxDay, 26),
+    ];
+    shiftDays.forEach((sDay, sIdx) => {
+      const sdd = String(sDay).padStart(2, '0');
+      const sDateStr = `${sdd}/${mm}/${m.year}`;
+      const sIso = `${m.year}-${mm}-${sdd}`;
+      const isOpen = mIdx === 5 && sIdx === 2;
+      const cashSales = 480000 + mIdx * 45000 + sIdx * 35000;
+      const qrSales = 520000 + mIdx * 55000 + sIdx * 40000;
+      const diff = isOpen ? undefined : (sIdx === 1 && mIdx % 2 === 0 ? -15000 : 0);
+      shifts.push({
+        id: `SHF-${shfSeq++}`,
+        status: isOpen ? 'open' : 'closed',
+        staffName: DEMO_STAFF[(mIdx + sIdx) % DEMO_STAFF.length].name,
+        openingCash: 500000,
+        cashSales: isOpen ? 0 : cashSales,
+        qrSales: isOpen ? 0 : qrSales,
+        cashOut: isOpen ? 0 : 120000,
+        expectedCash: isOpen ? 500000 : 500000 + cashSales - 120000,
+        ...(isOpen ? {} : { closingCash: 500000 + cashSales - 120000 + diff, diff }),
+        note: isOpen ? 'Ca hiện tại đang mở' : `Khóa sổ cuối ngày ${sDateStr}`,
+        openedAtStr: `${sDateStr} 07:00`,
+        ...(isOpen ? {} : { closedAtStr: `${sDateStr} 22:05` }),
+        date: sIso,
+      });
     });
 
-    // Chi phí định kỳ & nhập hàng từng tháng (Mặt bằng, Điện nước, Nhân viên, Nhập hàng)
+    // ~6 cashbook entries per month across 6 months (~35 total)
     const d1 = debtCustomers[(mIdx * 2) % debtCustomers.length];
     const d2 = debtCustomers[(mIdx * 2 + 1) % debtCustomers.length];
-    const d3 = debtCustomers[(mIdx * 2 + 2) % debtCustomers.length];
-    const stockBatch1 = Math.round(m.stockCost * 0.65);
-    const stockBatch2 = m.stockCost - stockBatch1;
-    const utilBatch1 = Math.round(m.util * 0.7);
-    const utilBatch2 = m.util - utilBatch1;
+    const rentDay = String(Math.min(m.maxDay, 5)).padStart(2, '0');
+    const utilDay = String(Math.min(m.maxDay, 12)).padStart(2, '0');
+    const payDay = String(Math.min(m.maxDay, 25)).padStart(2, '0');
+    const varDay = String(Math.min(m.maxDay, 18)).padStart(2, '0');
+    const inDay = String(Math.min(m.maxDay, 22)).padStart(2, '0');
+
     cashbook.push(
-      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Mặt bằng', title: `Tiền thuê mặt bằng (Tháng ${mm}/${m.year})`, amount: m.rent, partner: 'Chủ mặt bằng', date: `05/${mm}/${m.year}`, time: '09:00' },
-      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Điện nước', title: `Tiền điện, nước & Internet (Tháng ${mm}/${m.year})`, amount: utilBatch1, partner: 'EVN & VNPT', date: `12/${mm}/${m.year}`, time: '10:30' },
-      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhập hàng', title: `Nhập cà phê hạt, sữa & ly đợt 1 (Tháng ${mm}/${m.year})`, amount: stockBatch1, partner: 'NCC Minh Phát', date: `10/${mm}/${m.year}`, time: '08:00' },
-      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhập hàng', title: `Nhập sữa tươi, đá viên & bao bì bổ sung (Tháng ${mm}/${m.year})`, amount: stockBatch2, partner: 'Dalatmilk & Bao Bì Xanh', date: `24/${mm}/${m.year}`, time: '08:30' },
-      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Điện nước', title: `Phí vệ sinh, gas & internet bổ sung (Tháng ${mm}/${m.year})`, amount: utilBatch2, partner: 'Dịch vụ Hạ tầng', date: `25/${mm}/${m.year}`, time: '11:15' },
-      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Mặt bằng', title: `Phí giữ xe & bảo trì quầy kệ tuần cuối (${mm}/${m.year})`, amount: 350000, partner: 'BQL Tòa nhà', date: `26/${mm}/${m.year}`, time: '15:00' },
-      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhân viên', title: `Lương nhân viên & phụ cấp (Tháng ${mm}/${m.year})`, amount: m.payroll, partner: 'Nhân sự quán', date: `28/${mm}/${m.year}`, time: '17:00' },
-      { id: `TXN-${txnSeq++}`, type: 'in', title: `Thu đối tác đặt tiệc / ship tháng ${mm}/${m.year}`, amount: 650000 + mIdx * 150000, partner: 'Khách doanh nghiệp', date: `18/${mm}/${m.year}`, time: '14:20' },
-      { id: `TXN-${txnSeq++}`, type: 'in', title: `Hoàn tiền khuyến mãi NCC tháng ${mm}/${m.year}`, amount: 220000 + mIdx * 50000, partner: 'NCC Cà Phê Tây Nguyên', date: `24/${mm}/${m.year}`, time: '16:00' },
-      { id: `DEB-${debSeq++}`, type: 'debt', title: d1.note, amount: 165000 + mIdx * 45000, partner: d1.name, phone: d1.phone, date: `19/${mm}/${m.year}`, time: '11:20' },
-      { id: `DEB-${debSeq++}`, type: 'debt', title: d2.note, amount: 240000 + mIdx * 30000, partner: d2.name, phone: d2.phone, date: `22/${mm}/${m.year}`, time: '18:10' },
-      { id: `DEB-${debSeq++}`, type: 'debt', debtType: 'customer', title: d3.note, amount: 195000 + mIdx * 25000, partner: d3.name, phone: d3.phone, date: `25/${mm}/${m.year}`, time: '13:45' },
-      { id: `SUP-${supSeq++}`, type: 'debt', debtType: 'supplier', title: `Nhập Bánh Croissant Bơ Pháp (Ghi nợ NCC)`, amount: 390000, partner: 'Lò Bánh Thủ Công Sài Gòn', date: `21/${mm}/${m.year}`, time: '08:30' },
-      { id: `TXN-${txnSeq++}`, type: 'in', title: `${d1.name} thanh toán nợ cũ tháng ${mm}/${m.year}`, amount: 140000 + mIdx * 20000, partner: d1.name, phone: d1.phone, date: `26/${mm}/${m.year}`, time: '15:40' }
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Mặt bằng', category: 'C04 - Mặt bằng', title: `Tiền thuê mặt bằng (Tháng ${mm}/${m.year})`, amount: 8000000, partner: 'Chủ mặt bằng', date: `${rentDay}/${mm}/${m.year}`, time: '09:00' },
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Điện nước', category: 'C07 - Điện nước', title: `Tiền điện, nước & Internet (Tháng ${mm}/${m.year})`, amount: 1650000 + mIdx * 45000, partner: 'EVN & VNPT', date: `${utilDay}/${mm}/${m.year}`, time: '10:30' },
+      { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhân viên', category: 'C06 - Nhân viên', title: `Lương nhân viên & phụ cấp (Tháng ${mm}/${m.year})`, amount: 7200000 + mIdx * 200000, partner: 'Nhân sự quán', date: `${payDay}/${mm}/${m.year}`, time: '17:00' },
+      mIdx % 2 === 0
+        ? { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Nhập hàng', category: 'C01 - Nhập hàng', title: `Nhập cà phê hạt, sữa & nguyên liệu (${mm}/${m.year})`, amount: 3800000 + mIdx * 250000, partner: 'NCC Minh Phát', date: `${varDay}/${mm}/${m.year}`, time: '08:30' }
+        : { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Marketing', category: 'C02 - Quảng cáo', title: `Quảng cáo & phí sàn GrabFood/ShopeeFood (${mm}/${m.year})`, amount: 950000 + mIdx * 120000, partner: 'GrabFood / Meta Ads', date: `${varDay}/${mm}/${m.year}`, time: '15:00' },
+      mIdx % 2 === 0
+        ? { id: `TXN-${txnSeq++}`, type: 'in', category: 'T02 - Thu nợ khách', title: `${d1.name} thanh toán nợ cũ tháng ${mm}/${m.year}`, amount: 180000 + mIdx * 30000, partner: d1.name, phone: d1.phone, date: `${inDay}/${mm}/${m.year}`, time: '15:40' }
+        : { id: `DEB-${debSeq++}`, type: 'debt', debtType: 'customer', title: d2.note, amount: 240000 + mIdx * 30000, partner: d2.name, phone: d2.phone, date: `${inDay}/${mm}/${m.year}`, time: '18:10' }
     );
+    if (mIdx >= 2) {
+      const supDay = String(Math.min(m.maxDay, 19)).padStart(2, '0');
+      cashbook.push(
+        mIdx % 2 === 1
+          ? { id: `SUP-${supSeq++}`, type: 'debt', debtType: 'supplier', title: `Nhập Bánh Croissant Bơ Pháp (Ghi nợ NCC ${mm}/${m.year})`, amount: 390000, partner: 'Lò Bánh Thủ Công Sài Gòn', date: `${supDay}/${mm}/${m.year}`, time: '08:30' }
+          : { id: `TXN-${txnSeq++}`, type: 'out', expenseGroup: 'Phí sàn', category: 'C05 - Phí sàn', title: `Phí sàn GrabFood & ShopeeFood (${mm}/${m.year})`, amount: 460000 + mIdx * 30000, partner: 'GrabFood / ShopeeFood', date: `${supDay}/${mm}/${m.year}`, time: '16:00' }
+      );
+    }
 
+    // 2 stockIns per month = 12 stockIns across 6 months
+    const stkDay1 = String(Math.min(m.maxDay, 7)).padStart(2, '0');
+    const stkDay2 = String(Math.min(m.maxDay, 20)).padStart(2, '0');
     stockIns.push(
-      { id: `STK-${stkSeq++}`, productId: 'MAT-100001', productName: 'Cà phê Hạt Rang Xay (kg)', qty: 12, unitCost: 220000, totalAmount: 2640000, supplier: 'NCC Cà Phê Tây Nguyên', payMode: 'cash', date: `04/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'MAT-100002', productName: 'Sữa Đặc Ông Thọ (Hộp 1.28kg)', qty: 24, unitCost: 58000, totalAmount: 1392000, supplier: 'Đại lý Sữa & Trà Minh Phát', payMode: 'cash', date: `09/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'MAT-100003', productName: 'Trà Đen / Trà Lài Thượng Hạng (kg)', qty: 6, unitCost: 195000, totalAmount: 1170000, supplier: 'Đại lý Sữa & Trà Minh Phát', payMode: 'cash', date: `13/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'MAT-100004', productName: 'Sữa Tươi Thanh Trùng Dalatmilk (Hộp 1L)', qty: 20, unitCost: 34000, totalAmount: 680000, supplier: 'Dalatmilk Chính Hãng', payMode: 'cash', date: `15/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'PRD-100006', productName: 'Nước Suối Aquafina 500ml', qty: 48, unitCost: 4200, totalAmount: 201600, supplier: 'Đại lý Nước An Tâm', payMode: 'cash', date: `16/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'PRD-100034', productName: 'Coca Cola Sleek (Lon 320ml)', qty: 48, unitCost: 8200, totalAmount: 393600, supplier: 'Đại lý Nước An Tâm', payMode: 'cash', date: `18/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'PRD-100005', productName: 'Bánh Croissant Bơ Pháp', qty: 30, unitCost: 13000, totalAmount: 390000, supplier: 'Lò Bánh Thủ Công Sài Gòn', payMode: 'debt', date: `21/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'MAT-100005', productName: 'Ly Nhựa + Nắp Cầu + Ống Hút (Lốc 50)', qty: 15, unitCost: 48000, totalAmount: 720000, supplier: 'NCC Bao Bì Xanh', payMode: 'cash', date: `25/${mm}/${m.year}` }
+      { id: `STK-${stkSeq++}`, productId: 'MAT-100001', productName: 'Cà phê Hạt Rang Xay (kg)', qty: 12, unitCost: 220000, totalAmount: 2640000, supplier: 'NCC Cà Phê Tây Nguyên', payMode: 'cash', date: `${stkDay1}/${mm}/${m.year}` },
+      { id: `STK-${stkSeq++}`, productId: 'PRD-100005', productName: 'Bánh Croissant Bơ Pháp', qty: 30, unitCost: 13000, totalAmount: 390000, supplier: 'Lò Bánh Thủ Công Sài Gòn', payMode: mIdx % 2 === 0 ? 'cash' : 'debt', date: `${stkDay2}/${mm}/${m.year}` }
     );
-  });
-
-  // Mở sẵn ca ngày cuối 28/02/2026 để chốt kết thúc ngày ngay
-  shifts.push({
-    id: `SHF-${shfSeq++}`,
-    status: 'open',
-    staffName: 'Nguyễn Minh Anh',
-    openingCash: 500000,
-    openedAtStr: '28/02/2026 07:00',
-    date: '2026-02-28',
   });
 
   // Sắp xếp mới nhất lên đầu
@@ -275,12 +328,21 @@ export const DEMO_ORDERS = SIM_DATA.orders;
 export const DEMO_CASHBOOK = SIM_DATA.cashbook;
 export const DEMO_SHIFTS = SIM_DATA.shifts;
 export const DEMO_STOCK_INS = SIM_DATA.stockIns;
+
+function formatRelativeDay(daysAgo) {
+  const d = new Date(Date.now() - daysAgo * 86400000);
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return { iso: `${yyyy}-${mm}-${dd}`, dateStr: `${dd}/${mm}/${yyyy}` };
+}
+
 export const DEMO_ATTENDANCE = [
-  { id: 'ATD-600101', staffId: 'EMP-100001', staffName: 'Nguyễn Minh Anh', date: '2026-02-28', dateStr: '28/02/2026', shiftName: 'Sáng (07:00-14:00)', checkIn: '06:54', checkOut: '14:05', hours: 7.2, otHours: 0.5, note: 'Đứng quầy thu ngân', status: 'checked_out' },
-  { id: 'ATD-600102', staffId: 'EMP-100002', staffName: 'Trần Quốc Bảo', date: '2026-02-28', dateStr: '28/02/2026', shiftName: 'Chiều (14:00-22:00)', checkIn: '13:55', checkOut: '', hours: 0, otHours: 0, note: 'Đang trực ca chiều', status: 'working' },
-  { id: 'ATD-600103', staffId: 'EMP-100003', staffName: 'Lê Thảo Vy', date: '2026-02-27', dateStr: '27/02/2026', shiftName: 'Tối (17:00-22:30)', checkIn: '16:58', checkOut: '22:35', hours: 5.6, otHours: 0.5, note: 'Phục vụ bàn tối', status: 'checked_out' },
-  { id: 'ATD-600104', staffId: 'EMP-100001', staffName: 'Nguyễn Minh Anh', date: '2026-02-27', dateStr: '27/02/2026', shiftName: 'Sáng (07:00-14:00)', checkIn: '06:56', checkOut: '14:02', hours: 7.1, otHours: 0, note: 'Khớp két ca sáng', status: 'checked_out' },
-  { id: 'ATD-600105', staffId: 'EMP-100002', staffName: 'Trần Quốc Bảo', date: '2026-02-26', dateStr: '26/02/2026', shiftName: 'Chiều (14:00-22:00)', checkIn: '13:59', checkOut: '23:00', hours: 9.0, otHours: 1, note: 'Tăng ca dọn quầy', status: 'checked_out' },
+  { id: 'ATD-600101', staffId: 'EMP-100001', staffName: 'Nguyễn Minh Anh', ...formatRelativeDay(0), shiftName: 'Sáng (07:00-14:00)', checkIn: '06:54', checkOut: '14:05', hours: 7.2, otHours: 0.5, note: 'Đứng quầy thu ngân', status: 'checked_out' },
+  { id: 'ATD-600102', staffId: 'EMP-100002', staffName: 'Trần Quốc Bảo', ...formatRelativeDay(0), shiftName: 'Chiều (14:00-22:00)', checkIn: '13:55', checkOut: '', hours: 0, otHours: 0, note: 'Đang trực ca chiều', status: 'working' },
+  { id: 'ATD-600103', staffId: 'EMP-100003', staffName: 'Lê Thảo Vy', ...formatRelativeDay(1), shiftName: 'Tối (17:00-22:30)', checkIn: '16:58', checkOut: '22:35', hours: 5.6, otHours: 0.5, note: 'Phục vụ bàn tối', status: 'checked_out' },
+  { id: 'ATD-600104', staffId: 'EMP-100001', staffName: 'Nguyễn Minh Anh', ...formatRelativeDay(1), shiftName: 'Sáng (07:00-14:00)', checkIn: '06:56', checkOut: '14:02', hours: 7.1, otHours: 0, note: 'Khớp két ca sáng', status: 'checked_out' },
+  { id: 'ATD-600105', staffId: 'EMP-100002', staffName: 'Trần Quốc Bảo', ...formatRelativeDay(2), shiftName: 'Chiều (14:00-22:00)', checkIn: '13:59', checkOut: '23:00', hours: 9.0, otHours: 1, note: 'Tăng ca dọn quầy', status: 'checked_out' },
 ].map((x) => ({ ...x, isDemo: true }));
 
 export const ECOM_DEMO_PRODUCTS = [
@@ -312,23 +374,20 @@ export const ECOM_DEMO_PRODUCTS = [
 ].map((x) => ({ ...x, isDemo: true }));
 
 /**
- * Mô phỏng 3 tháng kinh doanh Bán hàng Online & Sàn TMĐT (12/2025 -> 02/2026)
- * Quy mô cận 100 đơn (92 đơn hàng) nhưng phủ đủ mọi kịch bản:
- * - Đa kênh: Shopee, TikTok Shop, Zalo / FB, Khách sỉ / Đại lý, Lazada, Website, Tại quầy
- * - Đa trạng thái vận chuyển: new, shipping, completed, returned, cancelled
- * - Đa trạng thái COD: received, pending (chờ về), overdue (quá hạn), failed, none
- * - Đa phương thức thanh toán: cod, vietqr, cash, split, debt
- * - Có đơn sỉ giá sỉ, chiết khấu, phí sàn, khách quen mua lặp lại, nhập xưởng ghi nợ & trả ngay
+ * Mô phỏng 6 tháng (2 quý) kinh doanh Bán hàng Online & Sàn TMĐT xoay vòng theo ngày hiện tại
  */
 function buildEcomThreeMonthSimulation() {
   const orders = [];
   const cashbook = [];
   const stockIns = [];
 
-  const todayMs = Date.now();
+  const now = new Date();
+  const todayMs = now.getTime();
   const fmtIso = (ms) => new Date(ms).toISOString().slice(0, 10);
   const futureCod3d = fmtIso(todayMs + 3 * 86400000);
   const futureCod5d = fmtIso(todayMs + 5 * 86400000);
+  const overdueCod2d = fmtIso(todayMs - 2 * 86400000);
+  const overdueCod4d = fmtIso(todayMs - 4 * 86400000);
 
   const retailBaskets = [
     [{ id: 'PRD-200002', name: 'Set Làm Hoa Tulip Kẽm Nhung (Đủ Phụ Kiện)', price: 69000, qty: 2 }, { id: 'PRD-200005', name: 'Súng Bắn Keo Nến Mini + 10 Cây Keo', price: 45000, qty: 1 }],
@@ -368,11 +427,8 @@ function buildEcomThreeMonthSimulation() {
     { name: 'Đại Lý Phụ Kiện Thủ Đức', phone: '0981239876' },
   ];
 
-  const months = [
-    { year: 2025, month: 12, days: [2, 5, 8, 11, 14, 17, 20, 23, 26, 29], adsCost: 1100000, feeCost: 390000, packCost: 280000, rent: 4500000, payroll: 4200000, stockCost: 2950000 },
-    { year: 2026, month: 1, days: [2, 5, 8, 11, 14, 17, 20, 23, 26, 29], adsCost: 1350000, feeCost: 440000, packCost: 320000, rent: 4500000, payroll: 4500000, stockCost: 3100000 },
-    { year: 2026, month: 2, days: [2, 5, 8, 11, 14, 17, 20, 24, 26, 28], adsCost: 1500000, feeCost: 480000, packCost: 350000, rent: 4500000, payroll: 4800000, stockCost: 3450000 },
-  ];
+  const rolling = buildRollingSixMonthWindows(now);
+  const monthOrderCounts = [22, 24, 26, 28, 30, 20]; // 150 orders across 6 months
 
   const channelsCycle = ['Shopee', 'TikTok Shop', 'Shopee', 'Zalo / FB', 'TikTok Shop', 'Lazada', 'Website', 'Shopee'];
   const carrierByChannel = {
@@ -391,140 +447,154 @@ function buildEcomThreeMonthSimulation() {
   let supSeq = 710001;
   let stkSeq = 500001;
 
-  months.forEach((m, mIdx) => {
-    const mm = String(m.month).padStart(2, '0');
-    m.days.forEach((d, dIdx) => {
-      const dd = String(d).padStart(2, '0');
+  rolling.forEach((m, mIdx) => {
+    const mm = m.mm;
+    const ordCount = monthOrderCounts[mIdx] || 25;
+
+    for (let k = 0; k < ordCount; k += 1) {
+      let day;
+      if (mIdx === 5) {
+        if (k >= ordCount - 8) {
+          day = m.maxDay;
+        } else {
+          const span = Math.max(1, m.maxDay - 1);
+          day = Math.min(m.maxDay, 1 + Math.floor((k * span) / Math.max(1, ordCount - 8)));
+        }
+      } else if (mIdx === 4 && k >= ordCount - 4) {
+        day = Math.max(1, m.maxDay - (ordCount - 1 - k));
+      } else {
+        const usableMax = mIdx === 4 ? Math.max(1, m.maxDay - 4) : m.maxDay;
+        day = Math.min(usableMax, 1 + Math.floor((k * usableMax) / Math.max(1, ordCount - (mIdx === 4 ? 4 : 0))));
+      }
+      const dd = String(day).padStart(2, '0');
       const dateStr = `${dd}/${mm}/${m.year}`;
       const isoDate = `${m.year}-${mm}-${dd}`;
-      const isFinalDay = m.year === 2026 && m.month === 2 && d === 28;
-      const isLateFeb = m.year === 2026 && m.month === 2 && d >= 24;
+      const slot = BI_FOUR_TIME_SLOTS[(k + mIdx) % BI_FOUR_TIME_SLOTS.length];
+      const idx = orders.length;
+      const isFinalDay = mIdx === 5 && day === m.maxDay;
+      const isRecentDays = mIdx === 5 && day >= Math.max(1, m.maxDay - 2);
+      const isWholesale = (idx % 9 === 3);
+      const isWalkIn = !isWholesale && (idx % 28 === 17);
+      const channel = isWholesale
+        ? 'Khách sỉ / Đại lý'
+        : isWalkIn
+          ? 'Tại quầy'
+          : channelsCycle[(idx + mIdx) % channelsCycle.length];
+      const carrier = carrierByChannel[channel] || 'GHN';
 
-      // Mỗi ngày 3 đơn (riêng 2 ngày cuối tháng 02 có 4 đơn) -> 30*3 + 2 = 92 đơn hàng
-      const times = isFinalDay || (m.year === 2026 && m.month === 2 && d === 26)
-        ? ['09:10', '11:45', '15:20', '19:35']
-        : ['09:30', '14:15', '20:05'];
+      const basket = isWholesale
+        ? wholesaleBaskets[(idx + k) % wholesaleBaskets.length]
+        : retailBaskets[(idx + k) % retailBaskets.length];
+      const items = basket.map((it) => ({ ...it }));
+      const subtotal = items.reduce((s, it) => s + it.price * it.qty, 0);
+      const discount = isWholesale ? 25000 : (idx % 5 === 0 ? 10000 : 0);
+      const total = Math.max(0, subtotal - discount);
 
-      times.forEach((timeStr, tIdx) => {
-        const idx = orders.length;
-        const isWholesale = (idx % 9 === 3);
-        const isWalkIn = !isWholesale && (idx % 28 === 17);
-        const channel = isWholesale
-          ? 'Khách sỉ / Đại lý'
-          : isWalkIn
-            ? 'Tại quầy'
-            : channelsCycle[(idx + mIdx) % channelsCycle.length];
-        const carrier = carrierByChannel[channel] || 'GHN';
+      const cust = isWholesale
+        ? wholesaleCustomers[(idx + mIdx) % wholesaleCustomers.length]
+        : retailCustomers[(idx + k) % retailCustomers.length];
 
-        const basket = isWholesale
-          ? wholesaleBaskets[(idx + dIdx) % wholesaleBaskets.length]
-          : retailBaskets[(idx + dIdx + tIdx) % retailBaskets.length];
-        const items = basket.map((it) => ({ ...it }));
-        const subtotal = items.reduce((s, it) => s + it.price * it.qty, 0);
-        const discount = isWholesale ? 25000 : (idx % 5 === 0 ? 10000 : 0);
-        const total = Math.max(0, subtotal - discount);
+      let shippingStatus = 'completed';
+      if (isFinalDay) {
+        shippingStatus = k % 4 === 0 ? 'shipping' : k % 4 === 1 ? 'new' : k % 4 === 2 ? 'new' : 'completed';
+      } else if (isRecentDays) {
+        shippingStatus = k % 2 === 0 ? 'shipping' : 'completed';
+      } else if (idx % 14 === 5) {
+        shippingStatus = 'returned';
+      } else if (idx % 19 === 11) {
+        shippingStatus = 'cancelled';
+      }
 
-        const cust = isWholesale
-          ? wholesaleCustomers[(idx + mIdx) % wholesaleCustomers.length]
-          : retailCustomers[(idx + dIdx + tIdx) % retailCustomers.length];
+      let paymentMethod = 'cod';
+      if (isWalkIn) {
+        paymentMethod = Math.floor(idx / 28) % 2 === 0 ? 'cash' : 'vietqr';
+      } else if (isWholesale) {
+        const wMod = Math.floor(idx / 9) % 3;
+        paymentMethod = wMod === 0 ? 'debt' : wMod === 1 ? 'split' : 'vietqr';
+      } else if (channel === 'Zalo / FB' || channel === 'Website') {
+        paymentMethod = idx % 2 === 0 ? 'vietqr' : 'cod';
+      } else if (idx % 7 === 0) {
+        paymentMethod = 'vietqr';
+      }
 
-        let shippingStatus = 'completed';
-        if (isFinalDay) {
-          shippingStatus = tIdx === 0 ? 'shipping' : tIdx === 1 ? 'new' : tIdx === 2 ? 'new' : 'completed';
-        } else if (isLateFeb) {
-          shippingStatus = tIdx === 0 ? 'shipping' : tIdx === 1 ? 'completed' : 'shipping';
-        } else if (idx % 14 === 5) {
-          shippingStatus = 'returned';
-        } else if (idx % 19 === 11) {
-          shippingStatus = 'cancelled';
+      const splitCashAmount = paymentMethod === 'split' ? Math.round(total * 0.4) : 0;
+      const splitQrAmount = paymentMethod === 'split' ? total - splitCashAmount : 0;
+
+      let codStatus = 'none';
+      let expectedCodDate = '';
+      if (paymentMethod === 'cod') {
+        if (shippingStatus === 'returned' || shippingStatus === 'cancelled') {
+          codStatus = 'failed';
+        } else if (shippingStatus === 'new' || shippingStatus === 'shipping') {
+          codStatus = 'pending';
+          expectedCodDate = idx % 2 === 0 ? (k % 2 === 0 ? futureCod3d : futureCod5d) : overdueCod4d;
+        } else if (isRecentDays && idx % 4 === 0) {
+          codStatus = 'pending';
+          expectedCodDate = overdueCod2d;
+        } else {
+          codStatus = 'received';
+          expectedCodDate = fmtIso(new Date(m.year, m.month - 1, Math.min(m.daysInMonth, day + 3)).getTime());
         }
+      }
 
-        let paymentMethod = 'cod';
-        if (isWalkIn) {
-          paymentMethod = Math.floor(idx / 28) % 2 === 0 ? 'cash' : 'vietqr';
-        } else if (isWholesale) {
-          const wMod = Math.floor(idx / 9) % 3;
-          paymentMethod = wMod === 0 ? 'debt' : wMod === 1 ? 'split' : 'vietqr';
-        } else if (channel === 'Zalo / FB' || channel === 'Website') {
-          paymentMethod = idx % 2 === 0 ? 'vietqr' : 'cod';
-        } else if (idx % 7 === 0) {
-          paymentMethod = 'vietqr';
-        }
+      const feeRate = channel === 'Shopee' ? 0.08 : channel === 'TikTok Shop' ? 0.07 : channel === 'Lazada' ? 0.075 : 0;
+      const platformFee = shippingStatus === 'cancelled' ? 0 : Math.round((total * feeRate) / 500) * 500;
+      const trackingPrefix = carrier.includes('SPX') ? 'SPXVN' : carrier.includes('J&T') ? 'JT' : carrier === 'GHTK' ? 'S192' : carrier === 'GHN' ? 'GHN' : carrier.includes('Viettel') ? 'VTP' : 'NB';
+      const trackingCode = `${trackingPrefix}${String(481000 + ordSeq).padStart(8, '0')}`;
 
-        const splitCashAmount = paymentMethod === 'split' ? Math.round(total * 0.4) : 0;
-        const splitQrAmount = paymentMethod === 'split' ? total - splitCashAmount : 0;
-
-        let codStatus = 'none';
-        let expectedCodDate = '';
-        if (paymentMethod === 'cod') {
-          if (shippingStatus === 'returned' || shippingStatus === 'cancelled') {
-            codStatus = 'failed';
-          } else if (shippingStatus === 'new' || shippingStatus === 'shipping') {
-            codStatus = 'pending';
-            // Một nửa COD chờ về (tương lai), một nửa quá hạn đối soát để test đủ 2 bộ lọc
-            expectedCodDate = idx % 2 === 0 ? (tIdx % 2 === 0 ? futureCod3d : futureCod5d) : '2026-02-23';
-          } else if (isLateFeb && idx % 4 === 0) {
-            codStatus = 'pending';
-            expectedCodDate = '2026-02-25'; // Giao xong nhưng COD quá hạn chưa về ví
-          } else {
-            codStatus = 'received';
-            expectedCodDate = fmtIso(new Date(m.year, m.month - 1, Math.min(28, d + 3)).getTime());
-          }
-        }
-
-        const feeRate = channel === 'Shopee' ? 0.08 : channel === 'TikTok Shop' ? 0.07 : channel === 'Lazada' ? 0.075 : 0;
-        const platformFee = shippingStatus === 'cancelled' ? 0 : Math.round(total * feeRate / 500) * 500;
-        const trackingPrefix = carrier.includes('SPX') ? 'SPXVN' : carrier.includes('J&T') ? 'JT' : carrier === 'GHTK' ? 'S192' : carrier === 'GHN' ? 'GHN' : carrier.includes('Viettel') ? 'VTP' : 'NB';
-        const trackingCode = `${trackingPrefix}${String(481000 + ordSeq).padStart(8, '0')}`;
-
-        orders.push({
-          id: `DH-${ordSeq++}`,
-          dateStr,
-          timeStr,
-          date: isoDate,
-          channel,
-          carrier,
-          trackingCode,
-          shippingStatus,
-          ...(shippingStatus === 'returned' || shippingStatus === 'cancelled' ? { stockRestored: true } : {}),
-          paymentMethod,
-          codStatus,
-          ...(expectedCodDate ? { expectedCodDate } : {}),
-          platformFee,
-          splitCashAmount,
-          splitQrAmount,
-          customerName: cust.name,
-          customerPhone: cust.phone,
-          items,
-          subtotal,
-          discount,
-          total,
-        });
+      orders.push({
+        id: `DH-${ordSeq++}`,
+        dateStr,
+        timeStr: slot.str,
+        date: isoDate,
+        channel,
+        carrier,
+        trackingCode,
+        shippingStatus,
+        ...(shippingStatus === 'returned' || shippingStatus === 'cancelled' ? { stockRestored: true } : {}),
+        paymentMethod,
+        codStatus,
+        ...(expectedCodDate ? { expectedCodDate } : {}),
+        platformFee,
+        splitCashAmount,
+        splitQrAmount,
+        customerName: cust.name,
+        customerPhone: cust.phone,
+        items,
+        subtotal,
+        discount,
+        total,
       });
-    });
+    }
 
-    // Sổ Thu – Chi & Công nợ cho từng tháng
     const wCust = wholesaleCustomers[mIdx % wholesaleCustomers.length];
+    const d5 = String(Math.min(m.maxDay, 5)).padStart(2, '0');
+    const d10 = String(Math.min(m.maxDay, 10)).padStart(2, '0');
+    const d15 = String(Math.min(m.maxDay, 15)).padStart(2, '0');
+    const d18 = String(Math.min(m.maxDay, 18)).padStart(2, '0');
+    const d22 = String(Math.min(m.maxDay, 22)).padStart(2, '0');
+    const d25 = String(Math.min(m.maxDay, 25)).padStart(2, '0');
+
     cashbook.push(
-      { id: `TXN-${txnSeq++}`, type: 'in', category: 'T01 - Nhận COD', title: `Đối soát COD sàn Shopee & TikTok đợt 1 (${mm}/${m.year})`, partner: 'Shopee / TikTok Shop', amount: 1450000 + mIdx * 220000, date: `${m.year}-${mm}-15`, dateStr: `15/${mm}/${m.year}` },
-      { id: `TXN-${txnSeq++}`, type: 'in', category: 'T01 - Nhận COD', title: `Đối soát COD GHTK & J&T đợt 2 (${mm}/${m.year})`, partner: 'GHTK / J&T Express', amount: 980000 + mIdx * 160000, date: `${m.year}-${mm}-27`, dateStr: `27/${mm}/${m.year}` },
-      { id: `TXN-${txnSeq++}`, type: 'in', category: 'T02 - Nhận chuyển khoản', title: `Khách sỉ chuyển khoản đơn đặt thùng (${mm}/${m.year})`, partner: wCust.name, phone: wCust.phone, amount: 850000 + mIdx * 150000, date: `${m.year}-${mm}-20`, dateStr: `20/${mm}/${m.year}` },
-      { id: `TXN-${txnSeq++}`, type: 'in', category: 'T04 - Hoàn tiền ĐVVC', title: `Bồi thường đơn thất lạc / hư hỏng (${mm}/${m.year})`, partner: 'GHN Express', amount: 185000, date: `${m.year}-${mm}-22`, dateStr: `22/${mm}/${m.year}` },
-      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C01 - Nhập hàng', expenseGroup: 'Nhập hàng', title: `Nhập kẽm nhung thô & phụ kiện xưởng (${mm}/${m.year})`, partner: 'Xưởng Kẽm Nhung Tổng Kho', amount: m.stockCost, date: `${m.year}-${mm}-10`, dateStr: `10/${mm}/${m.year}` },
-      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C02 - Quảng cáo', expenseGroup: 'Quảng cáo', title: `Chạy Ads TikTok Shop & Shopee (${mm}/${m.year})`, partner: 'TikTok & Shopee Ads', amount: m.adsCost, date: `${m.year}-${mm}-18`, dateStr: `18/${mm}/${m.year}` },
-      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C05 - Phí sàn', expenseGroup: 'Phí sàn', title: `Phí sàn TMĐT, Freeship Extra & Voucher (${mm}/${m.year})`, partner: 'Shopee / TikTok VN', amount: m.feeCost, date: `${m.year}-${mm}-25`, dateStr: `25/${mm}/${m.year}` },
-      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C03 - Đóng gói', expenseGroup: 'Đóng gói', title: `Mua hộp carton, băng keo, túi chống sốc (${mm}/${m.year})`, partner: 'NCC Bao Bì An Phát', amount: m.packCost, date: `${m.year}-${mm}-08`, dateStr: `08/${mm}/${m.year}` },
-      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C04 - Mặt bằng', expenseGroup: 'Mặt bằng', title: `Thuê kho đóng hàng & livestream (${mm}/${m.year})`, partner: 'Chủ kho Bình Thạnh', amount: m.rent, date: `${m.year}-${mm}-05`, dateStr: `05/${mm}/${m.year}` },
-      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C06 - Nhân viên', expenseGroup: 'Nhân viên', title: `Lương nhân viên đóng gói & trực live (${mm}/${m.year})`, partner: 'Team Kho & Live', amount: m.payroll, date: `${m.year}-${mm}-28`, dateStr: `28/${mm}/${m.year}` },
-      { id: `DEB-${debSeq++}`, type: 'debt', debtType: 'customer', title: `Ghi nợ đơn sỉ thùng kẽm nhung tháng ${mm}/${m.year}`, amount: 660000 + mIdx * 120000, partner: wCust.name, phone: wCust.phone, date: `${m.year}-${mm}-24`, dateStr: `24/${mm}/${m.year}` },
-      { id: `SUP-${supSeq++}`, type: 'debt', debtType: 'supplier', title: `Nhập cành kẽm xanh & keo sáp ghi nợ (${mm}/${m.year})`, amount: 450000, partner: 'NCC Phụ Kiện Hoa Thủ Công', date: `${m.year}-${mm}-19`, dateStr: `19/${mm}/${m.year}` }
+      { id: `TXN-${txnSeq++}`, type: 'in', category: 'T01 - Nhận COD', title: `Đối soát COD sàn Shopee & TikTok (${mm}/${m.year})`, partner: 'Shopee / TikTok Shop', amount: 1650000 + mIdx * 220000, date: `${m.year}-${mm}-${d15}`, dateStr: `${d15}/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C04 - Mặt bằng', expenseGroup: 'Mặt bằng', title: `Thuê kho đóng hàng & livestream (${mm}/${m.year})`, partner: 'Chủ kho Bình Thạnh', amount: 4500000, date: `${m.year}-${mm}-${d5}`, dateStr: `${d5}/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C06 - Nhân viên', expenseGroup: 'Nhân viên', title: `Lương nhân viên đóng gói & trực live (${mm}/${m.year})`, partner: 'Team Kho & Live', amount: 4200000 + mIdx * 180000, date: `${m.year}-${mm}-${d25}`, dateStr: `${d25}/${mm}/${m.year}` },
+      { id: `TXN-${txnSeq++}`, type: 'out', category: 'C01 - Nhập hàng', expenseGroup: 'Nhập hàng', title: `Nhập kẽm nhung thô & phụ kiện xưởng (${mm}/${m.year})`, partner: 'Xưởng Kẽm Nhung Tổng Kho', amount: 2900000 + mIdx * 180000, date: `${m.year}-${mm}-${d10}`, dateStr: `${d10}/${mm}/${m.year}` },
+      mIdx % 2 === 0
+        ? { id: `TXN-${txnSeq++}`, type: 'out', category: 'C02 - Quảng cáo', expenseGroup: 'Quảng cáo', title: `Chạy Ads TikTok Shop & Shopee (${mm}/${m.year})`, partner: 'TikTok & Shopee Ads', amount: 1200000 + mIdx * 110000, date: `${m.year}-${mm}-${d18}`, dateStr: `${d18}/${mm}/${m.year}` }
+        : { id: `TXN-${txnSeq++}`, type: 'out', category: 'C05 - Phí sàn', expenseGroup: 'Phí sàn', title: `Phí sàn TMĐT & Freeship Extra (${mm}/${m.year})`, amount: 420000 + mIdx * 35000, partner: 'Shopee / TikTok VN', date: `${m.year}-${mm}-${d22}`, dateStr: `${d22}/${mm}/${m.year}` }
     );
+    if (mIdx >= 2) {
+      cashbook.push(
+        mIdx % 2 === 0
+          ? { id: `DEB-${debSeq++}`, type: 'debt', debtType: 'customer', title: `Ghi nợ đơn sỉ thùng kẽm nhung tháng ${mm}/${m.year}`, amount: 660000 + mIdx * 100000, partner: wCust.name, phone: wCust.phone, date: `${m.year}-${mm}-${d22}`, dateStr: `${d22}/${mm}/${m.year}` }
+          : { id: `SUP-${supSeq++}`, type: 'debt', debtType: 'supplier', title: `Nhập cành kẽm xanh & keo sáp ghi nợ (${mm}/${m.year})`, amount: 450000, partner: 'NCC Phụ Kiện Hoa Thủ Công', date: `${m.year}-${mm}-${d18}`, dateStr: `${d18}/${mm}/${m.year}` }
+      );
+    }
 
     stockIns.push(
-      { id: `STK-${stkSeq++}`, productId: 'MAT-200001', productName: 'Kẽm Nhung Thô Nhập Xưởng (Bó 100 cây)', qty: 200, unitCost: 12500, totalCost: 2500000, totalAmount: 2500000, supplier: 'Xưởng Kẽm Nhung Tổng Kho', payMode: 'cash', paidAmount: 2500000, dateStr: `10/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'MAT-200003', productName: 'Hộp Carton Đóng Hàng 30x20x10cm', qty: 200, unitCost: 3200, totalCost: 640000, totalAmount: 640000, supplier: 'NCC Bao Bì An Phát', payMode: 'cash', paidAmount: 640000, dateStr: `05/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'MAT-200002', productName: 'Cành Kẽm Xanh + Băng Keo Sáp (Bộ)', qty: 100, unitCost: 4500, totalCost: 450000, totalAmount: 450000, supplier: 'NCC Phụ Kiện Hoa Thủ Công', payMode: 'debt', paidAmount: 0, dateStr: `19/${mm}/${m.year}` },
-      { id: `STK-${stkSeq++}`, productId: 'PRD-200005', productName: 'Súng Bắn Keo Nến Mini + 10 Cây Keo', qty: 30, unitCost: 22000, totalCost: 660000, totalAmount: 660000, supplier: 'Kho Gia Dụng Sỉ Q5', payMode: 'cash', paidAmount: 660000, dateStr: `22/${mm}/${m.year}` }
+      { id: `STK-${stkSeq++}`, productId: 'MAT-200001', productName: 'Kẽm Nhung Thô Nhập Xưởng (Bó 100 cây)', qty: 200, unitCost: 12500, totalCost: 2500000, totalAmount: 2500000, supplier: 'Xưởng Kẽm Nhung Tổng Kho', payMode: 'cash', paidAmount: 2500000, dateStr: `${d10}/${mm}/${m.year}` },
+      { id: `STK-${stkSeq++}`, productId: 'PRD-200005', productName: 'Súng Bắn Keo Nến Mini + 10 Cây Keo', qty: 30, unitCost: 22000, totalCost: 660000, totalAmount: 660000, supplier: 'Kho Gia Dụng Sỉ Q5', payMode: mIdx % 2 === 0 ? 'cash' : 'debt', paidAmount: mIdx % 2 === 0 ? 660000 : 0, dateStr: `${d22}/${mm}/${m.year}` }
     );
   });
 
@@ -617,18 +687,46 @@ function buildSeededProducts(catIdx, sellableSpecs, materialSpecs, semiSpecs) {
   const resolveRecipe = (recipeRefs) => {
     if (!Array.isArray(recipeRefs) || recipeRefs.length === 0) return undefined;
     return recipeRefs.map((ref) => {
-      if (ref.kind === 'SEM') {
-        return { materialId: semIds[ref.idx] || matIds[0], qty: ref.qty };
-      }
-      if (ref.kind === 'PRD') {
-        return { materialId: `PRD-2${cc}${String(1 + ref.idx).padStart(3, '0')}`, qty: ref.qty };
-      }
-      return { materialId: matIds[ref.idx] || matIds[0], qty: ref.qty };
+      const materialId =
+        ref.kind === 'SEM'
+          ? semIds[ref.idx] || matIds[0]
+          : ref.kind === 'PRD'
+          ? `PRD-2${cc}${String(1 + ref.idx).padStart(3, '0')}`
+          : matIds[ref.idx] || matIds[0];
+      return {
+        materialId,
+        qty: ref.qty,
+        ...(ref.bomUnit ? { bomUnit: ref.bomUnit } : {}),
+        ...(Number(ref.conversionFactor) > 0 ? { conversionFactor: Number(ref.conversionFactor) } : {}),
+        ...(ref.sizeMultipliers ? { sizeMultipliers: ref.sizeMultipliers } : {}),
+      };
     });
   };
 
+  const resolveToppingBomMap = (rawMap) => {
+    if (!rawMap || typeof rawMap !== 'object') return undefined;
+    const out = {};
+    for (const [key, spec] of Object.entries(rawMap)) {
+      if (!spec || typeof spec !== 'object') continue;
+      const materialId =
+        spec.materialId ||
+        (spec.kind === 'SEM' ? semIds[spec.idx] : matIds[spec.idx]);
+      if (!materialId) continue;
+      out[key] = {
+        materialId,
+        bomQty: Number(spec.bomQty ?? spec.qty ?? 0),
+        ...(spec.bomUnit ? { bomUnit: spec.bomUnit } : {}),
+        ...(Number(spec.conversionFactor) > 0 ? { conversionFactor: Number(spec.conversionFactor) } : {}),
+      };
+    }
+    return Object.keys(out).length > 0 ? out : undefined;
+  };
+
+  const todayIsoSeed = new Date().toISOString().slice(0, 10);
+
   const sellables = sellableSpecs.map((p, idx) => {
     const recipe = resolveRecipe(p.recipe);
+    const toppingBomMap = resolveToppingBomMap(p.toppingBomMap);
     const hasLots = Array.isArray(p.lots) && p.lots.length > 0;
     const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
     const computedStock = hasVariants
@@ -648,6 +746,16 @@ function buildSeededProducts(catIdx, sellableSpecs, materialSpecs, semiSpecs) {
       ...(hasVariants ? { variants: p.variants } : {}),
       ...(Number(p.sessionCount) >= 2 ? { sessionCount: Number(p.sessionCount) } : {}),
       ...(Number(p.sessionValidityDays) > 0 ? { sessionValidityDays: Number(p.sessionValidityDays) } : {}),
+      ...(p.sizeBomMultipliers ? { sizeBomMultipliers: p.sizeBomMultipliers } : {}),
+      ...(toppingBomMap ? { toppingBomMap } : {}),
+      ...(Number(p.dailyCap) > 0
+        ? {
+            dailyCap: Number(p.dailyCap),
+            dailySoldCount: Number(p.dailySoldCount) || 0,
+            dailySoldDate: p.dailySoldDate || todayIsoSeed,
+          }
+        : {}),
+      ...(p.availabilityStatus ? { availabilityStatus: p.availabilityStatus } : {}),
       ...(recipe ? { recipe, deductMode: p.deductMode || 'recipe' } : {}),
     };
   });
@@ -675,6 +783,8 @@ function buildSeededProducts(catIdx, sellableSpecs, materialSpecs, semiSpecs) {
       cost: Number(s.cost) || 0,
       stock: s.stock ?? 10,
       minStock: s.minStock ?? 3,
+      ...(Number(s.yieldConversionFactor) > 0 ? { yieldConversionFactor: Number(s.yieldConversionFactor) } : {}),
+      ...(s.outputUnit ? { outputUnit: s.outputUnit } : {}),
       isSemiFinished: true,
       recipe,
     };
@@ -731,12 +841,84 @@ const SEED_CATALOG_27 = {
       },
     ],
     products: [
-      { name: 'Cà phê Sữa Đá (Ly L)', cat: 'Đồ uống', unit: 'Ly', price: 29000, cost: 9500, stock: 48, minStock: 10, recipe: [{ idx: 0, qty: 0.025 }, { idx: 1, qty: 0.04 }, { idx: 2, qty: 1 }] },
-      { name: 'Trà Đào Cam Sả', cat: 'Đồ uống', unit: 'Ly', price: 35000, cost: 12000, stock: 32, minStock: 8, recipe: [{ kind: 'SEM', idx: 0, qty: 0.25 }, { idx: 2, qty: 1 }] },
-      { name: 'Trà Sữa Trân Châu Đường Đen', cat: 'Đồ uống', unit: 'Ly', price: 39000, cost: 14000, stock: 4, minStock: 8, recipe: [{ kind: 'SEM', idx: 0, qty: 0.2 }, { kind: 'SEM', idx: 1, qty: 0.06 }, { idx: 2, qty: 1 }] },
-      { name: 'Matcha Latte Kem Cheese', cat: 'Đồ uống', unit: 'Ly', price: 42000, cost: 15500, stock: 24, minStock: 6, recipe: [{ idx: 5, qty: 0.015 }, { kind: 'SEM', idx: 2, qty: 0.08 }, { idx: 2, qty: 1 }] },
-      { name: 'Bạc Xỉu Đá Say', cat: 'Đồ uống', unit: 'Ly', price: 32000, cost: 10500, stock: 40, minStock: 10, recipe: [{ idx: 0, qty: 0.02 }, { idx: 1, qty: 0.05 }, { idx: 2, qty: 1 }] },
-      { name: 'Cà phê Muối Huế', cat: 'Đồ uống', unit: 'Ly', price: 35000, cost: 11500, stock: 30, minStock: 6, recipe: [{ idx: 0, qty: 0.025 }, { kind: 'SEM', idx: 2, qty: 0.06 }, { idx: 2, qty: 1 }] },
+      {
+        name: 'Cà phê Sữa Đá (Ly L)',
+        cat: 'Đồ uống',
+        unit: 'Ly',
+        price: 29000,
+        cost: 9500,
+        stock: 48,
+        minStock: 10,
+        sizeBomMultipliers: { M: 1, L: 1.3, XL: 1.5 },
+        recipe: [
+          { idx: 0, qty: 25, bomUnit: 'g', conversionFactor: 1000 },
+          { idx: 1, qty: 0.04, bomUnit: 'Lon', conversionFactor: 1 },
+          { idx: 2, qty: 1, bomUnit: 'Cái', conversionFactor: 1, sizeMultipliers: { M: 1, L: 1, XL: 1 } },
+        ],
+        toppingBomMap: {
+          top_boba: { kind: 'SEM', idx: 1, bomQty: 0.04, bomUnit: 'kg', conversionFactor: 1 },
+          top_cheese: { kind: 'SEM', idx: 2, bomQty: 0.06, bomUnit: 'Hộp', conversionFactor: 1 },
+        },
+      },
+      {
+        name: 'Trà Đào Cam Sả',
+        cat: 'Đồ uống',
+        unit: 'Ly',
+        price: 35000,
+        cost: 12000,
+        stock: 32,
+        minStock: 8,
+        dailyCap: 40,
+        dailySoldCount: 12,
+        sizeBomMultipliers: { M: 1, L: 1.3, XL: 1.5 },
+        recipe: [
+          { kind: 'SEM', idx: 0, qty: 250, bomUnit: 'ml', conversionFactor: 1000 },
+          { idx: 2, qty: 1, bomUnit: 'Cái', conversionFactor: 1, sizeMultipliers: { M: 1, L: 1, XL: 1 } },
+        ],
+        toppingBomMap: {
+          top_boba: { kind: 'SEM', idx: 1, bomQty: 0.04, bomUnit: 'kg', conversionFactor: 1 },
+          top_white_boba: { kind: 'MAT', idx: 4, bomQty: 40, bomUnit: 'g', conversionFactor: 1000 },
+        },
+      },
+      {
+        name: 'Trà Sữa Trân Châu Đường Đen',
+        cat: 'Đồ uống',
+        unit: 'Ly',
+        price: 39000,
+        cost: 14000,
+        stock: 4,
+        minStock: 8,
+        sizeBomMultipliers: { M: 1, L: 1.3, XL: 1.5 },
+        recipe: [
+          { kind: 'SEM', idx: 0, qty: 200, bomUnit: 'ml', conversionFactor: 1000 },
+          { kind: 'SEM', idx: 1, qty: 50, bomUnit: 'g', conversionFactor: 1000 },
+          { idx: 2, qty: 1, bomUnit: 'Cái', conversionFactor: 1, sizeMultipliers: { M: 1, L: 1, XL: 1 } },
+        ],
+        toppingBomMap: {
+          top_boba: { kind: 'SEM', idx: 1, bomQty: 40, bomUnit: 'g', conversionFactor: 1000 },
+          top_cheese: { kind: 'SEM', idx: 2, bomQty: 0.08, bomUnit: 'Hộp', conversionFactor: 1 },
+        },
+      },
+      {
+        name: 'Matcha Latte Kem Cheese',
+        cat: 'Đồ uống',
+        unit: 'Ly',
+        price: 42000,
+        cost: 15500,
+        stock: 24,
+        minStock: 6,
+        sizeBomMultipliers: { M: 1, L: 1.3, XL: 1.5 },
+        recipe: [
+          { idx: 5, qty: 15, bomUnit: 'g', conversionFactor: 1000 },
+          { kind: 'SEM', idx: 2, qty: 0.08, bomUnit: 'Hộp', conversionFactor: 1 },
+          { idx: 2, qty: 1, bomUnit: 'Cái', conversionFactor: 1, sizeMultipliers: { M: 1, L: 1, XL: 1 } },
+        ],
+        toppingBomMap: {
+          top_cheese: { kind: 'SEM', idx: 2, bomQty: 0.08, bomUnit: 'Hộp', conversionFactor: 1 },
+        },
+      },
+      { name: 'Bạc Xỉu Đá Say', cat: 'Đồ uống', unit: 'Ly', price: 32000, cost: 10500, stock: 40, minStock: 10, sizeBomMultipliers: { M: 1, L: 1.3, XL: 1.5 }, recipe: [{ idx: 0, qty: 20, bomUnit: 'g', conversionFactor: 1000 }, { idx: 1, qty: 0.05 }, { idx: 2, qty: 1, sizeMultipliers: { M: 1, L: 1, XL: 1 } }] },
+      { name: 'Cà phê Muối Huế', cat: 'Đồ uống', unit: 'Ly', price: 35000, cost: 11500, stock: 30, minStock: 6, dailyCap: 30, dailySoldCount: 8, sizeBomMultipliers: { M: 1, L: 1.3, XL: 1.5 }, recipe: [{ idx: 0, qty: 25, bomUnit: 'g', conversionFactor: 1000 }, { kind: 'SEM', idx: 2, qty: 0.06 }, { idx: 2, qty: 1, sizeMultipliers: { M: 1, L: 1, XL: 1 } }] },
       { name: 'Bánh Mì Thịt Nguội Đặc Biệt', cat: 'Đồ ăn', unit: 'Cái', price: 25000, cost: 12500, stock: 18, minStock: 5 },
       { name: 'Bánh Croissant Bơ Pháp', cat: 'Đồ ăn', unit: 'Cái', price: 28000, cost: 13000, stock: 3, minStock: 6 },
       { name: 'Bánh Tiramisu Socola', cat: 'Đồ ăn', unit: 'Phần', price: 35000, cost: 16500, stock: 14, minStock: 4 },
@@ -752,19 +934,20 @@ const SEED_CATALOG_27 = {
       { name: 'Mì Trộn Tóp Mỡ Trứng Lòng Đào', cat: 'Đồ ăn', unit: 'Phần', price: 39000, cost: 17500, stock: 18, minStock: 4 },
       { name: 'Sting Dâu (Chai 330ml)', cat: 'Đóng chai', unit: 'Chai', price: 12000, cost: 7200, stock: 4, minStock: 12 },
       { name: 'Combo Chiều (Trà đào + Croissant)', cat: 'Combo', unit: 'Phần', price: 55000, cost: 24000, stock: 18, minStock: 4, recipe: [{ kind: 'PRD', idx: 1, qty: 1 }, { kind: 'PRD', idx: 7, qty: 1 }] },
+      { name: 'Thẻ trả trước 10 ly Cà phê / Trà sữa', cat: 'Combo', unit: 'Thẻ', price: 290000, cost: 95000, stock: 50, minStock: 5, sessionCount: 10, sessionValidityDays: 90 },
     ],
     materials: [
       { name: 'Cà phê Hạt Rang Xay (kg)', unit: 'kg', cost: 220000, stock: 12, minStock: 3 },
       { name: 'Sữa Đặc Có Đường (lon)', unit: 'Lon', cost: 28000, stock: 24, minStock: 6 },
       { name: 'Ly Nhựa Nắp Cầu 500ml', unit: 'Cái', cost: 1200, stock: 320, minStock: 50 },
-      { name: 'Trà Đen Ủ Pha Chế (kg)', unit: 'kg', cost: 165000, stock: 8, minStock: 2 },
+      { name: 'Trà Lài / Trà Đen Ủ Pha Chế (kg)', unit: 'kg', cost: 165000, stock: 8, minStock: 2 },
       { name: 'Trân Châu Đen Đường Nâu (kg)', unit: 'kg', cost: 48000, stock: 15, minStock: 4 },
       { name: 'Bột Matcha Nhật Bản (kg)', unit: 'kg', cost: 420000, stock: 2, minStock: 3 },
     ],
     semis: [
-      { name: 'Cốt Trà Đen Ủ Sẵn (Lít)', unit: 'Lít', cost: 18000, stock: 12, minStock: 3, recipe: [{ idx: 3, qty: 0.08 }] },
-      { name: 'Trân Châu Đường Đen Nấu Sẵn (kg)', unit: 'kg', cost: 52000, stock: 6, minStock: 2, recipe: [{ idx: 4, qty: 0.8 }] },
-      { name: 'Kem Cheese Đánh Sẵn (Hộp 500g)', unit: 'Hộp', cost: 45000, stock: 8, minStock: 2, recipe: [{ idx: 1, qty: 0.5 }] },
+      { name: 'Trà sữa nền / Cốt Trà Đen Ủ Sẵn (Lít)', unit: 'Lít', cost: 18000, stock: 12, minStock: 3, yieldConversionFactor: 10, outputUnit: 'Lít', recipe: [{ idx: 3, qty: 0.08 }, { idx: 1, qty: 0.25 }] },
+      { name: 'Trân Châu Đường Đen Nấu Sẵn (kg)', unit: 'kg', cost: 52000, stock: 6, minStock: 2, yieldConversionFactor: 2, outputUnit: 'kg', recipe: [{ idx: 4, qty: 0.8 }] },
+      { name: 'Kem Cheese Đánh Sẵn (Hộp 500g)', unit: 'Hộp', cost: 45000, stock: 8, minStock: 2, yieldConversionFactor: 1, outputUnit: 'Hộp', recipe: [{ idx: 1, qty: 0.5 }] },
     ],
     bookings: [
       'Đặt bàn 4 người + 2 phần cà phê sữa đá',
@@ -1925,10 +2108,32 @@ const SEED_CATALOG_27 = {
 function generateSeededIndustryDataset(l1Key, seed, preset) {
   const cc = String(seed.catIdx).padStart(2, '0');
   const rng = createDeterministicRng(1000 + seed.catIdx * 137);
-  const now = Date.now();
+  const nowDate = new Date();
+  const todayStart = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate());
+  const rollingMonths = buildRollingSixMonthWindows(nowDate);
+
+  const makeDateMeta = (year, month, day, hour = 10, minute = 15) => {
+    const safeDay = Math.max(1, Math.min(day, new Date(year, month, 0).getDate()));
+    const d = new Date(year, month - 1, safeDay, hour, minute, 0, 0);
+    const dd = String(safeDay).padStart(2, '0');
+    const mm = String(month).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    const hh = String(hour).padStart(2, '0');
+    const mi = String(minute).padStart(2, '0');
+    const dayStart = new Date(yyyy, month - 1, safeDay);
+    const daysAgo = Math.max(0, Math.round((todayStart.getTime() - dayStart.getTime()) / 86400000));
+    return {
+      ts: d.getTime(),
+      iso: `${yyyy}-${mm}-${dd}`,
+      dateStr: `${dd}/${mm}/${yyyy}`,
+      timeStr: `${hh}:${mi}`,
+      fullTimeStr: `${dd}/${mm}/${yyyy} ${hh}:${mi}`,
+      daysAgo,
+    };
+  };
 
   const fmtDate = (daysAgo, hour = 10, minute = 15) => {
-    const d = new Date(now - daysAgo * 86400000);
+    const d = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - daysAgo, hour, minute, 0, 0);
     const dd = String(d.getDate()).padStart(2, '0');
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const yyyy = d.getFullYear();
@@ -1940,15 +2145,16 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       dateStr: `${dd}/${mm}/${yyyy}`,
       timeStr: `${hh}:${mi}`,
       fullTimeStr: `${dd}/${mm}/${yyyy} ${hh}:${mi}`,
+      daysAgo: Math.max(0, daysAgo),
     };
   };
 
-  // 1. 16 Products / Materials / Semi-finished
+  // 1. Products / Materials / Semi-finished
   const products = buildSeededProducts(seed.catIdx, seed.products, seed.materials, seed.semis);
   const sellable = products.filter((p) => !p.isMaterial && !p.isSemiFinished);
   const materials = products.filter((p) => p.isMaterial);
 
-  // 2. Staff (3)
+  // 2. Staff (3–4)
   const rawStaff = seed.staff || DEMO_STAFF;
   const staff = rawStaff.map((s, idx) => ({
     id: s.id || `EMP-20000${idx + 1}`,
@@ -1975,22 +2181,29 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
 
   const customers = seed.customers || DEFAULT_CUSTOMERS_POOL;
   const suppliers = seed.suppliers || ['Nhà cung cấp chính', 'Đại lý phân phối', 'Kho tổng vật tư'];
-  const channels = seed.channels && seed.channels.length ? seed.channels : [seed.defaultChannel || 'Tại quầy (POS)'];
-  const supportsShipping = Boolean(preset?.enableShipping) || channels.some((c) => /Shopee|TikTok|Zalo|Online|Giao/i.test(c));
+  const rawSeedChannels = seed.channels && seed.channels.length ? seed.channels : [seed.defaultChannel || 'Tại quầy'];
+  const hasAppChannel = rawSeedChannels.some((c) => /Shopee|TikTok|Lazada|Grab|Food|App giao đồ|Online/i.test(c));
+  const isFnbLike = ['retail_fnb', 'restaurant', 'bakery_cake', 'central_kitchen'].includes(l1Key);
+  const channels = Array.from(
+    new Set([
+      ...rawSeedChannels,
+      'Mang về',
+      ...(hasAppChannel ? [] : [isFnbLike ? 'GrabFood' : 'App giao đồ']),
+      'Khách sỉ',
+    ])
+  );
+  const supportsShipping = Boolean(preset?.enableShipping) || channels.some((c) => /Shopee|TikTok|Zalo|Grab|Food|App giao đồ|Online|Giao/i.test(c));
 
-  // 3. 56 Orders across Today (10), 7 days (18), 30 days (28)
-  const daysDistribution = [
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6,
-    7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-    8, 12, 16, 20, 24, 27,
-  ];
   const carrierByChannel = {
     Shopee: 'Shopee Express (SPX)',
     'TikTok Shop': 'J&T Express',
     Lazada: 'GHN',
     'Zalo / FB': 'GHTK',
+    'Khách sỉ': 'GHN',
     'Khách sỉ / Đại lý': 'GHN',
+    GrabFood: 'GrabExpress',
+    ShopeeFood: 'ShopeeFood',
+    'App giao đồ': 'GrabExpress',
     'Online (Shopee / Zalo)': 'Shopee Express (SPX)',
   };
 
@@ -2037,36 +2250,96 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
   const ticketCycle = ['received', 'processing', 'ready', 'returned'];
   const ticketReturnTimes = ['17:00', '18:30', '10:30', '15:00'];
 
-  const orders = daysDistribution.map((daysAgo, idx) => {
-    const hour = 8 + ((idx * 3 + Math.floor(rng() * 3)) % 13);
-    const minute = (idx * 17 + 10) % 60;
-    const dt = fmtDate(daysAgo, hour, minute);
+  // 3. 150 Orders across 6 rolling calendar months (2 quarters), 7 weekdays x 4 time slots
+  // Month distribution: M-5 (22), M-4 (24), M-3 (26), M-2 (28), M-1 (30), M-0 (20) = 150
+  const monthOrderCounts = [22, 24, 26, 28, 30, 20];
+  const fourTimeSlots = [
+    [
+      { hour: 8, minute: 15 },
+      { hour: 9, minute: 40 },
+    ], // Sáng (07:30–10:59)
+    [
+      { hour: 11, minute: 30 },
+      { hour: 12, minute: 45 },
+    ], // Trưa (11:00–13:59)
+    [
+      { hour: 14, minute: 30 },
+      { hour: 16, minute: 15 },
+    ], // Chiều (14:00–17:59)
+    [
+      { hour: 18, minute: 45 },
+      { hour: 20, minute: 20 },
+    ], // Tối (18:00–21:30)
+  ];
 
-    const item1 = sellable[idx % sellable.length];
-    const item2 = idx % 3 === 0 ? sellable[(idx + 2) % sellable.length] : null;
-    const qty1 = 1 + (idx % 3);
-    const qty2 = item2 ? 1 + ((idx + 1) % 2) : 0;
+  // Deterministic cohort customer schedule by month index (0..5) covering 30/60/90-day windows
+  const cohortScheduleByMonth = [
+    [0, 1, 0, 1, 0, 1],       // M-5: CUS-0 & CUS-1 join & repeat inside M-5
+    [2, 3, 0, 1, 2, 3],       // M-4: CUS-2 & CUS-3 join; CUS-0 & CUS-1 repeat (+30d)
+    [4, 5, 0, 1, 2, 3, 4],    // M-3: CUS-4 & CUS-5 join; CUS-0/1 (+60-90d), CUS-2/3 (+30d)
+    [6, 7, 1, 2, 3, 4, 5, 6], // M-2: CUS-6 & CUS-7 join; CUS-1 (+90d), CUS-2/3 (+60d), CUS-4/5 (+30d)
+    [8, 9, 0, 2, 3, 4, 5, 6, 7, 8], // M-1: CUS-8/9 join; multi-window repeats
+    [10, 11, 0, 1, 4, 5, 7, 8, 10], // M-0: CUS-10/11 join; repeats across recent & long cohorts
+  ];
+
+  const orderSpecs = [];
+  rollingMonths.forEach((m, mIdx) => {
+    const count = monthOrderCounts[mIdx] || 25;
+    for (let k = 0; k < count; k += 1) {
+      let day;
+      if (mIdx === 5) {
+        if (k >= count - 8) {
+          day = m.maxDay;
+        } else {
+          const span = Math.max(1, m.maxDay - 1);
+          day = Math.min(m.maxDay, 1 + Math.floor((k * span) / Math.max(1, count - 8)));
+        }
+      } else if (mIdx === 4 && k >= count - 4) {
+        day = Math.max(1, m.maxDay - (count - 1 - k));
+      } else {
+        const usableMax = mIdx === 4 ? Math.max(1, m.maxDay - 4) : m.maxDay;
+        const usableCount = mIdx === 4 ? count - 4 : count;
+        day = Math.min(usableMax, 1 + Math.floor((k * usableMax) / Math.max(1, usableCount)));
+      }
+      orderSpecs.push({ m, mIdx, k, day });
+    }
+  });
+
+  const ordersDesc = orderSpecs.map((spec, rawIdx) => {
+    const { m, mIdx, k, day } = spec;
+    const slotGroup = fourTimeSlots[(k + mIdx) % 4];
+    const slotChoice = slotGroup[(k + Math.floor(rng() * 2)) % slotGroup.length];
+    const dt = makeDateMeta(m.year, m.month, day, slotChoice.hour, slotChoice.minute);
+    const daysAgo = dt.daysAgo;
+
+    const item1 = sellable[(rawIdx + mIdx) % sellable.length];
+    const item2 = rawIdx % 3 === 0 ? sellable[(rawIdx + 2) % sellable.length] : null;
+    const qtyMult = mIdx >= 4 ? 1 : 0;
+    const qty1 = 1 + ((rawIdx + qtyMult) % 3);
+    const qty2 = item2 ? 1 + ((rawIdx + 1) % 2) : 0;
     const items = [
       { id: item1.id, name: item1.name, price: item1.price, qty: qty1 },
       ...(item2 ? [{ id: item2.id, name: item2.name, price: item2.price, qty: qty2 }] : []),
     ];
     const subtotal = items.reduce((sum, it) => sum + it.price * it.qty, 0);
-    const applyPromo = idx % 4 === 0;
+    const applyPromo = rawIdx % 4 === 0;
     const discount = applyPromo ? Math.max(5000, Math.round((subtotal * 0.08) / 1000) * 1000) : 0;
-    const discountReason = applyPromo ? promoReasonsPool[Math.floor(idx / 4) % promoReasonsPool.length] : '';
+    const discountReason = applyPromo ? promoReasonsPool[Math.floor(rawIdx / 4) % promoReasonsPool.length] : '';
     const total = Math.max(0, subtotal - discount);
 
-    const custIdx = idx % customers.length;
-    const cust = idx % 4 !== 3 ? customers[custIdx] : null;
+    const isWalkIn = k % 5 === 4;
+    const cohortPool = cohortScheduleByMonth[mIdx] || [0];
+    const custIdx = cohortPool[k % cohortPool.length] % customers.length;
+    const cust = isWalkIn ? null : customers[custIdx];
     const custId = cust ? `CUS-${910001 + custIdx}` : '';
-    const channel = channels[idx % channels.length];
-    const isMarketplaceChannel = /Shopee|TikTok|Lazada|Online/i.test(channel);
+    const channel = channels[(rawIdx + mIdx) % channels.length];
+    const isMarketplaceChannel = /Shopee|TikTok|Lazada|Grab|Food|App giao đồ|Online/i.test(channel);
 
     let paymentMethod = 'cash';
-    if ((supportsShipping || isMarketplaceChannel) && idx % 5 === 1) paymentMethod = 'cod';
-    else if (idx % 5 === 2) paymentMethod = 'vietqr';
-    else if (idx % 5 === 3) paymentMethod = 'split';
-    else if (idx % 9 === 4) paymentMethod = 'debt';
+    if ((supportsShipping || isMarketplaceChannel) && rawIdx % 5 === 1) paymentMethod = 'cod';
+    else if (rawIdx % 5 === 2) paymentMethod = 'vietqr';
+    else if (rawIdx % 5 === 3) paymentMethod = 'split';
+    else if (rawIdx % 9 === 4) paymentMethod = 'debt';
 
     const splitCashAmount = paymentMethod === 'split' ? Math.round((total * 0.4) / 1000) * 1000 : 0;
     const splitQrAmount = paymentMethod === 'split' ? total - splitCashAmount : 0;
@@ -2080,9 +2353,9 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
     const platformFee = isMarketplaceChannel ? Math.max(2000, Math.round((total * 0.07) / 500) * 500) : 0;
 
     if (paymentMethod === 'cod' || isMarketplaceChannel || (supportsShipping && /Zalo|Giao/i.test(channel))) {
-      trackingCode = `FDL${cc}${String(8201 + idx).padStart(5, '0')}`;
+      trackingCode = `FDL${cc}${String(8201 + rawIdx).padStart(5, '0')}`;
       if (daysAgo === 0) {
-        shippingStatus = idx % 2 === 0 ? 'new' : 'shipping';
+        shippingStatus = rawIdx % 2 === 0 ? 'new' : 'shipping';
         if (paymentMethod === 'cod') {
           codStatus = 'pending';
           expectedCodDate = fmtDate(-3).iso;
@@ -2097,7 +2370,7 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
         shippingStatus = 'completed';
         if (paymentMethod === 'cod') {
           codStatus = 'received';
-          expectedCodDate = fmtDate(daysAgo - 2).iso;
+          expectedCodDate = fmtDate(Math.max(0, daysAgo - 2)).iso;
         }
       }
     }
@@ -2107,22 +2380,28 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
         ? (() => {
             const ticketStatus =
               daysAgo === 0
-                ? ticketCycle[idx % 3]
-                : ticketCycle[2 + (idx % 2)];
+                ? ticketCycle[rawIdx % 3]
+                : ticketCycle[2 + (rawIdx % 2)];
             const retDt = fmtDate(ticketStatus === 'returned' ? daysAgo : daysAgo - 1);
             const notesPool = ticketNotesByGroup[l1Key] || ticketNotesByGroup.laundry_cleaning;
             return {
               ticketStatus,
               returnDate: retDt.dateStr,
-              returnTime: ticketReturnTimes[idx % ticketReturnTimes.length],
-              conditionNotes: notesPool[idx % notesPool.length],
+              returnTime: ticketReturnTimes[rawIdx % ticketReturnTimes.length],
+              conditionNotes: notesPool[rawIdx % notesPool.length],
             };
           })()
         : {};
 
-    const emp = staff[idx % staff.length];
+    const emp = staff[rawIdx % staff.length];
+    // Strict 6-digit XXX-XXXXXX IDs across all 150 orders: POS-82{cc}01..99 and POS-83{cc}01..51
+    const orderId =
+      rawIdx < 99
+        ? `POS-82${cc}${String(rawIdx + 1).padStart(2, '0')}`
+        : `POS-83${cc}${String(rawIdx - 98).padStart(2, '0')}`;
+
     return {
-      id: `POS-82${cc}${String(idx + 1).padStart(2, '0')}`,
+      id: orderId,
       table: cust ? cust.name : 'Khách lẻ',
       ...(cust ? { customerId: custId, customerName: cust.name, customerPhone: cust.phone } : { customerName: 'Khách lẻ' }),
       channel,
@@ -2150,132 +2429,126 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       createdAt: dt.ts,
     };
   });
+  const orders = ordersDesc.reverse();
 
-  // 4. 26 Cashbook & Debt entries covering all 5 expense buckets (11 out + 6 in + 5 customer debt + 4 supplier debt)
-  const cashbook = [
+  // 4. 35 Cashbook & Debt entries across all 6 months:
+  //    - 18 monthly fixed expenses (Mặt bằng, Lương, Điện nước × 6 months)
+  //    - 9 variable expenses (Nguyên liệu / Nhập hàng, Marketing, Phí sàn)
+  //    - 4 debt collection / COD / deposit 'in' entries
+  //    - 2 customer DEB- + 2 supplier SUP- debt entries
+  const cashbook = [];
+  let cbSeq = 1;
+  const nextTxnId = () => `TXN-61${cc}${String(cbSeq++).padStart(2, '0')}`;
+  const nextDebId = () => `DEB-61${cc}${String(cbSeq++).padStart(2, '0')}`;
+  const nextSupId = () => `SUP-71${cc}${String(cbSeq++).padStart(2, '0')}`;
+
+  rollingMonths.forEach((m, mIdx) => {
+    const dtRent = makeDateMeta(m.year, m.month, Math.min(m.maxDay, 5), 9, 0);
+    const dtUtil = makeDateMeta(m.year, m.month, Math.min(m.maxDay, 15), 10, 30);
+    const dtPay = makeDateMeta(m.year, m.month, Math.min(m.maxDay, 25), 17, 0);
+
+    cashbook.push(
+      {
+        id: nextTxnId(),
+        type: 'out',
+        expenseGroup: 'Mặt bằng',
+        category: 'C04 - Mặt bằng',
+        title: `Tiền thuê mặt bằng & kho bãi (T${m.mm}/${m.year})`,
+        partner: 'Chủ mặt bằng',
+        amount: 6500000 + seed.catIdx * 200000,
+        paymentMethod: 'vietqr',
+        date: dtRent.dateStr,
+        time: dtRent.timeStr,
+        createdAt: dtRent.ts,
+      },
+      {
+        id: nextTxnId(),
+        type: 'out',
+        expenseGroup: 'Điện nước',
+        category: 'C07 - Điện nước',
+        title: `Tiền điện, nước & Internet (T${m.mm}/${m.year})`,
+        partner: 'EVN & VNPT',
+        amount: 1380000 + seed.catIdx * 40000 + mIdx * 35000,
+        paymentMethod: 'vietqr',
+        date: dtUtil.dateStr,
+        time: dtUtil.timeStr,
+        createdAt: dtUtil.ts,
+      },
+      {
+        id: nextTxnId(),
+        type: 'out',
+        expenseGroup: 'Nhân viên',
+        category: 'C06 - Nhân viên',
+        title: `Chi lương nhân sự & phụ cấp (T${m.mm}/${m.year})`,
+        partner: staff[0]?.name || 'Nhân sự',
+        amount: 4200000 + seed.catIdx * 100000 + mIdx * 150000,
+        paymentMethod: 'vietqr',
+        date: dtPay.dateStr,
+        time: dtPay.timeStr,
+        createdAt: dtPay.ts,
+      }
+    );
+
+    if ([0, 2, 4, 5].includes(mIdx)) {
+      const dtMat = makeDateMeta(m.year, m.month, Math.min(m.maxDay, 10), 8, 30);
+      cashbook.push({
+        id: nextTxnId(),
+        type: 'out',
+        expenseGroup: 'Nhập hàng',
+        category: 'C01 - Nhập hàng',
+        title: `Nhập nguyên liệu & hàng hóa định kỳ từ ${suppliers[0]} (T${m.mm})`,
+        partner: suppliers[0],
+        amount: 2650000 + seed.catIdx * 100000 + mIdx * 180000,
+        paymentMethod: 'vietqr',
+        date: dtMat.dateStr,
+        time: dtMat.timeStr,
+        createdAt: dtMat.ts,
+      });
+    }
+
+    if ([1, 3, 5].includes(mIdx)) {
+      const dtMkt = makeDateMeta(m.year, m.month, Math.min(m.maxDay, 18), 14, 15);
+      cashbook.push({
+        id: nextTxnId(),
+        type: 'out',
+        expenseGroup: 'Marketing',
+        category: 'C02 - Quảng cáo',
+        title: `Chạy quảng cáo & khuyến mãi thu hút khách (T${m.mm})`,
+        partner: 'Meta / TikTok Ads',
+        amount: 750000 + mIdx * 90000,
+        paymentMethod: 'vietqr',
+        date: dtMkt.dateStr,
+        time: dtMkt.timeStr,
+        createdAt: dtMkt.ts,
+      });
+    }
+
+    if ([4, 5].includes(mIdx)) {
+      const dtFee = makeDateMeta(m.year, m.month, Math.min(m.maxDay, 20), 15, 30);
+      cashbook.push({
+        id: nextTxnId(),
+        type: 'out',
+        expenseGroup: 'Phí sàn',
+        category: 'C05 - Phí sàn',
+        title: `Phí sàn & Chiết khấu kênh giao hàng Shopee / GrabFood (T${m.mm})`,
+        partner: 'Shopee / GrabFood',
+        amount: 460000 + mIdx * 40000,
+        paymentMethod: 'vietqr',
+        date: dtFee.dateStr,
+        time: dtFee.timeStr,
+        createdAt: dtFee.ts,
+      });
+    }
+  });
+
+  // 4 'in' entries (debt collection, COD settlement, deposit)
+  const dtIn1 = makeDateMeta(rollingMonths[3].year, rollingMonths[3].month, Math.min(rollingMonths[3].maxDay, 21), 15, 20);
+  const dtIn2 = makeDateMeta(rollingMonths[4].year, rollingMonths[4].month, Math.min(rollingMonths[4].maxDay, 22), 16, 10);
+  const dtIn3 = fmtDate(1, 14, 45);
+  const dtIn4 = fmtDate(0, 9, 45);
+  cashbook.push(
     {
-      id: `TXN-61${cc}01`,
-      type: 'out',
-      expenseGroup: 'Mặt bằng',
-      category: 'C04 - Mặt bằng',
-      title: 'Tiền thuê mặt bằng & kho bãi tháng này',
-      partner: 'Chủ mặt bằng',
-      amount: 6500000 + seed.catIdx * 200000,
-      paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(22, 9, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}02`,
-      type: 'out',
-      expenseGroup: 'Mặt bằng',
-      category: 'C04 - Mặt bằng',
-      title: 'Phí quản lý, giữ xe & vệ sinh mặt bằng tuần này',
-      partner: 'BQL Mặt bằng',
-      amount: 650000,
-      paymentMethod: 'cash',
-      ...(() => { const dt = fmtDate(5, 10, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}03`,
-      type: 'out',
-      expenseGroup: 'Điện nước',
-      category: 'C07 - Điện nước',
-      title: 'Tiền điện, nước & Internet cửa hàng',
-      partner: 'EVN & VNPT',
-      amount: 1450000 + seed.catIdx * 50000,
-      paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(15, 10, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}04`,
-      type: 'out',
-      expenseGroup: 'Nhân viên',
-      category: 'C06 - Nhân viên',
-      title: 'Chi lương nhân sự & phụ cấp giữa kỳ',
-      partner: staff[0]?.name || 'Nhân sự',
-      amount: 3200000 + seed.catIdx * 100000,
-      paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(14, 17, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}05`,
-      type: 'out',
-      expenseGroup: 'Nhân viên',
-      category: 'C06 - Nhân viên',
-      title: 'Thưởng doanh số & phụ cấp tăng ca tuần',
-      partner: staff[1]?.name || staff[0]?.name || 'Nhân sự',
-      amount: 850000,
-      paymentMethod: 'cash',
-      ...(() => { const dt = fmtDate(3, 18, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}06`,
-      type: 'out',
-      expenseGroup: 'Nhập hàng',
-      category: 'C01 - Nhập hàng',
-      title: `Nhập hàng & vật tư đợt 1 từ ${suppliers[0]}`,
-      partner: suppliers[0],
-      amount: 2800000 + seed.catIdx * 120000,
-      paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(18, 8, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}07`,
-      type: 'out',
-      expenseGroup: 'Nhập hàng',
-      category: 'C01 - Nhập hàng',
-      title: `Nhập bổ sung hàng hóa từ ${suppliers[1] || suppliers[0]}`,
-      partner: suppliers[1] || suppliers[0],
-      amount: 1650000,
-      paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(6, 9, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}08`,
-      type: 'out',
-      expenseGroup: 'Nhập hàng',
-      category: 'C01 - Nhập hàng',
-      title: `Nhập gấp nguyên vật liệu trong ngày từ ${suppliers[2] || suppliers[0]}`,
-      partner: suppliers[2] || suppliers[0],
-      amount: 720000,
-      paymentMethod: 'cash',
-      ...(() => { const dt = fmtDate(1, 10, 45); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}09`,
-      type: 'out',
-      expenseGroup: 'Phí sàn',
-      category: 'C05 - Phí sàn',
-      title: 'Phí sàn & Chiết khấu kênh bán hàng Shopee / TikTok',
-      partner: 'Shopee / TikTok VN',
-      amount: 460000,
-      paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(2, 15, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}10`,
-      type: 'out',
-      expenseGroup: 'Phí sàn',
-      category: 'C05 - Phí sàn',
-      title: 'Chiết khấu kênh đối tác giao nhận & voucher tháng',
-      partner: 'Sàn TMĐT & Đối tác kênh',
-      amount: 580000,
-      paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(12, 16, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}11`,
-      type: 'out',
-      expenseGroup: 'Bao bì & Tiêu hao',
-      category: 'C03 - Đóng gói',
-      title: 'Mua vật tư tiêu hao, bao bì & đóng gói',
-      partner: suppliers[2] || suppliers[0],
-      amount: 480000,
-      paymentMethod: 'cash',
-      ...(() => { const dt = fmtDate(0, 11, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}12`,
+      id: nextTxnId(),
       type: 'in',
       category: 'T02 - Thu nợ khách',
       title: `${customers[0].name} thanh toán công nợ đơn trước`,
@@ -2283,10 +2556,12 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       phone: customers[0].phone,
       amount: 420000,
       paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(4, 15, 20); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+      date: dtIn1.dateStr,
+      time: dtIn1.timeStr,
+      createdAt: dtIn1.ts,
     },
     {
-      id: `TXN-61${cc}13`,
+      id: nextTxnId(),
       type: 'in',
       category: 'T03 - Tiền cọc',
       title: `Thu tiền cọc đặt trước từ ${customers[1].name}`,
@@ -2294,52 +2569,45 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       phone: customers[1].phone,
       amount: 500000,
       paymentMethod: 'cash',
-      ...(() => { const dt = fmtDate(1, 16, 10); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+      date: dtIn2.dateStr,
+      time: dtIn2.timeStr,
+      createdAt: dtIn2.ts,
     },
     {
-      id: `TXN-61${cc}14`,
+      id: nextTxnId(),
+      type: 'in',
+      category: 'T02 - Thu nợ khách',
+      title: `${customers[3].name} tất toán công nợ định kỳ`,
+      partner: customers[3].name,
+      phone: customers[3].phone,
+      amount: 640000,
+      paymentMethod: 'cash',
+      date: dtIn3.dateStr,
+      time: dtIn3.timeStr,
+      createdAt: dtIn3.ts,
+    },
+    {
+      id: nextTxnId(),
       type: 'in',
       category: 'T01 - Nhận COD',
       title: supportsShipping ? 'Đối soát tiền COD đơn giao thành công' : `Hoàn tiền chiết khấu từ ${suppliers[0]}`,
       partner: supportsShipping ? 'ĐVVC / Sàn TMĐT' : suppliers[0],
       amount: 780000,
       paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(0, 9, 45); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
+      date: dtIn4.dateStr,
+      time: dtIn4.timeStr,
+      createdAt: dtIn4.ts,
+    }
+  );
+
+  // 2 Customer DEB- + 2 Supplier SUP- entries
+  const dtDeb1 = fmtDate(0, 10, 20);
+  const dtDeb2 = fmtDate(12, 17, 15);
+  const dtSup1 = fmtDate(1, 9, 15);
+  const dtSup2 = fmtDate(19, 14, 20);
+  cashbook.push(
     {
-      id: `TXN-61${cc}15`,
-      type: 'in',
-      category: 'T04 - Thu khác',
-      title: `Thu đặt tiệc / đơn nhóm ${customers[5]?.name || customers[0].name}`,
-      partner: customers[5]?.name || customers[0].name,
-      phone: customers[5]?.phone || customers[0].phone,
-      amount: 920000,
-      paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(8, 13, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}16`,
-      type: 'in',
-      category: 'T02 - Thu nợ khách',
-      title: `${customers[3].name} tất toán dư nợ tháng trước`,
-      partner: customers[3].name,
-      phone: customers[3].phone,
-      amount: 640000,
-      paymentMethod: 'cash',
-      ...(() => { const dt = fmtDate(13, 14, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `TXN-61${cc}17`,
-      type: 'in',
-      category: 'T04 - Thu khác',
-      title: `Chiết khấu thưởng đạt mốc nhập từ ${suppliers[1] || suppliers[0]}`,
-      partner: suppliers[1] || suppliers[0],
-      amount: 350000,
-      paymentMethod: 'vietqr',
-      ...(() => { const dt = fmtDate(20, 11, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `DEB-61${cc}18`,
+      id: nextDebId(),
       type: 'debt',
       debtType: 'customer',
       title: `Ghi nợ đơn ${sellable[0]?.name || 'hàng hóa'}`,
@@ -2347,174 +2615,143 @@ function generateSeededIndustryDataset(l1Key, seed, preset) {
       phone: customers[0].phone,
       amount: Math.max(180000, (sellable[0]?.price || 100000) * 2),
       paymentMethod: 'debt',
-      ...(() => { const dt = fmtDate(0, 10, 20); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+      date: dtDeb1.dateStr,
+      time: dtDeb1.timeStr,
+      createdAt: dtDeb1.ts,
     },
     {
-      id: `DEB-61${cc}19`,
+      id: nextDebId(),
       type: 'debt',
       debtType: 'customer',
-      title: `Khách quen ${customers[2].name} hẹn cuối tuần chuyển khoản`,
+      title: `Khách quen ${customers[2].name} hẹn chuyển khoản`,
       partner: customers[2].name,
       phone: customers[2].phone,
       amount: Math.max(240000, (sellable[1]?.price || 120000) * 2),
       paymentMethod: 'debt',
-      ...(() => { const dt = fmtDate(2, 17, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+      date: dtDeb2.dateStr,
+      time: dtDeb2.timeStr,
+      createdAt: dtDeb2.ts,
     },
     {
-      id: `DEB-61${cc}20`,
-      type: 'debt',
-      debtType: 'customer',
-      title: `Công nợ đơn sỉ ${customers[3].name}`,
-      partner: customers[3].name,
-      phone: customers[3].phone,
-      amount: Math.max(350000, (sellable[2]?.price || 150000) * 3),
-      paymentMethod: 'debt',
-      ...(() => { const dt = fmtDate(5, 14, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `DEB-61${cc}21`,
-      type: 'debt',
-      debtType: 'customer',
-      title: `${customers[4].name} đặt cọc giữ hàng phần còn lại`,
-      partner: customers[4].name,
-      phone: customers[4].phone,
-      amount: Math.max(290000, sellable[3]?.price || 200000),
-      paymentMethod: 'debt',
-      ...(() => { const dt = fmtDate(9, 11, 30); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `DEB-61${cc}22`,
-      type: 'debt',
-      debtType: 'customer',
-      title: `Công nợ định kỳ ${customers[6]?.name || customers[0].name}`,
-      partner: customers[6]?.name || customers[0].name,
-      phone: customers[6]?.phone || customers[0].phone,
-      amount: Math.max(310000, (sellable[4]?.price || 110000) * 2),
-      paymentMethod: 'debt',
-      ...(() => { const dt = fmtDate(16, 15, 10); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `SUP-71${cc}23`,
+      id: nextSupId(),
       type: 'debt',
       debtType: 'supplier',
       title: `Nhập hàng ${sellable[4]?.name || 'lô mới'} ghi nợ NCC`,
       partner: suppliers[0],
       amount: Math.max(450000, (sellable[4]?.cost || 100000) * 5),
       paymentMethod: 'debt',
-      ...(() => { const dt = fmtDate(1, 9, 15); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
+      date: dtSup1.dateStr,
+      time: dtSup1.timeStr,
+      createdAt: dtSup1.ts,
     },
     {
-      id: `SUP-71${cc}24`,
+      id: nextSupId(),
       type: 'debt',
       debtType: 'supplier',
       title: `Công nợ nhập nguyên liệu ${materials[0]?.name || 'vật tư'}`,
       partner: suppliers[1] || suppliers[0],
       amount: Math.max(520000, (materials[0]?.cost || 80000) * 6),
       paymentMethod: 'debt',
-      ...(() => { const dt = fmtDate(4, 15, 0); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `SUP-71${cc}25`,
-      type: 'debt',
-      debtType: 'supplier',
-      title: `Công nợ bao bì & phụ liệu từ ${suppliers[2] || suppliers[0]}`,
-      partner: suppliers[2] || suppliers[0],
-      amount: Math.max(360000, (materials[2]?.cost || 40000) * 8),
-      paymentMethod: 'debt',
-      ...(() => { const dt = fmtDate(12, 10, 45); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-    {
-      id: `SUP-71${cc}26`,
-      type: 'debt',
-      debtType: 'supplier',
-      title: `Công nợ lô hàng bổ sung từ ${suppliers[3] || suppliers[0]}`,
-      partner: suppliers[3] || suppliers[0],
-      amount: Math.max(480000, (sellable[5]?.cost || 90000) * 4),
-      paymentMethod: 'debt',
-      ...(() => { const dt = fmtDate(19, 14, 20); return { date: dt.dateStr, time: dt.timeStr, createdAt: dt.ts }; })(),
-    },
-  ];
+      date: dtSup2.dateStr,
+      time: dtSup2.timeStr,
+      createdAt: dtSup2.ts,
+    }
+  );
+  cashbook.reverse();
 
-  // 5. 8 Stock-In slips (STK-41{cc}01..08)
-  const stockTargets = [
-    { item: sellable[0], qty: 20, sup: suppliers[0], payMode: 'transfer', daysAgo: 21 },
-    { item: materials[0], qty: 15, sup: suppliers[1] || suppliers[0], payMode: 'cash', daysAgo: 18 },
-    { item: sellable[1], qty: 12, sup: suppliers[0], payMode: 'cash', daysAgo: 14 },
-    { item: materials[1], qty: 25, sup: suppliers[1] || suppliers[0], payMode: 'transfer', daysAgo: 10 },
-    { item: sellable[4], qty: 10, sup: suppliers[0], payMode: 'debt', daysAgo: 6 },
-    { item: materials[2], qty: 30, sup: suppliers[2] || suppliers[0], payMode: 'cash', daysAgo: 4 },
-    { item: sellable[6] || sellable[3], qty: 16, sup: suppliers[3] || suppliers[0], payMode: 'transfer', daysAgo: 2 },
-    { item: sellable[2], qty: 8, sup: suppliers[0], payMode: 'cash', daysAgo: 0 },
-  ];
-  const stockIns = stockTargets.map((st, idx) => {
-    const dt = fmtDate(st.daysAgo, 9 + idx, 10);
-    const target = st.item || sellable[0];
-    const unitCost = Number(target.cost) || 50000;
-    const totalAmount = unitCost * st.qty;
-    return {
-      id: `STK-41${cc}${String(idx + 1).padStart(2, '0')}`,
-      slipType: 'NHAP',
-      warehouseName: 'Kho chính cửa hàng',
-      productId: target.id,
-      productName: target.name,
-      unit: target.unit,
-      qty: st.qty,
-      deltaQty: st.qty,
-      unitCost,
-      totalCost: totalAmount,
-      totalAmount,
-      supplier: st.sup,
-      payMode: st.payMode,
-      paidAmount: st.payMode === 'debt' ? 0 : totalAmount,
-      debtAmount: st.payMode === 'debt' ? totalAmount : 0,
-      date: dt.dateStr,
-      dateStr: dt.dateStr,
-      timeStr: dt.fullTimeStr,
-      createdAt: dt.ts,
-    };
+  // 5. 12 Stock-In slips (STK-41{cc}01..12 — 2/month across 6 months)
+  const stockIns = [];
+  let stkIdx = 0;
+  rollingMonths.forEach((m, mIdx) => {
+    const pairs = [
+      { target: sellable[mIdx % sellable.length] || sellable[0], qty: 14 + (mIdx % 3) * 4, sup: suppliers[0], payMode: 'transfer', day: Math.min(m.maxDay, 8) },
+      { target: materials[mIdx % materials.length] || sellable[1] || sellable[0], qty: 20 + (mIdx % 2) * 5, sup: suppliers[1] || suppliers[0], payMode: mIdx % 3 === 1 ? 'debt' : 'cash', day: Math.min(m.maxDay, 20) },
+    ];
+    pairs.forEach((p, pIdx) => {
+      stkIdx += 1;
+      const dt = makeDateMeta(m.year, m.month, p.day, 9 + pIdx * 2, 10);
+      const target = p.target || sellable[0];
+      const unitCost = Number(target.cost) || 50000;
+      const totalAmount = unitCost * p.qty;
+      stockIns.push({
+        id: `STK-41${cc}${String(stkIdx).padStart(2, '0')}`,
+        slipType: 'NHAP',
+        warehouseName: 'Kho chính cửa hàng',
+        productId: target.id,
+        productName: target.name,
+        unit: target.unit,
+        qty: p.qty,
+        deltaQty: p.qty,
+        unitCost,
+        totalCost: totalAmount,
+        totalAmount,
+        supplier: p.sup,
+        payMode: p.payMode,
+        paidAmount: p.payMode === 'debt' ? 0 : totalAmount,
+        debtAmount: p.payMode === 'debt' ? totalAmount : 0,
+        date: dt.dateStr,
+        dateStr: dt.dateStr,
+        timeStr: dt.fullTimeStr,
+        createdAt: dt.ts,
+      });
+    });
   });
+  stockIns.reverse();
 
-  // 6. 6 Shifts (SHF-31{cc}01..06 — 1 open today + 5 closed)
-  const shifts = [0, 1, 2, 3, 4, 5].map((daysAgo, idx) => {
-    const dt = fmtDate(daysAgo, 8, 0);
-    const isClosed = idx > 0;
-    const openAmt = 500000;
-    const dayOrds = orders.filter((o) => o.dateStr === dt.dateStr);
-    const dayCash = dayOrds
-      .filter((o) => o.paymentMethod === 'cash')
-      .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-    const dayQr = dayOrds
-      .filter((o) => o.paymentMethod === 'vietqr' || o.paymentMethod === 'split')
-      .reduce((sum, o) => sum + (Number(o.splitQrAmount || o.total) || 0), 0);
-    const cashSales = isClosed ? (dayCash || 650000 + idx * 80000) : dayCash;
-    const qrSales = isClosed ? (dayQr || 820000 + idx * 95000) : dayQr;
-    const expectedCash = openAmt + cashSales;
-    const emp = staff[idx % staff.length];
-    return {
-      id: `SHF-31${cc}${String(idx + 1).padStart(2, '0')}`,
-      staffId: emp?.id || '',
-      staffName: emp?.name || 'Nhân viên ca',
-      shiftSlot: idx % 2 === 0 ? 'Ca Sáng (08:00–14:00)' : 'Ca Chiều (14:00–21:30)',
-      slot: idx % 2 === 0 ? 'Sáng' : 'Chiều',
-      area: seed.area || 'Quầy chính',
-      openingCash: openAmt,
-      openCash: openAmt,
-      cashSales,
-      qrSales,
-      expectedCash,
-      closingCash: isClosed ? expectedCash : undefined,
-      diff: isClosed ? 0 : undefined,
-      checklistDoneIds: isClosed
-        ? ['CHKL-100001', 'CHKL-100002', 'CHKL-100003', 'CHKL-100004', 'CHKL-100005']
-        : ['CHKL-100001', 'CHKL-100002'],
-      status: isClosed ? 'closed' : 'open',
-      date: dt.iso,
-      dateStr: dt.dateStr,
-      openedAtStr: `${dt.dateStr} ${idx % 2 === 0 ? '08:00' : '14:00'}`,
-      closedAtStr: isClosed ? `${dt.dateStr} 21:30` : '',
-      createdAt: dt.ts,
-    };
+  // 6. 18 Shifts (SHF-31{cc}01..18 — 3/month across 6 months; newest today is open)
+  const shifts = [];
+  let shfIdx = 0;
+  rollingMonths.forEach((m, mIdx) => {
+    const shiftDays = [
+      Math.min(m.maxDay, 6),
+      Math.min(m.maxDay, 16),
+      mIdx === 5 ? m.maxDay : Math.min(m.maxDay, 26),
+    ];
+    shiftDays.forEach((sDay, sIdx) => {
+      shfIdx += 1;
+      const isOpen = mIdx === 5 && sIdx === 2;
+      const isClosed = !isOpen;
+      const dt = makeDateMeta(m.year, m.month, sDay, sIdx % 2 === 0 ? 8 : 14, 0);
+      const openAmt = 500000;
+      const dayOrds = orders.filter((o) => o.dateStr === dt.dateStr);
+      const dayCash = dayOrds
+        .filter((o) => o.paymentMethod === 'cash')
+        .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+      const dayQr = dayOrds
+        .filter((o) => o.paymentMethod === 'vietqr' || o.paymentMethod === 'split')
+        .reduce((sum, o) => sum + (Number(o.splitQrAmount || o.total) || 0), 0);
+      const cashSales = isClosed ? (dayCash || 650000 + shfIdx * 45000) : dayCash;
+      const qrSales = isClosed ? (dayQr || 820000 + shfIdx * 55000) : dayQr;
+      const expectedCash = openAmt + cashSales;
+      const diff = isClosed ? (shfIdx % 6 === 3 ? -15000 : 0) : undefined;
+      const emp = staff[(mIdx + sIdx) % staff.length];
+      shifts.push({
+        id: `SHF-31${cc}${String(shfIdx).padStart(2, '0')}`,
+        staffId: emp?.id || '',
+        staffName: emp?.name || 'Nhân viên ca',
+        shiftSlot: sIdx % 2 === 0 ? 'Ca Sáng (08:00–14:00)' : 'Ca Chiều (14:00–21:30)',
+        slot: sIdx % 2 === 0 ? 'Sáng' : 'Chiều',
+        area: seed.area || 'Quầy chính',
+        openingCash: openAmt,
+        openCash: openAmt,
+        cashSales,
+        qrSales,
+        expectedCash,
+        closingCash: isClosed ? expectedCash + diff : undefined,
+        diff,
+        checklistDoneIds: isClosed
+          ? ['CHKL-100001', 'CHKL-100002', 'CHKL-100003', 'CHKL-100004', 'CHKL-100005']
+          : ['CHKL-100001', 'CHKL-100002'],
+        status: isClosed ? 'closed' : 'open',
+        date: dt.iso,
+        dateStr: dt.dateStr,
+        openedAtStr: `${dt.dateStr} ${sIdx % 2 === 0 ? '08:00' : '14:00'}`,
+        closedAtStr: isClosed ? `${dt.dateStr} 21:30` : '',
+        createdAt: dt.ts,
+      });
+    });
   });
+  shifts.reverse();
 
   // 7. 6 Attendance records (ATD-61{cc}01..06)
   const attendance = [
@@ -2747,6 +2984,7 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     const depositAmount = idx % 2 === 0 ? 200000 + idx * 100000 : 0;
     const status = idx === 0 ? 'confirmed' : idx === 1 ? 'pending' : idx === 2 ? 'confirmed' : idx === 3 ? 'arrived' : 'pending';
     const times = ['09:30', '14:30', '16:00', '18:00', '19:30'];
+    const fnbTables = ['Bàn 04', 'Mang về', 'Bàn 02', 'Bàn 08', 'VIP 01'];
     return {
       id: `BOK-${910001 + idx}`,
       customerName: cust.name,
@@ -2754,6 +2992,7 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
       date: idx < 2 ? todayIso : tomorrowIso,
       time: times[idx % times.length],
       serviceSummary: summary,
+      ...(l1Key === 'retail_fnb' ? { tableName: fnbTables[idx % fnbTables.length] } : {}),
       items: [],
       staffId: emp?.id || 'EMP-200001',
       staffName: emp?.name || 'Nhân viên phụ trách',
@@ -2776,7 +3015,7 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
   const customerPartners = custPool.slice(0, 12).map((cust, idx) => {
     const cusId = `CUS-${910001 + idx}`;
     const pkgProd = packageProducts.length > 0 ? packageProducts[idx % packageProducts.length] : null;
-    const shouldSeedPkg = Boolean(preset?.enableSessionPackages && pkgProd && idx < 3);
+    const shouldSeedPkg = Boolean((preset?.enableSessionPackages || l1Key === 'retail_fnb') && pkgProd && idx < 3);
     const totalSessions = shouldSeedPkg ? resolveProductSessionCount(pkgProd) : 0;
     const usedSessions = shouldSeedPkg ? Math.min(totalSessions - 1, idx + 1) : 0;
     const validityDays = Number(pkgProd?.sessionValidityDays || 180) || 180;
@@ -2797,6 +3036,7 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
         ]
       : [];
 
+    const createdDateStr = idx === 2 ? formatRelativeDay(22).dateStr : todayVn;
     return {
       id: cusId,
       kind: 'customer',
@@ -2807,7 +3047,7 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
       debtBalance: idx === 0 ? 180000 : idx === 2 ? 240000 : 0,
       loyaltyPoints: 25 + idx * 15,
       sessionPackages,
-      createdAtStr: todayVn,
+      createdAtStr: createdDateStr,
       updatedAtStr: todayVn,
     };
   });
@@ -2827,7 +3067,7 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     totalSpent: 4200000 + idx * 1150000,
     debtBalance: idx === 0 ? 450000 : idx === 1 ? 520000 : 0,
     note: 'Nhà cung cấp định kỳ',
-    createdAtStr: todayVn,
+    createdAtStr: idx === 1 ? formatRelativeDay(35).dateStr : todayVn,
     updatedAtStr: todayVn,
   }));
 
@@ -2919,29 +3159,78 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     },
   ];
 
-  const priceBooks = [
-    {
-      id: 'PRB-910001',
-      name: 'Bảng giá Bán lẻ chuẩn',
-      channel: seed.defaultChannel || 'Tại quầy (POS)',
-      adjustmentType: 'percent',
-      adjustmentVal: 0,
-      active: true,
-      isDefault: true,
-    },
-    {
-      id: 'PRB-910002',
-      name: 'Bảng giá Khách sỉ / Đặt nhóm',
-      channel: 'Khách sỉ / Đại lý',
-      adjustmentType: 'percent',
-      adjustmentVal: -10,
-      active: true,
-      isDefault: false,
-    },
-  ];
+  const priceBooks =
+    l1Key === 'retail_fnb'
+      ? [
+          {
+            id: 'PRB-910001',
+            name: 'Tại quán (Giá chuẩn)',
+            channel: 'Tại bàn',
+            adjustPercent: 0,
+            commissionPercent: 0,
+            adjustmentType: 'percent',
+            adjustmentVal: 0,
+            active: true,
+            isDefault: true,
+          },
+          {
+            id: 'PRB-910002',
+            name: 'GrabFood (+25% bù sàn)',
+            channel: 'GrabFood',
+            adjustPercent: 25,
+            commissionPercent: 25,
+            adjustmentType: 'percent',
+            adjustmentVal: 25,
+            active: true,
+            isDefault: false,
+          },
+          {
+            id: 'PRB-910003',
+            name: 'ShopeeFood (+25% bù sàn)',
+            channel: 'ShopeeFood',
+            adjustPercent: 25,
+            commissionPercent: 25,
+            adjustmentType: 'percent',
+            adjustmentVal: 25,
+            active: true,
+            isDefault: false,
+          },
+          {
+            id: 'PRB-910004',
+            name: 'Xanh SM (+20% bù sàn)',
+            channel: 'Xanh SM',
+            adjustPercent: 20,
+            commissionPercent: 20,
+            adjustmentType: 'percent',
+            adjustmentVal: 20,
+            active: true,
+            isDefault: false,
+          },
+        ]
+      : [
+          {
+            id: 'PRB-910001',
+            name: 'Bảng giá Bán lẻ chuẩn',
+            channel: seed.defaultChannel || 'Tại quầy (POS)',
+            adjustmentType: 'percent',
+            adjustmentVal: 0,
+            active: true,
+            isDefault: true,
+          },
+          {
+            id: 'PRB-910002',
+            name: 'Bảng giá Khách sỉ / Đặt nhóm',
+            channel: 'Khách sỉ / Đại lý',
+            adjustmentType: 'percent',
+            adjustmentVal: -10,
+            active: true,
+            isDefault: false,
+          },
+        ];
 
   const cc = String(seed.catIdx).padStart(2, '0');
   const firstMat = seededAllProducts.find((p) => p.isMaterial) || seededAllProducts[0];
+  const firstSemi = seededAllProducts.find((p) => p.isSemiFinished) || firstProd;
   const firstCust = customerPartners[0] || { id: 'CUS-910001', name: 'Chị Lan Anh', phone: '0908234561' };
   const secondCust = customerPartners[1] || { id: 'CUS-910002', name: 'Anh Minh Hoàng', phone: '0913445782' };
   const firstStaff = staffPool[0] || { id: 'EMP-200001', name: 'Nhân viên phụ trách' };
@@ -2949,16 +3238,18 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
   const production_orders = [
     {
       id: `MFG-91${cc}01`,
-      productId: firstProd?.id || '',
-      productName: firstProd?.name || `Thành phẩm ${preset.name}`,
-      unit: firstProd?.unit || 'Cái',
-      qty: 10,
+      productId: l1Key === 'retail_fnb' ? firstSemi?.id || firstProd?.id || '' : firstProd?.id || '',
+      productName: l1Key === 'retail_fnb' ? firstSemi?.name || 'Trà sữa nền / Cốt Trà Đen Ủ Sẵn (Lít)' : firstProd?.name || `Thành phẩm ${preset.name}`,
+      unit: l1Key === 'retail_fnb' ? 'Nồi' : firstProd?.unit || 'Cái',
+      outputUnit: l1Key === 'retail_fnb' ? 'Lít' : firstProd?.unit || 'Cái',
+      qty: l1Key === 'retail_fnb' ? 1 : 10,
+      ...(l1Key === 'retail_fnb' ? { yieldConversionFactor: 10, producedStockQty: 10 } : {}),
       status: 'completed',
       materials: firstMat
-        ? [{ materialId: firstMat.id, materialName: firstMat.name, qtyNeeded: 5, unitCost: firstMat.cost || 0 }]
+        ? [{ materialId: firstMat.id, materialName: firstMat.name, qtyNeeded: l1Key === 'retail_fnb' ? 0.8 : 5, unitCost: firstMat.cost || 0 }]
         : [],
-      laborCost: 120000,
-      overheadCost: 40000,
+      laborCost: l1Key === 'retail_fnb' ? 50000 : 120000,
+      overheadCost: l1Key === 'retail_fnb' ? 20000 : 40000,
       wastageQty: 0.5,
       branchId: 'KHO-100001',
       staffName: firstStaff.name,
@@ -3343,15 +3634,20 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
   const loss_adjustments = [
     {
       id: `ADJ-91${cc}01`,
-      entryType: l1Key === 'pharmacy' ? 'gpp_log' : 'loss',
-      productId: firstProd?.id || '',
-      productName: firstProd?.name || 'Sản phẩm',
-      qty: l1Key === 'pharmacy' ? 0 : 0.4,
-      unit: firstProd?.unit || 'kg',
-      reason: l1Key === 'pharmacy' ? 'Nhật ký nhiệt độ 24.5°C / Độ ẩm 58% (Đạt GPP)' : 'Hao hụt sơ chế / bảo quản trong ngày',
+      entryType: l1Key === 'pharmacy' ? 'gpp_log' : l1Key === 'retail_fnb' ? 'eod_waste' : 'loss',
+      productId: l1Key === 'retail_fnb' ? firstSemi?.id || firstProd?.id || '' : firstProd?.id || '',
+      productName: l1Key === 'retail_fnb' ? firstSemi?.name || 'Trà sữa nền / Cốt Trà Đen Ủ Sẵn (Lít)' : firstProd?.name || 'Sản phẩm',
+      qty: l1Key === 'pharmacy' ? 0 : l1Key === 'retail_fnb' ? 1.5 : 0.4,
+      unit: l1Key === 'retail_fnb' ? 'Lít' : firstProd?.unit || 'kg',
+      reason:
+        l1Key === 'pharmacy'
+          ? 'Nhật ký nhiệt độ 24.5°C / Độ ẩm 58% (Đạt GPP)'
+          : l1Key === 'retail_fnb'
+          ? 'Hủy mẻ trà nền dư / Sữa hết hạn cuối ngày'
+          : 'Hao hụt sơ chế / bảo quản trong ngày',
       temperatureC: l1Key === 'pharmacy' ? 24.5 : undefined,
       humidityPct: l1Key === 'pharmacy' ? 58 : undefined,
-      costImpact: l1Key === 'pharmacy' ? 0 : 35000,
+      costImpact: l1Key === 'pharmacy' ? 0 : l1Key === 'retail_fnb' ? 27000 : 35000,
       staffName: firstStaff.name,
       dateStr: todayVn,
       date: todayIso,
@@ -3443,7 +3739,11 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     priceBooks: tagExtraDemo(priceBooks),
     customerGroups: tagExtraDemo(DEFAULT_CUSTOMER_GROUPS),
     cashbookCategories: tagExtraDemo(DEFAULT_CASHBOOK_CATEGORIES),
-    loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG, isDemo: true },
+    loyaltyConfig: {
+      ...DEFAULT_LOYALTY_CONFIG,
+      ...(l1Key === 'retail_fnb' ? { freeDrinkPoints: 100, freeDrinkMaxValue: 45000 } : {}),
+      isDemo: true,
+    },
     production_orders: tagExtraDemo(production_orders),
     branch_transfers: tagExtraDemo(branch_transfers),
     product_lots: tagExtraDemo(product_lots),

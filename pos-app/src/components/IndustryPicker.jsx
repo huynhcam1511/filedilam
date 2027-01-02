@@ -94,14 +94,31 @@ export default function IndustryPicker({
     }
   }, [value, parsed.mode, parsed.l1Id]);
 
-  const visibleL1Set = useMemo(
-    () => (Array.isArray(visibleIndustryIds) ? new Set(visibleIndustryIds) : null),
-    [visibleIndustryIds]
-  );
+  const visibleL1Set = useMemo(() => {
+    if (Array.isArray(visibleIndustryIds)) {
+      return new Set(visibleIndustryIds);
+    }
+    const catalogIndustries =
+      typeof window !== 'undefined' &&
+      window.FILEDILAM_SHARED_CATALOG &&
+      Array.isArray(window.FILEDILAM_SHARED_CATALOG.industries)
+        ? window.FILEDILAM_SHARED_CATALOG.industries
+        : null;
+    if (catalogIndustries) {
+      return new Set(
+        catalogIndustries
+          .filter((ind) => ind && ind.id && ind.readyForOnboarding === true)
+          .map((ind) => ind.id)
+      );
+    }
+    return new Set(
+      INDUSTRY_CATEGORIES_L1.filter((l1) => l1.readyForOnboarding === true).map((l1) => l1.id)
+    );
+  }, [visibleIndustryIds]);
 
   const indexedL1 = useMemo(
     () =>
-      INDUSTRY_CATEGORIES_L1.filter((l1) => (visibleL1Set ? visibleL1Set.has(l1.id) : true)).map((l1) => ({
+      INDUSTRY_CATEGORIES_L1.filter((l1) => visibleL1Set.has(l1.id)).map((l1) => ({
         ...l1,
         l2Count: getL2IndustriesByL1(l1.id).length,
         _normName: normalizeVi(l1.name),
@@ -112,7 +129,7 @@ export default function IndustryPicker({
 
   const indexedL2 = useMemo(
     () =>
-      INDUSTRY_CATALOG_L2.filter((l2) => (visibleL1Set ? visibleL1Set.has(l2.l1Id) : true)).map((l2) => {
+      INDUSTRY_CATALOG_L2.filter((l2) => visibleL1Set.has(l2.l1Id)).map((l2) => {
         const parent = INDUSTRY_CATEGORIES_L1_MAP[l2.l1Id];
         return {
           ...l2,
@@ -138,7 +155,10 @@ export default function IndustryPicker({
     );
   }, [indexedL2, isSearching, normalizedQuery]);
 
-  const activeL1 = browseL1Id ? INDUSTRY_CATEGORIES_L1_MAP[browseL1Id] : null;
+  const activeL1 =
+    browseL1Id && visibleL1Set.has(browseL1Id)
+      ? INDUSTRY_CATEGORIES_L1_MAP[browseL1Id]
+      : null;
   const activeL2List = useMemo(
     () => (browseL1Id ? getL2IndustriesByL1(browseL1Id) : []),
     [browseL1Id]

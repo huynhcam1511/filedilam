@@ -9,7 +9,7 @@ const DEMO_PRODUCT_PATTERNS = [
 
 const DEMO_ORDER_PATTERNS = [
   /^POS-810\d{3}$/,
-  /^POS-82\d{4}$/,
+  /^POS-8[23]\d{4}$/,
   /^POS-910\d{3}$/,
   /^DH-910\d{3}$/,
 ];
@@ -107,7 +107,7 @@ export function isDemoRecord(record, kind, legacyIdSet = null) {
 function isDefaultShopName(name) {
   const clean = String(name || '').trim();
   if (!clean) return true;
-  const lower = clean.toLowerCase();
+  const lower = clean.toLowerCase().replace(/\s+/g, ' ');
   if (lower === 'cửa hàng của tôi') return true;
   if (lower.startsWith('tiệm cà phê & bánh')) return true;
   return false;
@@ -132,21 +132,29 @@ export function evaluateStoreSetup({
   const resolvedSecurityConfig = securityConfig || workspace?.securityConfig;
   const passcodeConfigured = evaluatePosPasscodeSetup(resolvedSecurityConfig).configured;
   const resolvedShopName = String(
-    shopBrand?.name ||
-      shopBrand?.shopName ||
+    shopBrand?.shopName ||
+      shopBrand?.name ||
       workspace?.shopName ||
       workspace?.name ||
       ''
   ).trim();
 
-  const hasContactOrLocation = Boolean(
-    String(shopBrand?.phone || workspace?.phone || '').trim() ||
-      String(shopBrand?.address || workspace?.address || '').trim() ||
-      String(shopBrand?.province || workspace?.province || '').trim() ||
-      workspace?.trialSetup
+  const hasPhoneOrAddress = Boolean(
+    String(
+      shopBrand?.phone ||
+        workspace?.phone ||
+        workspace?.hotline ||
+        ''
+    ).trim() ||
+      String(
+        shopBrand?.address ||
+          workspace?.addressMeta?.address ||
+          workspace?.address ||
+          ''
+      ).trim()
   );
 
-  const storeInfoDone = !isDefaultShopName(resolvedShopName) && hasContactOrLocation;
+  const storeInfoDone = !isDefaultShopName(resolvedShopName) || hasPhoneOrAddress;
   const vietqrDone = Boolean(
     workspace?.bankBin && String(workspace?.accountNo || '').trim()
   );

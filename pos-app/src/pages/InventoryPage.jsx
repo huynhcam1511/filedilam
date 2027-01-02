@@ -59,6 +59,15 @@ import {
   formatGoldWeightLabel,
   resolveProductBranchStocks,
 } from '../services/posStore';
+import {
+  DEFAULT_FNB_TOPPING_BOM,
+  DEFAULT_SIZE_BOM_MULTIPLIERS,
+  FNB_CHANNELS,
+  FNB_DELIVERY_APP_COMMISSIONS,
+  computeChannelAdjustedPrice,
+  computeEffectiveProductAvailability,
+} from '../services/fnbHelpers';
+import FnbBatchWastePanel from '../modules/fnb/FnbBatchWastePanel';
 
 const fmtVndInput = (val) => {
   const n = Number(String(val ?? '').replace(/[^\d]/g, ''));
@@ -766,6 +775,8 @@ export default function InventoryPage({
   optionGroups = [],
   combos = [],
   priceBooks = [],
+  productionOrders = [],
+  lossAdjustments = [],
   onGoStockIn,
   onGoProduction,
   onNavigate = null,
@@ -779,7 +790,10 @@ export default function InventoryPage({
   onLocalImageUpdate,
   onLocalProductAdd,
   onLocalProductPatch,
+  onLocalProductsPatch,
   onLocalProductDelete,
+  onLocalOrderSave,
+  onLocalLossAdjustmentAdd,
   onLogAudit,
 }) {
   const resolvedSecurityConfig = useMemo(
@@ -886,6 +900,8 @@ export default function InventoryPage({
   const [pbForm, setPbForm] = useState({
     name: '',
     channel: '',
+    adjustPercent: '',
+    commissionPercent: '',
     note: '',
     active: true,
     items: [],
@@ -941,6 +957,8 @@ export default function InventoryPage({
   }, [actionsOpen, openMenuId]);
   const [editTarget, setEditTarget] = useState(null);
   const [editOutOfStock, setEditOutOfStock] = useState(false);
+  const [editAvailabilityStatus, setEditAvailabilityStatus] = useState('available');
+  const [editDailyCap, setEditDailyCap] = useState('');
   const [editVariants, setEditVariants] = useState([]);
   const [editTrackExpiry, setEditTrackExpiry] = useState(false);
   const [editLots, setEditLots] = useState([]);
@@ -976,6 +994,12 @@ export default function InventoryPage({
   const [recipeTarget, setRecipeTarget] = useState(null);
   const [recipeIsMaterial, setRecipeIsMaterial] = useState(false);
   const [recipeRows, setRecipeRows] = useState([]);
+  const [recipeSizeMultipliers, setRecipeSizeMultipliers] = useState({
+    M: String(DEFAULT_SIZE_BOM_MULTIPLIERS.M),
+    L: String(DEFAULT_SIZE_BOM_MULTIPLIERS.L),
+    XL: String(DEFAULT_SIZE_BOM_MULTIPLIERS.XL),
+  });
+  const [recipeToppingRows, setRecipeToppingRows] = useState([]);
   const [wasteProductId, setWasteProductId] = useState('');
   const [wasteQty, setWasteQty] = useState('1');
   const [wasteReason, setWasteReason] = useState('Hết hạn cuối ngày');
@@ -1061,6 +1085,8 @@ export default function InventoryPage({
       craftFee: '',
       isTester: false,
       testerStock: '',
+      availabilityStatus: 'available',
+      dailyCap: '',
     };
   }, [isMaterialsMode, catalogCategoryOptions, unitOptions]);
 
@@ -1120,6 +1146,8 @@ export default function InventoryPage({
   const cCraftFee = createDraft.craftFee ?? '';
   const cIsTester = Boolean(createDraft.isTester);
   const cTesterStock = createDraft.testerStock ?? '';
+  const cAvailabilityStatus = createDraft.availabilityStatus || 'available';
+  const cDailyCap = createDraft.dailyCap ?? '';
   const isJewelryIndustry = preset?.id === 'jewelry_watch';
   const todayIso = getTodayKey();
 
@@ -1201,7 +1229,10 @@ export default function InventoryPage({
     setSessionCount(Number(prod.sessionCount) > 0 ? String(prod.sessionCount) : '');
     setSessionValidityDays(Number(prod.sessionValidityDays) > 0 ? String(prod.sessionValidityDays) : '');
     setImageUrl(prod.imageUrl || prod.image || '');
-    setEditOutOfStock(!!prod.isOutOfStock);
+    const effAv = computeEffectiveProductAvailability(prod, todayIso);
+    setEditOutOfStock(effAv.availabilityStatus === 'out_of_stock');
+    setEditAvailabilityStatus(effAv.availabilityStatus);
+    setEditDailyCap(Number(prod.dailyCap) > 0 ? String(prod.dailyCap) : '');
     const loadedVariants = Array.isArray(prod.variants)
       ? prod.variants.map((v) => ({ ...v }))
       : [];
@@ -1381,7 +1412,9 @@ export default function InventoryPage({
       sessionValidityDays: parsedSessionValidity,
       note: prodNote.trim(),
       imageUrl: imageUrl || '',
-      isOutOfStock: editOutOfStock,
+      isOutOfStock: isMat ? false : editAvailabilityStatus === 'out_of_stock' || editOutOfStock,
+      availabilityStatus: isMat ? 'available' : editAvailabilityStatus || (editOutOfStock ? 'out_of_stock' : 'available'),
+      dailyCap: isMat ? 0 : Math.max(0, Math.floor(Number(editDailyCap) || 0)),
       trackExpiry: Boolean(editTrackExpiry || cleanLots.length > 0),
       lots: cleanLots,
       trackSerial: !isMat && Boolean(editTrackSerial || mergedSerials.length > 0 || parsedWarrantyMonths > 0),
@@ -1480,7 +1513,38 @@ export default function InventoryPage({
     setOpenMenuId(null);
     setRecipeTarget(prod);
     setRecipeIsMaterial(!!prod.isMaterial);
-    setRecipeRows(Array.isArray(prod.recipe) ? prod.recipe.map((r) => ({ ...r })) : []);
+    setRecipeRows(
+      Array.isArray(prod.recipe)
+        ? prod.recipe.map((r) => {
+            const mat = products.find((p) => p.id === r.materialId);
+            return {
+              ...r,
+              bomUnit: r.bomUnit || mat?.unit || 'g',
+              conversionFactor:
+                Number(r.conversionFactor ?? r.bomConversionFactor) > 0
+                  ? String(r.conversionFactor ?? r.bomConversionFactor)
+                  : '1',
+            };
+          })
+        : []
+    );
+    const sz = prod.sizeBomMultipliers || DEFAULT_SIZE_BOM_MULTIPLIERS;
+    setRecipeSizeMultipliers({
+      M: String(sz.M ?? DEFAULT_SIZE_BOM_MULTIPLIERS.M),
+      L: String(sz.L ?? DEFAULT_SIZE_BOM_MULTIPLIERS.L),
+      XL: String(sz.XL ?? DEFAULT_SIZE_BOM_MULTIPLIERS.XL),
+    });
+    const rawTopMap = prod.toppingBomMap && typeof prod.toppingBomMap === 'object' ? prod.toppingBomMap : {};
+    setRecipeToppingRows(
+      Object.entries(rawTopMap).map(([key, val]) => ({
+        id: val?.id || key,
+        name: val?.name || key,
+        materialId: val?.materialId || '',
+        bomQty: String(val?.bomQty ?? val?.qty ?? 0.04),
+        bomUnit: val?.bomUnit || 'g',
+        conversionFactor: String(val?.conversionFactor ?? 1),
+      }))
+    );
     setDrawerMode('recipe');
   };
 
@@ -1491,11 +1555,45 @@ export default function InventoryPage({
       ? []
       : recipeRows
           .filter((r) => r.materialId && Number(r.qty) > 0)
-          .map((r) => ({ materialId: r.materialId, qty: Number(r.qty) }));
+          .map((r) => {
+            const conv = Number(r.conversionFactor);
+            return {
+              materialId: r.materialId,
+              qty: Number(r.qty),
+              ...(r.bomUnit ? { bomUnit: String(r.bomUnit).trim() } : {}),
+              ...(Number.isFinite(conv) && conv > 0 ? { conversionFactor: conv } : { conversionFactor: 1 }),
+            };
+          });
+    const cleanSizeMultipliers = {
+      M: Math.max(0.1, Number(recipeSizeMultipliers.M) || DEFAULT_SIZE_BOM_MULTIPLIERS.M),
+      L: Math.max(0.1, Number(recipeSizeMultipliers.L) || DEFAULT_SIZE_BOM_MULTIPLIERS.L),
+      XL: Math.max(0.1, Number(recipeSizeMultipliers.XL) || DEFAULT_SIZE_BOM_MULTIPLIERS.XL),
+    };
+    const cleanToppingBomMap = {};
+    if (!recipeIsMaterial) {
+      recipeToppingRows.forEach((row) => {
+        const key = String(row.id || row.name || '').trim();
+        const tName = String(row.name || row.id || '').trim();
+        const matId = String(row.materialId || '').trim();
+        const bomQtyNum = Math.max(0, Number(row.bomQty) || 0);
+        const convNum = Math.max(0.0001, Number(row.conversionFactor) || 1);
+        if (!key || !matId || bomQtyNum <= 0) return;
+        cleanToppingBomMap[key] = {
+          id: key,
+          name: tName || key,
+          materialId: matId,
+          bomQty: bomQtyNum,
+          bomUnit: String(row.bomUnit || 'g').trim(),
+          conversionFactor: convNum,
+        };
+      });
+    }
     const autoCost = cleanRecipe.length > 0 ? computeRecipeCost(cleanRecipe, products) : Number(recipeTarget.cost || 0);
     const patch = {
       isMaterial: recipeIsMaterial,
       recipe: cleanRecipe,
+      sizeBomMultipliers: cleanSizeMultipliers,
+      toppingBomMap: cleanToppingBomMap,
       cost: autoCost,
     };
     if (typeof onLocalProductPatch === 'function') {
@@ -1520,13 +1618,13 @@ export default function InventoryPage({
     setMsg(`Đã lưu ${preset?.recipeLabel || 'định lượng'} cho "${recipeTarget.displayName || recipeTarget.name}".`);
   };
 
-  const internalSalesChannels = useMemo(
-    () =>
+  const internalSalesChannels = useMemo(() => {
+    const base =
       Array.isArray(catalogs?.salesChannels) && catalogs.salesChannels.length > 0
         ? catalogs.salesChannels
-        : ['Tại quán (POS)', 'Mang đi', 'Giao tận nơi', 'Đặt lịch', 'Online', 'Khách sỉ'],
-    [catalogs]
-  );
+        : ['Tại quán (POS)', 'Mang đi', 'Giao tận nơi', 'Đặt lịch', 'Online', 'Khách sỉ'];
+    return Array.from(new Set([...FNB_CHANNELS, ...base]));
+  }, [catalogs]);
 
   const allCategories = useMemo(() => {
     const src = Array.isArray(productCategories) && productCategories.length > 0 ? productCategories : localCategories;
@@ -1829,9 +1927,21 @@ export default function InventoryPage({
   const openPriceBookDrawer = (pb = null) => {
     setEditingPb(pb);
     const firstProd = sellableProducts[0];
+    const initChannel = pb?.channel || internalSalesChannels[0] || 'Tại quán';
+    const defComm = FNB_DELIVERY_APP_COMMISSIONS[initChannel];
     setPbForm({
       name: pb?.name || '',
-      channel: pb?.channel || internalSalesChannels[0] || 'Tại quán (POS)',
+      channel: initChannel,
+      adjustPercent:
+        pb?.adjustPercent !== undefined && pb?.adjustPercent !== null && pb?.adjustPercent !== ''
+          ? String(pb.adjustPercent)
+          : '',
+      commissionPercent:
+        pb?.commissionPercent !== undefined && pb?.commissionPercent !== null && pb?.commissionPercent !== ''
+          ? String(pb.commissionPercent)
+          : defComm !== undefined
+          ? String(defComm)
+          : '',
       note: pb?.note || '',
       active: pb?.active !== false,
       items:
@@ -1839,7 +1949,7 @@ export default function InventoryPage({
           ? pb.items.map((it) => ({
               productId: it.productId,
               name: it.name || '',
-              customPrice: String(Number(it.customPrice) || 0),
+              customPrice: String(Number(it.customPrice ?? it.price) || 0),
             }))
           : firstProd
           ? [{ productId: firstProd.id, name: firstProd.displayName || firstProd.name, customPrice: String(Number(firstProd.price) || 0) }]
@@ -1847,6 +1957,16 @@ export default function InventoryPage({
     });
     setSubFormError('');
     setPbDrawerOpen(true);
+  };
+
+  const handleApplyChannelAdjustToAllMenu = () => {
+    const pct = Number(pbForm.adjustPercent) || 0;
+    const nextItems = sellableProducts.map((p) => ({
+      productId: p.id,
+      name: p.displayName || p.name,
+      customPrice: String(computeChannelAdjustedPrice(Number(p.price) || 0, { adjustPercent: pct }, p.id)),
+    }));
+    setPbForm((f) => ({ ...f, items: nextItems }));
   };
 
   const handleSavePriceBook = async (e) => {
@@ -1868,6 +1988,12 @@ export default function InventoryPage({
           customPrice: Math.max(0, Number(it.customPrice) || 0),
         };
       });
+    const pricesMap = {};
+    cleanItems.forEach((it) => {
+      pricesMap[it.productId] = it.customPrice;
+    });
+    const adjustPctNum = pbForm.adjustPercent !== '' ? Number(pbForm.adjustPercent) || 0 : 0;
+    const commPctNum = pbForm.commissionPercent !== '' ? Math.max(0, Math.min(100, Number(pbForm.commissionPercent) || 0)) : 0;
     setSubSaving(true);
     setSubFormError('');
     try {
@@ -1876,7 +2002,10 @@ export default function InventoryPage({
         ...(editingPb || {}),
         id: pbId,
         name: cleanName,
-        channel: pbForm.channel || internalSalesChannels[0] || 'Tại quán (POS)',
+        channel: pbForm.channel || internalSalesChannels[0] || 'Tại quán',
+        adjustPercent: adjustPctNum,
+        commissionPercent: commPctNum,
+        prices: pricesMap,
         note: pbForm.note.trim(),
         items: cleanItems,
         active: Boolean(pbForm.active),
@@ -2296,6 +2425,9 @@ export default function InventoryPage({
       craftFee: cItemKind !== 'MAT' ? Math.max(0, Math.round(Number(cCraftFee) || 0)) : 0,
       isTester: cItemKind !== 'MAT' && Boolean(cIsTester),
       testerStock: cItemKind !== 'MAT' ? Math.max(0, Number(cTesterStock) || 0) : 0,
+      availabilityStatus: cItemKind === 'MAT' ? 'available' : cAvailabilityStatus || 'available',
+      isOutOfStock: cItemKind !== 'MAT' && cAvailabilityStatus === 'out_of_stock',
+      dailyCap: cItemKind === 'MAT' ? 0 : Math.max(0, Math.floor(Number(cDailyCap) || 0)),
       ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe, deductMode: cDeductMode } : {}),
       note: cProdNote.trim(),
       imageUrl: cImageUrl || '',
@@ -2469,9 +2601,9 @@ export default function InventoryPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Unified Sticky Toolbar */}
-      <header data-tour="inv-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
-          <div className="relative w-44 xl:w-56 min-w-0 shrink">
+      <header data-tour="inv-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
+          <div className="relative w-40 sm:w-44 xl:w-56 shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -2623,6 +2755,15 @@ export default function InventoryPage({
               >
                 Kiểm kho
               </button>
+              {(isMaterialsMode || preset?.id === 'retail_fnb') && (
+                <button
+                  type="button"
+                  onClick={() => setDrawerMode('fnb_batch_waste')}
+                  className="hidden md:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] text-slate-700 hover:text-[var(--fdl-primary-text)] text-xs font-semibold items-center gap-1 transition whitespace-nowrap"
+                >
+                  Nấu mẻ &amp; Hủy
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => openWasteDrawer(null)}
@@ -2709,6 +2850,16 @@ export default function InventoryPage({
                       className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                     >
                       Kiểm kho
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsOpen(false);
+                        setDrawerMode('fnb_batch_waste');
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-medium text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] flex items-center gap-2"
+                    >
+                      <span>Nấu mẻ &amp; Hủy cuối ngày</span>
                     </button>
                     <button
                       type="button"
@@ -2840,7 +2991,7 @@ export default function InventoryPage({
               ? kpiSource.reduce((s, p) => s + (rentalAvailability.byProductId[p.id]?.rentedQty || 0), 0)
               : 0;
             return (
-              <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+              <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white flex-shrink-0">
                 <div className="px-5 py-3">
                   <p className="text-[11px] font-light text-slate-900">
                     {isMaterialsMode ? 'Tổng mã NVL & BTP' : 'Tổng mã sản phẩm'}
@@ -2923,7 +3074,16 @@ export default function InventoryPage({
                     ? 'Tạm hết'
                     : showRentalMode && rentalInfo
                     ? `Còn ${rentalInfo.availableQty}/${rentalInfo.totalOwned}`
-                    : `Tồn: ${Number(p.stock) || 0}`
+                    : (() => {
+                        const isComboItem = !p.isMaterial && !p.isSemiFinished && Array.isArray(p.recipe) && p.recipe.length > 0 && p.deductMode !== 'finished';
+                        if (isComboItem) {
+                          const canMake = computeMaxAssemblableQty(p.recipe, products);
+                          if (canMake > 0 || Number(p.stock || 0) <= 0) {
+                            return `Ghép được ${canMake}`;
+                          }
+                        }
+                        return `Tồn: ${Number(p.stock) || 0}`;
+                      })()
                 }
               />
             );
@@ -3089,11 +3249,13 @@ export default function InventoryPage({
                     const isComboItem = !p.isMaterial && !p.isSemiFinished && Array.isArray(p.recipe) && p.recipe.length > 0 && p.deductMode !== 'finished';
                     if (isComboItem) {
                       const canMake = computeMaxAssemblableQty(p.recipe, products);
-                      return (
-                        <span className={p.isOutOfStock ? 'text-slate-400 line-through' : canMake <= 5 ? 'text-amber-600' : 'text-[var(--fdl-primary-text)]'}>
-                          {p.isOutOfStock ? 'Tạm hết' : `Ghép được ${canMake}`}
-                        </span>
-                      );
+                      if (canMake > 0 || Number(p.stock || 0) <= 0) {
+                        return (
+                          <span className={p.isOutOfStock ? 'text-slate-400 line-through' : canMake <= 5 ? 'text-amber-600' : 'text-[var(--fdl-primary-text)]'}>
+                            {p.isOutOfStock ? 'Tạm hết' : `Ghép được ${canMake}`}
+                          </span>
+                        );
+                      }
                     }
                     if (showRentalMode && rentalInfo && !p.isMaterial && !p.isSemiFinished) {
                       const availQty = rentalInfo.availableQty;
@@ -3661,7 +3823,13 @@ export default function InventoryPage({
                     className={`group cursor-pointer align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${isCancelled ? 'opacity-60' : ''}`}
                   >
                     <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                      <div>{pb.id}</div>
+                      <span className="font-mono">{pb.id}</span>
+                      {Number(pb.adjustPercent) > 0 && (
+                        <div className="font-sans text-[11px] font-medium text-slate-700">
+                          +{Number(pb.adjustPercent)}% bù sàn
+                          {Number(pb.commissionPercent) > 0 ? ` • HH ${Number(pb.commissionPercent)}%` : ''}
+                        </div>
+                      )}
                       {isCancelled && <div className="font-sans text-[11px] font-semibold text-rose-600">Đã hủy</div>}
                     </td>
                     <td className="px-4 py-2.5 text-[13px] font-medium text-slate-900">{pb.name}</td>
@@ -4001,15 +4169,43 @@ export default function InventoryPage({
           </div>
         )}
         {cItemKind !== 'MAT' && (
-          <label className="flex items-center justify-between gap-2.5 pt-3 border-t border-slate-100 cursor-pointer">
-            <span className="text-xs font-semibold text-slate-900">Cho phép bán trực tiếp tại POS</span>
-            <input
-              type="checkbox"
-              checked={cAllowDirectSale}
-              onChange={(e) => updateCreateDraft({ allowDirectSale: e.target.checked })}
-              className="accent-[var(--fdl-primary)] w-4 h-4"
-            />
-          </label>
+          <div className="pt-3 border-t border-slate-100 space-y-2.5">
+            <label className="flex items-center justify-between gap-2.5 cursor-pointer">
+              <span className="text-xs font-semibold text-slate-900">Cho phép bán trực tiếp tại POS</span>
+              <input
+                type="checkbox"
+                checked={cAllowDirectSale}
+                onChange={(e) => updateCreateDraft({ allowDirectSale: e.target.checked })}
+                className="accent-[var(--fdl-primary)] w-4 h-4"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Trạng thái bán (POS &amp; QR)</label>
+                <SaasSelect
+                  size="md"
+                  value={cAvailabilityStatus}
+                  onChange={(v) => updateCreateDraft({ availabilityStatus: v })}
+                  options={[
+                    { value: 'available', label: 'Đang bán' },
+                    { value: 'out_of_stock', label: 'Hết món' },
+                    { value: 'off_online', label: 'Tắt QR/Online' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Giới hạn SL bán/ngày</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={cDailyCap}
+                  onChange={(e) => updateCreateDraft({ dailyCap: e.target.value })}
+                  placeholder="0 = không giới hạn"
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-mono tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Tier 2: Thông tin mở rộng */}
@@ -4687,20 +4883,47 @@ export default function InventoryPage({
                 </div>
               )}
               {!editIsMat && (
-                <label className="flex items-center justify-between gap-2.5 pt-3 border-t border-slate-100 cursor-pointer">
-                  <span className="text-xs font-semibold text-slate-900">Cho phép bán trực tiếp tại POS</span>
-                  <input
-                    type="checkbox"
-                    checked={allowDirectSale}
-                    onChange={(e) => setAllowDirectSale(e.target.checked)}
-                    className="accent-[var(--fdl-primary)] w-4 h-4"
-                  />
-                </label>
+                <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                  <label className="flex items-center justify-between gap-2.5 cursor-pointer">
+                    <span className="text-xs font-semibold text-slate-900">Cho phép bán trực tiếp tại POS</span>
+                    <input
+                      type="checkbox"
+                      checked={allowDirectSale}
+                      onChange={(e) => setAllowDirectSale(e.target.checked)}
+                      className="accent-[var(--fdl-primary)] w-4 h-4"
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Trạng thái bán (POS &amp; QR)</label>
+                      <SaasSelect
+                        size="md"
+                        value={editAvailabilityStatus}
+                        onChange={(v) => {
+                          setEditAvailabilityStatus(v);
+                          setEditOutOfStock(v === 'out_of_stock');
+                        }}
+                        options={[
+                          { value: 'available', label: 'Đang bán' },
+                          { value: 'out_of_stock', label: 'Hết món' },
+                          { value: 'off_online', label: 'Tắt QR/Online' },
+                        ]}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Giới hạn SL bán/ngày</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={editDailyCap}
+                        onChange={(e) => setEditDailyCap(e.target.value)}
+                        placeholder="0 = không giới hạn"
+                        className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right font-mono tabular-nums"
+                      />
+                    </div>
+                  </div>
+                </div>
               )}
-              <label className="flex items-center gap-2.5 pt-2.5 border-t border-slate-100 cursor-pointer">
-                <input type="checkbox" checked={editOutOfStock} onChange={(e) => setEditOutOfStock(e.target.checked)} className="accent-rose-600 w-4 h-4" />
-                <span className="text-xs font-semibold text-slate-900">Tạm ngừng bán / Báo hết hàng ngoài quầy</span>
-              </label>
 
               {/* Tier 2: Thông tin mở rộng */}
               <div className="pt-2 border-t border-slate-200">
@@ -5026,80 +5249,329 @@ export default function InventoryPage({
         </label>
 
         {!recipeIsMaterial && recipeTarget && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700">Thành phần trừ kho khi bán 1 đơn vị</span>
-              <button
-                type="button"
-                onClick={() => {
-                  const firstMat = products.find((p) => p.id !== recipeTarget.id);
-                  setRecipeRows((prev) => [...prev, { materialId: firstMat?.id || '', qty: 1 }]);
-                }}
-                className="h-7 px-2.5 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" /> Thêm thành phần
-              </button>
-            </div>
-
-            {recipeRows.map((row, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                <SaasSelect
-                  size="md"
-                  className="col-span-7"
-                  value={row.materialId}
-                  placeholder="-- Chọn nguyên liệu --"
-                  onChange={(val) =>
-                    setRecipeRows((prev) =>
-                      prev.map((r, i) => (i === idx ? { ...r, materialId: val } : r))
-                    )
-                  }
-                  options={[
-                    { value: '', label: '-- Chọn nguyên liệu --' },
-                    ...activeProducts
-                      .filter((p) => p.id !== recipeTarget.id)
-                      .map((m) => ({
-                        value: m.id,
-                        label: `${m.displayName || m.name} • Tồn ${m.stock ?? 0}`,
-                      })),
-                  ]}
-                />
-                <input
-                  type="number"
-                  step="0.001"
-                  min="0"
-                  value={row.qty}
-                  onChange={(e) =>
-                    setRecipeRows((prev) =>
-                      prev.map((r, i) => (i === idx ? { ...r, qty: e.target.value } : r))
-                    )
-                  }
-                  placeholder="SL"
-                  className="col-span-3 h-9 px-2 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
-                />
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-700">Thành phần trừ kho &amp; Quy đổi đơn vị BOM</span>
                 <button
                   type="button"
-                  onClick={() => setRecipeRows((prev) => prev.filter((_, i) => i !== idx))}
-                  className="col-span-2 h-9 rounded-lg text-rose-600 hover:bg-rose-50 flex items-center justify-center"
+                  onClick={() => {
+                    const firstMat = products.find((p) => p.id !== recipeTarget.id);
+                    const stockUnit = String(firstMat?.unit || '').toLowerCase();
+                    const defaultBomUnit = stockUnit === 'kg' ? 'g' : stockUnit === 'lít' || stockUnit === 'l' ? 'ml' : firstMat?.unit || 'g';
+                    const defaultConv = (stockUnit === 'kg' && defaultBomUnit === 'g') || ((stockUnit === 'lít' || stockUnit === 'l') && defaultBomUnit === 'ml') ? '1000' : '1';
+                    setRecipeRows((prev) => [
+                      ...prev,
+                      {
+                        materialId: firstMat?.id || '',
+                        qty: 1,
+                        bomUnit: defaultBomUnit,
+                        conversionFactor: defaultConv,
+                      },
+                    ]);
+                  }}
+                  className="h-7 px-2.5 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5" /> Thêm thành phần
                 </button>
               </div>
-            ))}
 
-            {recipeRows.length === 0 && (
-              <div className="py-4 border-t border-b border-slate-100 text-center text-xs font-light text-slate-900">
-                Chưa gắn công thức. Khi bán mặt hàng này, hệ thống sẽ trừ tồn kho trực tiếp.
-              </div>
-            )}
+              {recipeRows.map((row, idx) => {
+                const selectedMat = activeProducts.find((p) => p.id === row.materialId);
+                const matStockUnit = String(selectedMat?.unit || 'đv');
+                return (
+                  <div key={idx} className="py-2 border-b border-slate-100 space-y-1.5">
+                    <div className="grid grid-cols-12 gap-1.5 items-center">
+                      <SaasSelect
+                        size="md"
+                        className="col-span-6"
+                        value={row.materialId}
+                        placeholder="-- Chọn nguyên liệu --"
+                        onChange={(val) => {
+                          const mat = activeProducts.find((p) => p.id === val);
+                          const stU = String(mat?.unit || '').toLowerCase();
+                          const nextBu = stU === 'kg' ? 'g' : stU === 'lít' || stU === 'l' ? 'ml' : mat?.unit || row.bomUnit || 'g';
+                          const nextConv = (stU === 'kg' && nextBu === 'g') || ((stU === 'lít' || stU === 'l') && nextBu === 'ml') ? '1000' : '1';
+                          setRecipeRows((prev) =>
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, materialId: val, bomUnit: nextBu, conversionFactor: nextConv } : r
+                            )
+                          );
+                        }}
+                        options={[
+                          { value: '', label: '-- Chọn nguyên liệu --' },
+                          ...activeProducts
+                            .filter((p) => p.id !== recipeTarget.id)
+                            .map((m) => ({
+                              value: m.id,
+                              label: `${m.displayName || m.name} (${m.unit || 'đv'} • ${m.stock ?? 0})`,
+                            })),
+                        ]}
+                      />
+                      <input
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        value={row.qty}
+                        onChange={(e) =>
+                          setRecipeRows((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, qty: e.target.value } : r))
+                          )
+                        }
+                        placeholder="SL"
+                        className="col-span-2 h-9 px-2 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
+                      />
+                      <SaasSelect
+                        size="md"
+                        className="col-span-3"
+                        value={row.bomUnit || 'g'}
+                        onChange={(bu) => {
+                          const stLow = matStockUnit.toLowerCase();
+                          const buLow = String(bu || '').toLowerCase();
+                          const autoConv =
+                            (stLow === 'kg' && buLow === 'g') || ((stLow === 'lít' || stLow === 'l') && buLow === 'ml')
+                              ? '1000'
+                              : row.conversionFactor || '1';
+                          setRecipeRows((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, bomUnit: bu, conversionFactor: autoConv } : r))
+                          );
+                        }}
+                        options={['g', 'ml', 'cái', 'kg', 'Lít', 'Hộp', 'Viên']
+                          .concat(row.bomUnit && !['g', 'ml', 'cái', 'kg', 'Lít', 'Hộp', 'Viên'].includes(row.bomUnit) ? [row.bomUnit] : [])
+                          .map((u) => ({ value: u, label: u }))}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setRecipeRows((prev) => prev.filter((_, i) => i !== idx))}
+                        className="col-span-1 h-9 rounded-lg text-rose-600 hover:bg-rose-50 flex items-center justify-center"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-light text-slate-900">
+                      <span>Quy đổi: 1 {matStockUnit} kho =</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0.001"
+                          step="any"
+                          value={row.conversionFactor ?? '1'}
+                          onChange={(e) =>
+                            setRecipeRows((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, conversionFactor: e.target.value } : r))
+                            )
+                          }
+                          className="w-20 h-7 px-2 rounded border border-slate-200 text-xs text-right font-mono tabular-nums"
+                        />
+                        <span>{row.bomUnit || 'đv BOM'}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
 
-            {recipeRows.length > 0 && (
-              <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-900">Giá vốn ước tính từ công thức:</span>
-                <span className="font-extrabold text-[var(--fdl-primary-text)] tabular-nums">
-                  {formatVnd(computeRecipeCost(recipeRows, products))}
-                </span>
+              {recipeRows.length === 0 && (
+                <div className="py-4 border-t border-b border-slate-100 text-center text-xs font-light text-slate-900">
+                  Chưa gắn công thức. Khi bán mặt hàng này, hệ thống sẽ trừ tồn kho trực tiếp.
+                </div>
+              )}
+
+              {recipeRows.length > 0 && (
+                <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-900">Giá vốn ước tính (Size chuẩn M):</span>
+                  <span className="font-extrabold text-[var(--fdl-primary-text)] tabular-nums">
+                    {formatVnd(
+                      computeRecipeCost(
+                        recipeRows.map((r) => ({
+                          ...r,
+                          conversionFactor: Number(r.conversionFactor) > 0 ? Number(r.conversionFactor) : 1,
+                        })),
+                        products
+                      )
+                    )}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Hệ số định lượng theo Size (M / L / XL) */}
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="text-xs font-bold text-slate-700">Hệ số trừ BOM theo Size ly (M / L / XL)</div>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { key: 'M', label: 'Size M' },
+                  { key: 'L', label: 'Size L' },
+                  { key: 'XL', label: 'Size XL' },
+                ].map((sz) => (
+                  <div key={sz.key}>
+                    <label className="block text-[11px] font-medium text-slate-700 mb-1">{sz.label} (×)</label>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0.1"
+                      value={recipeSizeMultipliers[sz.key] ?? '1'}
+                      onChange={(e) =>
+                        setRecipeSizeMultipliers((prev) => ({ ...prev, [sz.key]: e.target.value }))
+                      }
+                      className="w-full h-8 px-2 rounded-lg border border-slate-200 text-xs text-right font-mono tabular-nums"
+                    />
+                  </div>
+                ))}
               </div>
-            )}
+            </div>
+
+            {/* Liên kết Topping BOM */}
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-700">Định lượng Topping (toppingBomMap)</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const defaults = Object.values(DEFAULT_FNB_TOPPING_BOM);
+                      const firstMat = activeProducts.find((p) => p.isMaterial || String(p.id).startsWith('MAT-')) || activeProducts[0];
+                      setRecipeToppingRows((prev) => {
+                        const existingKeys = new Set(prev.map((r) => r.id));
+                        const toAdd = defaults
+                          .filter((d) => !existingKeys.has(d.id))
+                          .map((d) => {
+                            const matchedMat =
+                              activeProducts.find((p) =>
+                                String(p.displayName || p.name || '').toLowerCase().includes(d.name.toLowerCase())
+                              ) || firstMat;
+                            return {
+                              id: d.id,
+                              name: d.name,
+                              materialId: matchedMat?.id || '',
+                              bomQty: String(d.bomQty || 0.04),
+                              bomUnit: d.bomUnit || matchedMat?.unit || 'g',
+                              conversionFactor: String(d.conversionFactor || 1),
+                            };
+                          });
+                        return [...prev, ...toAdd];
+                      });
+                    }}
+                    className="h-7 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700"
+                  >
+                    + Nạp Topping F&amp;B
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const firstMat = activeProducts.find((p) => p.id !== recipeTarget.id);
+                      setRecipeToppingRows((prev) => [
+                        ...prev,
+                        {
+                          id: `top_${Date.now().toString().slice(-4)}`,
+                          name: '',
+                          materialId: firstMat?.id || '',
+                          bomQty: '40',
+                          bomUnit: 'g',
+                          conversionFactor: '1000',
+                        },
+                      ]);
+                    }}
+                    className="h-7 px-2 rounded-lg border border-[var(--fdl-primary-border)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" /> Thêm Topping
+                  </button>
+                </div>
+              </div>
+
+              {recipeToppingRows.length === 0 ? (
+                <div className="text-[11px] font-light text-slate-900">
+                  Chưa liên kết Topping vào nguyên liệu kho. Bấm &ldquo;+ Nạp Topping F&amp;B&rdquo; để gán nhanh Trân châu, Kem cheese, Thạch...
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 border-t border-slate-100">
+                  {recipeToppingRows.map((tRow, tIdx) => (
+                    <div key={tRow.id || tIdx} className="py-2 space-y-1.5">
+                      <div className="grid grid-cols-12 gap-1.5 items-center">
+                        <input
+                          type="text"
+                          value={tRow.name || ''}
+                          onChange={(e) =>
+                            setRecipeToppingRows((prev) =>
+                              prev.map((r, i) => (i === tIdx ? { ...r, name: e.target.value } : r))
+                            )
+                          }
+                          placeholder="Tên topping"
+                          className="col-span-5 h-8 px-2 rounded-lg border border-slate-200 text-xs"
+                        />
+                        <SaasSelect
+                          size="xs"
+                          className="col-span-6"
+                          value={tRow.materialId || ''}
+                          placeholder="-- Nguyên liệu --"
+                          onChange={(val) =>
+                            setRecipeToppingRows((prev) =>
+                              prev.map((r, i) => (i === tIdx ? { ...r, materialId: val } : r))
+                            )
+                          }
+                          options={[
+                            { value: '', label: '-- Nguyên liệu --' },
+                            ...activeProducts
+                              .filter((p) => p.id !== recipeTarget.id)
+                              .map((m) => ({
+                                value: m.id,
+                                label: `${m.displayName || m.name} (${m.unit || 'đv'})`,
+                              })),
+                          ]}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRecipeToppingRows((prev) => prev.filter((_, i) => i !== tIdx))
+                          }
+                          className="col-span-1 h-8 rounded-lg text-rose-600 hover:bg-rose-50 flex items-center justify-center"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 items-center text-[11px]">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={tRow.bomQty ?? ''}
+                          onChange={(e) =>
+                            setRecipeToppingRows((prev) =>
+                              prev.map((r, i) => (i === tIdx ? { ...r, bomQty: e.target.value } : r))
+                            )
+                          }
+                          placeholder="SL/ly"
+                          className="h-7 px-2 rounded border border-slate-200 text-xs text-right font-mono tabular-nums"
+                        />
+                        <input
+                          type="text"
+                          value={tRow.bomUnit || ''}
+                          onChange={(e) =>
+                            setRecipeToppingRows((prev) =>
+                              prev.map((r, i) => (i === tIdx ? { ...r, bomUnit: e.target.value } : r))
+                            )
+                          }
+                          placeholder="ĐVT (g/ml)"
+                          className="h-7 px-2 rounded border border-slate-200 text-xs"
+                        />
+                        <input
+                          type="number"
+                          min="0.001"
+                          step="any"
+                          value={tRow.conversionFactor ?? '1'}
+                          onChange={(e) =>
+                            setRecipeToppingRows((prev) =>
+                              prev.map((r, i) => (i === tIdx ? { ...r, conversionFactor: e.target.value } : r))
+                            )
+                          }
+                          placeholder="Hệ số quy đổi"
+                          className="h-7 px-2 rounded border border-slate-200 text-xs text-right font-mono tabular-nums"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </SideDrawer>
@@ -5673,9 +6145,56 @@ export default function InventoryPage({
           <SaasSelect
             size="md"
             value={pbForm.channel}
-            onChange={(val) => setPbForm((f) => ({ ...f, channel: val }))}
+            onChange={(val) => {
+              const defComm = FNB_DELIVERY_APP_COMMISSIONS[val];
+              setPbForm((f) => ({
+                ...f,
+                channel: val,
+                ...(defComm !== undefined && !f.commissionPercent
+                  ? { commissionPercent: String(defComm) }
+                  : {}),
+              }));
+            }}
             options={internalSalesChannels}
           />
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Cộng bù chiết khấu sàn (+%)</label>
+            <input
+              type="number"
+              step="0.5"
+              value={pbForm.adjustPercent}
+              onChange={(e) => setPbForm((f) => ({ ...f, adjustPercent: e.target.value }))}
+              placeholder="VD: 25"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-mono tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Hoa hồng sàn (%)</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              value={pbForm.commissionPercent}
+              onChange={(e) => setPbForm((f) => ({ ...f, commissionPercent: e.target.value }))}
+              placeholder="VD: 25"
+              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-right font-mono tabular-nums"
+            />
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-light text-slate-900">
+            Tự tính giá bán trên kênh theo tỷ lệ bù sàn (+%)
+          </span>
+          <button
+            type="button"
+            onClick={handleApplyChannelAdjustToAllMenu}
+            className="h-8 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold shrink-0"
+          >
+            Áp dụng cho toàn menu
+          </button>
         </div>
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Ghi chú</label>
@@ -5762,6 +6281,44 @@ export default function InventoryPage({
           ))}
         </div>
         {subFormError && <p className="text-xs font-semibold text-rose-600">{subFormError}</p>}
+      </SideDrawer>
+
+      <SideDrawer
+        open={drawerMode === 'fnb_batch_waste'}
+        onClose={() => setDrawerMode(null)}
+        title="Nấu mẻ Bán thành phẩm & Hủy cuối ngày"
+        subtitle="Quy đổi mẻ Trà nền / Trân châu (MFG-) và ghi nhận hao hụt cuối ngày (ADJ-)"
+        widthClass="max-w-3xl"
+        footer={
+          <button
+            type="button"
+            onClick={() => setDrawerMode(null)}
+            className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+          >
+            Đóng
+          </button>
+        }
+      >
+        <FnbBatchWastePanel
+          user={user}
+          wsId={wsId}
+          isDemoMode={isDemoMode}
+          products={products}
+          productionOrders={productionOrders}
+          lossAdjustments={lossAdjustments}
+          onLocalOrderSave={onLocalOrderSave}
+          onLocalLossAdjustmentAdd={onLocalLossAdjustmentAdd}
+          onLocalProductsPatch={
+            onLocalProductsPatch ||
+            ((updates) => {
+              (Array.isArray(updates) ? updates : []).forEach((u) => {
+                if (u?.id) onLocalProductPatch?.(u.id, u);
+              });
+            })
+          }
+          onLogAudit={onLogAudit}
+          onToast={onToast}
+        />
       </SideDrawer>
 
       <ConfirmDialog

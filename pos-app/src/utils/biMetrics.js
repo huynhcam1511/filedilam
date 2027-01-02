@@ -4,23 +4,23 @@ import { isSoftDeletedRecord } from '../services/setupProgress';
 export const BI_TABS = [
   { id: 'overview', label: 'Tổng quan kinh doanh', shortLabel: 'Tổng quan', freeUnlocked: true },
   { id: 'trends', label: 'Xu hướng & Mùa vụ', shortLabel: 'Xu hướng', freeUnlocked: false },
-  { id: 'products_inventory', label: 'Sản phẩm & Kho hàng', shortLabel: 'SP & Kho', freeUnlocked: false },
-  { id: 'cashflow_pnl', label: 'Dòng tiền, Chi phí & Hòa vốn', shortLabel: 'Dòng tiền & Hòa vốn', freeUnlocked: true },
-  { id: 'customers_channels', label: 'Khách hàng & Kênh bán', shortLabel: 'Khách & Kênh', freeUnlocked: false },
+  { id: 'products_inventory', label: 'Sản phẩm & Kho hàng', shortLabel: 'SP & Kho', freeUnlocked: true },
+  { id: 'cashflow_pnl', label: 'Dòng tiền, Chi phí & Hòa vốn', shortLabel: 'Dòng tiền & Hòa vốn', freeUnlocked: false },
+  { id: 'customers_channels', label: 'Khách hàng & Kênh bán', shortLabel: 'Khách & Kênh', freeUnlocked: true },
   { id: 'forecast_whatif', label: 'Dự báo & Kịch bản', shortLabel: 'Dự báo', freeUnlocked: false },
   { id: 'data_tables', label: 'Bảng số liệu & Ma trận', shortLabel: 'Bảng số liệu', freeUnlocked: false },
 ];
 
 export const LEGACY_TAB_TO_BI_TAB = {
-  report: 'overview',
-  report_list: 'overview',
-  reports: 'overview',
-  report_revenue: 'overview',
-  report_products: 'products_inventory',
-  report_inventory: 'products_inventory',
-  report_finance: 'cashflow_pnl',
-  report_promotions: 'customers_channels',
-  report_staff: 'data_tables',
+  report: 'report_revenue',
+  report_list: 'report_revenue',
+  reports: 'report_revenue',
+  report_revenue: 'report_revenue',
+  report_products: 'report_products',
+  report_inventory: 'report_inventory',
+  report_finance: 'report_finance',
+  report_promotions: 'report_promotions',
+  report_staff: 'report_staff',
 };
 
 export const BI_TIME_OPTIONS = [
@@ -831,6 +831,9 @@ export function buildAllBiData({
   partners = [],
   staffList = [],
   attendance = [],
+  promotions = [],
+  bookings = [],
+  auditLogs = [],
   preset = null,
   periodSelection = 'month',
   customStart = '',
@@ -1137,7 +1140,277 @@ export function buildAllBiData({
     cur.shiftDiff += Number(sh.diff) || 0;
     staffMap.set(sName, cur);
   });
+  const attendanceByStaff = new Map();
+  (attendance || []).forEach((a) => {
+    if (!a || isSoftDeletedRecord(a)) return;
+    const sKey = a.staffName || a.staffId || '';
+    if (!sKey) return;
+    const cur = attendanceByStaff.get(sKey) || { shifts: 0, hours: 0, otHours: 0 };
+    cur.shifts += 1;
+    cur.hours += Number(a.hours) || 8;
+    cur.otHours += Number(a.otHours) || 0;
+    attendanceByStaff.set(sKey, cur);
+  });
+
+  const staffProfileMap = new Map();
+  (staffList || []).forEach((e) => {
+    if (!e || isSoftDeletedRecord(e)) return;
+    staffProfileMap.set(e.name, e);
+  });
+
   const staffMatrix = Array.from(staffMap.values()).sort((a, b) => b.revenue - a.revenue);
+  const revTrendSpark6 = monthlySeries.slice(-6).map((m) => m.revenue);
+  const staffLeaderboard = staffMatrix.map((st) => {
+    const prof = staffProfileMap.get(st.name);
+    const att = attendanceByStaff.get(st.name) || attendanceByStaff.get(prof?.id) || { shifts: 0, hours: 0, otHours: 0 };
+    const commissionRate = Math.max(0, Number(prof?.commissionRate) || 0);
+    const commission = Math.round(st.revenue * (commissionRate / 100));
+    const aov = st.ordersCount > 0 ? Math.round(st.revenue / st.ordersCount) : 0;
+    return {
+      ...st,
+      aov,
+      hours: Math.round((att.hours || st.shiftsCount * 8) * 10) / 10,
+      otHours: Math.round((att.otHours || 0) * 10) / 10,
+      commissionRate,
+      commission,
+      spark: revTrendSpark6,
+    };
+  });
+
+  // 6-month stock-in series
+  const sixMonthSeries = monthlySeries.slice(-6);
+  const stockInSeries6m = sixMonthSeries.map((m) => {
+    const mStockIns = filterByPeriod(scoped.stockIns, m.key, anchorDate);
+    const totalCost = mStockIns.reduce((s, si) => s + Math.max(0, Number(si.totalCost ?? si.netPayable ?? si.total) || 0), 0);
+    return {
+      key: m.key,
+      label: m.label,
+      count: mStockIns.length,
+      totalCost,
+    };
+  });
+
+  // Promotions ROI & Discount breakdown
+  const promoMetaMap = new Map();
+  (promotions || []).forEach((pr) => {
+    if (!pr || isSoftDeletedRecord(pr)) return;
+    if (pr.id) promoMetaMap.set(pr.id, pr);
+    if (pr.code) promoMetaMap.set(String(pr.code).toUpperCase(), pr);
+    if (pr.name) promoMetaMap.set(pr.name, pr);
+  });
+  const promoAggMap = new Map();
+  let promoOrdersCount = 0;
+  let promoRevenue = 0;
+  let totalDiscountGiven = 0;
+  validOrders.forEach((o) => {
+    const disc = Math.max(0, Number(o.discount) || 0);
+    const hasPromo = Boolean(o.promotionId || o.promoCode || o.promotionName) || disc > 0;
+    if (!hasPromo) return;
+    const rev = Math.max(0, Number(o.total) || 0);
+    promoOrdersCount += 1;
+    promoRevenue += rev;
+    totalDiscountGiven += disc;
+    const matched =
+      promoMetaMap.get(o.promotionId) ||
+      promoMetaMap.get(String(o.promoCode || '').toUpperCase()) ||
+      promoMetaMap.get(o.promotionName);
+    const label = matched?.name || o.promotionName || o.promoCode || 'Chiết khấu trực tiếp';
+    const cur = promoAggMap.get(label) || { name: label, ordersCount: 0, discount: 0, revenue: 0 };
+    cur.ordersCount += 1;
+    cur.discount += disc;
+    cur.revenue += rev;
+    promoAggMap.set(label, cur);
+  });
+  const campaigns = Array.from(promoAggMap.values())
+    .map((c) => ({
+      ...c,
+      roiRatio: c.discount > 0 ? Math.round((c.revenue / c.discount) * 10) / 10 : c.revenue > 0 ? 10 : 0,
+    }))
+    .sort((a, b) => b.revenue - a.revenue);
+  const monthlyPromoTrend = sixMonthSeries.map((m) => {
+    const mOrds = filterByPeriod(scoped.orders, m.key, anchorDate).filter((o) => !isOrderCancelledOrReturned(o));
+    let rev = 0;
+    let disc = 0;
+    mOrds.forEach((o) => {
+      const d = Math.max(0, Number(o.discount) || 0);
+      if (d > 0 || o.promotionId || o.promoCode || o.promotionName) {
+        rev += Math.max(0, Number(o.total) || 0);
+        disc += d;
+      }
+    });
+    return { label: m.label, revenue: rev, discount: disc };
+  });
+  const promoStats = {
+    promoOrdersCount,
+    promoRevenue,
+    totalDiscountGiven,
+    roiRatio: totalDiscountGiven > 0 ? Math.round((promoRevenue / totalDiscountGiven) * 10) / 10 : 0,
+    campaigns,
+    monthlyPromoTrend,
+  };
+
+  // VIP / LTV customer ranking + partner debt lookup
+  const partnerDebtByKey = new Map();
+  (partners || []).forEach((pt) => {
+    if (!pt || isSoftDeletedRecord(pt) || pt.kind === 'supplier') return;
+    const bal = Math.max(0, Number(pt.debtBalance ?? pt.balance ?? pt.debt) || 0);
+    if (pt.id) partnerDebtByKey.set(pt.id, bal);
+    if (pt.phone) partnerDebtByKey.set(String(pt.phone).trim(), bal);
+    if (pt.name) partnerDebtByKey.set(String(pt.name).trim(), bal);
+  });
+  const vipMap = new Map();
+  validOrders.forEach((o) => {
+    const rawName = String(o.customerName || '').trim();
+    const rawPhone = String(o.customerPhone || '').trim();
+    const key = o.customerId || rawPhone || rawName;
+    if (!key || rawName.toLowerCase() === 'khách lẻ') return;
+    const cur = vipMap.get(key) || {
+      name: rawName || rawPhone,
+      phone: rawPhone || '—',
+      ordersCount: 0,
+      totalSpend: 0,
+      debt: partnerDebtByKey.get(o.customerId) ?? partnerDebtByKey.get(rawPhone) ?? partnerDebtByKey.get(rawName) ?? 0,
+    };
+    cur.ordersCount += 1;
+    cur.totalSpend += Math.max(0, Number(o.total) || 0);
+    if (!cur.debt && Number(o.debtAmount) > 0) cur.debt += Number(o.debtAmount) || 0;
+    vipMap.set(key, cur);
+  });
+  const vipCustomers = Array.from(vipMap.values())
+    .map((c) => ({
+      ...c,
+      avgOrder: c.ordersCount > 0 ? Math.round(c.totalSpend / c.ordersCount) : 0,
+      segment: c.ordersCount >= 3 ? 'Thân thiết' : c.ordersCount >= 2 ? 'Khách quen' : 'Khách mới',
+    }))
+    .sort((a, b) => b.totalSpend - a.totalSpend)
+    .slice(0, 15);
+
+  // Inventory alerts & dead-stock list
+  const inventoryAlertsList = productMetrics
+    .map((p) => {
+      const alertType =
+        p.stock <= 0
+          ? 'Hết hàng'
+          : p.stock <= Math.max(1, p.minStock || 5)
+          ? 'Sắp hết hàng'
+          : p.daysToExp !== null && p.daysToExp <= 30
+          ? `Cận hạn (${p.daysToExp} ngày)`
+          : p.dio > 60 && p.stock > 0
+          ? 'Tồn chậm (>60 ngày)'
+          : '';
+      return { ...p, alertType };
+    })
+    .filter((p) => Boolean(p.alertType))
+    .sort((a, b) => {
+      const rank = (x) => (x.alertType === 'Hết hàng' ? 0 : x.alertType === 'Sắp hết hàng' ? 1 : x.alertType.startsWith('Cận hạn') ? 2 : 3);
+      return rank(a) - rank(b) || b.invValue - a.invValue;
+    });
+
+  const deadStockTop = [...productMetrics]
+    .filter((p) => p.stock > 0 && (p.dio > 60 || p.qty === 0))
+    .sort((a, b) => b.invValue - a.invValue)
+    .slice(0, 10);
+
+  // Audit alerts (LOG- + operational exceptions from shifts & cancelled orders)
+  const auditAlertRows = [];
+  const auditAlertCounts = {
+    'Hủy / Hoàn đơn': 0,
+    'Lệch két ca': 0,
+    'Xuất / Sửa giá': 0,
+    'Phiếu chi tiền': 0,
+  };
+  (auditLogs || []).slice(0, 40).forEach((lg) => {
+    if (!lg) return;
+    const txt = `${lg.module || ''} ${lg.action || ''} ${lg.summary || ''}`.toLowerCase();
+    let cat = 'Xuất / Sửa giá';
+    if (txt.includes('hủy') || txt.includes('hoàn')) {
+      cat = 'Hủy / Hoàn đơn';
+    } else if (txt.includes('két') || txt.includes('ca')) {
+      cat = 'Lệch két ca';
+    } else if (txt.includes('chi') || txt.includes('sổ quỹ')) {
+      cat = 'Phiếu chi tiền';
+    }
+    auditAlertCounts[cat] += 1;
+    auditAlertRows.push({
+      id: lg.id || 'LOG-000001',
+      time: lg.timeStr || '—',
+      actor: lg.actorName || 'Nhân sự',
+      eventType: cat,
+      detail: lg.summary || lg.module || 'Thao tác hệ thống',
+      amount: 0,
+    });
+  });
+  periodOrders
+    .filter((o) => isOrderCancelledOrReturned(o))
+    .slice(0, 15)
+    .forEach((o) => {
+      auditAlertCounts['Hủy / Hoàn đơn'] += 1;
+      auditAlertRows.push({
+        id: o.id || 'POS-000000',
+        time: `${o.dateStr || o.date || ''} ${o.timeStr || ''}`.trim() || '—',
+        actor: o.staffName || o.cashierName || 'Thu ngân',
+        eventType: 'Hủy / Hoàn đơn',
+        detail: `Đơn ${o.id || ''} (${o.status === 'refunded' ? 'Hoàn tiền' : 'Đã hủy'})`,
+        amount: -(Number(o.total) || 0),
+      });
+    });
+  periodShifts
+    .filter((sh) => Math.abs(Number(sh.diff) || 0) > 0)
+    .slice(0, 15)
+    .forEach((sh) => {
+      auditAlertCounts['Lệch két ca'] += 1;
+      auditAlertRows.push({
+        id: sh.id || 'SHF-000000',
+        time: sh.dateStr || sh.date || '—',
+        actor: sh.staffName || 'Thu ngân',
+        eventType: 'Lệch két ca',
+        detail: `Chênh lệch kết ca ${sh.id || ''}`,
+        amount: Number(sh.diff) || 0,
+      });
+    });
+
+  const recentOrders = [...periodOrders]
+    .sort((a, b) => {
+      const da = parseItemDate(a)?.getTime() || 0;
+      const db = parseItemDate(b)?.getTime() || 0;
+      return db - da;
+    })
+    .slice(0, 50)
+    .map((o) => ({
+      id: o.id || '—',
+      date: `${o.dateStr || o.date || ''} ${o.timeStr || ''}`.trim() || '—',
+      customer: o.customerName || 'Khách lẻ',
+      channel: normalizeChannelLabel(o),
+      payment: getPaymentMethodBucket(o),
+      total: Math.max(0, Number(o.total) || 0),
+      status: isOrderCancelledOrReturned(o)
+        ? 'Đã hủy / Hoàn'
+        : Number(o.debtAmount) > 0 || o.paymentMethod === 'debt'
+        ? 'Còn công nợ'
+        : 'Hoàn tất',
+    }));
+
+  const recentStockIns = [...periodStockIns]
+    .slice(0, 30)
+    .map((si) => ({
+      id: si.id || '—',
+      date: si.dateStr || si.date || '—',
+      supplier: si.supplierName || si.supplier || 'Nhà cung cấp',
+      itemsCount: Array.isArray(si.items) ? si.items.length : Number(si.qty) || 1,
+      totalCost: Math.max(0, Number(si.totalCost ?? si.netPayable ?? si.total) || 0),
+      status: si.status === 'debt' || Number(si.debtAmount) > 0 ? 'Nợ NCC' : 'Đã thanh toán',
+    }));
+
+  const financeLedger = [...periodCashbook]
+    .slice(0, 50)
+    .map((c) => ({
+      id: c.id || '—',
+      date: c.dateStr || c.date || '—',
+      kind: c.type === 'in' ? 'Phiếu thu' : 'Phiếu chi',
+      category: c.category || c.expenseGroup || 'Khác',
+      title: c.title || c.note || 'Giao dịch sổ quỹ',
+      amount: c.type === 'in' ? Math.max(0, Number(c.amount) || 0) : -Math.max(0, Number(c.amount) || 0),
+    }));
 
   // Descriptive stats for Page 7 Table 4
   const orderTotals = validOrders.map((o) => Math.max(0, Number(o.total) || 0)).sort((a, b) => a - b);
@@ -1170,20 +1443,36 @@ export function buildAllBiData({
     periodShifts,
     periodStockIns,
     monthlySeries,
+    sixMonthSeries,
+    stockInSeries6m,
     channelsBreakdown,
     categoriesBreakdown,
     productMetrics,
     productPareto,
     dioBuckets,
     stockAlerts,
+    inventoryAlertsList,
+    deadStockTop,
     weekdayLabels,
     slotLabels,
     weekdaySlotHeatmap,
     debtAging,
     paymentMix,
+    promoStats,
+    vipCustomers,
     cohortData,
     forecastData,
     staffMatrix,
+    staffLeaderboard,
+    auditAlerts: {
+      counts: auditAlertCounts,
+      rows: auditAlertRows.slice(0, 30),
+      total: Object.values(auditAlertCounts).reduce((s, n) => s + n, 0),
+    },
+    recentOrders,
+    recentStockIns,
+    financeLedger,
+    bookingsCount: (bookings || []).length,
     descriptiveStats: [
       { metric: 'Giá trị đơn hàng', ...calcDesc(orderTotals), spark: orderTotals.slice(-12) },
       { metric: 'Doanh thu theo tháng', ...calcDesc(revVals), spark: revVals },

@@ -172,6 +172,11 @@ async function loadStubbedComponent(relPathFromSrc) {
           export const writeBatch = () => ({ set: noop, delete: noop, commit: async () => {} });
           export const runTransaction = async () => {};
           export const signInWithEmailAndPassword = async () => ({ user: null });
+          export const createUserWithEmailAndPassword = async () => ({ user: null });
+          export const updateProfile = async () => {};
+          export const sendPasswordResetEmail = async () => {};
+          export const verifyPasswordResetCode = async () => '';
+          export const confirmPasswordReset = async () => {};
           export const signInWithPopup = async () => ({ user: null });
           export const signOut = async () => {};
           export const EmailAuthProvider = { credential: () => ({}) };

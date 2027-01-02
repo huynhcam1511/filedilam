@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Plus,
@@ -31,14 +30,12 @@ import {
   Calendar,
   ChefHat,
   ArrowLeftRight,
-  Eye,
-  EyeOff,
-  KeyRound,
   Camera,
   Keyboard,
   Bell,
   Scale,
   Settings,
+  Users,
 } from 'lucide-react';
 import { auth, db } from '../firebase';
 import SideDrawer from '../components/SideDrawer';
@@ -50,8 +47,17 @@ import { isDateLocked } from '../services/auditLog';
 import {
   buildKitchenTicketPayload,
   mergeOrderTables,
+  sanitizeKitchenTicketPayload,
   splitOrderTableItems,
 } from '../services/kitchenTickets';
+import {
+  FNB_DELIVERY_APP_COMMISSIONS,
+  computeChannelAdjustedPrice,
+  computeEffectiveProductAvailability,
+  computeFoodAppCommission,
+  getNextDailyPagerNumber,
+  sanitizeFnbModifiersForStorage,
+} from '../services/fnbHelpers';
 import * as quotaModule from '../services/quota';
 import {
   buildVietQrUrl,
@@ -100,6 +106,7 @@ import { resolvePosDefaultCarrierLabel } from '../services/shippingExcel';
 import {
   ECOM_CHANNELS,
   getServiceSpotLabels,
+  isMedicalPharmacyIndustry,
   isSpaBeautyIndustry,
   resolveIndustryPosFeatures,
   resolveWorkspaceEnabledModules,
@@ -142,8 +149,9 @@ import { findBankByBin } from '../components/BankPicker';
 import SaasSelect from '../components/SaaSSelect';
 import SupportTicketFields from '../components/SupportTicketFields';
 import { PosSafetyBanner, WeightPricingPopover } from '../modules/WeightPricingModule';
-import { FnbModifierDrawer, RestaurantPosExtras } from '../modules/TableKdsQrModule';
+import TableMapPage, { FnbModifierDrawer } from '../modules/TableKdsQrModule';
 import { SerialTradeInHelper } from '../modules/SerialWarrantyPage';
+import FnbPosBarPanel, { BookingPickerButton } from '../modules/fnb/FnbPosBarPanel';
 
 const DEFAULT_SPA_BED_AREAS = [
   {
@@ -305,6 +313,8 @@ function hasInvoiceDraftContent(inv) {
     String(inv.heightCm || '').trim() ||
     inv.kitchenTicketId ||
     inv.bookingId ||
+    inv.bookingCode ||
+    inv.redeemFreeDrink ||
     inv.promoId ||
     inv.priceBookId ||
     inv.qrBankRef
@@ -396,11 +406,15 @@ function createEmptyInvoice(seq, preset, workspace, ordersList = []) {
     paymentMethod: 'cash',
     qrBankRef: '',
     bookingId: '',
+    bookingCode: '',
     depositApplied: 0,
     priceBookId: '',
     customerGroupId: '',
     customerGroupDiscount: 0,
     redeemPoints: false,
+    redeemFreeDrink: false,
+    barRoundCount: 0,
+    enteredAtMs: 0,
     ticketEnabled: false,
     returnDate: '',
     returnTime: '',
@@ -424,6 +438,7 @@ function createEmptyInvoice(seq, preset, workspace, ordersList = []) {
     vehiclePlate: '',
     vehicleModel: '',
     vehicleOdoKm: '',
+    vatEnabled: false,
     restaurantExtras: null,
     tradeInCredit: null,
   };
@@ -627,11 +642,16 @@ export default function PosPage({
   onClearPendingBookingOrder,
   onSaveSubdoc,
   onOpenTableMap = null,
+  initialPosMode = '',
+  onConsumeInitialPosMode = null,
   onCheckout = null,
   enableKitchenFlow = false,
   enabledModules = null,
   kitchenTickets = [],
+  bookings = [],
   auditLogs = [],
+  onLogAudit,
+  onUpdateBookingStatus,
   onGoKitchen,
   onSwitchTab,
   canEnterManagement: canEnterManagementProp,
@@ -659,6 +679,7 @@ export default function PosPage({
   onOpenPricing,
   onOpenThemeSettings,
   onOpenWhatsNew,
+  onInstallPwa,
   onProfileUpdated,
   onRefreshEmailStatus,
   onToast,
@@ -684,7 +705,7 @@ export default function PosPage({
   const [posMode, setPosMode] = useState(() => {
     try {
       const saved = localStorage.getItem('fdl_pos_mode');
-      if (saved === 'quick' || saved === 'standard' || saved === 'delivery') return saved;
+      if (saved === 'standard' || saved === 'delivery' || saved === 'table') return saved;
     } catch {}
     return 'standard';
   });
@@ -727,7 +748,9 @@ export default function PosPage({
     }
     fn();
   };
-  const [checkoutStep, setCheckoutStep] = useState('cart'); // 'cart' | 'payment'
+  const [checkoutStep, setCheckoutStep] = useState('cart'); // 'cart' | 'customer' | 'payment'
+  const [splitBillOpen, setSplitBillOpen] = useState(false);
+  const [splitBillPeople, setSplitBillPeople] = useState(2);
   const [shiftDrawerOpen, setShiftDrawerOpen] = useState(false);
   const [shiftPromptDismissed, setShiftPromptDismissed] = useState(false);
   const [confirmCloseShiftOpen, setConfirmCloseShiftOpen] = useState(false);
@@ -784,9 +807,20 @@ export default function PosPage({
     [preset, workspace?.industryId, workspace?.industry]
   );
   const isTableKdsActive = effectiveEnabledModules.includes('table_kds_qr') && !isSpa;
-  const isRestaurantExtrasActive =
-    (preset?.id === 'restaurant' || effectiveEnabledModules.includes('table_kds_qr')) && !isSpa;
+  const canUseTableMode = Boolean(
+    effectiveEnabledModules.includes('table_kds_qr') || posFeatures.tableServiceMode === true
+  );
   const spotLabels = useMemo(() => getServiceSpotLabels(preset), [preset]);
+  const tableModeLabel =
+    posFeatures.tableModeLabel || preset?.tableModeLabel || spotLabels?.tableModeLabel || 'Theo bàn';
+  const canShowCupStickers = Boolean(
+    preset?.l1Id === 'retail_fnb' ||
+      preset?.indCode === 'IND-482910' ||
+      preset?.id === 'retail_fnb' ||
+      workspace?.industryId === 'retail_fnb' ||
+      workspace?.industry === 'retail_fnb' ||
+      workspace?.printConfig?.cupStickerEnabled === true
+  );
   const showKitchenBarUi = Boolean(enableKitchenFlow && !isSpa);
   const showSpotMapStrip =
     showKitchenBarUi ||
@@ -796,24 +830,21 @@ export default function PosPage({
           (Array.isArray(workspace?.tableAreas) && workspace.tableAreas.length > 0))
     );
 
-  // Inline "Tài khoản của tôi" SideDrawer (VIII.2 — stay in POS without passcode)
-  const [inlineAccountOpen, setInlineAccountOpen] = useState(false);
-  const [acctDisplayName, setAcctDisplayName] = useState('');
-  const [acctPhone, setAcctPhone] = useState('');
-  const [acctLinkedEmail, setAcctLinkedEmail] = useState('');
-  const [acctProfileSaving, setAcctProfileSaving] = useState(false);
-  const [acctProfileError, setAcctProfileError] = useState('');
-  const [acctProfileSuccess, setAcctProfileSuccess] = useState('');
-  const [acctCurrentPwd, setAcctCurrentPwd] = useState('');
-  const [acctNewPwd, setAcctNewPwd] = useState('');
-  const [acctConfirmPwd, setAcctConfirmPwd] = useState('');
-  const [acctShowCurPwd, setAcctShowCurPwd] = useState(false);
-  const [acctShowNewPwd, setAcctShowNewPwd] = useState(false);
-  const [acctShowConfPwd, setAcctShowConfPwd] = useState(false);
-  const [acctPwdSaving, setAcctPwdSaving] = useState(false);
-  const [acctPwdError, setAcctPwdError] = useState('');
-  const [acctPwdSuccess, setAcctPwdSuccess] = useState('');
-  const [acctProviderVersion, setAcctProviderVersion] = useState(0);
+  useEffect(() => {
+    if (!canUseTableMode && posMode === 'table') {
+      setPosMode('standard');
+    }
+  }, [canUseTableMode, posMode]);
+
+  useEffect(() => {
+    if (!initialPosMode) return;
+    if (initialPosMode === 'table' && canUseTableMode) {
+      setPosMode('table');
+    } else if (initialPosMode === 'delivery' || initialPosMode === 'standard') {
+      setPosMode(initialPosMode);
+    }
+    onConsumeInitialPosMode?.();
+  }, [initialPosMode, canUseTableMode]);
 
   const tableAreasList = useMemo(() => {
     const raw = Array.isArray(workspace?.tableAreas) ? workspace.tableAreas : [];
@@ -891,6 +922,25 @@ export default function PosPage({
   const invoiceSeqRef = useRef(2);
   const [invoices, setInvoices] = useState(() => [createEmptyInvoice(1, preset, workspace, orders)]);
   const [activeInvoiceId, setActiveInvoiceId] = useState(() => invoices[0]?.id || '');
+  const latestDraftFlushRef = useRef({
+    invoices: [],
+    activeInvoiceId: '',
+    draftWsKey: 'demo',
+    hydrated: false,
+  });
+
+  const flushPosDraftNow = () => {
+    const cur = latestDraftFlushRef.current;
+    if (!cur || !cur.hydrated || !cur.draftWsKey) return;
+    if (cur.invoices.length > 1 || cur.invoices.some(hasInvoiceDraftContent)) {
+      writePosInvoicesDraft(cur.draftWsKey, {
+        invoices: cur.invoices,
+        activeInvoiceId: cur.activeInvoiceId,
+      });
+    } else {
+      clearPosInvoicesDraft(cur.draftWsKey);
+    }
+  };
 
   useEffect(() => {
     const restored = readPosInvoicesDraft(draftWsKey);
@@ -907,6 +957,21 @@ export default function PosPage({
     hydratedDraftWsRef.current = draftWsKey;
     setHydratedDraftWsKey(draftWsKey);
   }, [draftWsKey]);
+
+  useEffect(() => {
+    latestDraftFlushRef.current = {
+      invoices,
+      activeInvoiceId,
+      draftWsKey,
+      hydrated: hydratedDraftWsRef.current === draftWsKey && hydratedDraftWsKey === draftWsKey,
+    };
+  }, [invoices, activeInvoiceId, draftWsKey, hydratedDraftWsKey]);
+
+  useEffect(() => {
+    return () => {
+      flushPosDraftNow();
+    };
+  }, []);
 
   useEffect(() => {
     if (hydratedDraftWsRef.current !== draftWsKey || hydratedDraftWsKey !== draftWsKey) {
@@ -976,7 +1041,16 @@ export default function PosPage({
   const [selectedVariantSize, setSelectedVariantSize] = useState('');
   const [selectedVariantColor, setSelectedVariantColor] = useState('');
   const [selectedOptionMap, setSelectedOptionMap] = useState({});
-  const [mobileStep, setMobileStep] = useState('main'); // 'main' | 'cart' | 'pay'
+  const [mobileStep, setMobileStep] = useState('main'); // 'main' | 'cart' | 'customer' | 'pay'
+  const setCheckoutStepSynced = (nextStep) => {
+    setCheckoutStep(nextStep);
+    setMobileStep((prev) => {
+      if (prev === 'main') return prev;
+      if (nextStep === 'customer') return 'customer';
+      if (nextStep === 'payment') return 'pay';
+      return 'cart';
+    });
+  };
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const autoPaidSignalHandledRef = useRef(new Set());
@@ -1271,10 +1345,15 @@ export default function PosPage({
     return () => window.removeEventListener('fdl:replay-pos-tour', onReplay);
   }, []);
 
+  const preserveStepOnPosModeSwitchRef = useRef(false);
   useEffect(() => {
     try {
       localStorage.setItem('fdl_pos_mode', posMode);
     } catch {}
+    if (preserveStepOnPosModeSwitchRef.current) {
+      preserveStepOnPosModeSwitchRef.current = false;
+      return;
+    }
     setMobileStep('main');
     setCheckoutStep('cart');
   }, [posMode]);
@@ -1541,8 +1620,8 @@ export default function PosPage({
   const resolvedServiceMode = useMemo(() => {
     if (posMode === 'delivery' || String(shippingAddress || '').trim()) return 'delivery';
     const cleanTbl = String(activeInvoice?.tableName || '').trim();
-    if (cleanTbl && !/^(mang về|tại quầy)$/i.test(cleanTbl)) return 'dine_in';
-    if (posMode === 'quick' || /mang về/i.test(cleanTbl)) return 'takeaway';
+    if (posMode === 'table' || (cleanTbl && !/^(mang về|tại quầy)$/i.test(cleanTbl))) return 'dine_in';
+    if (/mang về/i.test(cleanTbl) || posMode === 'standard') return 'takeaway';
     return 'dine_in';
   }, [posMode, shippingAddress, activeInvoice?.tableName]);
   const resolvedBranchCode = useMemo(() => {
@@ -1559,6 +1638,7 @@ export default function PosPage({
   const customerGroupId = activeInvoice.customerGroupId || '';
   const customerGroupDiscount = Math.max(0, Number(activeInvoice.customerGroupDiscount) || 0);
   const redeemPoints = Boolean(activeInvoice.redeemPoints);
+  const redeemFreeDrink = Boolean(activeInvoice.redeemFreeDrink);
   const ticketEnabled = Boolean(activeInvoice.ticketEnabled);
   const returnDate = activeInvoice.returnDate || '';
   const returnTime = activeInvoice.returnTime || '';
@@ -1596,21 +1676,8 @@ export default function PosPage({
     [resolvedPriceBooks, activePriceBookId]
   );
 
-  const resolveProductPrice = (prod) => {
-    const base = Number(prod?.price) || 0;
-    if (!activePriceBook || !prod?.id) return base;
-    if (activePriceBook.prices && activePriceBook.prices[prod.id] !== undefined) {
-      return Math.max(0, Number(activePriceBook.prices[prod.id]) || 0);
-    }
-    if (Array.isArray(activePriceBook.items)) {
-      const found = activePriceBook.items.find((it) => it.productId === prod.id || it.id === prod.id);
-      if (found && found.price !== undefined) return Math.max(0, Number(found.price) || 0);
-    }
-    if (Number(activePriceBook.adjustPercent)) {
-      return Math.max(0, Math.round(base * (1 + Number(activePriceBook.adjustPercent) / 100)));
-    }
-    return base;
-  };
+  const resolveProductPrice = (prod) =>
+    computeChannelAdjustedPrice(Number(prod?.price) || 0, activePriceBook, prod?.id);
 
   const effectiveBookingPrefill = prefillBookingOrder || pendingBookingOrder;
   useEffect(() => {
@@ -1637,9 +1704,16 @@ export default function PosPage({
     }));
     const dep = Math.max(0, Number(effectiveBookingPrefill.depositPaid ?? effectiveBookingPrefill.depositAmount) || 0);
     const bId = effectiveBookingPrefill.bookingId || effectiveBookingPrefill.id || '';
+    const rawTableName = String(effectiveBookingPrefill.tableName || '').trim();
+    const isRealTableName = Boolean(
+      rawTableName &&
+        !/^(mang\s*về|tại\s*quầy|tại\s*tiệm|takeaway|delivery|ship|giao\s*hàng)$/i.test(rawTableName)
+    );
+    const resolvedTableName = isRealTableName && canUseTableMode ? rawTableName : '';
     const patch = {
       cart: hydratedCart,
       bookingId: bId,
+      bookingCode: String(effectiveBookingPrefill.bookingCode || bId || '').trim(),
       depositApplied: dep,
       customerId: effectiveBookingPrefill.customerId || '',
       customerName: effectiveBookingPrefill.customerName || '',
@@ -1648,13 +1722,20 @@ export default function PosPage({
     };
     if ((activeInvoice?.cart || []).length > 0) {
       const seq = invoiceSeqRef.current++;
-      const nextInv = { ...createEmptyInvoice(seq, preset, workspace), ...patch };
+      const nextInv = {
+        ...createEmptyInvoice(seq, preset, workspace),
+        ...patch,
+        tableName: resolvedTableName,
+      };
       setInvoices((prev) => [...prev, nextInv]);
       setActiveInvoiceId(nextInv.id);
     } else {
-      updateActiveInvoice(patch);
+      updateActiveInvoice((prev) => ({
+        ...patch,
+        tableName: resolvedTableName || (canUseTableMode ? prev.tableName || '' : ''),
+      }));
     }
-    setPosMode('standard');
+    setPosMode(resolvedTableName && canUseTableMode ? 'table' : 'standard');
     setCheckoutStep('cart');
     onClearPendingBookingOrder?.();
   }, [effectiveBookingPrefill, hydratedDraftWsKey, draftWsKey]);
@@ -1663,7 +1744,12 @@ export default function PosPage({
     if (!prefillTableOrder || hydratedDraftWsKey !== draftWsKey) return;
     if (lastPrefillTableRef.current === prefillTableOrder) return;
     lastPrefillTableRef.current = prefillTableOrder;
-    const tName = String(prefillTableOrder.tableName || '').trim();
+    const rawTName = String(prefillTableOrder.tableName || '').trim();
+    const isRealTName = Boolean(
+      rawTName &&
+        !/^(mang\s*về|tại\s*quầy|tại\s*tiệm|takeaway|delivery|ship|giao\s*hàng)$/i.test(rawTName)
+    );
+    const tName = isRealTName && canUseTableMode ? rawTName : '';
     const matched = tName
       ? invoices.find((inv) => String(inv.tableName || '').trim().toLowerCase() === tName.toLowerCase())
       : null;
@@ -1672,7 +1758,7 @@ export default function PosPage({
     } else {
       const rawCart = Array.isArray(prefillTableOrder.cart) ? prefillTableOrder.cart : [];
       const patch = {
-        tableName: tName || activeInvoice?.tableName || '',
+        tableName: tName || (canUseTableMode ? activeInvoice?.tableName || '' : ''),
         ...(rawCart.length > 0 ? { cart: rawCart } : {}),
         ...(prefillTableOrder.customerName ? { customerName: prefillTableOrder.customerName } : {}),
         ...(prefillTableOrder.customerPhone ? { customerPhone: prefillTableOrder.customerPhone } : {}),
@@ -1688,7 +1774,7 @@ export default function PosPage({
         updateActiveInvoice(patch);
       }
     }
-    setPosMode('standard');
+    setPosMode(tName && canUseTableMode ? 'table' : 'standard');
     setCheckoutStep('cart');
   }, [prefillTableOrder, hydratedDraftWsKey, draftWsKey]);
 
@@ -1829,7 +1915,7 @@ export default function PosPage({
     const q = (localQuery || searchQuery || '').trim();
     const qLow = q.toLowerCase();
     return sellableItems.filter((p) => {
-      const matchCat = posMode !== 'standard' || selectedCat === 'Tất cả' || p.category === selectedCat;
+      const matchCat = (posMode !== 'standard' && posMode !== 'table') || selectedCat === 'Tất cả' || p.category === selectedCat;
       const matchText =
         !q ||
         matchesInitials(p.displayName || p.name || '', q) ||
@@ -1909,6 +1995,7 @@ export default function PosPage({
         pointsEarned: 0,
         pointsRedeemed: 0,
         pointsDiscountAmount: 0,
+        freeDrinkDiscountAmount: 0,
         availablePoints: 0,
         earnRate: 10000,
         pointVal: 1000,
@@ -1919,9 +2006,25 @@ export default function PosPage({
     const pointVal = Math.max(100, Number(cfg.pointValueVnd) || 1000);
     const minRedeem = Math.max(0, Number(cfg.minRedeemPoints) || 10);
     const maxPct = Math.max(0, Math.min(100, Number(cfg.maxRedeemPercent) || 50));
+    const freeDrinkPoints = Math.max(1, Number(cfg.freeDrinkPoints) || 100);
+    const freeDrinkMaxValue = Math.max(0, Number(cfg.freeDrinkMaxValue) || 45000);
+
     let pointsRedeemed = 0;
     let pointsDiscountAmount = 0;
-    if (redeemPoints && availablePoints >= minRedeem && totals.total > 0) {
+    let freeDrinkDiscountAmount = 0;
+
+    if (redeemFreeDrink && availablePoints >= freeDrinkPoints && totals.total > 0) {
+      const eligibleLinePrices = (cart || [])
+        .filter((it) => it && !it.isSessionRedeem && Number(it.price) > 0)
+        .map((it) => Math.max(0, Number(it.price) || 0));
+      const bestCupPrice = eligibleLinePrices.length > 0 ? Math.max(...eligibleLinePrices) : 0;
+      const cap = freeDrinkMaxValue > 0 ? freeDrinkMaxValue : bestCupPrice;
+      freeDrinkDiscountAmount = Math.min(totals.total, bestCupPrice, cap);
+      if (freeDrinkDiscountAmount > 0) {
+        pointsRedeemed = freeDrinkPoints;
+        pointsDiscountAmount = freeDrinkDiscountAmount;
+      }
+    } else if (redeemPoints && availablePoints >= minRedeem && totals.total > 0) {
       const maxDiscount = Math.round((totals.total * maxPct) / 100);
       const maxPts = Math.floor(maxDiscount / pointVal);
       pointsRedeemed = Math.min(availablePoints, maxPts);
@@ -1939,12 +2042,23 @@ export default function PosPage({
       pointsEarned,
       pointsRedeemed,
       pointsDiscountAmount,
+      freeDrinkDiscountAmount,
       availablePoints,
       minRedeem,
       earnRate,
       pointVal,
     };
-  }, [resolvedLoyaltyConfig, matchedCustomerPartner, redeemPoints, totals.total, totals.discount, customerName, customerPhone]);
+  }, [
+    resolvedLoyaltyConfig,
+    matchedCustomerPartner,
+    redeemPoints,
+    redeemFreeDrink,
+    cart,
+    totals.total,
+    totals.discount,
+    customerName,
+    customerPhone,
+  ]);
 
   const amountDue = useMemo(
     () => Math.max(0, totals.total - loyaltySummary.pointsDiscountAmount - depositApplied - tradeInCreditVal),
@@ -2128,9 +2242,14 @@ export default function PosPage({
       } else if (e.key === 'F9') {
         e.preventDefault();
         if (!cart.length || saving) return;
-        if (posMode === 'standard' && checkoutStep === 'cart') {
-          setCheckoutStep('payment');
-          setMobileStep('pay');
+        if (posMode === 'standard' || posMode === 'table') {
+          if (checkoutStep === 'cart') {
+            setCheckoutStepSynced('customer');
+          } else if (checkoutStep === 'customer') {
+            setCheckoutStepSynced('payment');
+          } else {
+            executeCheckout();
+          }
         } else {
           executeCheckout();
         }
@@ -2175,8 +2294,70 @@ export default function PosPage({
     });
   };
 
-  const addToCart = (prod, chosenVariant = null, chosenOptions = [], preSelectedSerialCode = '') => {
-    if (prod.isOutOfStock) return;
+  const getCurrentHmStr = () => {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+
+  const logDeleteAfterBar = (item, qtyRemoved) => {
+    if (!item || item.isSessionRedeem) return;
+    const removedNum = Math.max(0, Number(qtyRemoved) || 0);
+    if (removedNum <= 0) return;
+    const sentToBar = Boolean(
+      item.sentToBarAtMs || activeInvoice?.sentToKitchen || activeInvoice?.kitchenTicketId
+    );
+    if (!sentToBar) return;
+    onLogAudit?.(
+      'DELETE_AFTER_BAR',
+      'Quầy POS',
+      `Xóa món sau khi đã báo Bar: ${removedNum}× ${item.name}`,
+      {
+        shiftId: activeShift?.id || '',
+        tableName: activeInvoice?.tableName || 'Tại quầy',
+        itemName: item.name,
+        qtyRemoved: removedNum,
+      }
+    );
+  };
+
+  const isItemFnbModifierEligible = (itemOrProd) =>
+    posFeatures.fnbModifiers === true &&
+    !itemOrProd?.isComboItem &&
+    !itemOrProd?.isCombo &&
+    itemOrProd?.itemType !== 'combo' &&
+    itemOrProd?.enableFnbModifiers !== false &&
+    (itemOrProd?.enableFnbModifiers === true ||
+      !/^(đồ ăn|bánh|xôi|mì|cơm|phở|bún|lẩu|nướng|combo|đóng chai|ăn vặt|khai vị|món chính|tráng miệng)$/i.test(
+        String(itemOrProd?.category || '').trim()
+      ));
+
+  const addToCart = (
+    prod,
+    chosenVariant = null,
+    chosenOptions = [],
+    preSelectedSerialCode = '',
+    opts = null
+  ) => {
+    const effAvail = computeEffectiveProductAvailability(prod, todayIso);
+    if (effAvail.isOutOfStock) {
+      showPosToast(`Mặt hàng "${prod.displayName || prod.name}" đã hết món.`, 2500);
+      return;
+    }
+    const isFnbDrinkEligible = isItemFnbModifierEligible(prod);
+    if (
+      opts?.openFnbModifier === true &&
+      !chosenVariant &&
+      !preSelectedSerialCode &&
+      isFnbDrinkEligible
+    ) {
+      setFnbModifierState({
+        open: true,
+        product: { ...prod, price: prod.effectivePrice ?? resolveProductPrice(prod) },
+        cartRowKey: '',
+        initialModifier: null,
+      });
+      return;
+    }
     if (
       chosenVariant &&
       chosenVariant.stock !== undefined &&
@@ -2268,6 +2449,8 @@ export default function PosPage({
     const prodGoldWeightChi = Math.max(0, Math.round((Number(prod.goldWeightChi) || 0) * 1000) / 1000);
     const prodGoldPurity = String(prod.goldPurity || '').trim();
     const prodCraftFee = Math.max(0, Math.round(Number(prod.craftFee) || 0));
+    const addedAtMs = Date.now();
+    const addedAtStr = getCurrentHmStr();
     updateActiveInvoice((inv) => {
       const prevCart = inv.cart || [];
       const existing = prevCart.find((it) => (it.cartKey || it.id) === cartKey);
@@ -2285,6 +2468,8 @@ export default function PosPage({
             return {
               ...it,
               qty: nextQty,
+              addedAtStr: it.addedAtStr || addedAtStr,
+              addedAtMs: it.addedAtMs || addedAtMs,
               ...(isKgUnit || Number(it.laundryWeightKg) > 0 ? { laundryWeightKg: nextQty } : {}),
               ...(nextSel.length > 0 ? { selectedSerialIds: nextSel } : {}),
               ...(prodWarrantyMonths > 0 && !it.warrantyMonths ? { warrantyMonths: prodWarrantyMonths } : {}),
@@ -2300,6 +2485,8 @@ export default function PosPage({
               price: unitPrice,
               qty: 1,
               weightGram: unitWeightGram,
+              addedAtStr,
+              addedAtMs,
               note: '',
               ...(isKgUnit ? { laundryWeightKg: 1 } : {}),
               ...(prodGoldWeightChi > 0 ? { goldWeightChi: prodGoldWeightChi } : {}),
@@ -2321,7 +2508,10 @@ export default function PosPage({
               ...(prod.isComboItem ? { isCombo: true, comboItems: prod.comboItems || [] } : {}),
             },
           ];
-      return { cart: nextCart };
+      return {
+        cart: nextCart,
+        enteredAtMs: inv.enteredAtMs || addedAtMs,
+      };
     });
   };
 
@@ -2428,6 +2618,10 @@ export default function PosPage({
         return;
       }
     }
+    if (target && delta < 0) {
+      const removed = Math.min(Number(target.qty) || 0, Math.abs(delta));
+      logDeleteAfterBar(target, removed);
+    }
     updateActiveInvoice((inv) => ({
       cart: (inv.cart || [])
         .map((it) => {
@@ -2465,10 +2659,14 @@ export default function PosPage({
     if (!target) return;
     let cleanQty = Math.round((Number(rawNextQty) || 0) * 1000) / 1000;
     if (!Number.isFinite(cleanQty) || cleanQty <= 0) {
+      logDeleteAfterBar(target, target.qty);
       updateActiveInvoice((inv) => ({
         cart: (inv.cart || []).filter((it) => (it.cartKey || it.id) !== key),
       }));
       return;
+    }
+    if (cleanQty < Number(target.qty || 0)) {
+      logDeleteAfterBar(target, Number(target.qty || 0) - cleanQty);
     }
     if (target.isSessionRedeem) {
       cleanQty = Math.max(1, Math.floor(cleanQty));
@@ -2518,6 +2716,7 @@ export default function PosPage({
     const matchingLines = cart.filter((it) => it && it.id === prod.id && !it.isSessionRedeem);
     if (!Number.isFinite(cleanQty) || cleanQty <= 0) {
       if (matchingLines.length === 0) return;
+      matchingLines.forEach((line) => logDeleteAfterBar(line, line.qty));
       updateActiveInvoice((inv) => ({
         cart: (inv.cart || []).filter((it) => !(it && it.id === prod.id && !it.isSessionRedeem)),
       }));
@@ -2582,22 +2781,8 @@ export default function PosPage({
     if (prodObj?.isPrintItem || indId === 'print_photo' || indId === 'construction_materials') {
       return 'print_sqm';
     }
-    if (indId === 'pharmacy') return 'cut_dose';
+    if (isMedicalPharmacyIndustry(preset || workspace)) return 'cut_dose';
     return 'weight';
-  };
-
-  const supportsWeightPricingItem = (prodObj) => {
-    const indId = String(preset?.id || '').toLowerCase();
-    return Boolean(
-      isWeightPricingActive ||
-        (Array.isArray(prodObj?.unitConversions) && prodObj.unitConversions.length > 1) ||
-        prodObj?.sellByWeight ||
-        prodObj?.isGoldItem ||
-        prodObj?.isPrintItem ||
-        ['pharmacy', 'jewelry_watch', 'print_photo', 'construction_materials', 'fresh_produce'].includes(
-          indId
-        )
-    );
   };
 
   const handleApplyWeightPricing = (res) => {
@@ -2627,7 +2812,10 @@ export default function PosPage({
     } else if (targetProd) {
       const label = targetProd.displayName || targetProd.name || 'Sản phẩm';
       const rowKey = `${targetProd.id}__w_${Date.now().toString(36)}`;
+      const addedAtMs = Date.now();
+      const addedAtStr = getCurrentHmStr();
       updateActiveInvoice((inv) => ({
+        enteredAtMs: inv.enteredAtMs || addedAtMs,
         cart: [
           ...(inv.cart || []),
           {
@@ -2643,6 +2831,8 @@ export default function PosPage({
             unitLabel,
             metaNote,
             dosageNote,
+            addedAtStr,
+            addedAtMs,
             ...(computedCost > 0 ? { computedCost } : {}),
             note: '',
           },
@@ -2660,6 +2850,8 @@ export default function PosPage({
       extraPrice: Math.max(0, (Number(modResult.price) || 0) - baseProdPrice),
     };
     const editingKey = fnbModifierState.cartRowKey;
+    const addedAtMs = Date.now();
+    const addedAtStr = getCurrentHmStr();
     updateActiveInvoice((inv) => {
       const prevCart = inv.cart || [];
       if (editingKey) {
@@ -2677,6 +2869,8 @@ export default function PosPage({
                   basePrice: modResult.price,
                   qty: modResult.qty,
                   note: modResult.note || '',
+                  addedAtStr: it.addedAtStr || addedAtStr,
+                  addedAtMs: it.addedAtMs || addedAtMs,
                   fnbModifiers: normalizedMods,
                   cupSticker: modResult.cupSticker || null,
                 }
@@ -2689,12 +2883,18 @@ export default function PosPage({
         return {
           cart: prevCart.map((it, idx) =>
             idx === existingIdx
-              ? { ...it, qty: (Number(it.qty) || 0) + (Number(modResult.qty) || 1) }
+              ? {
+                  ...it,
+                  qty: (Number(it.qty) || 0) + (Number(modResult.qty) || 1),
+                  addedAtStr: it.addedAtStr || addedAtStr,
+                  addedAtMs: it.addedAtMs || addedAtMs,
+                }
               : it
           ),
         };
       }
       return {
+        enteredAtMs: inv.enteredAtMs || addedAtMs,
         cart: [
           ...prevCart,
           {
@@ -2708,12 +2908,273 @@ export default function PosPage({
             price: modResult.price,
             qty: modResult.qty || 1,
             weightGram: Number(modResult.weightGram) > 0 ? Number(modResult.weightGram) : 250,
+            addedAtStr,
+            addedAtMs,
             note: modResult.note || '',
             category: modResult.category || '',
             fnbModifiers: normalizedMods,
             cupSticker: modResult.cupSticker || null,
           },
         ],
+      };
+    });
+  };
+
+  const usedBookingIds = useMemo(() => {
+    const ids = [];
+    (invoices || []).forEach((inv) => {
+      if (!inv || inv.id === activeInvoice?.id) return;
+      if (inv.bookingId) ids.push(String(inv.bookingId).trim());
+      if (inv.bookingCode) ids.push(String(inv.bookingCode).trim());
+    });
+    return ids;
+  }, [invoices, activeInvoice?.id]);
+
+  const handleSelectTableOrder = (tableInfo) => {
+    if (!tableInfo) return;
+    const rawTable = typeof tableInfo === 'string' ? tableInfo : tableInfo.tableName || tableInfo.name || '';
+    const tName = String(rawTable || '').trim();
+    const party = typeof tableInfo === 'object' ? tableInfo.party || null : null;
+    const targetInvId = typeof tableInfo === 'object' ? tableInfo.invoice?.id || tableInfo.invoiceId || '' : '';
+    const matched =
+      (targetInvId && invoices.find((inv) => inv.id === targetInvId)) ||
+      (tName
+        ? invoices.find((inv) => String(inv.tableName || '').trim().toLowerCase() === tName.toLowerCase())
+        : null);
+    if (matched) {
+      setActiveInvoiceId(matched.id);
+    } else if (tName) {
+      const hasItems = (activeInvoice?.cart || []).length > 0;
+      const sameTable = String(activeInvoice?.tableName || '').trim().toLowerCase() === tName.toLowerCase();
+      const partyPatch = party
+        ? {
+            customerName: party.partyName || '',
+            customerPhone: party.customerPhone || '',
+            depositApplied: Math.max(0, Number(party.depositAmount) || 0),
+            ...(party.note ? { orderNote: party.note } : {}),
+          }
+        : {};
+      if (!hasItems && (!activeInvoice?.tableName || sameTable)) {
+        updateActiveInvoice({ tableName: tName, ...partyPatch });
+      } else {
+        const seq = getNextInvoiceSeq(invoices);
+        invoiceSeqRef.current = seq + 1;
+        const created = {
+          ...createEmptyInvoice(seq, preset, workspace, orders),
+          tableName: tName,
+          label: tName,
+          ...partyPatch,
+        };
+        setInvoices((prev) => [...prev, created]);
+        setActiveInvoiceId(created.id);
+      }
+    }
+    setCheckoutStep('cart');
+    if (typeof window !== 'undefined' && window.innerWidth < 1024 && tableInfo?.focusCartOnMobile) {
+      setMobileStep('cart');
+    }
+  };
+
+  const handleApplyBooking = async (booking) => {
+    if (!booking) return;
+    const bCode = String(booking.bookingCode || booking.id || '').trim();
+    const bIdKey = String(booking.id || '').trim().toUpperCase();
+    const bCodeKey = bCode.toUpperCase();
+    const isDuplicate = usedBookingIds.some((u) => {
+      const uKey = String(u || '').trim().toUpperCase();
+      return uKey && (uKey === bIdKey || uKey === bCodeKey);
+    });
+    if (isDuplicate) {
+      showPosToast('Mã Booking này đang được áp dụng ở một đơn giữ khác.', 3200);
+      return;
+    }
+    const dep = Math.max(0, Number(booking.depositAmount ?? booking.depositPaid) || 0);
+    const bTableRaw = String(booking.tableName || '').trim();
+    const isRealBookingTable = Boolean(
+      bTableRaw &&
+        !/^(mang\s*về|tại\s*quầy|tại\s*tiệm|takeaway|delivery|ship|giao\s*hàng)$/i.test(bTableRaw)
+    );
+    const resolvedBookingTable = isRealBookingTable && canUseTableMode ? bTableRaw : '';
+    const shouldSwitchToTable = Boolean(resolvedBookingTable && posMode === 'standard');
+    const nowMs = Date.now();
+    const addedAtStr = getCurrentHmStr();
+    const rawItems =
+      Array.isArray(booking.items) && booking.items.length > 0
+        ? booking.items
+        : booking.serviceName || booking.productName
+        ? [
+            {
+              id: booking.productId || `SVC-${nowMs.toString().slice(-4)}`,
+              name: booking.serviceName || booking.productName,
+              price: Number(booking.estimatedAmount || booking.price || 0),
+              qty: 1,
+            },
+          ]
+        : [];
+    const bookingCart = rawItems.map((it, idx) => ({
+      id: it.id || `BOK-IT-${idx}`,
+      cartKey: it.cartKey || it.id || `BOK-IT-${idx}`,
+      name: it.name || 'Món đặt bàn',
+      basePrice: Number(it.price) || 0,
+      price: Number(it.price) || 0,
+      qty: Math.max(1, Number(it.qty) || 1),
+      weightGram: Number(it.weightGram) > 0 ? Number(it.weightGram) : 250,
+      addedAtStr: it.addedAtStr || addedAtStr,
+      addedAtMs: it.addedAtMs || nowMs,
+      note: it.note || '',
+    }));
+
+    updateActiveInvoice((inv) => ({
+      bookingId: booking.id || bCode,
+      bookingCode: bCode,
+      depositApplied: dep,
+      tableName: resolvedBookingTable || (canUseTableMode ? inv.tableName || '' : ''),
+      ...(booking.customerId ? { customerId: booking.customerId } : {}),
+      ...(booking.customerName ? { customerName: booking.customerName } : {}),
+      ...(booking.customerPhone ? { customerPhone: booking.customerPhone } : {}),
+      ...(booking.note && !inv.orderNote ? { orderNote: booking.note } : {}),
+      enteredAtMs: inv.enteredAtMs || nowMs,
+      ...(bookingCart.length > 0 && (!inv.cart || inv.cart.length === 0)
+        ? { cart: bookingCart }
+        : {}),
+    }));
+    if (shouldSwitchToTable) {
+      preserveStepOnPosModeSwitchRef.current = true;
+      setPosMode('table');
+    }
+
+    if (booking.id) {
+      try {
+        if (typeof onUpdateBookingStatus === 'function') {
+          await onUpdateBookingStatus(booking.id, { status: 'seated' });
+        } else {
+          await onSaveSubdoc?.('bookings', { ...booking, status: 'seated' });
+        }
+      } catch {}
+    }
+    onLogAudit?.(
+      'UPDATE',
+      'Đặt bàn',
+      `Áp dụng Booking ${bCode}${resolvedBookingTable ? ` vào ${resolvedBookingTable}` : ''}`,
+      { bookingId: booking.id || bCode, tableName: resolvedBookingTable || (canUseTableMode ? activeInvoice.tableName || '' : '') }
+    );
+    showPosToast(
+      `Đã áp dụng Booking ${bCode}${dep > 0 ? ` (Đã trừ cọc ${formatVnd(dep)})` : ''}.`,
+      3200
+    );
+  };
+
+  const handleSendBarRound = async () => {
+    const unsentItems = (cart || [])
+      .filter((it) => it && !it.isSessionRedeem)
+      .map((it) => {
+        const sentQty = it.sentToBarAtMs ? Number(it.sentToBarQty ?? it.qty) || 0 : 0;
+        const deltaQty = Math.round(((Number(it.qty) || 0) - sentQty) * 1000) / 1000;
+        if (deltaQty <= 0) return null;
+        return { ...it, qty: deltaQty };
+      })
+      .filter(Boolean);
+
+    if (unsentItems.length === 0) {
+      showPosToast('Tất cả món trong giỏ đã được báo Bar. Thêm món mới để gọi lượt tiếp theo.', 3000);
+      return;
+    }
+
+    const nowMs = Date.now();
+    const addedAtStr = getCurrentHmStr();
+    const nextRound = (Number(activeInvoice.barRoundCount) || 0) + 1;
+    const cleanPager = String(pagerNumber || '').trim().replace(/^#/, '').slice(0, 16);
+    const resolvedBarTable =
+      String(activeInvoice.tableName || '').trim() ||
+      (cleanPager ? `Mang về (#${cleanPager.padStart(2, '0')})` : '') ||
+      String(activeInvoice.channel || 'Tại quầy');
+
+    const ktkPayload = sanitizeKitchenTicketPayload(
+      buildKitchenTicketPayload({
+        invoice: {
+          ...activeInvoice,
+          cart: unsentItems.map((it) => ({
+            ...it,
+            addedAtStr: it.addedAtStr || addedAtStr,
+            roundNumber: nextRound,
+            ...(cleanPager ? { pagerNumber: cleanPager } : {}),
+          })),
+        },
+        orderId: draftOrderCode,
+        tableName: resolvedBarTable,
+        channel: activeInvoice.channel || (cleanPager ? 'Mang về' : 'Tại bàn'),
+        cashierName: user?.displayName || activeShift?.staffName || 'Thu ngân',
+        pagerNumber: cleanPager,
+        roundNumber: nextRound,
+        note: orderNote,
+        ticketId: posStoreModule.generateRecordId('KTK'),
+        nowMs,
+      })
+    );
+
+    try {
+      await onSaveSubdoc?.('kitchen_tickets', ktkPayload);
+    } catch {}
+
+    updateActiveInvoice((inv) => ({
+      sentToKitchen: true,
+      kitchenTicketId: ktkPayload.id,
+      barRoundCount: nextRound,
+      enteredAtMs: inv.enteredAtMs || nowMs,
+      cart: (inv.cart || []).map((it) =>
+        it && !it.isSessionRedeem
+          ? {
+              ...it,
+              sentToBarAtMs: it.sentToBarAtMs || nowMs,
+              sentToBarQty: it.qty,
+              roundNumber: it.roundNumber || nextRound,
+              addedAtStr: it.addedAtStr || addedAtStr,
+            }
+          : it
+      ),
+    }));
+    showPosToast(`Đã báo Bar lượt #${nextRound} (${ktkPayload.id}) — bàn vẫn đang mở.`, 3200);
+  };
+
+  const handlePrintCupStickers = () => {
+    const printableItems = (cart || []).filter((it) => it && !it.isSessionRedeem);
+    if (printableItems.length === 0) {
+      showPosToast('Chưa có món để in tem dán ly.', 2500);
+      return;
+    }
+    const cleanPager = String(pagerNumber || '').trim().replace(/^#/, '').slice(0, 16);
+    setQueuedKitchenPrint(null);
+    setLastOrderAutoPrint(false);
+    setLastOrderDocType('cup_sticker');
+    setLastOrder({
+      id: draftOrderCode,
+      tableName:
+        activeInvoice.tableName ||
+        (cleanPager ? `Mang về (#${cleanPager.padStart(2, '0')})` : 'Mang về'),
+      channel: activeInvoice.channel || 'Tại quán',
+      ...(cleanPager ? { pagerNumber: cleanPager } : {}),
+      timeStr: getCurrentHmStr(),
+      items: printableItems,
+      createdAt: new Date().toISOString(),
+    });
+  };
+
+  const handleOpenCashDrawerLog = (reason) => {
+    const cleanReason = String(reason || '').trim() || 'Mở két kiểm tiền / đổi tiền lẻ';
+    onLogAudit?.('OPEN_CASH_DRAWER', 'Quầy POS', cleanReason, {
+      shiftId: activeShift?.id || '',
+      tableName: activeInvoice?.tableName || '',
+      reason: cleanReason,
+    });
+    showPosToast(`Đã ghi nhận mở két ngoài giao dịch: ${cleanReason}`, 3200);
+  };
+
+  const handleToggleRedeemFreeDrink = () => {
+    updateActiveInvoice((inv) => {
+      const nextFree = !inv.redeemFreeDrink;
+      return {
+        redeemFreeDrink: nextFree,
+        ...(nextFree ? { redeemPoints: false } : {}),
       };
     });
   };
@@ -3056,205 +3517,6 @@ export default function PosPage({
       return (sessionMatch || nameMatch || cashierMatch || shiftStaffChoices[0])?.id || '';
     });
   }, [shiftStaffChoices, staffSession?.staffId, displayName, isCashierLocked, lockedCashierEntry]);
-
-  const isPhoneAuthAccount = Boolean(
-    user && (!user.email || /@phone\.filedilam\.vn$/i.test(user.email))
-  );
-  const realAuthEmail =
-    user?.email && !/@phone\.filedilam\.vn$/i.test(user.email) ? user.email : '';
-  const hasPasswordProvider = useMemo(
-    () => Boolean(user?.providerData?.some((p) => p?.providerId === 'password')),
-    [user, acctProviderVersion]
-  );
-
-  const openInlineAccountDrawer = () => {
-    const sourceProfile =
-      roleMode !== 'owner' && staffRecord
-        ? staffRecord
-        : workspace?.ownerProfile || {};
-    const looksLikePhone = /^0\d{8,10}$/.test(cleanIdentity);
-    const initName =
-      sourceProfile?.displayName ||
-      sourceProfile?.name ||
-      user?.displayName ||
-      (roleMode === 'owner' ? workspace?.ownerName : '') ||
-      '';
-    const initPhone =
-      sourceProfile?.phone ||
-      sourceProfile?.loginPhone ||
-      (looksLikePhone ? cleanIdentity : '') ||
-      '';
-    const initLinked =
-      sourceProfile?.linkedEmail ||
-      (roleMode === 'owner' ? workspace?.notifyEmail : '') ||
-      realAuthEmail ||
-      '';
-    setAcctDisplayName(String(initName || ''));
-    setAcctPhone(String(initPhone || ''));
-    setAcctLinkedEmail(String(initLinked || ''));
-    setAcctProfileError('');
-    setAcctProfileSuccess('');
-    setAcctCurrentPwd('');
-    setAcctNewPwd('');
-    setAcctConfirmPwd('');
-    setAcctShowCurPwd(false);
-    setAcctShowNewPwd(false);
-    setAcctShowConfPwd(false);
-    setAcctPwdError('');
-    setAcctPwdSuccess('');
-    setInlineAccountOpen(true);
-  };
-
-  const handleSaveInlineProfile = async (e) => {
-    e?.preventDefault?.();
-    setAcctProfileError('');
-    setAcctProfileSuccess('');
-    if (!user || !auth.currentUser) {
-      setAcctProfileError('Vui lòng đăng nhập tài khoản để cập nhật hồ sơ.');
-      return;
-    }
-    const cleanName = acctDisplayName.trim();
-    const cleanPhone = acctPhone.trim();
-    const cleanEmail = acctLinkedEmail.trim().toLowerCase();
-    if (!cleanName) {
-      setAcctProfileError('Vui lòng nhập Họ và tên.');
-      return;
-    }
-    if (cleanEmail) {
-      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
-      if (!emailOk || /@phone\.filedilam\.vn$/i.test(cleanEmail)) {
-        setAcctProfileError('Gmail liên kết không đúng định dạng.');
-        return;
-      }
-    }
-    setAcctProfileSaving(true);
-    try {
-      const token = await auth.currentUser.getIdToken();
-      const payload = {
-        wsId,
-        displayName: cleanName,
-        phone: cleanPhone,
-        linkedEmail: cleanEmail,
-      };
-      const resp = await fetch('/api/webapp/account-profile', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || data.ok === false) {
-        const apiErrCode = String(data?.error || '').toUpperCase();
-        const friendlyMap = {
-          AUTH_REQUIRED: 'Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.',
-          INVALID_EMAIL: 'Gmail liên kết chưa đúng định dạng.',
-          INVALID_LINKED_EMAIL: 'Gmail liên kết chưa đúng định dạng.',
-          INVALID_PHONE: 'Số điện thoại chưa đúng định dạng.',
-          PHONE_ALREADY_IN_USE: 'Số điện thoại này đã được dùng cho một tài khoản khác.',
-          EMAIL_ALREADY_LINKED:
-            'Gmail này đang liên kết với một tài khoản khác — vui lòng dùng Gmail khác.',
-          LINKED_EMAIL_ALREADY_IN_USE:
-            'Gmail này đang liên kết với một tài khoản khác — vui lòng dùng Gmail khác.',
-          ALIAS_CONFLICT:
-            'Thông tin liên kết đang trùng với một tài khoản khác.',
-          WORKSPACE_NOT_FOUND: 'Không tìm thấy không gian cửa hàng.',
-          FORBIDDEN: 'Bạn không có quyền cập nhật hồ sơ này.',
-        };
-        const msg =
-          friendlyMap[apiErrCode] ||
-          translateAppError(
-            { code: data?.error, message: data?.message, status: resp.status },
-            'Không thể cập nhật thông tin tài khoản. Vui lòng thử lại.'
-          );
-        setAcctProfileError(msg);
-        onToast?.(msg, 'error');
-        return;
-      }
-      if (typeof auth.currentUser.reload === 'function') {
-        await auth.currentUser.reload().catch(() => {});
-      }
-      onProfileUpdated?.({
-        ...payload,
-        ...(data?.profile && typeof data.profile === 'object' ? data.profile : {}),
-      });
-      setAcctProfileSuccess('Đã lưu thông tin cá nhân.');
-      onToast?.('Đã lưu thông tin cá nhân.', 'success');
-    } catch {
-      const msg = 'Lỗi kết nối máy chủ. Không thể lưu thông tin lúc này.';
-      setAcctProfileError(msg);
-      onToast?.(msg, 'error');
-    } finally {
-      setAcctProfileSaving(false);
-    }
-  };
-
-  const handleInlinePasswordSubmit = async () => {
-    setAcctPwdError('');
-    setAcctPwdSuccess('');
-    if (!user || !auth.currentUser || !auth.currentUser.email) {
-      setAcctPwdError('Tài khoản hiện tại chưa có thông tin xác thực mật khẩu.');
-      return;
-    }
-    if (hasPasswordProvider && !acctCurrentPwd) {
-      setAcctPwdError('Vui lòng nhập mật khẩu hiện tại.');
-      return;
-    }
-    if (!acctNewPwd || acctNewPwd.length < 6) {
-      setAcctPwdError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
-      return;
-    }
-    if (acctNewPwd !== acctConfirmPwd) {
-      setAcctPwdError('Xác nhận mật khẩu mới chưa khớp.');
-      return;
-    }
-    setAcctPwdSaving(true);
-    try {
-      const fbAuth = await import('firebase/auth');
-      if (hasPasswordProvider) {
-        const cred = EmailAuthProvider.credential(auth.currentUser.email, acctCurrentPwd);
-        await reauthenticateWithCredential(auth.currentUser, cred);
-        await fbAuth.updatePassword(auth.currentUser, acctNewPwd);
-        setAcctPwdSuccess('Đã đổi mật khẩu thành công.');
-        onToast?.('Đã đổi mật khẩu thành công.', 'success');
-      } else {
-        const cred = EmailAuthProvider.credential(auth.currentUser.email, acctNewPwd);
-        await fbAuth.linkWithCredential(auth.currentUser, cred);
-        if (typeof auth.currentUser.reload === 'function') {
-          await auth.currentUser.reload().catch(() => {});
-        }
-        setAcctProviderVersion((v) => v + 1);
-        setAcctPwdSuccess('Đã thiết lập mật khẩu đăng nhập cho tài khoản.');
-        onToast?.('Đã thiết lập mật khẩu đăng nhập.', 'success');
-      }
-      setAcctCurrentPwd('');
-      setAcctNewPwd('');
-      setAcctConfirmPwd('');
-    } catch (err) {
-      const code = String(err?.code || '').toLowerCase();
-      let msg = '';
-      if (
-        code === 'auth/wrong-password' ||
-        code === 'auth/invalid-credential' ||
-        code === 'auth/invalid-login-credentials'
-      ) {
-        msg = 'Mật khẩu hiện tại chưa chính xác. Vui lòng kiểm tra lại.';
-      } else if (code === 'auth/weak-password') {
-        msg = 'Mật khẩu mới quá yếu. Vui lòng dùng tối thiểu 6 ký tự.';
-      } else if (code === 'auth/too-many-requests') {
-        msg = 'Bạn đã thử quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.';
-      } else if (code === 'auth/requires-recent-login') {
-        msg = 'Phiên đăng nhập đã cũ. Vui lòng đăng xuất rồi đăng nhập lại trước khi đổi mật khẩu.';
-      } else {
-        msg = translateAppError(err, 'Không thể cập nhật mật khẩu. Vui lòng thử lại.');
-      }
-      setAcctPwdError(msg);
-      onToast?.(msg, 'error');
-    } finally {
-      setAcctPwdSaving(false);
-    }
-  };
 
   const handleOpenPosShift = async (e) => {
     e.preventDefault();
@@ -3928,7 +4190,11 @@ export default function PosPage({
           ...(it.unitLabel ? { unitLabel: String(it.unitLabel).trim() } : {}),
           ...(it.metaNote ? { metaNote: String(it.metaNote).trim().slice(0, 300) } : {}),
           ...(it.dosageNote ? { dosageNote: String(it.dosageNote).trim().slice(0, 300) } : {}),
-          ...(it.fnbModifiers ? { fnbModifiers: it.fnbModifiers } : {}),
+          ...(sanitizeFnbModifiersForStorage(it.fnbModifiers)
+            ? { fnbModifiers: sanitizeFnbModifiersForStorage(it.fnbModifiers) }
+            : {}),
+          ...(it.addedAtStr ? { addedAtStr: String(it.addedAtStr).trim().slice(0, 16) } : {}),
+          ...(Number(it.roundNumber) >= 1 ? { roundNumber: Math.floor(Number(it.roundNumber)) } : {}),
           ...(it.isSessionRedeem ? { isSessionRedeem: true } : {}),
           ...(it.sessionPackageId ? { sessionPackageId: String(it.sessionPackageId) } : {}),
         };
@@ -3939,6 +4205,14 @@ export default function PosPage({
       discount: payload.totals.discount,
       surcharge: Number(payload.totals.surcharge) || 0,
       platformFee: Number(payload.platformFee) || 0,
+      ...(Number(payload.platformCommissionPct) > 0
+        ? { platformCommissionPct: Math.max(0, Math.min(100, Number(payload.platformCommissionPct))) }
+        : {}),
+      ...(payload.netRevenue !== undefined && payload.netRevenue !== null && payload.netRevenue !== ''
+        ? { netRevenue: Math.max(0, Math.round(Number(payload.netRevenue) || 0)) }
+        : {}),
+      ...(payload.priceBookId ? { priceBookId: String(payload.priceBookId).trim() } : {}),
+      ...(payload.priceBookName ? { priceBookName: String(payload.priceBookName).trim() } : {}),
       total: orderTotalAfterPoints,
       paymentMethod: payload.paymentMethod,
       status: resolvedDebt > 0 ? 'unpaid' : 'paid',
@@ -4016,6 +4290,44 @@ export default function PosPage({
       createdAt: now.toISOString(),
     };
 
+    const soldQtyByProductId = {};
+    (payload.cartItems || []).forEach((it) => {
+      if (!it || it.isSessionRedeem || !it.id) return;
+      const q = Math.max(0, Number(it.qty) || 0);
+      if (q > 0) soldQtyByProductId[it.id] = (soldQtyByProductId[it.id] || 0) + q;
+    });
+
+    const buildLocalDailyCapPatch = (target, soldQty) => {
+      const q = Math.max(0, Number(soldQty) || 0);
+      if (!target || q <= 0) return null;
+      const prevSold =
+        target.dailySoldDate === todayIso ? Math.max(0, Number(target.dailySoldCount) || 0) : 0;
+      const nextSold = Math.round((prevSold + q) * 10000) / 10000;
+      const dailyCap = Math.max(0, Math.floor(Number(target.dailyCap) || 0));
+      const capReached = dailyCap > 0 && nextSold >= dailyCap;
+      const wasCapLockedEarlier = Boolean(
+        target.dailyCapLockedDate && target.dailyCapLockedDate !== todayIso
+      );
+      return {
+        dailySoldCount: nextSold,
+        dailySoldDate: todayIso,
+        ...(capReached
+          ? {
+              isOutOfStock: true,
+              availabilityStatus: 'out_of_stock',
+              dailyCapLockedDate: todayIso,
+            }
+          : wasCapLockedEarlier
+          ? {
+              isOutOfStock: false,
+              availabilityStatus: 'available',
+              dailyCapLockedDate: '',
+            }
+          : {}),
+      };
+    };
+
+    const patchedDailyCapIds = new Set();
     const deductions = computeStockDeductions(payload.cartItems, byId);
     Object.entries(deductions).forEach(([targetId, deductQty]) => {
       const target = byId[targetId];
@@ -4063,12 +4375,25 @@ export default function PosPage({
         const nextStock = hasVariantStocks
           ? sumVariantStocks(nextVariants)
           : Math.max(0, Math.round((Number(target.stock || 0) - deductQty) * 10000) / 10000);
+        const capPatch = soldQtyByProductId[targetId]
+          ? buildLocalDailyCapPatch(target, soldQtyByProductId[targetId])
+          : null;
+        if (capPatch) patchedDailyCapIds.add(targetId);
         onLocalProductPatch(targetId, {
           stock: nextStock,
+          ...(capPatch || {}),
           ...(variantsTouched.has(targetId) ? { variants: nextVariants } : {}),
           ...(lotsTouched.has(targetId) ? { lots: workingLots[targetId] } : {}),
           ...(serialsTouched.has(targetId) ? { serials: workingSerials[targetId] } : {}),
         });
+      }
+    });
+    Object.entries(soldQtyByProductId).forEach(([prodId, soldQty]) => {
+      if (patchedDailyCapIds.has(prodId)) return;
+      const target = byId[prodId];
+      if (target && typeof onLocalProductPatch === 'function') {
+        const capPatch = buildLocalDailyCapPatch(target, soldQty);
+        if (capPatch) onLocalProductPatch(prodId, capPatch);
       }
     });
 
@@ -4312,7 +4637,16 @@ export default function PosPage({
     }
 
     const effectiveQrRef = qrBankRef.trim() || autoQrRef;
-    const cleanTableName = String(activeInvoice.tableName || '').trim();
+    const rawTableName = posMode === 'table' ? String(activeInvoice.tableName || '').trim() : '';
+    const isTakeawayFnb = Boolean(posMode === 'standard' && (isTableKdsActive || showPagerInput));
+    let resolvedPagerNumber = String(pagerNumber || '').trim().replace(/^#/, '').slice(0, 16);
+    if (isTakeawayFnb && !resolvedPagerNumber) {
+      resolvedPagerNumber = getNextDailyPagerNumber(orders, kitchenTickets, todayIso);
+    }
+    const cleanTableName =
+      isTakeawayFnb && resolvedPagerNumber && (!rawTableName || /^mang\s*về$/i.test(rawTableName))
+        ? `Mang về (#${resolvedPagerNumber})`
+        : rawTableName;
     const cleanKtvId = String(ktvId || '').trim();
     const cleanKtvName = String(ktvName || '').trim();
     const resolvedLengthCm = isDelivery ? Math.max(0, Math.round(Number(lengthCm) || 0)) : 0;
@@ -4356,7 +4690,10 @@ export default function PosPage({
       const resolvedAddress = isDelivery
         ? composeFullAddress(shippingAddressDetail, shippingWard, shippingProvince) || shippingAddress.trim()
         : '';
-      const resolvedChannel = isDelivery ? channel : preset?.enableChannel ? channel : '';
+      const activePbChannel = String(activePriceBook?.channel || '').trim();
+      const resolvedChannel = isDelivery
+        ? channel
+        : activePbChannel || (preset?.enableChannel ? channel : '') || (isTakeawayFnb ? 'Mang về' : '');
       const resolvedCodAmount = isDelivery ? effectiveCodAmount : 0;
 
       const cleanPhoneKey = normalizePhoneKey(customerPhone);
@@ -4387,6 +4724,24 @@ export default function PosPage({
         0,
         (Number(totals.total) || 0) - (Number(loyaltySummary.pointsDiscountAmount) || 0)
       );
+
+      const resolvedCommissionPct = (() => {
+        const explicitPct = Number(activePriceBook?.commissionPercent ?? activePriceBook?.commissionPct);
+        if (Number.isFinite(explicitPct) && explicitPct > 0) return Math.min(100, explicitPct);
+        const hit = Object.entries(FNB_DELIVERY_APP_COMMISSIONS).find(
+          ([k]) => k.toLowerCase() === String(resolvedChannel || '').trim().toLowerCase()
+        );
+        return hit ? hit[1] : 0;
+      })();
+      const appCommission =
+        resolvedCommissionPct > 0
+          ? computeFoodAppCommission(netOrderTotalAfterPoints, resolvedCommissionPct)
+          : null;
+      const manualPlatformFee = Number(parseDigits(platformFee)) || 0;
+      const resolvedPlatformFee = manualPlatformFee > 0 ? manualPlatformFee : appCommission?.platformFee || 0;
+      const resolvedNetRevenue = appCommission
+        ? Math.max(0, netOrderTotalAfterPoints - resolvedPlatformFee)
+        : undefined;
 
       const hasContractData = Boolean(contractEnabled && contractMilestones.length > 0);
       const cleanOrderSample = sanitizeSampleImageUrl(sampleImageUrl, MAX_SAMPLE_IMAGE_CHARS);
@@ -4448,8 +4803,8 @@ export default function PosPage({
         branchId: branchId || '',
         branchCode: resolvedBranchCode,
         terminalId: posTerminalId,
-        serviceMode: resolvedServiceMode,
-        ...(String(pagerNumber || '').trim() ? { pagerNumber: String(pagerNumber).trim().slice(0, 16) } : {}),
+        serviceMode: isTakeawayFnb ? 'takeaway' : resolvedServiceMode,
+        ...(resolvedPagerNumber ? { pagerNumber: resolvedPagerNumber } : {}),
         cashierId: user?.uid || '',
         cashierName: user?.displayName || activeShift?.staffName || 'Thu ngân',
         orderMode: posMode,
@@ -4468,7 +4823,11 @@ export default function PosPage({
         shippingAddress: resolvedAddress,
         shippingStatus: resolvedShippingStatus,
         expectedCodDate: finalPaymentMethod === 'cod' ? codIso : '',
-        platformFee: Number(parseDigits(platformFee)) || 0,
+        platformFee: resolvedPlatformFee,
+        ...(resolvedCommissionPct > 0 ? { platformCommissionPct: resolvedCommissionPct } : {}),
+        ...(resolvedNetRevenue !== undefined ? { netRevenue: resolvedNetRevenue } : {}),
+        ...(activePriceBook?.id ? { priceBookId: activePriceBook.id } : {}),
+        ...(activePriceBook?.name ? { priceBookName: activePriceBook.name } : {}),
         bookingId: bookingId || '',
         depositApplied,
         pointsEarned: loyaltySummary.pointsEarned,
@@ -4674,9 +5033,11 @@ export default function PosPage({
           loyaltySummary.pointsRedeemed +
           loyaltySummary.pointsEarned
       );
+      const quickPrintOnCheckout = Boolean(workspace?.printConfig?.quickPrintOnCheckout);
       const shouldAutoPrintNow =
-        workspace?.paymentGateway?.autoPrintOnPaid !== false &&
-        (triggerAutoPrint || deferredAutoPrintOrderCodeRef.current === orderId);
+        quickPrintOnCheckout ||
+        (workspace?.paymentGateway?.autoPrintOnPaid !== false &&
+          (triggerAutoPrint || deferredAutoPrintOrderCodeRef.current === orderId));
       if (deferredAutoPrintOrderCodeRef.current === orderId) {
         deferredAutoPrintOrderCodeRef.current = '';
         autoPaidSignalHandledRef.current.add(orderId);
@@ -4687,7 +5048,9 @@ export default function PosPage({
       } else {
         setLastOrderAutoPrint(false);
       }
-      setLastOrderDocType('');
+      setLastOrderDocType(
+        typeof opts.printReceiptDocType === 'string' ? opts.printReceiptDocType : ''
+      );
       const todayIsoForPrint = getTodayKey(new Date());
       const receiptItems = txPayload.cartItems.map((it) => {
         const wMonths = Math.max(0, Number(it.warrantyMonths) || 0);
@@ -4710,15 +5073,21 @@ export default function PosPage({
       setLastOrder({
         id: orderId,
         orderMode: posMode,
-        serviceMode: resolvedServiceMode,
+        serviceMode: isTakeawayFnb ? 'takeaway' : resolvedServiceMode,
         terminalId: posTerminalId,
         branchCode: resolvedBranchCode,
-        ...(String(pagerNumber || '').trim() ? { pagerNumber: String(pagerNumber).trim().slice(0, 16) } : {}),
+        ...(resolvedPagerNumber ? { pagerNumber: resolvedPagerNumber } : {}),
         items: receiptItems,
         subtotal: totals.subtotal,
         discount: totals.discount + loyaltySummary.pointsDiscountAmount,
         surcharge: totals.surcharge,
         platformFee: txPayload.platformFee,
+        ...(txPayload.platformCommissionPct > 0
+          ? { platformCommissionPct: txPayload.platformCommissionPct }
+          : {}),
+        ...(txPayload.netRevenue !== undefined ? { netRevenue: txPayload.netRevenue } : {}),
+        ...(txPayload.priceBookId ? { priceBookId: txPayload.priceBookId } : {}),
+        ...(txPayload.priceBookName ? { priceBookName: txPayload.priceBookName } : {}),
         total: netOrderTotalAfterPoints,
         depositApplied,
         amountDue,
@@ -4801,19 +5170,29 @@ export default function PosPage({
             (t) => t && t.id === activeInvoice.kitchenTicketId
           );
           if (existingTicket) {
-            onSaveSubdoc?.('kitchen_tickets', {
-              ...existingTicket,
-              orderRef: orderId,
-              updatedAtMs: Date.now(),
-            })?.catch?.(() => {});
+            onSaveSubdoc?.(
+              'kitchen_tickets',
+              sanitizeKitchenTicketPayload({
+                ...existingTicket,
+                orderRef: orderId,
+                updatedAtMs: Date.now(),
+              })
+            )?.catch?.(() => {});
           }
         } else {
-          const autoTicket = buildKitchenTicketPayload({
-            invoice: activeInvoice,
-            orderId,
-            tableName: activeInvoice.tableName || resolvedChannel || 'Tại quầy',
-            cashierName: txPayload.cashierName,
-          });
+          const autoTicket = sanitizeKitchenTicketPayload(
+            buildKitchenTicketPayload({
+              invoice: {
+                ...activeInvoice,
+                tableName: cleanTableName || activeInvoice.tableName || resolvedChannel || 'Tại quầy',
+              },
+              orderId,
+              tableName: cleanTableName || activeInvoice.tableName || resolvedChannel || 'Tại quầy',
+              channel: resolvedChannel || (isTakeawayFnb ? 'Mang về' : 'Tại quầy'),
+              pagerNumber: resolvedPagerNumber,
+              cashierName: txPayload.cashierName,
+            })
+          );
           if (autoTicket.items.length > 0) {
             onSaveSubdoc?.('kitchen_tickets', autoTicket)?.catch?.(() => {});
             if (workspace?.kitchenAutoPrintOnCheckout !== false) {
@@ -4961,7 +5340,7 @@ export default function PosPage({
       : serialCode
       ? `${matched.displayName || matched.name} (${serialCode})`
       : matched.displayName || matched.name;
-    if (matched.isOutOfStock || varOutOfStock) {
+    if (computeEffectiveProductAvailability(matched, todayIso).isOutOfStock || varOutOfStock) {
       showPosToast(`Mặt hàng "${displayLabel}" đang tạm hết hàng.`, 2500);
     } else {
       addToCart(matched, matchedVar, [], serialCode || '');
@@ -4976,6 +5355,7 @@ export default function PosPage({
 
   latestScannerContextRef.current = {
     sellableItems,
+    todayIso,
     addToCart,
     findProductOrVariantByCode,
     showPosToast,
@@ -4985,7 +5365,6 @@ export default function PosPage({
         variantModalProd ||
         shiftDrawerOpen ||
         oldOrdersOpen ||
-        inlineAccountOpen ||
         tourOpen ||
         pwdPromptOpen ||
         confirmCloseShiftOpen
@@ -5050,7 +5429,7 @@ export default function PosPage({
             : serialCode
             ? `${matched.displayName || matched.name} (${serialCode})`
             : matched.displayName || matched.name;
-          if (matched.isOutOfStock || varOutOfStock) {
+          if (computeEffectiveProductAvailability(matched, ctx.todayIso).isOutOfStock || varOutOfStock) {
             ctx.showPosToast?.(`Mặt hàng "${displayLabel}" đang tạm hết hàng.`, 2500);
             return;
           }
@@ -5178,6 +5557,9 @@ export default function PosPage({
                             • {it.fnbModifiers.size} / {it.fnbModifiers.sugar || '100%'} đường / {it.fnbModifiers.ice || 'Đá chung'}
                           </span>
                         ) : null}
+                        {it.addedAtStr ? (
+                          <span className="font-mono text-slate-500 ml-2">• Giờ gọi {it.addedAtStr}</span>
+                        ) : null}
                         {it.note ? <span className="font-sans text-[var(--fdl-primary-text)] ml-2">• {it.note}</span> : null}
                         {it.itemDiscount > 0 ? (
                           <span className="font-sans text-rose-600 ml-2">(-{formatVnd(it.itemDiscount)})</span>
@@ -5201,7 +5583,7 @@ export default function PosPage({
                     </td>
                     <td className="py-2.5 px-1 text-right">
                       <div className="inline-flex items-center gap-0.5">
-                        {(supportsWeightPricingItem(prodObj) || Number(it.weightNetQty) > 0 || it.metaNote || it.dosageNote) && (
+                        {((posFeatures.weightScale === true && !it.isComboItem && !it.isCombo) || Number(it.weightNetQty) > 0 || it.metaNote || it.dosageNote) && (
                           <button
                             type="button"
                             onClick={() =>
@@ -5222,7 +5604,7 @@ export default function PosPage({
                             <Scale className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        {isTableKdsActive && (
+                        {isItemFnbModifierEligible(prodObj || it) && (
                           <button
                             type="button"
                             onClick={() =>
@@ -5250,9 +5632,9 @@ export default function PosPage({
                         <button
                           type="button"
                           onClick={() => setEditingItemId(isEditing ? '' : rowKey)}
-                          title="Ghi chú / Serial / Ảnh mẫu"
+                          title="Ghi chú / Giảm riêng"
                           className={`p-1.5 rounded-md ${
-                            isEditing || selectedSerialIds.length > 0 || it.sampleImageUrl || it.note
+                            isEditing || selectedSerialIds.length > 0 || it.sampleImageUrl || it.note || Number(it.itemDiscount) > 0
                               ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
                               : 'text-slate-500 hover:text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)]'
                           }`}
@@ -5270,7 +5652,7 @@ export default function PosPage({
                       </div>
                     </td>
                   </tr>
-                  {isEditing && (
+                  {(isEditing || posFeatures.lineDetailCollapsed === false || Boolean(it.note) || Number(it.itemDiscount) > 0) && (
                     <tr className="[&>td]:border-b [&>td]:border-slate-100 bg-slate-50/70">
                       <td colSpan={6} className="px-3 py-2 space-y-2">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -5280,17 +5662,17 @@ export default function PosPage({
                               type="text"
                               value={it.note || ''}
                               onChange={(e) => updateItemField(rowKey, { note: e.target.value })}
-                              className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+                              className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-base lg:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                             />
                           </label>
                           <label className="block">
-                            <span className="block text-[11px] font-light text-slate-900 mb-0.5">Giảm giá dòng (đ)</span>
+                            <span className="block text-[11px] font-light text-slate-900 mb-0.5">Giảm riêng (đ)</span>
                             <input
                               type="number"
                               min="0"
                               value={it.itemDiscount || ''}
                               onChange={(e) => updateItemField(rowKey, { itemDiscount: Number(e.target.value) || 0 })}
-                              className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 text-right tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
+                              className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-base lg:text-xs text-slate-900 text-right tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
                             />
                           </label>
                         </div>
@@ -5334,6 +5716,7 @@ export default function PosPage({
                             ))}
                           </div>
                         )}
+                        {(posFeatures.sampleImage === true || Boolean(it.sampleImageUrl)) && (
                         <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/70">
                           {it.sampleImageUrl && (
                             <img src={it.sampleImageUrl} alt="" className="w-9 h-9 rounded-md object-cover border border-slate-200 shrink-0" />
@@ -5382,6 +5765,7 @@ export default function PosPage({
                             className="flex-1 min-w-[160px] h-7 px-2 rounded border border-slate-200 bg-white text-[11px] text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
                           />
                         </div>
+                        )}
                         {(preset?.id === 'jewelry_watch' || hasGoldFields) && (
                           <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-200/70">
                             <label className="block">
@@ -5475,11 +5859,14 @@ export default function PosPage({
                           • {it.fnbModifiers.size}/{it.fnbModifiers.sugar || '100%'}
                         </span>
                       )}
+                      {it.addedAtStr && (
+                        <span className="font-mono text-slate-500">• Giờ gọi {it.addedAtStr}</span>
+                      )}
                       {it.note && <span className="text-[var(--fdl-primary-text)] italic">• {it.note}</span>}
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    {(supportsWeightPricingItem(prodObj) || Number(it.weightNetQty) > 0 || it.metaNote || it.dosageNote) && (
+                    {((posFeatures.weightScale === true && !it.isComboItem && !it.isCombo) || Number(it.weightNetQty) > 0 || it.metaNote || it.dosageNote) && (
                       <button
                         type="button"
                         onClick={() =>
@@ -5500,7 +5887,7 @@ export default function PosPage({
                         <Scale className="w-3.5 h-3.5" />
                       </button>
                     )}
-                    {isTableKdsActive && (
+                    {isItemFnbModifierEligible(prodObj || it) && (
                       <button
                         type="button"
                         onClick={() =>
@@ -5528,7 +5915,7 @@ export default function PosPage({
                     <button
                       type="button"
                       onClick={() => setEditingItemId(isEditing ? '' : rowKey)}
-                      title="Ghi chú / Serial / Ảnh mẫu"
+                      title="Ghi chú / Giảm riêng"
                       className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
                         isEditing || it.note || it.itemDiscount > 0 || selectedSerialIds.length > 0 || it.sampleImageUrl
                           ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
@@ -5547,7 +5934,7 @@ export default function PosPage({
                     />
                   </div>
                 </div>
-                {isEditing && (
+                {(isEditing || posFeatures.lineDetailCollapsed === false || Boolean(it.note) || Number(it.itemDiscount) > 0) && (
                   <div className="space-y-1.5 pt-1">
                     <div className="grid grid-cols-2 gap-1.5">
                       <label className="block">
@@ -5556,7 +5943,7 @@ export default function PosPage({
                           type="text"
                           value={it.note || ''}
                           onChange={(e) => updateItemField(rowKey, { note: e.target.value })}
-                          className="w-full h-7 px-2 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-900 focus:outline-none focus:bg-white focus:border-[var(--fdl-primary)]"
+                          className="w-full h-8 lg:h-7 px-2 rounded border border-slate-200 bg-slate-50 text-base lg:text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-[var(--fdl-primary)]"
                         />
                       </label>
                       <label className="block">
@@ -5566,7 +5953,7 @@ export default function PosPage({
                           min="0"
                           value={it.itemDiscount || ''}
                           onChange={(e) => updateItemField(rowKey, { itemDiscount: Number(e.target.value) || 0 })}
-                          className="w-full h-7 px-2 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-900 text-right tabular-nums focus:outline-none focus:bg-white focus:border-[var(--fdl-primary)]"
+                          className="w-full h-8 lg:h-7 px-2 rounded border border-slate-200 bg-slate-50 text-base lg:text-xs text-slate-900 text-right tabular-nums focus:outline-none focus:bg-white focus:border-[var(--fdl-primary)]"
                         />
                       </label>
                     </div>
@@ -5605,6 +5992,7 @@ export default function PosPage({
                         ))}
                       </div>
                     )}
+                    {(posFeatures.sampleImage === true || Boolean(it.sampleImageUrl)) && (
                     <div className="flex items-center gap-2">
                       <label className="inline-flex items-center gap-1 h-7 px-2 rounded border border-slate-200 bg-white text-[11px] font-medium text-slate-700 cursor-pointer shrink-0">
                         <Camera className="w-3 h-3 text-slate-500" />
@@ -5638,9 +6026,10 @@ export default function PosPage({
                         aria-label="Lời nhắn hoặc thiệp"
                         value={it.giftCardNote || ''}
                         onChange={(e) => updateItemField(rowKey, { giftCardNote: e.target.value })}
-                        className="flex-1 min-w-0 h-7 px-2 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-900 focus:outline-none focus:bg-white focus:border-[var(--fdl-primary)]"
+                        className="flex-1 min-w-0 h-7 px-2 rounded border border-slate-200 bg-slate-50 text-base lg:text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-[var(--fdl-primary)]"
                       />
                     </div>
+                    )}
                     {(preset?.id === 'jewelry_watch' || hasGoldFields) && (
                       <div className="grid grid-cols-3 gap-1.5">
                         <label className="block">
@@ -5748,6 +6137,7 @@ export default function PosPage({
         patch.customerGroupId = '';
         patch.customerGroupDiscount = 0;
         patch.redeemPoints = false;
+        patch.redeemFreeDrink = false;
       }
     }
     updateActiveInvoice(patch);
@@ -5770,9 +6160,10 @@ export default function PosPage({
                 customerGroupId: '',
                 customerGroupDiscount: 0,
                 redeemPoints: false,
+                redeemFreeDrink: false,
               })
             }
-            className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+            className="w-full h-9 lg:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-base lg:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </div>
         <div>
@@ -5786,7 +6177,7 @@ export default function PosPage({
             value={customerPhone}
             onChange={(e) => handleCustomerPhoneMatch(e.target.value, false)}
             onBlur={(e) => handleCustomerPhoneMatch(e.target.value, true)}
-            className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
+            className="w-full h-9 lg:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-base lg:text-xs font-mono text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
           />
         </div>
       </div>
@@ -5873,7 +6264,12 @@ export default function PosPage({
                     <input
                       type="checkbox"
                       checked={redeemPoints}
-                      onChange={(e) => updateActiveInvoice({ redeemPoints: e.target.checked })}
+                      onChange={(e) =>
+                        updateActiveInvoice({
+                          redeemPoints: e.target.checked,
+                          ...(e.target.checked ? { redeemFreeDrink: false } : {}),
+                        })
+                      }
                       className="w-3.5 h-3.5 accent-[var(--fdl-primary)]"
                     />
                     <span>Đổi {loyaltySummary.availablePoints} điểm</span>
@@ -6036,7 +6432,7 @@ export default function PosPage({
                 inputMode="numeric"
                 value={formatDigits(cashGiven)}
                 onChange={(e) => updateActiveInvoice({ cashGiven: parseDigits(e.target.value) })}
-                className="w-full h-9 pl-2.5 pr-6 text-right rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
+                className="w-full h-9 pl-2.5 pr-6 text-right rounded-lg border border-slate-200 bg-white text-base lg:text-xs font-semibold text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
               />
               <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-light text-slate-900">đ</span>
             </div>
@@ -6076,7 +6472,7 @@ export default function PosPage({
         ) : qrUrl ? (() => {
           const bankInfo = findBankByBin(workspace?.bankBin);
           const bankName = bankInfo?.shortName || bankInfo?.name || workspace?.bankName || 'Ngân hàng';
-          const accountName = normalizeVietQrName(workspace?.accountName || '', { trim: true }) || 'Chủ tài khoản';
+          const accountName = normalizeVietQrName(workspace?.accountName || '', { trim: true });
           return (
             <div className="pt-1 text-center space-y-2">
               {vietqrPaidNotice && vietqrPaidNotice.orderCode === draftOrderCode && (
@@ -6122,7 +6518,7 @@ export default function PosPage({
               <div className="text-[11px] font-medium text-slate-900">
                 {bankName}
                 {workspace?.accountNo ? <span className="font-mono font-semibold"> • {workspace.accountNo}</span> : null}
-                {` • ${accountName}`}
+                {accountName ? ` • ${accountName}` : null}
               </div>
               <div className="text-[11px] font-light text-slate-900">
                 Nội dung CK: <span className="font-mono font-semibold">{draftOrderCode}</span>
@@ -6161,81 +6557,59 @@ export default function PosPage({
     </div>
   );
 
-  const renderOrderOptions = () => (
-    <div className="space-y-2">
-      <div className="grid grid-cols-3 gap-2">
-        <div>
-          <span className="block text-[11px] font-light text-slate-900 mb-0.5">Khuyến mãi</span>
-          <SaasSelect
-            value={promoId}
-            onChange={handleSelectPromo}
-            options={PROMO_PRESETS.map((pr) => ({ value: pr.id, label: pr.label }))}
-            accentColor="var(--fdl-primary, #334155)"
-            dropUp
+  const vatEnabled = Boolean(
+    activeInvoice.vatEnabled ||
+      restaurantExtras?.taxCode ||
+      restaurantExtras?.companyName ||
+      restaurantExtras?.vatEmail ||
+      Number(restaurantExtras?.vatPct) > 0
+  );
+
+  const renderStep2OrderDetails = () => (
+    <div className="space-y-3">
+      <div className="flex items-end justify-between gap-2">
+        <div className="flex-1 min-w-0">
+          <span className="block text-[11px] font-medium text-slate-900 mb-0.5">Mã Booking / Đặt lịch</span>
+          <BookingPickerButton
+            bookings={bookings}
+            selectedBookingId={bookingId}
+            selectedBookingCode={activeInvoice.bookingCode || ''}
+            usedBookingIds={usedBookingIds}
+            onApplyBooking={handleApplyBooking}
+            onClearBooking={() =>
+              updateActiveInvoice({
+                bookingId: '',
+                bookingCode: '',
+                depositApplied: 0,
+              })
+            }
           />
         </div>
-        <label className="block">
-          <span className="flex items-center justify-between text-[11px] font-light text-slate-900 mb-0.5">
-            <span>Giảm ({discountType === 'percent' ? '%' : 'đ'})</span>
-            {!promoId && (
-              <button
-                type="button"
-                onClick={() =>
-                  updateActiveInvoice({
-                    promoId: '',
-                    discountType: discountType === 'amount' ? 'percent' : 'amount',
-                  })
-                }
-                className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline"
-              >
-                Đổi
-              </button>
-            )}
-          </span>
-          <input
-            type="text"
-            inputMode="numeric"
-            readOnly={Boolean(promoId)}
-            title={promoId ? 'Đang áp dụng Mã khuyến mãi — chọn lại "Không KM" để nhập giảm giá tay' : undefined}
-            value={discountType === 'percent' ? discount || '' : formatDigits(discount)}
-            onChange={(e) => {
-              if (promoId) return;
-              const num = Number(parseDigits(e.target.value)) || 0;
-              updateActiveInvoice({
-                promoId: '',
-                discount: discountType === 'percent' ? Math.min(100, num) : num,
-              });
-            }}
-            className={`w-full h-8 px-2 text-right rounded border border-slate-200 text-xs tabular-nums focus:outline-none ${
-              promoId
-                ? 'bg-slate-50 text-slate-600 cursor-not-allowed'
-                : 'bg-white text-slate-900 focus:border-[var(--fdl-primary)]'
-            }`}
-          />
-        </label>
-        <label className="block">
-          <span className="block text-[11px] font-light text-slate-900 mb-0.5">Phụ thu (đ)</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={formatDigits(surcharge)}
-            onChange={(e) => updateActiveInvoice({ surcharge: Number(parseDigits(e.target.value)) || 0 })}
-            className="w-full h-8 px-2 text-right rounded border border-slate-200 bg-white text-xs text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
-          />
-        </label>
+        {showPagerInput && (
+          <label className="w-28 shrink-0 block">
+            <span className="block text-[11px] font-medium text-slate-900 mb-0.5">Số thẻ / Pager</span>
+            <input
+              type="text"
+              maxLength={16}
+              value={pagerNumber}
+              onChange={(e) => updateActiveInvoice({ pagerNumber: e.target.value.slice(0, 16) })}
+              className="w-full h-9 lg:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-base lg:text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+            />
+          </label>
+        )}
       </div>
 
-      {isSpa ? (
-        <div className="space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      {isSpa && (
+        <div className={posMode === 'table' ? 'grid grid-cols-1 sm:grid-cols-2 gap-2' : 'space-y-2'}>
+          {posMode === 'table' && (
             <div>
               <div className="flex items-center justify-between gap-1.5 mb-0.5">
                 <span className="text-[11px] font-light text-slate-900">Chọn giường</span>
                 <button
                   type="button"
                   onClick={() => {
-                    if (typeof onOpenTableMap === 'function') {
-                      onOpenTableMap(activeInvoice);
+                    if (canUseTableMode) {
+                      setPosMode('table');
                     } else {
                       setTableMapDrawerOpen(true);
                     }
@@ -6256,64 +6630,110 @@ export default function PosPage({
                 dropUp
               />
             </div>
-            <div>
-              <span className="block text-[11px] font-light text-slate-900 mb-0.5">KTV thực hiện</span>
-              <SaasSelect
-                value={ktvId}
-                onChange={(val) => {
-                  const picked = activeEmployees.find((emp) => emp.id === val);
-                  updateActiveInvoice({
-                    ktvId: val,
-                    ktvName: picked ? picked.name || picked.id : '',
-                  });
-                }}
-                options={[
-                  { value: '', label: 'Chưa chọn KTV' },
-                  ...activeEmployees.map((emp) => ({
-                    value: emp.id,
-                    label: emp.role ? `${emp.name} — ${emp.role}` : emp.name,
-                  })),
-                ]}
-                accentColor="var(--fdl-primary, #334155)"
-                dropUp
-              />
-            </div>
-          </div>
-          <label className="block">
-            <span className="block text-[11px] font-light text-slate-900 mb-0.5">Ghi chú đơn hàng</span>
-            <input
-              type="text"
-              value={orderNote}
-              onChange={(e) => updateActiveInvoice({ orderNote: e.target.value })}
-              className="w-full h-8 px-2.5 rounded border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
-            />
-          </label>
-        </div>
-      ) : (
-        <div className={showPagerInput ? 'grid grid-cols-3 gap-2' : ''}>
-          <label className={showPagerInput ? 'col-span-2 block' : 'block'}>
-            <span className="block text-[11px] font-light text-slate-900 mb-0.5">Ghi chú đơn hàng</span>
-            <input
-              type="text"
-              value={orderNote}
-              onChange={(e) => updateActiveInvoice({ orderNote: e.target.value })}
-              className="w-full h-8 px-2.5 rounded border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
-            />
-          </label>
-          {showPagerInput && (
-            <label className="block">
-              <span className="block text-[11px] font-light text-slate-900 mb-0.5">Số thẻ / Pager</span>
-              <input
-                type="text"
-                maxLength={16}
-                value={pagerNumber}
-                onChange={(e) => updateActiveInvoice({ pagerNumber: e.target.value.slice(0, 16) })}
-                className="w-full h-8 px-2 rounded border border-slate-200 bg-white text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
-              />
-            </label>
           )}
+          <div>
+            <span className="block text-[11px] font-light text-slate-900 mb-0.5">KTV thực hiện</span>
+            <SaasSelect
+              value={ktvId}
+              onChange={(val) => {
+                const picked = activeEmployees.find((emp) => emp.id === val);
+                updateActiveInvoice({
+                  ktvId: val,
+                  ktvName: picked ? picked.name || picked.id : '',
+                });
+              }}
+              options={[
+                { value: '', label: 'Chưa chọn KTV' },
+                ...activeEmployees.map((emp) => ({
+                  value: emp.id,
+                  label: emp.role ? `${emp.name} — ${emp.role}` : emp.name,
+                })),
+              ]}
+              accentColor="var(--fdl-primary, #334155)"
+              dropUp
+            />
+          </div>
         </div>
       )}
+
+      <label className="block">
+        <span className="block text-[11px] font-medium text-slate-900 mb-0.5">Ghi chú đơn hàng</span>
+        <input
+          type="text"
+          value={orderNote}
+          onChange={(e) => updateActiveInvoice({ orderNote: e.target.value })}
+          className="w-full h-9 lg:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-base lg:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+        />
+      </label>
+
+      <div className="pt-1 border-t border-slate-100 space-y-2">
+        <label className="inline-flex items-center gap-2 cursor-pointer select-none min-h-[36px]">
+          <input
+            type="checkbox"
+            checked={vatEnabled}
+            onChange={(e) => {
+              const nextOn = e.target.checked;
+              updateActiveInvoice({
+                vatEnabled: nextOn,
+                restaurantExtras: nextOn
+                  ? { ...(restaurantExtras || {}) }
+                  : restaurantExtras
+                  ? { ...restaurantExtras, taxCode: '', companyName: '', vatEmail: '', vatPct: 0 }
+                  : null,
+              });
+            }}
+            className="w-4 h-4 accent-[var(--fdl-primary)] rounded"
+          />
+          <span className="text-xs font-medium text-slate-900">Xuất hóa đơn VAT</span>
+        </label>
+
+        {vatEnabled && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-1">
+            <label className="block">
+              <span className="block text-[11px] font-light text-slate-900 mb-0.5">Mã số thuế (MST)</span>
+              <input
+                type="text"
+                value={restaurantExtras?.taxCode || ''}
+                onChange={(e) =>
+                  updateActiveInvoice({
+                    vatEnabled: true,
+                    restaurantExtras: { ...(restaurantExtras || {}), taxCode: e.target.value },
+                  })
+                }
+                className="w-full h-9 lg:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-base lg:text-xs font-mono text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+              />
+            </label>
+            <label className="block">
+              <span className="block text-[11px] font-light text-slate-900 mb-0.5">Email nhận HĐĐT</span>
+              <input
+                type="email"
+                value={restaurantExtras?.vatEmail || ''}
+                onChange={(e) =>
+                  updateActiveInvoice({
+                    vatEnabled: true,
+                    restaurantExtras: { ...(restaurantExtras || {}), vatEmail: e.target.value },
+                  })
+                }
+                className="w-full h-9 lg:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-base lg:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+              />
+            </label>
+            <label className="sm:col-span-2 block">
+              <span className="block text-[11px] font-light text-slate-900 mb-0.5">Tên công ty</span>
+              <input
+                type="text"
+                value={restaurantExtras?.companyName || ''}
+                onChange={(e) =>
+                  updateActiveInvoice({
+                    vatEnabled: true,
+                    restaurantExtras: { ...(restaurantExtras || {}), companyName: e.target.value },
+                  })
+                }
+                className="w-full h-9 lg:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-base lg:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+              />
+            </label>
+          </div>
+        )}
+      </div>
 
       {(posFeatures.enableTicketFlow || ticketEnabled) && !preset?.enableTicketFlow && (
         <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer select-none">
@@ -6335,14 +6755,14 @@ export default function PosPage({
               <button
                 type="button"
                 onClick={() => updateActiveInvoice({ returnDate: offsetVnDate(0), ticketEnabled: true })}
-                className="h-6 px-2 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700"
+                className="h-7 px-2 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700"
               >
                 Hôm nay
               </button>
               <button
                 type="button"
                 onClick={() => updateActiveInvoice({ returnDate: offsetVnDate(1), ticketEnabled: true })}
-                className="h-6 px-2 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700"
+                className="h-7 px-2 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700"
               >
                 Ngày mai
               </button>
@@ -6351,7 +6771,7 @@ export default function PosPage({
           <div className="grid grid-cols-2 gap-2">
             <div>
               <span className="block text-[11px] font-light text-slate-900 mb-0.5">Ngày hẹn trả</span>
-              <div className="relative w-full h-7 px-2 rounded border border-slate-200 bg-white flex items-center justify-between text-xs tabular-nums">
+              <div className="relative w-full h-8 lg:h-7 px-2 rounded border border-slate-200 bg-white flex items-center justify-between text-xs tabular-nums">
                 <span className={returnDate ? 'text-slate-900 font-medium' : 'text-slate-400'}>
                   {returnDate || 'dd/mm/yyyy'}
                 </span>
@@ -6383,7 +6803,7 @@ export default function PosPage({
                     ticketEnabled: true,
                   })
                 }
-                className="w-full h-7 px-2 rounded border border-slate-200 bg-white text-xs font-mono text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
+                className="w-full h-8 lg:h-7 px-2 rounded border border-slate-200 bg-white text-base lg:text-xs font-mono text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
               />
             </div>
           </div>
@@ -6399,15 +6819,17 @@ export default function PosPage({
                   ticketEnabled: true,
                 })
               }
-              className="w-full h-7 px-2.5 rounded border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+              className="w-full h-8 lg:h-7 px-2.5 rounded border border-slate-200 bg-white text-base lg:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </label>
         </div>
       )}
 
-      {(posFeatures.enableGiftCard || giftCardEnabled) && (
+      {(posFeatures.sampleImage === true || posFeatures.enableGiftCard || giftCardEnabled) && (
         <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer select-none">
-          <span className="text-[11px] font-medium text-slate-900">Ảnh mẫu thành phẩm &amp; Thiệp chúc</span>
+          <span className="text-[11px] font-medium text-slate-900">
+            {posFeatures.sampleImage === true ? 'Ảnh mẫu thành phẩm & Thiệp chúc' : 'Thiệp chúc & Lời nhắn'}
+          </span>
           <input
             type="checkbox"
             checked={giftCardEnabled}
@@ -6419,6 +6841,7 @@ export default function PosPage({
 
       {giftCardEnabled && (
         <div className="pt-2 border-t border-slate-100 space-y-1.5">
+          {(posFeatures.sampleImage === true || Boolean(sampleImageUrl)) && (
           <div className="flex items-center gap-2">
             {sampleImageUrl && (
               <img src={sampleImageUrl} alt="" className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0" />
@@ -6460,6 +6883,7 @@ export default function PosPage({
               </button>
             )}
           </div>
+          )}
           <label className="block">
             <span className="block text-[11px] font-light text-slate-900 mb-0.5">Nội dung thiệp chúc / lời nhắn</span>
             <textarea
@@ -6467,7 +6891,7 @@ export default function PosPage({
               maxLength={1000}
               value={giftCardNote}
               onChange={(e) => updateActiveInvoice({ giftCardNote: e.target.value.slice(0, 1000), giftCardEnabled: true })}
-              className="w-full px-2.5 py-1.5 rounded border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+              className="w-full px-2.5 py-1.5 rounded border border-slate-200 bg-white text-base lg:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
           </label>
         </div>
@@ -6522,7 +6946,7 @@ export default function PosPage({
                       ),
                     })
                   }
-                  className="col-span-5 h-7 px-2 rounded border border-slate-200 text-[11px]"
+                  className="col-span-5 h-7 px-2 rounded border border-slate-200 text-base lg:text-xs"
                 />
                 <input
                   type="number"
@@ -6536,7 +6960,7 @@ export default function PosPage({
                       ),
                     })
                   }
-                  className="col-span-4 h-7 px-2 rounded border border-slate-200 text-[11px] text-right tabular-nums"
+                  className="col-span-4 h-7 px-2 rounded border border-slate-200 text-base lg:text-xs text-right tabular-nums"
                 />
                 <input
                   type="text"
@@ -6549,7 +6973,7 @@ export default function PosPage({
                       ),
                     })
                   }
-                  className="col-span-2 h-7 px-1.5 rounded border border-slate-200 text-[11px]"
+                  className="col-span-2 h-7 px-1.5 rounded border border-slate-200 text-base lg:text-xs"
                 />
                 <button
                   type="button"
@@ -6629,7 +7053,7 @@ export default function PosPage({
                         utilityMeterReading: { ...utilityMeterReading, electricStart: Number(e.target.value) || 0 },
                       })
                     }
-                    className="w-full h-7 px-2 rounded border border-slate-200 text-[11px] text-right tabular-nums"
+                    className="w-full h-7 px-2 rounded border border-slate-200 text-base lg:text-xs text-right tabular-nums"
                   />
                 </div>
                 <div>
@@ -6643,7 +7067,7 @@ export default function PosPage({
                         utilityMeterReading: { ...utilityMeterReading, electricEnd: Number(e.target.value) || 0 },
                       })
                     }
-                    className="w-full h-7 px-2 rounded border border-slate-200 text-[11px] text-right tabular-nums"
+                    className="w-full h-7 px-2 rounded border border-slate-200 text-base lg:text-xs text-right tabular-nums"
                   />
                 </div>
                 <div>
@@ -6657,7 +7081,7 @@ export default function PosPage({
                         utilityMeterReading: { ...utilityMeterReading, electricRate: Number(e.target.value) || 0 },
                       })
                     }
-                    className="w-full h-7 px-2 rounded border border-slate-200 text-[11px] text-right tabular-nums"
+                    className="w-full h-7 px-2 rounded border border-slate-200 text-base lg:text-xs text-right tabular-nums"
                   />
                 </div>
               </div>
@@ -6673,7 +7097,7 @@ export default function PosPage({
                         utilityMeterReading: { ...utilityMeterReading, waterStart: Number(e.target.value) || 0 },
                       })
                     }
-                    className="w-full h-7 px-2 rounded border border-slate-200 text-[11px] text-right tabular-nums"
+                    className="w-full h-7 px-2 rounded border border-slate-200 text-base lg:text-xs text-right tabular-nums"
                   />
                 </div>
                 <div>
@@ -6687,7 +7111,7 @@ export default function PosPage({
                         utilityMeterReading: { ...utilityMeterReading, waterEnd: Number(e.target.value) || 0 },
                       })
                     }
-                    className="w-full h-7 px-2 rounded border border-slate-200 text-[11px] text-right tabular-nums"
+                    className="w-full h-7 px-2 rounded border border-slate-200 text-base lg:text-xs text-right tabular-nums"
                   />
                 </div>
                 <div>
@@ -6701,7 +7125,7 @@ export default function PosPage({
                         utilityMeterReading: { ...utilityMeterReading, waterRate: Number(e.target.value) || 0 },
                       })
                     }
-                    className="w-full h-7 px-2 rounded border border-slate-200 text-[11px] text-right tabular-nums"
+                    className="w-full h-7 px-2 rounded border border-slate-200 text-base lg:text-xs text-right tabular-nums"
                   />
                 </div>
               </div>
@@ -6729,36 +7153,21 @@ export default function PosPage({
         </div>
       )}
 
-      {(isRestaurantExtrasActive || isSerialWarrantyActive || tradeInCreditVal > 0) && (
+      {(isSerialWarrantyActive || tradeInCreditVal > 0) && (
         <div className="pt-2 border-t border-slate-100 space-y-1.5">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {isRestaurantExtrasActive && (
-              <RestaurantPosExtras
-                value={restaurantExtras || {}}
-                onChange={(nextCfg) => updateActiveInvoice({ restaurantExtras: nextCfg })}
-                grandTotal={amountDue}
-                onSplitBillEvenly={(people, perPerson) => {
-                  showPosToast(
-                    `Chia đều cho ${people} người: ${formatVnd(perPerson)}/người`,
-                    4500
-                  );
-                }}
-              />
-            )}
-            {isSerialWarrantyActive && (
-              <SerialTradeInHelper
-                products={products}
-                onSelectSerial={(prod, serialObj) => addToCart(prod, null, [], serialObj?.code || '')}
-                onApplyTradeIn={(credit) => {
-                  updateActiveInvoice({ tradeInCredit: credit });
-                  showPosToast(
-                    `Đã áp dụng Thu cũ "${credit.model}": -${formatVnd(credit.valuation)}`,
-                    3500
-                  );
-                }}
-              />
-            )}
-          </div>
+          {isSerialWarrantyActive && (
+            <SerialTradeInHelper
+              products={products}
+              onSelectSerial={(prod, serialObj) => addToCart(prod, null, [], serialObj?.code || '')}
+              onApplyTradeIn={(credit) => {
+                updateActiveInvoice({ tradeInCredit: credit });
+                showPosToast(
+                  `Đã áp dụng Thu cũ "${credit.model}": -${formatVnd(credit.valuation)}`,
+                  3500
+                );
+              }}
+            />
+          )}
           {tradeInCreditVal > 0 && (
             <div className="flex items-center justify-between gap-2 text-[11px] border-l-2 border-[var(--fdl-primary)] pl-2.5 py-0.5">
               <span className="text-slate-800 truncate">
@@ -6780,6 +7189,207 @@ export default function PosPage({
           )}
         </div>
       )}
+    </div>
+  );
+
+  const renderStep3DiscountAndExtras = () => {
+    const cleanPeople = Math.max(2, Number(splitBillPeople) || 2);
+    const perPerson = Math.round(amountDue / cleanPeople);
+    return (
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-3 gap-2 items-end">
+          <div>
+            <span className="h-5 flex items-center text-[11px] font-light text-slate-900 mb-1">Khuyến mãi</span>
+            <SaasSelect
+              value={promoId}
+              onChange={handleSelectPromo}
+              options={PROMO_PRESETS.map((pr) => ({ value: pr.id, label: pr.label }))}
+              accentColor="var(--fdl-primary, #334155)"
+              dropUp
+            />
+          </div>
+          <label className="block">
+            <span className="h-5 flex items-center justify-between text-[11px] font-light text-slate-900 mb-1">
+              <span>Giảm giá</span>
+              {!promoId && (
+                <span className="inline-flex rounded border border-slate-200 bg-slate-100 p-0.5 leading-none">
+                  {[
+                    { id: 'amount', label: 'đ' },
+                    { id: 'percent', label: '%' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        updateActiveInvoice({
+                          promoId: '',
+                          discountType: opt.id,
+                          discount:
+                            opt.id === 'percent'
+                              ? Math.min(100, Number(discount) || 0)
+                              : discount,
+                        })
+                      }
+                      className={`px-1.5 py-0.5 rounded text-[11px] leading-none font-semibold transition ${
+                        discountType === opt.id
+                          ? 'bg-white text-[var(--fdl-primary-text)] shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </span>
+              )}
+            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              readOnly={Boolean(promoId)}
+              title={promoId ? 'Đang áp dụng Mã khuyến mãi — chọn lại "Không KM" để nhập giảm giá tay' : undefined}
+              value={discountType === 'percent' ? discount || '' : formatDigits(discount)}
+              onChange={(e) => {
+                if (promoId) return;
+                const num = Number(parseDigits(e.target.value)) || 0;
+                updateActiveInvoice({
+                  promoId: '',
+                  discount: discountType === 'percent' ? Math.min(100, num) : num,
+                });
+              }}
+              className={`w-full h-9 lg:h-8 px-2 text-right rounded border border-slate-200 text-base lg:text-xs tabular-nums focus:outline-none ${
+                promoId
+                  ? 'bg-slate-50 text-slate-600 cursor-not-allowed'
+                  : 'bg-white text-slate-900 focus:border-[var(--fdl-primary)]'
+              }`}
+            />
+          </label>
+          <label className="block">
+            <span className="h-5 flex items-center text-[11px] font-light text-slate-900 mb-1">Phụ thu (đ)</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={formatDigits(surcharge)}
+              onChange={(e) => updateActiveInvoice({ surcharge: Number(parseDigits(e.target.value)) || 0 })}
+              className="w-full h-9 lg:h-8 px-2 text-right rounded border border-slate-200 bg-white text-base lg:text-xs text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
+            />
+          </label>
+        </div>
+
+        {workspace?.buffetMode === true && (
+          <div className="pt-2 border-t border-slate-100 grid grid-cols-3 gap-2">
+            <label className="block">
+              <span className="block text-[11px] font-light text-slate-900 mb-0.5">Số vé Buffet</span>
+              <input
+                type="number"
+                min="0"
+                value={restaurantExtras?.buffetAdults ?? 0}
+                onChange={(e) =>
+                  updateActiveInvoice({
+                    restaurantExtras: {
+                      ...(restaurantExtras || {}),
+                      buffetAdults: Math.max(0, Number(e.target.value) || 0),
+                    },
+                  })
+                }
+                className="w-full h-9 lg:h-8 px-2 rounded border border-slate-200 bg-white text-base lg:text-xs text-right tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="block text-[11px] font-light text-slate-900 mb-0.5">Phí phục vụ (%)</span>
+              <input
+                type="number"
+                min="0"
+                max="30"
+                value={restaurantExtras?.serviceChargePct ?? 0}
+                onChange={(e) =>
+                  updateActiveInvoice({
+                    restaurantExtras: {
+                      ...(restaurantExtras || {}),
+                      serviceChargePct: Math.max(0, Math.min(30, Number(e.target.value) || 0)),
+                    },
+                  })
+                }
+                className="w-full h-9 lg:h-8 px-2 rounded border border-slate-200 bg-white text-base lg:text-xs text-right tabular-nums"
+              />
+            </label>
+            <label className="block">
+              <span className="block text-[11px] font-light text-slate-900 mb-0.5">Phụ thu VIP (đ)</span>
+              <input
+                type="number"
+                min="0"
+                value={restaurantExtras?.vipSurcharge ?? 0}
+                onChange={(e) =>
+                  updateActiveInvoice({
+                    restaurantExtras: {
+                      ...(restaurantExtras || {}),
+                      vipSurcharge: Math.max(0, Number(e.target.value) || 0),
+                    },
+                  })
+                }
+                className="w-full h-9 lg:h-8 px-2 rounded border border-slate-200 bg-white text-base lg:text-xs text-right tabular-nums"
+              />
+            </label>
+          </div>
+        )}
+
+        <div className="pt-1 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setSplitBillOpen((v) => !v)}
+            className={`min-h-[36px] h-8 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+              splitBillOpen
+                ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5 shrink-0" />
+            <span>Chia bill nhóm</span>
+          </button>
+          {vatEnabled && (
+            <span className="text-[11px] font-medium text-[var(--fdl-primary-text)]">
+              Đã bật xuất hóa đơn VAT
+            </span>
+          )}
+        </div>
+
+        {splitBillOpen && (
+          <div className="pt-2 border-t border-slate-100 flex items-end gap-2">
+            <label className="w-24 block shrink-0">
+              <span className="block text-[11px] font-light text-slate-900 mb-0.5">Số người</span>
+              <input
+                type="number"
+                min="2"
+                max="50"
+                value={splitBillPeople}
+                onChange={(e) => setSplitBillPeople(Math.max(2, Number(e.target.value) || 2))}
+                className="w-full h-9 lg:h-8 px-2 rounded border border-slate-200 bg-white text-base lg:text-xs text-right tabular-nums"
+              />
+            </label>
+            <div className="flex-1 text-xs pb-1.5">
+              <span className="text-slate-600">Mỗi người: </span>
+              <strong className="font-bold text-[var(--fdl-primary-text)] tabular-nums">
+                {formatVnd(perPerson)}
+              </strong>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                showPosToast(`Chia đều cho ${cleanPeople} người: ${formatVnd(perPerson)}/người`, 4500)
+              }
+              className="h-9 lg:h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shrink-0"
+            >
+              Áp dụng chia
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderOrderOptions = () => (
+    <div className="space-y-3">
+      {renderStep3DiscountAndExtras()}
+      {renderStep2OrderDetails()}
     </div>
   );
 
@@ -6830,14 +7440,13 @@ export default function PosPage({
     const cleanTable = String(inv?.tableName || '').trim();
     if (cleanTable) return cleanTable;
     const stripped = String(inv?.label || '').replace(/^Hóa đơn\s*/i, '').trim();
-    return stripped || String(idx + 1);
+    return stripped ? `Đơn ${stripped}` : `Đơn ${idx + 1}`;
   };
 
   const renderHoldOrderTabs = () => (
     <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 flex-1" data-tour="pos-hold">
       {invoices.map((inv, idx) => {
         const active = inv.id === activeInvoice.id;
-        const qtySum = (inv.cart || []).reduce((s, it) => s + it.qty, 0);
         const tabText = getCompactInvoiceTabLabel(inv, idx);
         return (
           <div
@@ -6852,14 +7461,9 @@ export default function PosPage({
               type="button"
               onClick={() => setActiveInvoiceId(inv.id)}
               aria-label={inv.tableName ? inv.tableName : inv.label}
-              className="h-full px-2 inline-flex items-center gap-1 whitespace-nowrap"
+              className="h-full px-2.5 inline-flex items-center whitespace-nowrap"
             >
               <span className="tabular-nums">{tabText}</span>
-              {qtySum > 0 && (
-                <span className="px-1 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] leading-none tabular-nums">
-                  {qtySum}
-                </span>
-              )}
             </button>
             {invoices.length > 1 && (
               <button
@@ -6897,14 +7501,97 @@ export default function PosPage({
       (typeof onSwitchTab === 'function' || typeof onGoKitchen === 'function')
   );
   const planSummaryLabel =
+    planSummary?.topbarLabel ||
     workspace?.planName ||
     (limits?.label ? `Gói ${limits.label}` : 'Gói hiện tại');
+
+  const unifiedShopSubtitle =
+    shopBrand?.tagline ||
+    workspace?.tagline ||
+    preset?.shortDesc ||
+    preset?.name ||
+    'Quản lý bán hàng, kho và tài chính';
+
+  const posModeOptions = useMemo(
+    () => [
+      { value: 'standard', label: 'Bán thường' },
+      { value: 'delivery', label: 'Bán giao hàng' },
+      ...(canUseTableMode ? [{ value: 'table', label: tableModeLabel }] : []),
+    ],
+    [canUseTableMode, tableModeLabel]
+  );
+
+  const renderDesktopBottomFooter = () => {
+    const footerIndustryName =
+      String(workspace?.customIndustryName || '').trim() ||
+      preset?.shortName ||
+      preset?.name ||
+      preset?.label ||
+      'Bán hàng';
+    const footerVersion = versionInfo?.currentCoreVer || 'v2.1.1';
+    return (
+    <footer
+      data-tour="pos-modes"
+      className="hidden lg:flex border-t border-slate-200 bg-white px-4 h-9 items-center justify-between gap-3 shrink-0"
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span
+          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 truncate max-w-[240px]"
+          title={`${footerIndustryName} • ${footerVersion}`}
+        >
+          <span className="truncate">{footerIndustryName}</span>
+          <span className="text-slate-300">•</span>
+          <span className="font-mono text-slate-500 shrink-0">{footerVersion}</span>
+        </span>
+
+        <span className="text-slate-300">|</span>
+
+        <div className="w-[148px] shrink-0">
+          <SaasSelect
+            value={posMode === 'delivery' ? 'delivery' : posMode === 'table' && canUseTableMode ? 'table' : 'standard'}
+            onChange={(val) => setPosMode(val)}
+            options={posModeOptions}
+            size="sm"
+            placement="top"
+          />
+        </div>
+
+        <span className="text-slate-300">|</span>
+
+        <button
+          type="button"
+          data-tour="pos-shift-btn"
+          onClick={() => {
+            setShiftClosingCash(String(shiftStats.expectedCash || 0));
+            setShiftDrawerOpen(true);
+          }}
+          className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 inline-flex items-center gap-1.5 text-[11px] transition shrink-0"
+          title="Mở / Chốt ca tại quầy"
+        >
+          {activeShift ? (
+            <>
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+              <span className="text-[var(--fdl-primary-text)] font-semibold">
+                Ca mở: {activeShift.id}
+              </span>
+            </>
+          ) : (
+            <>
+              <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <span className="text-slate-900 font-medium">Mở ca</span>
+            </>
+          )}
+        </button>
+      </div>
+    </footer>
+    );
+  };
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* SINGLE POS HEADER (h-11) */}
       <header className="h-11 border-b border-slate-200 bg-white px-3 sm:px-4 flex items-center justify-between gap-2 lg:grid lg:grid-cols-[1fr_minmax(260px,360px)_1fr] shrink-0">
-        {/* Left: Logo + Tên cửa hàng + Ngành • Quầy POS */}
+        {/* Left: Logo + Tên cửa hàng + Mô tả tiệm đồng nhất */}
         <div
           className={`${
             mobileSearchExpanded ? 'hidden sm:flex' : 'flex'
@@ -6927,7 +7614,7 @@ export default function PosPage({
               {displayShopName}
             </h1>
             <h2 className="hidden sm:block text-[11px] font-light text-slate-900 truncate leading-tight">
-              {`${preset?.name || 'Bán hàng'} • Quầy POS`}
+              {unifiedShopSubtitle}
             </h2>
           </div>
         </div>
@@ -6974,7 +7661,9 @@ export default function PosPage({
                 {filtered.slice(0, 8).map((p) => {
                   const rInfo = rentalAvailability.byProductId[p.id];
                   const showRental = isRentalStudio || (rInfo && rInfo.rentedQty > 0);
-                  const stockText = p.isOutOfStock
+                  const quickEff = computeEffectiveProductAvailability(p, todayIso);
+                  const quickOos = Boolean(quickEff.isOutOfStock);
+                  const stockText = quickOos
                     ? 'Hết món'
                     : showRental && rInfo
                     ? `Còn ${rInfo.availableQty}/${rInfo.totalOwned}`
@@ -6983,7 +7672,7 @@ export default function PosPage({
                   <button
                     key={p.id}
                     type="button"
-                    disabled={!!p.isOutOfStock}
+                    disabled={quickOos}
                     onMouseDown={() => {
                       addToCart(p);
                       setLocalQuery('');
@@ -7197,7 +7886,21 @@ export default function PosPage({
 
           {/* Guest Controls / Compact User Avatar Dropdown */}
           {!user ? (
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
+              {showPortalKitchen && (
+                <button
+                  type="button"
+                  aria-label="Bếp / Bar"
+                  title="Mở màn hình Bếp / Bar"
+                  onClick={() =>
+                    requestPosExit(() => (onGoKitchen ? onGoKitchen() : onSwitchTab?.('kitchen')))
+                  }
+                  className="h-8 px-2 sm:px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+                >
+                  <ChefHat className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                  <span className="hidden md:inline">Bếp / Bar</span>
+                </button>
+              )}
               {typeof onGoSettings === 'function' && (
                 <button
                   type="button"
@@ -7230,7 +7933,7 @@ export default function PosPage({
                     window.location.assign('/');
                   }
                 }}
-                className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 hover:text-slate-900 whitespace-nowrap transition"
+                className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 hover:text-slate-900 whitespace-nowrap transition shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 <span className="hidden sm:inline">Về trang chủ</span>
@@ -7238,7 +7941,7 @@ export default function PosPage({
               <button
                 type="button"
                 onClick={() => (onOpenTrial ? onOpenTrial() : onSignInGoogle?.())}
-                className="h-8 px-2.5 sm:px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition shrink-0"
+                className="h-8 px-2 sm:px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition shrink-0"
               >
                 <span>Đăng ký</span>
               </button>
@@ -7251,6 +7954,9 @@ export default function PosPage({
               avatarInitials={avatarInitials}
               planSummary={planSummary || planSummaryLabel}
               quotaSummary={quotaSummary}
+              planLabel={planSummaryLabel}
+              trialState={planSummary?.trialState || null}
+              quotaItems={quotaSummary?.items || null}
               roleMode={roleMode}
               roleLabel={roleLabel}
               activePortal="pos"
@@ -7266,14 +7972,10 @@ export default function PosPage({
                 if (typeof onOpenPricing === 'function') onOpenPricing();
                 else if (typeof onGoSettings === 'function') onGoSettings('subscription');
               }}
-              onOpenThemeSettings={() => {
-                if (typeof onOpenThemeSettings === 'function') onOpenThemeSettings();
-                else if (typeof onGoSettings === 'function') onGoSettings('theme');
-              }}
-              onOpenAccount={() => openInlineAccountDrawer()}
               onOpenSettings={(subTab) => onGoSettings?.(subTab || 'hub')}
               onOpenWhatsNew={onOpenWhatsNew}
               onOpenFeedback={() => handleOpenPosFeedbackDrawer()}
+              onInstallPwa={onInstallPwa}
               onSignOut={onSignOut}
               compactTrigger={true}
               onOpenStateChange={(isOpen) => {
@@ -7338,14 +8040,10 @@ export default function PosPage({
       <div className="lg:hidden border-b border-slate-200 bg-white px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
         <div data-tour="pos-modes" className="w-36 shrink-0">
           <SaasSelect
-            value={posMode}
+            value={posMode === 'delivery' ? 'delivery' : posMode === 'table' && canUseTableMode ? 'table' : 'standard'}
             onChange={setPosMode}
             accentColor="var(--fdl-primary, #334155)"
-            options={[
-              { value: 'quick', label: 'Bán nhanh' },
-              { value: 'standard', label: 'Bán thường' },
-              { value: 'delivery', label: 'Bán giao hàng' },
-            ]}
+            options={posModeOptions}
           />
         </div>
         {renderHoldOrderTabs()}
@@ -7385,184 +8083,104 @@ export default function PosPage({
 
       {/* BODY BY MODE */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-        {/* MODE 1: BÁN NHANH */}
-        {posMode === 'quick' && (
-          <>
-            <section
-              className={`${
-                mobileStep === 'main' ? 'flex' : 'hidden lg:flex'
-              } flex-1 min-w-0 min-h-0 flex-col bg-white overflow-hidden`}
-            >
-              <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-xs font-semibold text-slate-900">Giỏ hàng</span>
-                  <span className="text-[11px] font-light text-slate-900 font-mono truncate">{draftOrderCode}</span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {cart.length > 0 && (
+        {/* MODE 1 & 2: BÁN THƯỜNG & THEO BÀN/PHÒNG/GIƯỜNG */}
+        {(posMode === 'standard' || posMode === 'table') && (() => {
+          const hideRetailStock = Boolean(
+            posFeatures.tableServiceMode || posFeatures.fnbModifiers || showKitchenBarUi || isSpa
+          );
+          const renderStandardProductCatalog = () => (
+            <div className="flex flex-1 min-h-0 overflow-hidden" data-tour="pos-mobile-rail">
+              <nav
+                aria-label="Danh mục sản phẩm"
+                className="w-[84px] lg:w-[92px] shrink-0 border-r border-slate-200 bg-slate-50/70 overflow-y-auto no-scrollbar divide-y divide-slate-100"
+              >
+                {categories.map((c) => {
+                  const active = selectedCat === c;
+                  return (
                     <button
+                      key={c}
                       type="button"
-                      onClick={() => updateActiveInvoice({ cart: [] })}
-                      className="h-7 px-2 rounded-md text-[11px] font-medium text-rose-600 hover:bg-rose-50"
+                      onClick={() => setSelectedCat(c)}
+                      className={`w-full min-h-[44px] px-2 py-2.5 text-left text-[11px] leading-snug transition ${
+                        active
+                          ? 'bg-white font-semibold text-[var(--fdl-primary-text)] shadow-[inset_3px_0_0_0_var(--fdl-primary)]'
+                          : 'text-slate-700 font-normal hover:bg-slate-100/70'
+                      }`}
                     >
-                      Xóa giỏ
+                      <span className="line-clamp-2 break-words">{c}</span>
                     </button>
-                  )}
-                </div>
-              </div>
+                  );
+                })}
+              </nav>
 
-              {renderCartLines(true)}
-
-              <div className="lg:hidden sticky bottom-0 border-t border-slate-200 px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-3 bg-white shrink-0">
-                <div>
-                  <div className="text-[11px] font-light text-slate-900">{totalCartQty} sản phẩm</div>
-                  <div className="text-sm font-bold text-slate-900 tabular-nums">{formatVnd(totals.total)}</div>
-                </div>
-                <button
-                  type="button"
-                  disabled={!cart.length}
-                  onClick={() => setMobileStep('pay')}
-                  className="min-h-[44px] h-11 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <span>Thanh toán</span>
-                </button>
-              </div>
-            </section>
-
-            <aside
-              className={`${
-                mobileStep === 'pay' ? 'flex flex-1 lg:flex-none' : 'hidden lg:flex'
-              } w-full lg:w-[400px] min-h-0 flex-col border-t lg:border-t-0 lg:border-l border-slate-200 bg-white overflow-hidden shrink-0`}
-            >
-              <div className="hidden lg:flex px-3.5 py-2 border-b border-slate-100 items-center justify-between gap-2 shrink-0">
-                {renderHoldOrderTabs()}
-              </div>
-              <div className="lg:hidden px-3.5 py-1.5 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 bg-white">
-                <button
-                  type="button"
-                  onClick={() => setMobileStep('main')}
-                  className="min-h-[44px] px-2 -ml-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1"
-                >
-                  <ChevronLeft className="w-4 h-4 text-slate-600" />
-                  <span>Quay lại giỏ hàng</span>
-                </button>
-                <span className="text-[11px] font-mono text-slate-700">{draftOrderCode}</span>
-              </div>
-              <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5">
-                {renderCustomerInputs()}
-                {renderPaymentPanelBody()}
-                {renderOrderOptions()}
-              </div>
-              <div className="sticky bottom-0 p-3.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pb-3.5 border-t border-slate-200 bg-slate-50/60 space-y-2.5 shrink-0">
-                {renderTotalsSummary()}
-                {renderPosToastBanner()}
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={!cart.length || saving}
-                    onClick={handlePrintProvisional}
-                    className="min-h-[44px] h-11 lg:h-10 lg:min-h-0 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 transition"
-                  >
-                    In tạm tính
-                  </button>
-                  <button
-                    type="button"
-                    data-tour="pos-checkout-btn"
-                    disabled={!cart.length || saving}
-                    onClick={() => executeCheckout()}
-                    className="flex-1 min-h-[44px] h-11 lg:h-10 lg:min-h-0 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center transition"
-                  >
-                    <span>
-                      {cart.length > 0 ? 'THANH TOÁN (F9)' : 'Chọn hàng để thanh toán'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </aside>
-          </>
-        )}
-
-        {/* MODE 2: BÁN THƯỜNG (Left: Vertical Category Rail + Horizontal Product Cards, Right: 2-Step Cart) */}
-        {posMode === 'standard' && (
-          <>
-            {/* Left: Category Rail + Horizontal Product Grid (All viewports: Mobile, iPad, Desktop) */}
-            <section
-              className={`${
-                mobileStep === 'main' ? 'flex' : 'hidden lg:flex'
-              } flex-1 min-w-0 min-h-0 flex-col bg-white overflow-hidden`}
-            >
-              <div className="flex flex-1 min-h-0 overflow-hidden" data-tour="pos-mobile-rail">
-                <nav
-                  aria-label="Danh mục sản phẩm"
-                  className="w-[84px] lg:w-[92px] shrink-0 border-r border-slate-200 bg-slate-50/70 overflow-y-auto no-scrollbar divide-y divide-slate-100"
-                >
-                  {categories.map((c) => {
-                    const active = selectedCat === c;
-                    return (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setSelectedCat(c)}
-                        className={`w-full min-h-[44px] px-2 py-2.5 text-left text-[11px] leading-snug transition ${
-                          active
-                            ? 'bg-white font-semibold text-[var(--fdl-primary-text)] shadow-[inset_3px_0_0_0_var(--fdl-primary)]'
-                            : 'text-slate-700 font-normal hover:bg-slate-100/70'
-                        }`}
-                      >
-                        <span className="line-clamp-2 break-words">{c}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
-
-                <div className="flex-1 min-w-0 p-2.5 sm:p-3.5 overflow-y-auto bg-white" data-tour="pos-grid">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                    {filtered.map((p) => {
-                      const matchingLines = cart.filter((it) => it && it.id === p.id && !it.isSessionRedeem);
-                      const inCartQty = matchingLines.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
-                      const hasVariantsOrOpts =
-                        (Array.isArray(p.variants) &&
-                          p.variants.some((v) => v && v.active !== false && v.status !== 'cancelled')) ||
-                        getApplicableOptionGroups(p).length > 0;
-                      const isLaundryProd =
-                        preset?.id === 'laundry_cleaning' || /\bkg\b|ký|cân/i.test(String(p.unit || ''));
-                      const label = p.displayName || p.name || 'SP';
-                      const isCombo =
-                        Array.isArray(p.recipe) && p.recipe.length > 0 && p.deductMode !== 'finished';
-                      const rInfo = rentalAvailability.byProductId[p.id];
-                      const showRental =
-                        !isCombo && (isRentalStudio || (rInfo && rInfo.rentedQty > 0)) && Boolean(rInfo);
-                      const avail = isCombo
-                        ? computeMaxAssemblableQty(p.recipe, products)
-                        : showRental
-                        ? rInfo.availableQty
-                        : Number(p.stock ?? 0);
-                      const stockText = p.isOutOfStock
-                        ? 'Hết món'
-                        : isCombo
-                        ? `Đủ làm ${avail}`
-                        : showRental
-                        ? `Còn ${avail}/${rInfo.totalOwned}`
-                        : `Còn ${avail}`;
-                      const nearestLot =
-                        p.trackExpiry || (Array.isArray(p.lots) && p.lots.length > 0)
-                          ? getNearestExpiryLot(p.lots)
-                          : null;
-                      const expiryMeta = nearestLot
-                        ? getExpiryAlertMeta(nearestLot.expiryDate, todayIso, 30)
+              <div className="flex-1 min-w-0 p-2.5 sm:p-3.5 overflow-y-auto bg-white" data-tour="pos-grid">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                  {filtered.map((p) => {
+                    const matchingLines = cart.filter((it) => it && it.id === p.id && !it.isSessionRedeem);
+                    const inCartQty = matchingLines.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
+                    const hasVariantsOrOpts =
+                      (Array.isArray(p.variants) &&
+                        p.variants.some((v) => v && v.active !== false && v.status !== 'cancelled')) ||
+                      getApplicableOptionGroups(p).length > 0;
+                    const isLaundryProd =
+                      preset?.id === 'laundry_cleaning' || /\bkg\b|ký|cân/i.test(String(p.unit || ''));
+                    const label = p.displayName || p.name || 'SP';
+                    const isCombo =
+                      Array.isArray(p.recipe) && p.recipe.length > 0 && p.deductMode !== 'finished';
+                    const rInfo = rentalAvailability.byProductId[p.id];
+                    const showRental =
+                      !isCombo && (isRentalStudio || (rInfo && rInfo.rentedQty > 0)) && Boolean(rInfo);
+                    const effAvail = computeEffectiveProductAvailability(p, todayIso);
+                    const cardOutOfStock = Boolean(effAvail.isOutOfStock);
+                    const avail = isCombo
+                      ? computeMaxAssemblableQty(p.recipe, products)
+                      : showRental
+                      ? rInfo.availableQty
+                      : effAvail.dailyCap > 0 && effAvail.remainingCap !== null
+                      ? effAvail.remainingCap
+                      : Number(p.stock ?? 0);
+                    const stockText = cardOutOfStock
+                      ? 'Hết món'
+                      : isCombo
+                      ? `Đủ làm ${avail}`
+                      : showRental
+                      ? `Còn ${avail}/${rInfo.totalOwned}`
+                      : effAvail.dailyCap > 0 && effAvail.remainingCap !== null
+                      ? `Còn ${effAvail.remainingCap}/${effAvail.dailyCap} suất`
+                      : `Còn ${avail}`;
+                    const nearestLot =
+                      p.trackExpiry || (Array.isArray(p.lots) && p.lots.length > 0)
+                        ? getNearestExpiryLot(p.lots)
                         : null;
-                      const showExpiryAlert =
-                        expiryMeta &&
-                        (expiryMeta.level === 'expired' || expiryMeta.level === 'expiring_soon');
+                    const expiryMeta = nearestLot
+                      ? getExpiryAlertMeta(nearestLot.expiryDate, todayIso, 30)
+                      : null;
+                    const showExpiryAlert =
+                      expiryMeta &&
+                      (expiryMeta.level === 'expired' || expiryMeta.level === 'expiring_soon');
 
-                      return (
-                        <div
-                          key={p.id}
-                          role="button"
-                          tabIndex={p.isOutOfStock ? -1 : 0}
-                          aria-disabled={!!p.isOutOfStock}
-                          onClick={() => {
-                            if (p.isOutOfStock) return;
+                    return (
+                      <div
+                        key={p.id}
+                        role="button"
+                        tabIndex={cardOutOfStock ? -1 : 0}
+                        aria-disabled={!!cardOutOfStock}
+                        onClick={() => {
+                          if (cardOutOfStock) return;
+                          if (p.sellByWeight) {
+                            setWeightPopoverState({
+                              open: true,
+                              item: null,
+                              product: p,
+                              initialMode: resolveWeightPopoverMode(p),
+                            });
+                            return;
+                          }
+                          addToCart(p, null, [], '', { openFnbModifier: true });
+                        }}
+                        onKeyDown={(e) => {
+                          if (!cardOutOfStock && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
                             if (p.sellByWeight) {
                               setWeightPopoverState({
                                 open: true,
@@ -7572,352 +8190,444 @@ export default function PosPage({
                               });
                               return;
                             }
-                            addToCart(p);
-                          }}
-                          onKeyDown={(e) => {
-                            if (!p.isOutOfStock && (e.key === 'Enter' || e.key === ' ')) {
-                              e.preventDefault();
-                              if (p.sellByWeight) {
-                                setWeightPopoverState({
-                                  open: true,
-                                  item: null,
-                                  product: p,
-                                  initialMode: resolveWeightPopoverMode(p),
-                                });
-                                return;
-                              }
-                              addToCart(p);
-                            }
-                          }}
-                          className={`rounded-xl border p-2.5 flex items-stretch gap-2.5 text-left select-none active:scale-[0.985] transition-transform duration-150 ${
-                            p.isOutOfStock
-                              ? 'border-slate-200 bg-slate-50 opacity-55 cursor-not-allowed'
-                              : inCartQty > 0
-                              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] cursor-pointer'
-                              : 'border-slate-200 bg-white hover:border-[var(--fdl-primary-border)] cursor-pointer'
-                          }`}
-                        >
-                          <ProductThumb
-                            item={p}
-                            sizeClass="w-14 h-16 sm:w-16 sm:h-[72px] rounded-lg"
-                          />
-                          <div className="flex-1 min-w-0 flex flex-col justify-between gap-1">
-                            {/* Row 1: Name */}
-                            <div className="flex items-start justify-between gap-1">
-                              <div className="text-xs font-semibold text-slate-900 line-clamp-2 leading-snug">
-                                {label}
-                              </div>
-                              {showExpiryAlert && !p.isOutOfStock && (
+                            addToCart(p, null, [], '', { openFnbModifier: true });
+                          }
+                        }}
+                        className={`rounded-xl border p-2.5 flex items-stretch gap-2.5 text-left select-none active:scale-[0.985] transition-transform duration-150 ${
+                          cardOutOfStock
+                            ? 'border-slate-200 bg-slate-50 opacity-55 cursor-not-allowed'
+                            : inCartQty > 0
+                            ? 'border-[var(--fdl-primary)] bg-white cursor-pointer'
+                            : 'border-slate-200 bg-white hover:border-[var(--fdl-primary-border)] cursor-pointer'
+                        }`}
+                      >
+                        <ProductThumb
+                          item={p}
+                          sizeClass="w-14 h-14 sm:w-16 sm:h-16 rounded-lg"
+                        />
+                        <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
+                          <div className="flex items-start justify-between gap-1">
+                            <div className="text-xs font-semibold text-slate-900 line-clamp-2 leading-snug">
+                              {label}
+                            </div>
+                            {showExpiryAlert && !cardOutOfStock && (
+                              <span
+                                title={`HSD: ${formatExpiryDmy(nearestLot.expiryDate)}`}
+                                className={`px-1 py-0.5 rounded text-[11px] font-semibold leading-none shrink-0 ${
+                                  expiryMeta.level === 'expired'
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {expiryMeta.level === 'expired' ? 'Hết hạn' : 'Cận date'}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-baseline justify-between gap-1.5">
+                            <div className="min-w-0 flex items-center gap-1.5 truncate">
+                              {hideRetailStock && cardOutOfStock ? (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[11px] font-semibold shrink-0">
+                                  Hết món
+                                </span>
+                              ) : !hideRetailStock ? (
                                 <span
-                                  title={`HSD: ${formatExpiryDmy(nearestLot.expiryDate)}`}
-                                  className={`px-1 py-0.5 rounded text-[11px] font-semibold leading-none shrink-0 ${
-                                    expiryMeta.level === 'expired'
-                                      ? 'bg-rose-100 text-rose-700'
-                                      : 'bg-amber-100 text-amber-800'
+                                  className={`text-[11px] tabular-nums truncate ${
+                                    cardOutOfStock
+                                      ? 'px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold'
+                                      : avail <= 5
+                                      ? 'text-amber-700 font-medium'
+                                      : 'font-light text-slate-500'
                                   }`}
                                 >
-                                  {expiryMeta.level === 'expired' ? 'Hết hạn' : 'Cận date'}
+                                  {stockText}
+                                </span>
+                              ) : null}
+                              {inCartQty > 0 && (
+                                <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)] tabular-nums shrink-0">
+                                  ×{inCartQty}
                                 </span>
                               )}
                             </div>
-
-                            {/* Row 2: SKU left + Bold Price right */}
-                            <div className="flex items-baseline justify-between gap-1.5">
-                              <span className="text-[11px] font-mono font-light text-slate-900 truncate">
-                                {p.id}
-                              </span>
-                              <span className="text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums text-right shrink-0">
-                                {formatVnd(p.effectivePrice ?? p.price)}
-                              </span>
-                            </div>
-
-                            {/* Row 3: Stock / Hết món left + Stepper right */}
-                            <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-100/80">
-                              <span
-                                className={`text-[11px] tabular-nums truncate ${
-                                  p.isOutOfStock
-                                    ? 'px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold'
-                                    : avail <= 5
-                                    ? 'text-amber-700 font-medium'
-                                    : 'font-light text-slate-900'
-                                }`}
-                              >
-                                {stockText}
-                              </span>
-                              <ProductCardQtyStepper
-                                qty={inCartQty}
-                                disabled={!!p.isOutOfStock}
-                                productLabel={label}
-                                onAdd={() => addToCart(p)}
-                                onIncrease={() => addToCart(p)}
-                                onDecrease={() => {
-                                  const lastLine = matchingLines[matchingLines.length - 1];
-                                  if (lastLine) {
-                                    updateQty(
-                                      lastLine.cartKey || lastLine.id,
-                                      isLaundryProd ? -0.5 : -1
-                                    );
-                                  }
-                                }}
-                                onSetOrRemoveQty={(nextQ) => {
-                                  if (hasVariantsOrOpts && nextQ > 0 && matchingLines.length !== 1) {
-                                    addToCart(p);
-                                    return;
-                                  }
-                                  setProductCardQty(p, nextQ);
-                                }}
-                              />
-                            </div>
+                            <span className="ml-auto text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums whitespace-nowrap shrink-0 text-right">
+                              {formatVnd(p.effectivePrice ?? p.price)}
+                            </span>
                           </div>
                         </div>
-                      );
-                    })}
-
-                    {filtered.length === 0 && (
-                      <div className="col-span-full py-12 px-6 text-center rounded-xl border border-dashed border-slate-200 space-y-2">
-                        <div className="text-xs font-semibold text-slate-900">Không tìm thấy sản phẩm phù hợp</div>
-                        {canEnterManagement && onGoInventory && (
-                          <button
-                            type="button"
-                            onClick={() => requestPosExit(() => onGoInventory())}
-                            className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
-                          >
-                            <Plus className="w-3.5 h-3.5" /> Mở Kho hàng
-                          </button>
-                        )}
                       </div>
-                    )}
-                  </div>
-                </div>
-              </div>
+                    );
+                  })}
 
-              <div className="lg:hidden sticky bottom-0 border-t border-slate-200 bg-white px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shrink-0">
-                <div>
-                  <div className="text-[11px] font-light text-slate-900">{totalCartQty} món</div>
-                  <div className="text-sm font-bold text-slate-900 tabular-nums">{formatVnd(totals.total)}</div>
-                </div>
-                <button
-                  type="button"
-                  disabled={!cart.length}
-                  onClick={() => {
-                    setCheckoutStep('cart');
-                    setMobileStep('cart');
-                  }}
-                  className="min-h-[44px] h-11 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <span>Xem đơn ({totalCartQty})</span>
-                </button>
-              </div>
-            </section>
-
-            {/* Right: 2-Step Invoice Cart -> Payment (on < lg: Screen 2 'cart' & Screen 3 'pay') */}
-            <aside
-              className={`${
-                mobileStep === 'cart' || mobileStep === 'pay' ? 'flex flex-1 lg:flex-none' : 'hidden lg:flex'
-              } w-full lg:w-[430px] min-h-0 flex-col border-t lg:border-t-0 lg:border-l border-slate-200 bg-white overflow-hidden shrink-0`}
-            >
-              {checkoutStep === 'cart' ? (
-                <div key="step-cart" className="flex-1 min-h-0 flex flex-col animate-fade-in">
-                  <div className="hidden lg:flex px-3.5 py-2 border-b border-slate-100 items-center justify-between gap-2 shrink-0">
-                    {renderHoldOrderTabs()}
-                    <div className="flex items-center gap-1 shrink-0">
-                      {bookingId && (
-                        <span className="text-[11px] font-mono font-semibold text-[var(--fdl-primary-text)] truncate max-w-[90px]">
-                          {bookingId}
-                        </span>
-                      )}
-                      {cart.length > 0 && (
+                  {filtered.length === 0 && (
+                    <div className="col-span-full py-12 px-6 text-center rounded-xl border border-dashed border-slate-200 space-y-2">
+                      <div className="text-xs font-semibold text-slate-900">Không tìm thấy sản phẩm phù hợp</div>
+                      {canEnterManagement && onGoInventory && (
                         <button
                           type="button"
-                          onClick={() => updateActiveInvoice({ cart: [], bookingId: '', depositApplied: 0 })}
-                          className="h-7 w-7 rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center"
-                          title="Xóa giỏ hàng"
+                          onClick={() => requestPosExit(() => onGoInventory())}
+                          className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="lg:hidden px-3.5 py-1.5 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 bg-white">
-                    <button
-                      type="button"
-                      onClick={() => setMobileStep('main')}
-                      className="min-h-[44px] px-2 -ml-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1"
-                    >
-                      <ChevronLeft className="w-4 h-4 text-slate-600" />
-                      <span>Chọn thêm món</span>
-                    </button>
-                    {cart.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateActiveInvoice({ cart: [], bookingId: '', depositApplied: 0 });
-                          setMobileStep('main');
-                        }}
-                        className="min-h-[44px] px-2 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 inline-flex items-center"
-                      >
-                        Xóa giỏ
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Unified Chọn bàn & Tách / Gộp bàn (F&B / SpotMap non-Spa; Spa uses Chọn giường + KTV in renderOrderOptions) */}
-                  {showSpotMapStrip && !isSpa && (
-                    <div className="px-3.5 py-2 border-b border-slate-100 bg-slate-50/40 flex items-center justify-between gap-2 shrink-0 flex-wrap">
-                      <div className="inline-flex items-center gap-1 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (typeof onOpenTableMap === 'function') {
-                              onOpenTableMap(activeInvoice);
-                            } else {
-                              setTableMapDrawerOpen(true);
-                            }
-                          }}
-                          className={`h-7 px-2.5 rounded-md border text-[11px] font-semibold inline-flex items-center gap-1.5 transition truncate max-w-[200px] ${
-                            activeInvoice.tableName
-                              ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
-                              : 'border-[var(--fdl-primary-border)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
-                          }`}
-                        >
-                          <LayoutGrid className="w-3 h-3 shrink-0" />
-                          <span className="truncate">
-                            {activeInvoice.tableName || spotLabels.emptyLabel}
-                          </span>
-                        </button>
-                        {activeInvoice.tableName && (
-                          <button
-                            type="button"
-                            onClick={() => updateActiveInvoice({ tableName: '' })}
-                            aria-label="Bỏ chọn bàn"
-                            className="h-7 w-6 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center shrink-0"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                      {showKitchenBarUi && (
-                        <button
-                          type="button"
-                          onClick={() => openTableDrawer('split')}
-                          className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 shrink-0 transition"
-                        >
-                          <ArrowLeftRight className="w-3 h-3 text-slate-500 shrink-0" />
-                          <span>Tách / Gộp bàn</span>
+                          <Plus className="w-3.5 h-3.5" /> Mở Kho hàng
                         </button>
                       )}
                     </div>
                   )}
-
-                  {/* Step 1: Scrollable Cart + Customer & Options */}
-                  <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
-                    {renderCartLines(false)}
-                    <div className="border-t border-slate-100 p-3 space-y-2.5 bg-white shrink-0">
-                      {renderCustomerInputs()}
-                      {renderOrderOptions()}
-                    </div>
-                  </div>
-
-                  {/* Step 1: Bottom Freeze ONLY 3-line Totals + Proceed CTA */}
-                  <div className="sticky bottom-0 border-t border-slate-200 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pb-3 space-y-2.5 bg-slate-50/40 shrink-0">
-                    {renderTotalsSummary()}
-                    {renderPosToastBanner()}
-                    <button
-                      type="button"
-                      data-tour="pos-checkout-btn"
-                      disabled={!cart.length || saving}
-                      onClick={() => {
-                        setCheckoutStep('payment');
-                        setMobileStep('pay');
-                      }}
-                      className="w-full min-h-[44px] h-11 lg:h-10 lg:min-h-0 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center transition"
-                    >
-                      <span>
-                        {cart.length > 0 ? 'Tiếp tục thanh toán (F9)' : 'Chọn hàng để thanh toán'}
-                      </span>
-                    </button>
-                  </div>
                 </div>
-              ) : (
-                <div key="step-payment" className="flex-1 min-h-0 flex flex-col animate-fade-in">
-                  {/* Step 2: Back Bar (<ChevronLeft /> icon only) */}
-                  <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 bg-white">
+              </div>
+            </div>
+          );
+
+          return (
+            <>
+              {/* Left: Category Rail + Product Grid OR Embedded Table Map */}
+              <section
+                className={`${
+                  mobileStep === 'main' ? 'flex' : 'hidden lg:flex'
+                } flex-1 min-w-0 min-h-0 flex-col bg-white overflow-hidden`}
+              >
+                {posMode === 'table' && canUseTableMode ? (
+                  <TableMapPage
+                    embeddedInPos={true}
+                    workspace={workspace}
+                    preset={preset}
+                    products={products}
+                    orders={orders}
+                    bookings={bookings}
+                    kitchenTickets={kitchenTickets}
+                    heldInvoices={invoices}
+                    activeInvoiceId={activeInvoice?.id}
+                    shopBrand={shopBrand}
+                    renderMenuSlot={renderStandardProductCatalog}
+                    onSelectTableOrder={handleSelectTableOrder}
+                    onOpenTableInPos={handleSelectTableOrder}
+                    onTransferTable={(invoiceId, targetName) => {
+                      const src = invoices.find((inv) => inv.id === invoiceId);
+                      if (!src || !targetName) return;
+                      setInvoices((prev) =>
+                        prev.map((inv) => (inv.id === invoiceId ? { ...inv, tableName: targetName } : inv))
+                      );
+                    }}
+                    onMergeTables={(sourceIds, targetId) => {
+                      const res = mergeOrderTables(invoices, sourceIds, targetId);
+                      if (res.canMerge && res.mergedInvoice) {
+                        const closedSet = new Set(res.closedIds);
+                        setInvoices((prev) =>
+                          prev
+                            .filter((inv) => !closedSet.has(inv.id))
+                            .map((inv) => (inv.id === res.mergedInvoice.id ? res.mergedInvoice : inv))
+                        );
+                        setActiveInvoiceId(res.mergedInvoice.id);
+                      }
+                    }}
+                    onSplitTableItems={(invoiceId, splitMap) => {
+                      const srcInv = invoices.find((inv) => inv.id === invoiceId);
+                      if (!srcInv) return;
+                      const seq = getNextInvoiceSeq(invoices);
+                      const res = splitOrderTableItems(srcInv, splitMap, seq);
+                      if (res.canSplit && res.newTargetInvoice) {
+                        invoiceSeqRef.current = seq + 1;
+                        setInvoices((prev) => [
+                          ...prev.map((inv) => (inv.id === srcInv.id ? res.updatedSource : inv)),
+                          res.newTargetInvoice,
+                        ]);
+                        setActiveInvoiceId(res.newTargetInvoice.id);
+                      }
+                    }}
+                    onSaveSubdoc={onSaveSubdoc}
+                    onPrintCupStickers={handlePrintCupStickers}
+                    onToast={showPosToast}
+                    onLogAudit={onLogAudit}
+                  />
+                ) : (
+                  renderStandardProductCatalog()
+                )}
+
+                <div className="lg:hidden sticky bottom-0 border-t border-slate-200 bg-white px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shrink-0">
+                  <div>
+                    <div className="text-[11px] font-light text-slate-900">{totalCartQty} món</div>
+                    <div className="text-sm font-bold text-slate-900 tabular-nums">{formatVnd(totals.total)}</div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!cart.length}
+                    onClick={() => {
+                      setCheckoutStep('cart');
+                      setMobileStep('cart');
+                    }}
+                    className="min-h-[44px] h-11 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <span>Xem đơn ({totalCartQty})</span>
+                  </button>
+                </div>
+                {renderDesktopBottomFooter()}
+              </section>
+
+              {/* Right: Clean 3-Step Panel (1. Món -> 2. Khách -> 3. Thanh toán) */}
+              <aside
+                className={`${
+                  mobileStep === 'cart' || mobileStep === 'customer' || mobileStep === 'pay'
+                    ? 'flex flex-1 lg:flex-none'
+                    : 'hidden lg:flex'
+                } w-full lg:w-[430px] min-h-0 flex-col border-t lg:border-t-0 lg:border-l border-slate-200 bg-white overflow-hidden shrink-0`}
+              >
+                {/* 3-Step Header Bar (allows 1-tap jump between Step 1, Step 2, Step 3) */}
+                <div className="px-2.5 lg:px-3 py-1.5 border-b border-slate-200 bg-slate-50/60 flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    aria-label={
+                      checkoutStep === 'payment'
+                        ? 'Quay lại thông tin khách'
+                        : checkoutStep === 'customer'
+                        ? 'Quay lại giỏ món'
+                        : 'Quay lại chọn món'
+                    }
+                    onClick={() => {
+                      if (checkoutStep === 'payment') setCheckoutStepSynced('customer');
+                      else if (checkoutStep === 'customer') setCheckoutStepSynced('cart');
+                      else setMobileStep('main');
+                    }}
+                    className="lg:hidden min-h-[36px] min-w-[36px] px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center shrink-0 transition"
+                  >
+                    <ChevronLeft className="w-4 h-4 text-slate-600" />
+                  </button>
+                  {[
+                    { id: 'cart', label: '1. Món' },
+                    { id: 'customer', label: '2. Khách' },
+                    { id: 'payment', label: '3. Thanh toán' },
+                  ].map((st) => {
+                    const active = checkoutStep === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setCheckoutStepSynced(st.id)}
+                        className={`flex-1 min-h-[36px] lg:min-h-0 h-9 lg:h-7 px-1.5 sm:px-2 rounded-md text-[11px] sm:text-xs font-semibold whitespace-nowrap transition ${
+                          active
+                            ? 'bg-white text-[var(--fdl-primary-text)] border border-[var(--fdl-primary-border)] shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    );
+                  })}
+                  {checkoutStep === 'cart' && cart.length > 0 && (
                     <button
                       type="button"
-                      aria-label="Quay lại đơn"
+                      aria-label="Xóa giỏ"
+                      title="Xóa giỏ"
                       onClick={() => {
-                        setCheckoutStep('cart');
-                        setMobileStep('cart');
+                        cart.forEach((it) => logDeleteAfterBar(it, it.qty));
+                        updateActiveInvoice({
+                          cart: [],
+                          bookingId: '',
+                          bookingCode: '',
+                          depositApplied: 0,
+                        });
+                        setMobileStep('main');
                       }}
-                      className="min-h-[44px] min-w-[44px] lg:h-8 lg:w-8 lg:min-h-0 lg:min-w-0 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center transition"
+                      className="lg:hidden min-h-[36px] min-w-[36px] px-2 rounded-md border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 inline-flex items-center justify-center shrink-0 transition"
                     >
-                      <ChevronLeft className="w-4 h-4 text-slate-600" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                    <div className="text-[11px] font-mono font-light text-slate-900 truncate">
-                      {activeInvoice.tableName ? `${activeInvoice.tableName} • ` : ''}
-                      {activeInvoice.label} • {draftOrderCode}
-                    </div>
-                  </div>
+                  )}
+                </div>
 
-                  {/* Step 2: Scrollable Payment Options */}
-                  <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
-                    {renderPaymentPanelBody(true)}
-                  </div>
-
-                  {/* Step 2: Bottom Freeze Amount Due + In tạm tính & Confirm CTA */}
-                  <div className="sticky bottom-0 p-3.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pb-3.5 border-t border-slate-200 bg-slate-50/60 space-y-2.5 shrink-0">
-                    <div className="space-y-0.5">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-xs font-medium text-slate-700">Số tiền cần thu</span>
-                        <span className="text-xl font-bold font-heading text-slate-900 tabular-nums">
-                          {formatVnd(amountDue)}
-                        </span>
+                {checkoutStep === 'cart' && (
+                  <div key="step-cart" className="flex-1 min-h-0 flex flex-col animate-fade-in">
+                    <div className="hidden lg:flex px-3.5 py-2 border-b border-slate-100 items-center justify-between gap-2 shrink-0">
+                      {renderHoldOrderTabs()}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {bookingId && (
+                          <span className="text-[11px] font-mono font-semibold text-[var(--fdl-primary-text)] truncate max-w-[84px]">
+                            {activeInvoice.bookingCode || bookingId}
+                          </span>
+                        )}
+                        {cart.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              cart.forEach((it) => logDeleteAfterBar(it, it.qty));
+                              updateActiveInvoice({
+                                cart: [],
+                                bookingId: '',
+                                bookingCode: '',
+                                depositApplied: 0,
+                              });
+                            }}
+                            className="h-7 w-7 rounded-md text-slate-500 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center"
+                            title="Xóa giỏ hàng"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
-                      {(totals.total !== amountDue || customerName) && (
-                        <div className="text-[11px] font-light text-slate-700 flex items-center justify-between gap-2 flex-wrap tabular-nums">
-                          {customerName ? (
-                            <span className="truncate">
-                              Khách: <span className="font-semibold text-slate-900">{customerName}</span>
-                            </span>
-                          ) : <span />}
-                          {totals.total !== amountDue && (
-                            <span>
-                              Tổng đơn: {formatVnd(totals.total)}
-                              {depositApplied > 0 ? ` • Đã cọc -${formatVnd(depositApplied)}` : ''}
-                              {loyaltySummary.pointsDiscountAmount > 0 ? ` • Đổi điểm -${formatVnd(loyaltySummary.pointsDiscountAmount)}` : ''}
-                            </span>
-                          )}
-                        </div>
-                      )}
                     </div>
-                    {renderPosToastBanner()}
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={!cart.length || saving}
-                        onClick={handlePrintProvisional}
-                        className="min-h-[44px] h-11 lg:h-10 lg:min-h-0 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 transition"
-                      >
-                        In tạm tính
-                      </button>
+
+                    <FnbPosBarPanel
+                      showKitchenBar={showKitchenBarUi}
+                      showSplitMerge={posMode === 'table'}
+                      canPrintCupStickers={canShowCupStickers}
+                      onSendBarRound={handleSendBarRound}
+                      onPrintCupStickers={handlePrintCupStickers}
+                      onOpenCashDrawer={handleOpenCashDrawerLog}
+                      onOpenSplitMerge={() => openTableDrawer('split')}
+                      onOpenSplitBill={() => {
+                        setSplitBillOpen(true);
+                        setCheckoutStepSynced('payment');
+                      }}
+                      canSendBar={cart.some((it) => it && !it.isSessionRedeem)}
+                      roundCount={Number(activeInvoice.barRoundCount) || 0}
+                      loyaltyConfig={resolvedLoyaltyConfig}
+                      availablePoints={loyaltySummary.availablePoints}
+                      redeemFreeDrink={redeemFreeDrink}
+                      redeemPoints={redeemPoints}
+                      onToggleRedeemFreeDrink={handleToggleRedeemFreeDrink}
+                      prepaidPackages={usableCustomerPackages}
+                      onRedeemPrepaidCup={handleRedeemSession}
+                    />
+
+                    {/* Step 1: Dedicated Cart Items */}
+                    {renderCartLines(false)}
+
+                    {/* Step 1: Bottom Freeze Totals + Proceed CTA */}
+                    <div className="sticky bottom-0 border-t border-slate-200 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pb-3 space-y-2.5 bg-slate-50/40 shrink-0">
+                      {renderTotalsSummary()}
+                      {renderPosToastBanner()}
                       <button
                         type="button"
                         data-tour="pos-checkout-btn"
                         disabled={!cart.length || saving}
-                        onClick={() => executeCheckout()}
-                        className="flex-1 min-h-[44px] h-11 lg:h-10 lg:min-h-0 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center transition"
+                        onClick={() => setCheckoutStepSynced('customer')}
+                        className="w-full min-h-[44px] h-11 lg:h-10 lg:min-h-0 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center transition"
                       >
                         <span>
-                          {saving ? 'Đang xử lý...' : 'Xác nhận thanh toán'}
+                          {cart.length > 0 ? 'Tiếp tục (F9)' : 'Chọn hàng để tiếp tục'}
                         </span>
                       </button>
                     </div>
                   </div>
-                </div>
-              )}
-            </aside>
-          </>
-        )}
+                )}
+
+                {checkoutStep === 'customer' && (
+                  <div key="step-customer" className="flex-1 min-h-0 flex flex-col animate-fade-in">
+                    <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 bg-white">
+                      <button
+                        type="button"
+                        aria-label="Quay lại giỏ món"
+                        onClick={() => setCheckoutStepSynced('cart')}
+                        className="min-h-[44px] px-2 -ml-1 lg:min-h-0 lg:h-8 lg:px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 transition"
+                      >
+                        <ChevronLeft className="w-4 h-4 text-slate-600" />
+                        <span>Giỏ món</span>
+                      </button>
+                      <div className="text-[11px] font-mono font-light text-slate-900 truncate">
+                        {posMode === 'table' && activeInvoice.tableName ? `${activeInvoice.tableName} • ` : ''}
+                        {activeInvoice.label}
+                      </div>
+                    </div>
+
+                    <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 bg-white">
+                      {renderCustomerInputs()}
+                      {renderStep2OrderDetails()}
+                    </div>
+
+                    <div className="sticky bottom-0 border-t border-slate-200 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pb-3 space-y-2.5 bg-slate-50/40 shrink-0">
+                      {renderTotalsSummary()}
+                      {renderPosToastBanner()}
+                      <button
+                        type="button"
+                        disabled={!cart.length || saving}
+                        onClick={() => setCheckoutStepSynced('payment')}
+                        className="w-full min-h-[44px] h-11 lg:h-10 lg:min-h-0 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center transition"
+                      >
+                        <span>Tiếp tục thanh toán (F9)</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {checkoutStep === 'payment' && (
+                  <div key="step-payment" className="flex-1 min-h-0 flex flex-col animate-fade-in">
+                    {/* Step 3: Back Bar (<ChevronLeft /> icon) */}
+                    <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 bg-white">
+                      <button
+                        type="button"
+                        aria-label="Quay lại thông tin khách"
+                        onClick={() => setCheckoutStepSynced('customer')}
+                        className="min-h-[44px] min-w-[44px] lg:h-8 lg:w-8 lg:min-h-0 lg:min-w-0 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center transition"
+                      >
+                        <ChevronLeft className="w-4 h-4 text-slate-600" />
+                      </button>
+                      <div className="text-[11px] font-mono font-light text-slate-900 truncate">
+                        {posMode === 'table' && activeInvoice.tableName ? `${activeInvoice.tableName} • ` : ''}
+                        {activeInvoice.label} • {draftOrderCode}
+                      </div>
+                    </div>
+
+                    {/* Step 3: Scrollable Discount, Split Bill & Payment Options */}
+                    <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4">
+                      {renderStep3DiscountAndExtras()}
+                      <div className="pt-2 border-t border-slate-100">
+                        {renderPaymentPanelBody(true)}
+                      </div>
+                    </div>
+
+                    {/* Step 3: Bottom Freeze Amount Due + In tạm tính & Confirm CTA */}
+                    <div className="sticky bottom-0 p-3.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:pb-3.5 border-t border-slate-200 bg-slate-50/60 space-y-2.5 shrink-0">
+                      <div className="space-y-0.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-xs font-medium text-slate-700">Số tiền cần thu</span>
+                          <span className="text-xl font-bold font-heading text-slate-900 tabular-nums">
+                            {formatVnd(amountDue)}
+                          </span>
+                        </div>
+                        {(totals.total !== amountDue || customerName) && (
+                          <div className="text-[11px] font-light text-slate-700 flex items-center justify-between gap-2 flex-wrap tabular-nums">
+                            {customerName ? (
+                              <span className="truncate">
+                                Khách: <span className="font-semibold text-slate-900">{customerName}</span>
+                              </span>
+                            ) : <span />}
+                            {totals.total !== amountDue && (
+                              <span>
+                                Tổng đơn: {formatVnd(totals.total)}
+                                {depositApplied > 0 ? ` • Đã cọc -${formatVnd(depositApplied)}` : ''}
+                                {loyaltySummary.pointsDiscountAmount > 0 ? ` • Đổi điểm -${formatVnd(loyaltySummary.pointsDiscountAmount)}` : ''}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      {renderPosToastBanner()}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={!cart.length || saving}
+                          onClick={handlePrintProvisional}
+                          className="min-h-[44px] h-11 lg:h-10 lg:min-h-0 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0 transition"
+                        >
+                          In tạm tính
+                        </button>
+                        <button
+                          type="button"
+                          data-tour="pos-checkout-btn"
+                          disabled={!cart.length || saving}
+                          onClick={() => executeCheckout()}
+                          className="flex-1 min-h-[44px] h-11 lg:h-10 lg:min-h-0 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center transition"
+                        >
+                          <span>
+                            {saving ? 'Đang xử lý...' : 'Xác nhận thanh toán'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </aside>
+            </>
+          );
+        })()}
 
         {/* MODE 3: BÁN GIAO HÀNG (Manual local delivery ONLY — ZERO carrier APIs) */}
         {posMode === 'delivery' && (
@@ -7956,6 +8666,7 @@ export default function PosPage({
               <div className="p-3 border-t border-slate-200 bg-slate-50/40 shrink-0">
                 {renderTotalsSummary()}
               </div>
+              {renderDesktopBottomFooter()}
             </section>
 
             {/* Middle: Recipient & COD Details */}
@@ -8221,84 +8932,6 @@ export default function PosPage({
           </>
         )}
       </div>
-
-      {/* DESKTOP BOTTOM MODE SWITCHER BAR (lg+ ONLY — on < lg moved to top sub-bar) */}
-      <footer
-        data-tour="pos-modes"
-        className="hidden lg:flex border-t border-slate-200 bg-white px-4 h-11 items-center justify-between gap-3 shrink-0"
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex items-center gap-1.5 shrink-0">
-            {[
-              { id: 'quick', label: 'Bán nhanh', icon: Zap },
-              { id: 'standard', label: 'Bán thường', icon: LayoutGrid },
-              { id: 'delivery', label: 'Bán giao hàng', icon: Truck },
-            ].map((m) => {
-              const Icon = m.icon;
-              const active = posMode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setPosMode(m.id)}
-                  className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
-                    active
-                      ? 'bg-[var(--fdl-primary)] text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{m.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="text-slate-300">|</span>
-
-          <span
-            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 truncate max-w-[260px]"
-            title={`${preset?.name || 'Bán hàng'} • ${versionInfo?.currentCoreVer || 'v2.1.1'}`}
-          >
-            <span className="truncate">{preset?.name || 'Bán hàng'}</span>
-            <span className="text-slate-300">•</span>
-            <span className="font-mono text-slate-500 shrink-0">{versionInfo?.currentCoreVer || 'v2.1.1'}</span>
-          </span>
-
-          <span className="text-slate-300">|</span>
-
-          <button
-            type="button"
-            data-tour="pos-shift-btn"
-            onClick={() => {
-              setShiftClosingCash(String(shiftStats.expectedCash || 0));
-              setShiftDrawerOpen(true);
-            }}
-            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 inline-flex items-center gap-1.5 text-[11px] transition shrink-0"
-            title="Mở / Chốt ca tại quầy"
-          >
-            {activeShift ? (
-              <>
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                <span className="text-[var(--fdl-primary-text)] font-semibold">
-                  Ca mở: {activeShift.id}
-                </span>
-              </>
-            ) : (
-              <>
-                <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span className="text-slate-900 font-medium">Mở ca</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 shrink-0">
-          <span>{posTerminalId}</span>
-          <span className="text-slate-300">•</span>
-          <span>{draftOrderCode}</span>
-        </div>
-      </footer>
 
       <SideDrawer
         open={oldOrdersOpen}
@@ -9448,6 +10081,7 @@ export default function PosPage({
           docType={lastOrderDocType || undefined}
           autoPrintOnOpen={lastOrderAutoPrint}
           workspace={workspace}
+          catalogs={catalogs}
           shopBrand={shopBrand}
           preset={preset}
           onClose={() => {
@@ -9466,250 +10100,6 @@ export default function PosPage({
           }}
         />
       )}
-
-      {/* Inline Self-Service "Tài khoản của tôi" Drawer (VIII.2) */}
-      <SideDrawer
-        open={inlineAccountOpen}
-        onClose={() => setInlineAccountOpen(false)}
-        title="Tài khoản của tôi"
-        subtitle={`${roleLabel}${cleanIdentity ? ` • ${cleanIdentity}` : ''}`}
-        widthClass="max-w-md"
-        onSubmit={handleSaveInlineProfile}
-        footer={
-          <>
-            <button
-              type="button"
-              disabled={acctProfileSaving || acctPwdSaving}
-              onClick={() => setInlineAccountOpen(false)}
-              className="h-9 px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
-            >
-              Đóng
-            </button>
-            <button
-              type="submit"
-              disabled={acctProfileSaving || acctPwdSaving}
-              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:opacity-50 text-white text-xs font-semibold"
-            >
-              {acctProfileSaving ? 'Đang lưu...' : 'Lưu thông tin'}
-            </button>
-          </>
-        }
-      >
-        <div className="space-y-5">
-          <div className="divide-y divide-slate-100 border-t border-b border-slate-100 text-xs">
-            <div className="py-2 flex items-center justify-between gap-2">
-              <span className="font-light text-slate-900">Vai trò</span>
-              <span className="font-semibold text-slate-900">{roleLabel}</span>
-            </div>
-            <div className="py-2 flex items-center justify-between gap-2">
-              <span className="font-light text-slate-900">Tài khoản đăng nhập</span>
-              <span className="font-mono font-semibold text-slate-900 truncate">
-                {cleanIdentity || 'Chưa đăng nhập'}
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <div className="text-xs font-semibold text-slate-900">Thông tin cá nhân</div>
-            {acctProfileError && (
-              <div
-                role="alert"
-                className="border-l-2 border-rose-600 pl-3 py-0.5 text-xs font-medium text-rose-600"
-              >
-                {acctProfileError}
-              </div>
-            )}
-            {acctProfileSuccess && (
-              <div
-                role="status"
-                className="border-l-2 border-[var(--fdl-primary)] pl-3 py-0.5 text-xs font-medium text-[var(--fdl-primary-text)]"
-              >
-                {acctProfileSuccess}
-              </div>
-            )}
-            <div>
-              <label
-                htmlFor="pos-acct-name"
-                className="block text-xs font-semibold text-slate-800 mb-1"
-              >
-                Họ và tên
-              </label>
-              <input
-                id="pos-acct-name"
-                type="text"
-                value={acctDisplayName}
-                onChange={(e) => setAcctDisplayName(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="pos-acct-phone"
-                className="block text-xs font-semibold text-slate-800 mb-1"
-              >
-                Số điện thoại
-              </label>
-              <input
-                id="pos-acct-phone"
-                type="tel"
-                value={acctPhone}
-                onChange={(e) => setAcctPhone(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="pos-acct-email"
-                className="block text-xs font-semibold text-slate-800 mb-1"
-              >
-                Email liên kết
-              </label>
-              <input
-                id="pos-acct-email"
-                type="email"
-                value={acctLinkedEmail}
-                disabled={!isPhoneAuthAccount && Boolean(realAuthEmail)}
-                onChange={(e) => setAcctLinkedEmail(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)] disabled:bg-slate-50 disabled:text-slate-500"
-              />
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-slate-100 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-              <KeyRound className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              <span>
-                {hasPasswordProvider ? 'Đổi mật khẩu đăng nhập' : 'Thiết lập mật khẩu đăng nhập'}
-              </span>
-            </div>
-            {acctPwdError && (
-              <div
-                role="alert"
-                className="border-l-2 border-rose-600 pl-3 py-0.5 text-xs font-medium text-rose-600"
-              >
-                {acctPwdError}
-              </div>
-            )}
-            {acctPwdSuccess && (
-              <div
-                role="status"
-                className="border-l-2 border-[var(--fdl-primary)] pl-3 py-0.5 text-xs font-medium text-[var(--fdl-primary-text)]"
-              >
-                {acctPwdSuccess}
-              </div>
-            )}
-            {hasPasswordProvider && (
-              <div>
-                <label
-                  htmlFor="pos-acct-cur-pwd"
-                  className="block text-xs font-semibold text-slate-800 mb-1"
-                >
-                  Mật khẩu hiện tại
-                </label>
-                <div className="relative">
-                  <input
-                    id="pos-acct-cur-pwd"
-                    type={acctShowCurPwd ? 'text' : 'password'}
-                    value={acctCurrentPwd}
-                    onChange={(e) => setAcctCurrentPwd(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleInlinePasswordSubmit();
-                      }
-                    }}
-                    className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setAcctShowCurPwd((v) => !v)}
-                    aria-label={acctShowCurPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
-                  >
-                    {acctShowCurPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-            )}
-            <div>
-              <label
-                htmlFor="pos-acct-new-pwd"
-                className="block text-xs font-semibold text-slate-800 mb-1"
-              >
-                Mật khẩu mới
-              </label>
-              <div className="relative">
-                <input
-                  id="pos-acct-new-pwd"
-                  type={acctShowNewPwd ? 'text' : 'password'}
-                  value={acctNewPwd}
-                  onChange={(e) => setAcctNewPwd(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleInlinePasswordSubmit();
-                    }
-                  }}
-                  className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setAcctShowNewPwd((v) => !v)}
-                  aria-label={acctShowNewPwd ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
-                >
-                  {acctShowNewPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-            </div>
-            <div>
-              <label
-                htmlFor="pos-acct-conf-pwd"
-                className="block text-xs font-semibold text-slate-800 mb-1"
-              >
-                Xác nhận mật khẩu mới
-              </label>
-              <div className="relative">
-                <input
-                  id="pos-acct-conf-pwd"
-                  type={acctShowConfPwd ? 'text' : 'password'}
-                  value={acctConfirmPwd}
-                  onChange={(e) => setAcctConfirmPwd(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleInlinePasswordSubmit();
-                    }
-                  }}
-                  className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 bg-white text-base md:text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setAcctShowConfPwd((v) => !v)}
-                  aria-label={acctShowConfPwd ? 'Ẩn xác nhận mật khẩu' : 'Hiện xác nhận mật khẩu'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
-                >
-                  {acctShowConfPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                disabled={acctPwdSaving}
-                onClick={handleInlinePasswordSubmit}
-                className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-[var(--fdl-primary-text)] text-xs font-semibold transition"
-              >
-                {acctPwdSaving
-                  ? 'Đang cập nhật...'
-                  : hasPasswordProvider
-                  ? 'Cập nhật mật khẩu'
-                  : 'Thiết lập mật khẩu'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </SideDrawer>
 
       <SideDrawer
         open={feedbackDrawerOpen}
@@ -9836,6 +10226,8 @@ export default function PosPage({
         onClose={() => setWeightPopoverState((s) => ({ ...s, open: false }))}
         item={weightPopoverState.item}
         product={weightPopoverState.product}
+        preset={preset}
+        workspace={workspace}
         initialMode={weightPopoverState.initialMode}
         onApply={handleApplyWeightPricing}
       />

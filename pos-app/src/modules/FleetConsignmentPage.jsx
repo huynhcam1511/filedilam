@@ -23,6 +23,11 @@ import SaasSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
 import { translateAppError } from '../services/errorMessages';
 import {
+  FNB_DELIVERY_APP_COMMISSIONS,
+  computeFoodAppCommission,
+} from '../services/fnbHelpers';
+import { resolveWorkspaceEnabledModules } from '../services/industryPresets';
+import {
   MAX_CONTRACT_IMAGE_CHARS,
   compressSampleImageToDataUrl,
   createLossAdjustmentTransaction,
@@ -117,7 +122,26 @@ export function FleetConsignmentPage({
   onToast,
   onOpenTour,
 }) {
-  const [activeTab, setActiveTab] = useState('trips'); // 'trips' | 'waybills' | 'ecommerce' | 'delivery_batches'
+  const enabledModuleSet = useMemo(
+    () => new Set(resolveWorkspaceEnabledModules(workspace) || []),
+    [workspace]
+  );
+  const availableTabOptions = useMemo(() => {
+    const filtered = TAB_OPTIONS.filter((opt) => {
+      if (opt.value === 'trips') return enabledModuleSet.has('fleet_transport');
+      if (opt.value === 'waybills') return enabledModuleSet.has('waybill_consignment') || enabledModuleSet.has('fleet_transport');
+      if (opt.value === 'delivery_batches') return enabledModuleSet.has('delivery_batches');
+      return true;
+    });
+    return filtered.length > 0 ? filtered : [{ value: 'ecommerce', label: 'Sàn TMĐT / Live & Đối soát COD' }];
+  }, [enabledModuleSet]);
+
+  const [activeTab, setActiveTab] = useState(() => availableTabOptions[0]?.value || 'ecommerce');
+  useEffect(() => {
+    if (!availableTabOptions.some((t) => t.value === activeTab)) {
+      setActiveTab(availableTabOptions[0]?.value || 'ecommerce');
+    }
+  }, [availableTabOptions, activeTab]);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [tripViewMode, setTripViewMode] = useState('table'); // 'table' | 'kanban'
@@ -358,12 +382,16 @@ export function FleetConsignmentPage({
     if (!ord?.id || reconcilingFoodAppId) return;
     setReconcilingFoodAppId(ord.id);
     try {
-      const pct = Math.max(0, Math.min(90, Number(ord.platformCommissionPct ?? foodAppDefaultPct) || 0));
-      const gross = Math.max(0, Number(ord.total) || 0);
-      const fee = Math.round((gross * pct) / 100);
-      const net = Math.max(0, gross - fee);
+      const channelDefault =
+        FNB_DELIVERY_APP_COMMISSIONS[String(ord.channel || '').trim()] ?? foodAppDefaultPct;
+      const pct = Math.max(0, Math.min(90, Number(ord.platformCommissionPct ?? channelDefault) || 0));
+      const { gross, platformFee: fee, netRevenue: net } = computeFoodAppCommission(
+        ord.total,
+        pct
+      );
       const updated = {
         ...ord,
+        total: gross,
         platformCommissionPct: pct,
         platformFee: fee,
         netRevenue: net,
@@ -998,16 +1026,16 @@ export function FleetConsignmentPage({
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
       {/* Toolbar 1 hàng */}
-      <div className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-5 py-3 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex flex-nowrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
+          <div className="relative w-40 sm:w-44 xl:w-52 shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm mã TRP, WB, SĐT, biển số..."
-              className="w-56 h-9 pl-8 pr-7 rounded-lg border border-slate-200 text-base lg:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
+              className="w-full h-9 pl-8 pr-7 rounded-lg border border-slate-200 text-base lg:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[var(--fdl-primary)]"
             />
             {query && (
               <button
@@ -1022,13 +1050,13 @@ export function FleetConsignmentPage({
 
           <FilterDropdown
             label="Nghiệp vụ"
-            options={TAB_OPTIONS}
+            options={availableTabOptions}
             value={activeTab}
             onChange={(v) => {
               setActiveTab(v);
               setStatusFilter('ALL');
             }}
-            widthClass="w-56 min-w-[210px]"
+            widthClass="w-auto min-w-[140px] max-w-[215px] shrink-0"
           />
 
           {activeTab === 'trips' && (
@@ -1050,12 +1078,12 @@ export function FleetConsignmentPage({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           {typeof onOpenTour === 'function' && (
             <button
               type="button"
               onClick={onOpenTour}
-              className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 inline-flex items-center justify-center text-slate-600"
+              className="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 inline-flex items-center justify-center text-slate-600 shrink-0"
               title="Hướng dẫn nhanh"
             >
               <HelpCircle className="w-4 h-4" />
@@ -1066,16 +1094,16 @@ export function FleetConsignmentPage({
               <button
                 type="button"
                 onClick={() => setTripViewMode((m) => (m === 'table' ? 'kanban' : 'table'))}
-                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700"
+                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap shrink-0"
               >
                 {tripViewMode === 'table' ? 'Xem Kanban' : 'Xem Bảng'}
               </button>
               <button
                 type="button"
                 onClick={() => openTripDrawer(null)}
-                className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5"
+                className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 shrink-0" />
                 Lập Chuyến xe (TRP)
               </button>
             </>
@@ -1084,9 +1112,9 @@ export function FleetConsignmentPage({
             <button
               type="button"
               onClick={() => openWaybillDrawer(null)}
-              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 shrink-0" />
               Phiếu Ký gửi 10s (WB)
             </button>
           )}
@@ -1094,39 +1122,59 @@ export function FleetConsignmentPage({
             <button
               type="button"
               onClick={handleExportCarrierExcel}
-              className="h-9 px-3.5 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5"
+              className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5 shrink-0" />
               Xuất Excel Đẩy ĐVVC
             </button>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* Flat Divider KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
-        <div className="px-4 py-2.5">
-          <div className="text-[11px] font-light text-slate-900">Chuyến xe & Chi phí vận tải</div>
-          <div className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
+      {/* Flat Divider KPI Strip (3-tier SaaS with comparison) */}
+      <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white flex-shrink-0">
+        <div className="px-4 py-3 flex flex-col justify-center gap-1 min-w-0">
+          <div className="text-[11px] font-light text-slate-900 truncate">Chuyến xe &amp; Chi phí vận tải</div>
+          <div className="text-base font-bold font-heading text-slate-900 tabular-nums whitespace-nowrap">
             {kpis.tripsCount} chuyến • {formatVnd(kpis.tripExpenses)}
           </div>
+          <div className="text-[11px] font-light text-slate-500 tabular-nums truncate">
+            {kpis.tripsCount > 0
+              ? `TB ${formatVnd(Math.round(kpis.tripExpenses / kpis.tripsCount))}/chuyến`
+              : 'Chưa có chuyến phát sinh'}
+          </div>
         </div>
-        <div className="px-4 py-2.5">
-          <div className="text-[11px] font-light text-slate-900">Cước ký gửi (WB)</div>
-          <div className="text-sm font-bold text-emerald-700 // semantic-status tabular-nums mt-0.5">
+        <div className="px-4 py-3 flex flex-col justify-center gap-1 min-w-0">
+          <div className="text-[11px] font-light text-slate-900 truncate">Cước ký gửi (WB)</div>
+          <div className="text-base font-bold font-heading text-emerald-700 // semantic-status tabular-nums whitespace-nowrap">
             {formatVnd(kpis.wbFreightSum)}
           </div>
-        </div>
-        <div className="px-4 py-2.5">
-          <div className="text-[11px] font-light text-slate-900">COD phải trả Chủ hàng</div>
-          <div className="text-sm font-bold text-amber-700 tabular-nums mt-0.5">
-            {formatVnd(kpis.wbCodPayable)}
+          <div className="text-[11px] font-light text-slate-500 tabular-nums truncate">
+            {activeWaybills.length > 0
+              ? `Trên ${activeWaybills.length} phiếu ký gửi`
+              : 'Chưa có phiếu ký gửi'}
           </div>
         </div>
-        <div className="px-4 py-2.5">
-          <div className="text-[11px] font-light text-slate-900">COD quá 7 ngày chưa về</div>
-          <div className="text-sm font-bold text-rose-600 tabular-nums mt-0.5">
+        <div className="px-4 py-3 flex flex-col justify-center gap-1 min-w-0">
+          <div className="text-[11px] font-light text-slate-900 truncate">COD phải trả Chủ hàng</div>
+          <div className="text-base font-bold font-heading text-amber-700 tabular-nums whitespace-nowrap">
+            {formatVnd(kpis.wbCodPayable)}
+          </div>
+          <div className="text-[11px] font-light text-slate-500 tabular-nums truncate">
+            {kpis.wbFreightSum > 0
+              ? `So cước ký gửi: ${Math.round((kpis.wbCodPayable / kpis.wbFreightSum) * 100)}%`
+              : 'Chờ đối soát đầu nhận'}
+          </div>
+        </div>
+        <div className="px-4 py-3 flex flex-col justify-center gap-1 min-w-0">
+          <div className="text-[11px] font-light text-slate-900 truncate">COD quá 7 ngày chưa về</div>
+          <div className="text-base font-bold font-heading text-rose-600 tabular-nums whitespace-nowrap">
             {kpis.codOverdue7d} đơn
+          </div>
+          <div className="text-[11px] font-light text-slate-500 tabular-nums truncate">
+            {activeOrders.length > 0
+              ? `So tổng đơn: ${Math.round((kpis.codOverdue7d / activeOrders.length) * 100)}%`
+              : '0% quá hạn'}
           </div>
         </div>
       </div>
@@ -1278,10 +1326,10 @@ export function FleetConsignmentPage({
                                 Giao: {Number(trp.crateIssuedQty) || 0} • Thu hồi:{' '}
                                 {Number(trp.crateReturnedQty) || 0}
                               </td>
-                              <td className="px-3.5 py-2.5 text-right tabular-nums">
-                                <div className="text-xs font-semibold text-rose-600">Chi: {formatVnd(exp)}</div>
+                              <td className="px-3.5 py-2.5 text-right tabular-nums whitespace-nowrap">
+                                <div className="text-xs font-semibold text-rose-600 whitespace-nowrap">Chi: {formatVnd(exp)}</div>
                                 <div
-                                  className={`text-[11px] font-semibold ${
+                                  className={`text-[11px] font-semibold whitespace-nowrap ${
                                     netProfit >= 0
                                       ? 'text-emerald-700' // semantic-status
                                       : 'text-rose-600'
@@ -1290,7 +1338,7 @@ export function FleetConsignmentPage({
                                   Lãi ròng: {formatVnd(netProfit)}
                                 </div>
                               </td>
-                              <td className="px-3.5 py-2.5 text-xs font-medium text-slate-900">{stLabel}</td>
+                              <td className="px-3.5 py-2.5 text-xs font-medium text-slate-900 whitespace-nowrap">{stLabel}</td>
                             </tr>
                           );
                         })
@@ -1590,7 +1638,7 @@ export function FleetConsignmentPage({
                               <span className="text-rose-600 font-semibold mr-2">COD quá 7 ngày</span>
                             )}
                             {!r.unreturnedStock && r.feeDiff === 0 && !r.codLate7d && (
-                              <span className="text-emerald-700 // semantic-status font-medium">Khớp sạch</span>
+                              <span className="text-emerald-700 font-medium">Khớp sạch</span> /* // semantic-status */
                             )}
                           </td>
                         </tr>
@@ -1626,7 +1674,7 @@ export function FleetConsignmentPage({
                         <td className="px-3 py-2 text-right tabular-nums">{c.ordersCount}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{formatVnd(c.salesTotal)}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{c.ratePct}%</td>
-                        <td className="px-3 py-2 text-right tabular-nums font-bold text-emerald-700 // semantic-status">
+                        <td className="px-3 py-2 text-right tabular-nums font-bold text-emerald-700"> {/* // semantic-status */}
                           {formatVnd(c.commissionTotal)}
                         </td>
                       </tr>
@@ -1664,30 +1712,46 @@ export function FleetConsignmentPage({
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr className="border-b border-slate-200">
-                          <th className="px-2 py-1.5 text-xs font-semibold text-slate-700">Mã đơn App</th>
+                          <th className="px-2 py-1.5 text-xs font-semibold text-slate-700">Mã đơn app</th>
                           <th className="px-2 py-1.5 text-xs font-semibold text-slate-700 text-right">Tổng đơn</th>
-                          <th className="px-2 py-1.5 text-xs font-semibold text-slate-700 text-right">Thực nhận</th>
+                          <th className="px-2 py-1.5 text-xs font-semibold text-slate-700 text-right">Hoa hồng sàn %</th>
+                          <th className="px-2 py-1.5 text-xs font-semibold text-slate-700 text-right">Phí sàn</th>
+                          <th className="px-2 py-1.5 text-xs font-semibold text-slate-700 text-right">Tiền thực nhận</th>
                           <th className="px-2 py-1.5 text-xs font-semibold text-slate-700 text-right">Đối soát</th>
                         </tr>
                       </thead>
                       <tbody>
                         {foodAppOrders.slice(0, 12).map((ord) => {
-                          const pct = Number(ord.platformCommissionPct ?? foodAppDefaultPct) || 0;
+                          const channelDefault =
+                            FNB_DELIVERY_APP_COMMISSIONS[String(ord.channel || '').trim()] ??
+                            foodAppDefaultPct;
+                          const pct = Number(ord.platformCommissionPct ?? channelDefault) || 0;
+                          const calc = computeFoodAppCommission(ord.total, pct);
+                          const fee =
+                            ord.platformFee !== undefined && ord.platformFee !== null && Number(ord.platformFee) > 0
+                              ? Number(ord.platformFee)
+                              : calc.platformFee;
                           const net =
-                            ord.netRevenue !== undefined
+                            ord.netRevenue !== undefined && ord.netRevenue !== null
                               ? Number(ord.netRevenue) || 0
-                              : Math.max(0, (Number(ord.total) || 0) - Math.round(((Number(ord.total) || 0) * pct) / 100));
+                              : calc.netRevenue;
                           return (
                             <tr key={ord.id} className="border-b border-slate-100 text-xs">
                               <td className="px-2 py-1.5">
                                 <div className="font-semibold text-slate-900">{ord.platformOrderId || ord.id}</div>
-                                <div className="text-[11px] text-slate-500">{ord.channel} • {pct}%</div>
+                                <div className="text-[11px] text-slate-500">{ord.channel}</div>
                               </td>
                               <td className="px-2 py-1.5 text-right tabular-nums">{formatVnd(ord.total || 0)}</td>
-                              <td className="px-2 py-1.5 text-right tabular-nums font-semibold text-slate-900">{formatVnd(net)}</td>
+                              <td className="px-2 py-1.5 text-right tabular-nums">{pct}%</td>
+                              <td className="px-2 py-1.5 text-right tabular-nums text-rose-600">
+                                -{formatVnd(fee)}
+                              </td>
+                              <td className="px-2 py-1.5 text-right tabular-nums font-semibold text-slate-900">
+                                {formatVnd(net)}
+                              </td>
                               <td className="px-2 py-1.5 text-right">
                                 {ord.foodAppReconciled ? (
-                                  <span className="text-emerald-700 // semantic-status font-medium">Đã khớp</span>
+                                  <span className="text-emerald-700 font-medium">Đã khớp</span> /* // semantic-status */
                                 ) : (
                                   <button
                                     type="button"

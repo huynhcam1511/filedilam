@@ -24,15 +24,13 @@ import {
   resolveBiPalette,
 } from '../components/charts';
 import {
-  BI_TABS,
   BI_TIME_OPTIONS,
   LEGACY_TAB_TO_BI_TAB,
   buildAllBiData,
-  fmtBiShort,
   fmtBiVnd,
   normalizeChannelLabel,
 } from '../utils/biMetrics';
-import { loadSecurityConfig } from '../services/auditLog';
+import { loadAuditLogs, loadSecurityConfig } from '../services/auditLog';
 import { isSoftDeletedRecord } from '../services/setupProgress';
 import { getShopTheme, resolveBrandChartColors } from '../services/shopTheme';
 import { VN_PROVINCES } from '../services/vnProvinces';
@@ -42,6 +40,7 @@ import {
   filterByPeriod,
   hasPermission,
   hasTierFeature,
+  isWithinHistoryWindow,
   loadPromotions,
   parseItemDate,
 } from '../services/quota';
@@ -1079,20 +1078,13 @@ export default function ReportsCatalogPage({
       String(tier || '').toLowerCase()
     ) || hasTierFeature(limits, 'codReconcile');
 
-  const [activeBiTab, setActiveBiTab] = useState(
-    () => LEGACY_TAB_TO_BI_TAB[normalizedTab] || 'overview'
-  );
+  const resolvedBiTab = LEGACY_TAB_TO_BI_TAB[normalizedTab] || 'report_revenue';
   const [viewMode, setViewMode] = useState('bi'); // 'bi' | 'legacy'
   const [branchFilter, setBranchFilter] = useState('all');
   const [channelFilter, setChannelFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [crossFilter, setCrossFilter] = useState(null);
   const [goalNetProfit, setGoalNetProfit] = useState(30000000);
-
-  useEffect(() => {
-    const mapped = LEGACY_TAB_TO_BI_TAB[normalizedTab];
-    if (mapped) setActiveBiTab(mapped);
-  }, [normalizedTab]);
 
   const subReportOptions = useMemo(() => {
     if (normalizedTab === 'report_finance') {
@@ -1159,7 +1151,60 @@ export default function ReportsCatalogPage({
   const secondaryColor = brandColors.secondary || '#d97706';
   const accentColor = brandColors.accent || '#0d9488';
 
-  const anchorDate = useMemo(() => resolveAnchorDate(orders, cashbook), [orders, cashbook]);
+  const historyDaysLimit = Number(limits?.historyDaysLimit || 0);
+  const shouldEnforceHistoryWindow =
+    !isDemoMode && workspace?.demoCleared !== false && historyDaysLimit > 0;
+
+  const isOpenOrderOutsideHistory = (o) => {
+    if (!o || isSoftDeletedRecord(o)) return false;
+    if (
+      o.status === 'cancelled' ||
+      o.shippingStatus === 'cancelled' ||
+      o.status === 'refunded' ||
+      o.shippingStatus === 'returned'
+    ) {
+      return false;
+    }
+    return (
+      o.status === 'unpaid' ||
+      Number(o.debtAmount) > 0 ||
+      (o.paymentMethod === 'debt' && o.status !== 'paid') ||
+      o.shippingStatus === 'new' ||
+      o.shippingStatus === 'shipping' ||
+      o.codStatus === 'pending' ||
+      o.codStatus === 'overdue'
+    );
+  };
+
+  const scopedOrders = useMemo(() => {
+    const raw = Array.isArray(orders) ? orders : [];
+    if (!shouldEnforceHistoryWindow) return raw;
+    return raw.filter(
+      (r) => !r || r.isDemo === true || isWithinHistoryWindow(r, limits) || isOpenOrderOutsideHistory(r)
+    );
+  }, [orders, shouldEnforceHistoryWindow, limits]);
+
+  const scopedCashbook = useMemo(() => {
+    const raw = Array.isArray(cashbook) ? cashbook : [];
+    if (!shouldEnforceHistoryWindow) return raw;
+    return raw.filter(
+      (r) => !r || r.isDemo === true || r.type === 'debt' || isWithinHistoryWindow(r, limits)
+    );
+  }, [cashbook, shouldEnforceHistoryWindow, limits]);
+
+  const scopedShifts = useMemo(() => {
+    const raw = Array.isArray(shifts) ? shifts : [];
+    if (!shouldEnforceHistoryWindow) return raw;
+    return raw.filter((r) => !r || r.isDemo === true || isWithinHistoryWindow(r, limits));
+  }, [shifts, shouldEnforceHistoryWindow, limits]);
+
+  const scopedStockIns = useMemo(() => {
+    const raw = Array.isArray(stockIns) ? stockIns : [];
+    if (!shouldEnforceHistoryWindow) return raw;
+    return raw.filter((r) => !r || r.isDemo === true || isWithinHistoryWindow(r, limits));
+  }, [stockIns, shouldEnforceHistoryWindow, limits]);
+
+  const anchorDate = useMemo(() => resolveAnchorDate(scopedOrders, scopedCashbook), [scopedOrders, scopedCashbook]);
   const activePeriodKey = useMemo(
     () => resolvePeriodKey(periodSelection, customStart, customEnd, anchorDate),
     [periodSelection, customStart, customEnd, anchorDate]
@@ -1178,14 +1223,14 @@ export default function ReportsCatalogPage({
 
   // Compute view payload: { kpis, chartOption, columns, rows, totalsRow, isPnl }
   const reportView = useMemo(() => {
-    const periodOrdersRaw = filterByPeriod(orders || [], activePeriodKey, anchorDate).filter((o) =>
+    const periodOrdersRaw = filterByPeriod(scopedOrders || [], activePeriodKey, anchorDate).filter((o) =>
       matchesTimeSlot(o, timeSlot)
     );
     const validOrders = periodOrdersRaw.filter((o) => !isOrderCancelledOrReturned(o));
-    const periodCashbook = filterByPeriod(cashbook || [], activePeriodKey, anchorDate).filter(
+    const periodCashbook = filterByPeriod(scopedCashbook || [], activePeriodKey, anchorDate).filter(
       (c) => c && !isSoftDeletedRecord(c)
     );
-    const periodStockIns = filterByPeriod(stockIns || [], activePeriodKey, anchorDate).filter(
+    const periodStockIns = filterByPeriod(scopedStockIns || [], activePeriodKey, anchorDate).filter(
       (s) => s && !isSoftDeletedRecord(s)
     );
     const activeProducts = (products || []).filter((p) => p && !isSoftDeletedRecord(p));
@@ -1195,7 +1240,7 @@ export default function ReportsCatalogPage({
     const periodAttendance = filterByPeriod(attendance || [], activePeriodKey, anchorDate).filter(
       (a) => a && !isSoftDeletedRecord(a)
     );
-    const periodShifts = filterByPeriod(shifts || [], activePeriodKey, anchorDate).filter(
+    const periodShifts = filterByPeriod(scopedShifts || [], activePeriodKey, anchorDate).filter(
       (s) => s && !isSoftDeletedRecord(s)
     );
 
@@ -2250,9 +2295,9 @@ export default function ReportsCatalogPage({
         : subReportId;
 
       if (effectiveSub === 'pnl' && !isManager) {
-        const cur = computePnlStructure({ orders, cashbook, products, periodKey: activePeriodKey, anchor: anchorDate });
+        const cur = computePnlStructure({ orders: scopedOrders, cashbook: scopedCashbook, products, periodKey: activePeriodKey, anchor: anchorDate });
         const prev = prevPeriodKey
-          ? computePnlStructure({ orders, cashbook, products, periodKey: prevPeriodKey, anchor: anchorDate })
+          ? computePnlStructure({ orders: scopedOrders, cashbook: scopedCashbook, products, periodKey: prevPeriodKey, anchor: anchorDate })
           : { aTotal: 0, a1Goods: 0, a2Service: 0, a3Tax: 0, a4Shipping: 0, bTotal: 0, b1Discount: 0, b2Points: 0, b3CancelRefund: 0, b4CarrierFee: 0, cNetRev: 0, dCogs: 0, eGrossProfit: 0, fTotal: 0, f1Fixed: 0, f2Payroll: 0, f3OtherOp: 0, gTotal: 0, g1Deposits: 0, g2OtherIn: 0, hNetProfit: 0 };
 
         const pctChange = (cVal, pVal) => {
@@ -2405,7 +2450,7 @@ export default function ReportsCatalogPage({
 
         const expenseByCont = new Map();
         const incomeByCont = new Map();
-        (cashbook || [])
+        (scopedCashbook || [])
           .filter((c) => c && !isSoftDeletedRecord(c))
           .forEach((c) => {
             const cid = String(c.refContractId || c.contractId || '').trim();
@@ -2557,7 +2602,7 @@ export default function ReportsCatalogPage({
             date: p.updatedAtStr || '—',
             amount: Number(p.debtBalance ?? p.debt ?? 0),
           }));
-        const cbDebts = (cashbook || [])
+        const cbDebts = (scopedCashbook || [])
           .filter((c) => c && !isSoftDeletedRecord(c))
           .filter((c) => c.type === 'debt' && (isSup ? c.debtType === 'supplier' || String(c.id || '').startsWith('SUP-') : c.debtType !== 'supplier' && !String(c.id || '').startsWith('SUP-')))
           .map((d) => ({
@@ -3016,11 +3061,11 @@ export default function ReportsCatalogPage({
     normalizedTab,
     subReportId,
     isManager,
-    orders,
+    scopedOrders,
     products,
-    cashbook,
-    shifts,
-    stockIns,
+    scopedCashbook,
+    scopedShifts,
+    scopedStockIns,
     staffList,
     attendance,
     bookings,
@@ -3054,20 +3099,20 @@ export default function ReportsCatalogPage({
     list.forEach((b) => {
       if (b?.id) seen.set(b.id, b.name || b.id);
     });
-    (orders || []).forEach((o) => {
+    (scopedOrders || []).forEach((o) => {
       const bid = String(o?.branchId || o?.branchCode || '').trim();
       if (bid && !seen.has(bid)) seen.set(bid, o.branchName || bid);
     });
     return [{ value: 'all', label: 'Tất cả chi nhánh' }, ...Array.from(seen.entries()).map(([value, label]) => ({ value, label }))];
-  }, [workspace?.branches, catalogs?.branches, orders]);
+  }, [workspace?.branches, catalogs?.branches, scopedOrders]);
 
   const channelOptions = useMemo(() => {
     const set = new Set(['Tại quán / Quầy', 'Mang về', 'Khách sỉ / Đại lý']);
-    (orders || []).forEach((o) => {
+    (scopedOrders || []).forEach((o) => {
       if (o && !isSoftDeletedRecord(o)) set.add(normalizeChannelLabel(o));
     });
     return [{ value: 'all', label: 'Tất cả kênh bán' }, ...Array.from(set).map((ch) => ({ value: ch, label: ch }))];
-  }, [orders]);
+  }, [scopedOrders]);
 
   const categoryOptions = useMemo(() => {
     const set = new Set();
@@ -3079,27 +3124,27 @@ export default function ReportsCatalogPage({
 
   const viewSelectorOptions = useMemo(() => {
     const base = [{ value: 'bi_storytelling', label: 'Bảng điều khiển chuyên sâu' }];
-    const specialized = [
-      { value: 'order_distribution', label: 'Phân tích Sức mua & Độ ổn định đơn' },
-      { value: 'provinces_geo', label: 'Bản đồ Việt Nam 34 Tỉnh/Thành (Geo Map)' },
-      ...subReportOptions.filter((o) => !['order_distribution', 'provinces_geo'].includes(o.value)),
-    ];
-    return [...base, ...specialized];
+    return [...base, ...subReportOptions];
   }, [subReportOptions]);
 
   const biPalette = useMemo(() => resolveBiPalette(shopBrand), [shopBrand]);
 
+  const auditLogs = useMemo(() => loadAuditLogs(wsId), [wsId, manualRefreshAt]);
+
   const biData = useMemo(
     () =>
       buildAllBiData({
-        orders,
-        cashbook,
-        shifts,
-        stockIns,
+        orders: scopedOrders,
+        cashbook: scopedCashbook,
+        shifts: scopedShifts,
+        stockIns: scopedStockIns,
         products,
         partners,
         staffList,
         attendance,
+        promotions,
+        bookings,
+        auditLogs,
         preset,
         periodSelection,
         customStart,
@@ -3111,14 +3156,17 @@ export default function ReportsCatalogPage({
         goalNetProfit,
       }),
     [
-      orders,
-      cashbook,
-      shifts,
-      stockIns,
+      scopedOrders,
+      scopedCashbook,
+      scopedShifts,
+      scopedStockIns,
       products,
       partners,
       staffList,
       attendance,
+      promotions,
+      bookings,
+      auditLogs,
       preset,
       periodSelection,
       customStart,
@@ -3132,8 +3180,8 @@ export default function ReportsCatalogPage({
   );
 
   const biPagePayload = useMemo(
-    () => buildBiPagePayload(activeBiTab, biData, biPalette),
-    [activeBiTab, biData, biPalette]
+    () => buildBiPagePayload(resolvedBiTab, biData, biPalette),
+    [resolvedBiTab, biData, biPalette]
   );
 
   const page7Tables = useMemo(() => {
@@ -3315,18 +3363,44 @@ export default function ReportsCatalogPage({
     const ws = XLSX.utils.json_to_sheet(exportRows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'BaoCaoBI');
-    XLSX.writeFile(wb, `FileDiLam_BI_${tableSpec?.id || activeBiTab}_${activePeriodKey.replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`);
+    XLSX.writeFile(wb, `FileDiLam_BI_${tableSpec?.id || resolvedBiTab}_${activePeriodKey.replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`);
     Promise.resolve(onIncrementProAction?.()).catch(() => {});
     onToast?.('Đã xuất báo cáo Excel thành công.', 'success');
   };
 
+  const isLockedReportTab =
+    normalizedTab === 'report_finance' || normalizedTab === 'report_staff';
+
+  const hasFinanceReportPerm =
+    roleMode === 'owner' ||
+    (roleMode === 'manager' &&
+      hasPermission(roleMode, 'view_finance_reports', rolePermissions));
+
+  const hasStaffReportPerm =
+    roleMode === 'owner' ||
+    (roleMode === 'manager' &&
+      hasPermission(roleMode, 'view_reports', rolePermissions) &&
+      hasPermission(roleMode, 'manage_hr', rolePermissions) &&
+      (rolePermissions?.manager?.view_staff_reports === undefined ||
+        hasPermission(roleMode, 'view_staff_reports', rolePermissions)));
+
+  const hasActiveReportPermission =
+    normalizedTab === 'report_finance'
+      ? hasFinanceReportPerm
+      : normalizedTab === 'report_staff'
+      ? hasStaffReportPerm
+      : true;
+
+  const isCurrentReportLocked =
+    isLockedReportTab && (!isBiUnlocked || !hasActiveReportPermission);
+  const lockReason = !isBiUnlocked ? 'plan' : 'permission';
+
   const runExportExcel = () => {
+    if (isCurrentReportLocked) return;
     if (viewMode === 'bi') {
-      if (activeBiTab === 'data_tables' && page7Tables[0]) {
-        runExportBiTable(page7Tables[0]);
-        return;
-      }
-      runExportBiTable(page7Tables[0]);
+      const targetTable =
+        (Array.isArray(biPagePayload?.tables) && biPagePayload.tables[0]) || page7Tables[0];
+      if (targetTable) runExportBiTable(targetTable);
       return;
     }
     const usedExports = Number(usage?.proActionsCount || 0);
@@ -3364,6 +3438,7 @@ export default function ReportsCatalogPage({
   };
 
   const handleExportExcel = () => {
+    if (isCurrentReportLocked) return;
     if (viewMode === 'legacy' && visibleRows.length === 0) return;
     const usedExports = Number(usage?.proActionsCount || 0);
     if (!canUseProAction(usedExports, limits)) {
@@ -3394,28 +3469,26 @@ export default function ReportsCatalogPage({
     );
   }
 
-  const activeBiTabMeta = BI_TABS.find((t) => t.id === activeBiTab) || BI_TABS[0];
-  const isCurrentBiTabLocked =
-    viewMode === 'bi' && !isBiUnlocked && !activeBiTabMeta.freeUnlocked;
+  const activeReportTitle = TAB_TITLES[normalizedTab] || 'Báo cáo Doanh thu';
 
   const reportTourSteps = [
     {
-      selector: '[data-tour="report-tabs"]',
-      placement: 'bottom',
-      title: '1. Hệ thống 7 Trang Phân tích Chuyên sâu',
-      desc: 'Chuyển nhanh giữa Tổng quan, Xu hướng mùa vụ, Sản phẩm & Kho, Dòng tiền & Hòa vốn, Khách hàng, Dự báo và Bảng số liệu.',
-    },
-    {
       selector: '[data-tour="report-filters"]',
       placement: 'bottom',
-      title: '2. Lọc đa chiều & Tương tác chéo',
-      desc: 'Lọc theo Thời gian, Chi nhánh, Kênh bán, Nhóm hàng — hoặc bấm trực tiếp vào cột/thanh trên biểu đồ để lọc chéo toàn trang.',
+      title: '1. Lọc đa chiều & Chế độ xem chi tiết',
+      desc: 'Lọc theo Thời gian, Chi nhánh, Kênh bán, Nhóm hàng và chuyển Chế độ xem chi tiết hoặc bấm trực tiếp vào cột trên biểu đồ để lọc chéo.',
+    },
+    {
+      selector: '[data-tour="report-chart"]',
+      placement: 'top',
+      title: '2. Biểu đồ & Bảng số liệu chuyên sâu',
+      desc: 'Theo dõi xu hướng 6 tháng, dự báo, phân tích hiệu quả và bảng đối soát chi tiết theo từng nhóm báo cáo trên thanh điều hướng bên trái.',
     },
     {
       selector: '[data-tour="report-export"]',
       placement: 'bottom',
-      title: '3. Xuất Excel & Xem chi tiết',
-      desc: 'Xuất số liệu ra file Excel hoặc chuyển sang chế độ Bản đồ 34 Tỉnh/Thành & Phân tích Sức mua.',
+      title: '3. Xuất Excel & Đối soát',
+      desc: 'Xuất số liệu ra file Excel hoặc xem chi tiết từng bảng đối soát theo đúng kỳ báo cáo đang chọn.',
     },
   ];
 
@@ -3423,48 +3496,19 @@ export default function ReportsCatalogPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* TIER 0: 7-Page Power BI Storytelling Selector Strip */}
-      <nav
-        data-tour="report-tabs"
-        aria-label="7 trang báo cáo phân tích"
-        className="flex items-center gap-1 border-b border-slate-200 bg-white px-3 sm:px-5 pt-2 overflow-x-auto no-scrollbar shrink-0"
-      >
-        {BI_TABS.map((t) => {
-          const isActive = viewMode === 'bi' && activeBiTab === t.id;
-          const isLocked = !isBiUnlocked && !t.freeUnlocked;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setViewMode('bi');
-                setActiveBiTab(t.id);
-              }}
-              className={`h-9 px-3 border-b-2 text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition shrink-0 ${
-                isActive
-                  ? 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] bg-[var(--fdl-primary-soft)]/40 rounded-t-md'
-                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-t-md'
-              }`}
-            >
-              <span>{t.label}</span>
-              {isLocked ? <Lock className="w-3 h-3 text-slate-400 shrink-0" /> : null}
-            </button>
-          );
-        })}
-      </nav>
-
       {/* TIER 1: Sticky Top Filter Bar */}
       <header
         data-tour="report-filters"
-        className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2"
+        className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex flex-row items-center justify-between gap-2"
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto lg:overflow-visible no-scrollbar pb-0.5 lg:pb-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
           <FilterDropdown
+            stacked
             label="Thời gian"
             value={periodSelection}
             onChange={handlePeriodChange}
             options={BI_TIME_OPTIONS}
-            widthClass="w-36 xl:w-40 min-w-[130px] max-w-[180px]"
+            widthClass="w-auto min-w-[104px] max-w-[150px]"
           />
           {periodSelection === 'custom' && (
             <div className="inline-flex items-center gap-1.5 shrink-0">
@@ -3490,27 +3534,31 @@ export default function ReportsCatalogPage({
             </div>
           )}
           <FilterDropdown
+            stacked
             label="Chi nhánh"
             value={branchFilter}
             onChange={setBranchFilter}
             options={branchOptions}
-            widthClass="w-36 xl:w-44 min-w-[130px] max-w-[200px]"
+            widthClass="w-auto min-w-[104px] max-w-[155px]"
           />
           <FilterDropdown
+            stacked
             label="Kênh bán"
             value={channelFilter}
             onChange={setChannelFilter}
             options={channelOptions}
-            widthClass="w-36 xl:w-44 min-w-[130px] max-w-[200px]"
+            widthClass="w-auto min-w-[104px] max-w-[155px]"
           />
           <FilterDropdown
+            stacked
             label="Nhóm hàng"
             value={categoryFilter}
             onChange={setCategoryFilter}
             options={categoryOptions}
-            widthClass="w-36 xl:w-44 min-w-[130px] max-w-[200px]"
+            widthClass="w-auto min-w-[104px] max-w-[160px]"
           />
           <FilterDropdown
+            stacked
             label="Chế độ xem"
             value={activeViewDropdownVal}
             onChange={(val) => {
@@ -3522,7 +3570,7 @@ export default function ReportsCatalogPage({
               }
             }}
             options={viewSelectorOptions}
-            widthClass="w-48 xl:w-56 min-w-[170px] max-w-[250px]"
+            widthClass="w-auto min-w-[140px] max-w-[220px]"
           />
         </div>
 
@@ -3556,7 +3604,7 @@ export default function ReportsCatalogPage({
             title="Xuất Excel"
             aria-label="Xuất Excel"
             onClick={handleExportExcel}
-            disabled={viewMode === 'legacy' && visibleRows.length === 0}
+            disabled={isCurrentReportLocked || (viewMode === 'legacy' && visibleRows.length === 0)}
             className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
@@ -3566,18 +3614,19 @@ export default function ReportsCatalogPage({
       </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50/40">
-        {viewMode === 'bi' ? (
-          <BiLockedOverlay
-            locked={isCurrentBiTabLocked}
-            tabTitle={activeBiTabMeta.label}
-            onUpgrade={(planId) => onOpenPricing?.(planId || 'plus')}
-          >
+        <BiLockedOverlay
+          locked={isCurrentReportLocked}
+          lockReason={lockReason}
+          tabTitle={activeReportTitle}
+          onUpgrade={(planId) => onOpenPricing?.(planId || 'plus')}
+        >
+          {viewMode === 'bi' ? (
             <div className="flex flex-col">
-              {/* Sub-header context strip */}
+              {/* Sub-header context strip (merged with history window note into 1 compact row) */}
               <div className="px-4 sm:px-5 py-2 border-b border-slate-100 bg-white flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 min-w-0">
                   <h2 className="text-[13px] font-semibold font-heading text-slate-900 truncate">
-                    {activeBiTabMeta.label}
+                    {activeReportTitle}
                   </h2>
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 tabular-nums">
                     <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
@@ -3593,57 +3642,58 @@ export default function ReportsCatalogPage({
                     <RefreshCw className="w-3 h-3" />
                   </button>
                 </div>
-                <span className="text-[11px] font-light text-slate-900">
-                  {TAB_TITLES[normalizedTab] || 'Báo cáo Doanh thu'}
-                </span>
+                <div className="flex items-center gap-2 text-[11px] flex-wrap">
+                  {shouldEnforceHistoryWindow ? (
+                    <>
+                      <span
+                        title="Dữ liệu cũ hơn vẫn được lưu trữ an toàn trên hệ thống."
+                        className="text-slate-600 tabular-nums"
+                      >
+                        Hiển thị {historyDaysLimit} ngày gần nhất
+                      </span>
+                      {roleMode === 'owner' && typeof onOpenPricing === 'function' && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenPricing('plus')}
+                          className="font-semibold text-[var(--fdl-primary-text)] hover:underline whitespace-nowrap"
+                        >
+                          Nâng cấp xem toàn bộ
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <span className="font-light text-slate-900">Bảng điều khiển chuyên sâu</span>
+                  )}
+                </div>
               </div>
 
               {/* 4 KPI Cards */}
               <BiKpiStrip items={biPagePayload.kpis} />
 
-              {/* Tab 6 Interactive Goal Seek Strip */}
-              {activeBiTab === 'forecast_whatif' ? (
-                <div className="px-4 sm:px-5 py-3 border-b border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-900">
-                      Tính ngược mục tiêu kinh doanh tháng tới
-                    </div>
-                    <p className="text-[11px] font-light text-slate-900">
-                      Nhập mức lãi ròng mong muốn mỗi tháng để tính số đơn/ngày và doanh thu cần đạt
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {[15000000, 30000000, 50000000, 100000000].map((presetAmt) => (
-                      <button
-                        key={presetAmt}
-                        type="button"
-                        onClick={() => setGoalNetProfit(presetAmt)}
-                        className={`h-8 px-2.5 rounded-lg border text-xs font-medium transition ${
-                          goalNetProfit === presetAmt
-                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {fmtBiShort(presetAmt)}
-                      </button>
-                    ))}
-                    <input
-                      type="number"
-                      min={0}
-                      step={1000000}
-                      value={goalNetProfit}
-                      onChange={(e) => setGoalNetProfit(Math.max(0, Number(e.target.value) || 0))}
-                      aria-label="Mục tiêu lãi ròng tháng"
-                      className="h-8 w-36 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
-                    />
-                  </div>
-                </div>
-              ) : null}
+              {/* 6 Storytelling Charts */}
+              <div
+                data-tour="report-chart"
+                className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-px bg-slate-200 border-b border-slate-200"
+              >
+                {biPagePayload.charts.map((ch) => (
+                  <BiChartCard
+                    key={`${resolvedBiTab}_${ch.id}`}
+                    title={ch.title}
+                    subtitle={ch.subtitle}
+                    option={ch.option}
+                    wideScroll={Boolean(ch.wideScroll)}
+                    crossFilterType={ch.crossFilterType || null}
+                    crossFilter={crossFilter}
+                    onChartClick={(params) => handleBiChartClick(ch, params)}
+                    onClearCrossFilter={() => setCrossFilter(null)}
+                  />
+                ))}
+              </div>
 
-              {/* Tab 7: 4 Visual Matrix Tables */}
-              {activeBiTab === 'data_tables' ? (
+              {/* Domain Matrix Tables */}
+              {Array.isArray(biPagePayload.tables) && biPagePayload.tables.length > 0 ? (
                 <div className="p-4 sm:p-5 space-y-5">
-                  {page7Tables.map((tbl) => (
+                  {biPagePayload.tables.map((tbl) => (
                     <BiVisualMatrixTable
                       key={tbl.id}
                       title={tbl.title}
@@ -3656,27 +3706,9 @@ export default function ReportsCatalogPage({
                     />
                   ))}
                 </div>
-              ) : (
-                /* Pages 1-6: 2x3 Grid of 6 Storytelling Charts */
-                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-px bg-slate-200 border-b border-slate-200">
-                  {biPagePayload.charts.map((ch) => (
-                    <BiChartCard
-                      key={`${activeBiTab}_${ch.id}`}
-                      title={ch.title}
-                      subtitle={ch.subtitle}
-                      option={ch.option}
-                      wideScroll={Boolean(ch.wideScroll)}
-                      crossFilterType={ch.crossFilterType || null}
-                      crossFilter={crossFilter}
-                      onChartClick={(params) => handleBiChartClick(ch, params)}
-                      onClearCrossFilter={() => setCrossFilter(null)}
-                    />
-                  ))}
-                </div>
-              )}
+              ) : null}
             </div>
-          </BiLockedOverlay>
-        ) : (
+          ) : (
           /* Specialized Drill-down Mode (order_distribution, provinces_geo, legacy sub-reports) */
           <>
             <div
@@ -3908,6 +3940,7 @@ export default function ReportsCatalogPage({
             </div>
           </>
         )}
+        </BiLockedOverlay>
       </div>
 
       <PasswordConfirmDialog

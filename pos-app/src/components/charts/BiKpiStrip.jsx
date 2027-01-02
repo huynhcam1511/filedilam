@@ -45,10 +45,10 @@ export default function BiKpiStrip({ items = [] }) {
           </div>
           {(k.vsPrev || k.vsYoy || k.subtext) && (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1">
-              {k.vsPrev ? <DeltaLine prefix="So kỳ trước" delta={k.vsPrev} /> : null}
-              {k.vsYoy ? <DeltaLine prefix="So cùng kỳ" delta={k.vsYoy} /> : null}
-              {!k.vsPrev && !k.vsYoy && k.subtext ? (
-                <span className="text-[11px] font-light text-slate-900 truncate">{k.subtext}</span>
+              {k.vsPrev ? <DeltaLine prefix={k.vsPrevLabel || 'So kỳ trước'} delta={k.vsPrev} /> : null}
+              {k.vsYoy ? <DeltaLine prefix={k.vsYoyLabel || 'So cùng kỳ'} delta={k.vsYoy} /> : null}
+              {k.subtext ? (
+                <span className="text-[11px] font-light text-slate-700 truncate">{k.subtext}</span>
               ) : null}
             </div>
           )}

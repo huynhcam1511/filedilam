@@ -48,6 +48,7 @@ import SideDrawer from '../components/SideDrawer';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ReceiptModal from '../components/ReceiptModal';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
+import ShiftDetailEditorialDrawer from '../modules/fnb/ShiftDetailEditorialDrawer';
 
 const formatVnd = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' đ';
 
@@ -74,12 +75,16 @@ export function ShiftsPage({
   shifts = [],
   staffList = [],
   attendance = [],
+  auditLogs = [],
+  isDemoMode = false,
   onLocalShiftAdd,
   onLocalShiftUpdate,
   onLocalCashbookAdd,
   onLocalProductPatch,
   onLocalAttendanceAdd,
   onLocalAttendanceUpdate,
+  onSaveSubdoc,
+  onLogAudit,
   onOpenTour,
 }) {
   const normalizeShiftsSubTab = (val) => {
@@ -561,11 +566,11 @@ export function ShiftsPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
+      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
           {subTab === 'shifts' ? (
             <>
-              <div className="relative w-44 xl:w-56 min-w-0 shrink">
+              <div className="relative w-40 sm:w-44 xl:w-56 shrink-0">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -1441,104 +1446,22 @@ export function ShiftsPage({
           </div>
         </div>
       </SideDrawer>
-      <SideDrawer
+      <ShiftDetailEditorialDrawer
         open={Boolean(detailShift)}
         onClose={() => setDetailShift(null)}
-        title={detailShift ? `Chi tiết ca ${detailShift.id}` : ''}
-        subtitle={detailShift ? `${detailShift.staffName || ''} • ${detailShift.shiftSlot || ''}` : ''}
-        footer={
-          detailShift && (
-            <div className="w-full flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => handlePrintShiftSlip(detailShift)}
-                className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
-              >
-                <Printer className="w-3.5 h-3.5" /> In phiếu kết ca
-              </button>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDetailShift(null)}
-                  className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  Đóng
-                </button>
-                {detailShift.status === 'open' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDetailShift(null);
-                      setClosingCash(String(shiftStats.expectedCash));
-                      setDrawerOpen(true);
-                    }}
-                    className="h-9 px-4 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold"
-                  >
-                    Chốt ca này
-                  </button>
-                )}
-              </div>
-            </div>
-          )
-        }
-      >
-        {detailShift && (
-          <div className="divide-y divide-slate-100 text-xs">
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="font-light text-slate-900">Trạng thái</span>
-              <span className="font-semibold text-slate-900">{detailShift.status === 'open' ? 'Đang mở' : 'Đã chốt'}</span>
-            </div>
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="font-light text-slate-900">Giờ mở ca</span>
-              <span className="font-mono font-light text-slate-900">{detailShift.openedAtStr || detailShift.date || '—'}</span>
-            </div>
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="font-light text-slate-900">Giờ đóng ca</span>
-              <span className="font-mono font-light text-slate-900">
-                {detailShift.status === 'open' ? 'Đang hoạt động' : detailShift.closedAtStr || '—'}
-              </span>
-            </div>
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="font-light text-slate-900">Tiền đầu ca</span>
-              <span className="font-semibold tabular-nums">{formatVnd(detailShift.openingCash ?? detailShift.openCash ?? 0)}</span>
-            </div>
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="font-light text-slate-900">Bán tiền mặt</span>
-              <span className="font-semibold text-[var(--fdl-primary-text)] tabular-nums">
-                +{formatVnd(detailShift.status === 'open' ? shiftStats.cashSales : detailShift.cashSales)}
-              </span>
-            </div>
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="font-light text-slate-900">Doanh thu VietQR</span>
-              <span className="font-semibold text-blue-600 tabular-nums">
-                {formatVnd(detailShift.status === 'open' ? shiftStats.qrSales : detailShift.qrSales)}
-              </span>
-            </div>
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="font-light text-slate-900">Thực đếm cuối ca</span>
-              <span className="font-bold tabular-nums">
-                {detailShift.status === 'open' ? '—' : formatVnd(detailShift.closingCash)}
-              </span>
-            </div>
-            <div className="py-2.5 flex justify-between gap-2">
-              <span className="font-light text-slate-900">Chênh lệch két</span>
-              <span className="font-bold tabular-nums">
-                {detailShift.status === 'open'
-                  ? '—'
-                  : Number(detailShift.diff) === 0
-                  ? 'Khớp'
-                  : formatVnd(detailShift.diff)}
-              </span>
-            </div>
-            {detailShift.note && (
-              <div className="py-2.5 flex justify-between gap-4">
-                <span className="font-light text-slate-900 shrink-0">Ghi chú</span>
-                <span className="text-slate-900 text-right">{detailShift.note}</span>
-              </div>
-            )}
-          </div>
-        )}
-      </SideDrawer>
+        shift={detailShift}
+        orders={orders}
+        cashbook={cashbook}
+        products={products}
+        auditLogs={auditLogs}
+        shiftStats={shiftStats}
+        onPrintShiftSlip={handlePrintShiftSlip}
+        onOpenCloseShift={() => {
+          setDetailShift(null);
+          setClosingCash(String(shiftStats.expectedCash));
+          setDrawerOpen(true);
+        }}
+      />
 
       <ConfirmDialog
         open={confirmCloseShiftOpen}
@@ -2435,9 +2358,9 @@ export function StockInPage({
       )}
 
       {/* Unified Sticky Toolbar */}
-      <header data-tour="stock-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
-          <div className="relative w-44 xl:w-56 min-w-0 shrink">
+      <header data-tour="stock-toolbar" className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
+          <div className="relative w-40 sm:w-44 xl:w-56 shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -2690,7 +2613,7 @@ export function StockInPage({
           ? filtered
           : filtered.filter((r) => r.status !== 'cancelled' && r.active !== false && !r.deletedAt && !r.deletedAtMs);
         return (
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+      <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white flex-shrink-0">
         <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Tổng phiếu nhập</p>
           <p className="text-base font-bold font-heading text-slate-900 tabular-nums mt-0.5">{kpiSlips.length} phiếu</p>
@@ -3990,9 +3913,9 @@ export function RecurringExpensesPage({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
-        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap lg:flex-nowrap">
-          <div className="relative w-44 xl:w-56 min-w-0 shrink">
+      <header className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex items-center justify-between gap-2 flex-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto xl:overflow-visible no-scrollbar">
+          <div className="relative w-40 sm:w-44 xl:w-56 shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -4095,7 +4018,7 @@ export function RecurringExpensesPage({
       )}
 
       {/* KPI Strip đồng bộ 3 tầng */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+      <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white flex-shrink-0">
         <div className="px-5 py-3">
           <p className="text-[11px] font-light text-slate-900">Tổng dự kiến / tháng</p>
           <p className="text-base font-bold font-heading text-rose-600 tabular-nums mt-0.5">{formatVnd(totalMonthly)}</p>

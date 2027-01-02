@@ -7,7 +7,8 @@ export default function FilterDropdown({
   options = [],
   value,
   onChange,
-  widthClass = 'w-44 min-w-[176px] max-w-[200px]',
+  widthClass = 'w-auto min-w-[100px] max-w-[175px] shrink-0',
+  stacked = true,
 }) {
   const [open, setOpen] = useState(false);
   const [menuStyle, setMenuStyle] = useState(null);
@@ -140,12 +141,19 @@ export default function FilterDropdown({
         )
       : null;
 
+  const displayStackedVal =
+    isActive
+      ? selectedOpt?.label || value
+      : hasReset
+      ? 'Tất cả'
+      : selectedOpt?.label || label;
+
   return (
     <div ref={triggerRef} className="relative inline-flex items-center">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`group h-9 px-3 rounded-lg border text-xs inline-flex items-center justify-between gap-1.5 transition whitespace-nowrap focus:outline-none ${widthClass} ${
+        className={`group ${stacked ? 'h-9 px-2.5 py-0.5' : 'h-9 px-3'} rounded-lg border text-xs inline-flex items-center justify-between gap-2 transition whitespace-nowrap focus:outline-none ${widthClass} ${
           open
             ? 'border-[var(--fdl-primary)] bg-white text-slate-900 ring-1 ring-[var(--fdl-primary-border)]'
             : isActive
@@ -153,26 +161,41 @@ export default function FilterDropdown({
             : 'border-slate-200 bg-white text-slate-700 font-medium hover:bg-slate-50 hover:border-slate-300'
         }`}
       >
-        <span className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left">
-          <Filter
-            className={`w-3.5 h-3.5 shrink-0 ${
-              isActive ? 'text-[var(--fdl-primary)]' : 'text-slate-400'
-            }`}
-          />
-          {isActive ? (
-            <span className="truncate min-w-0 text-left flex-1 text-[var(--fdl-primary-text)] font-semibold">
-              {selectedOpt?.label || value}
-            </span>
-          ) : hasReset ? (
-            <span className="truncate min-w-0 text-left flex-1 text-slate-700 font-medium">
+        {stacked ? (
+          <span className="flex flex-col items-start min-w-0 flex-1 text-left leading-tight">
+            <span className="text-[11px] font-normal text-slate-500 truncate w-full">
               {label}
             </span>
-          ) : (
-            <span className="truncate min-w-0 text-left flex-1 text-slate-900 font-medium">
-              {selectedOpt?.label || label}
+            <span
+              className={`text-xs font-semibold truncate w-full ${
+                isActive ? 'text-[var(--fdl-primary-text)]' : 'text-slate-900'
+              }`}
+            >
+              {displayStackedVal}
             </span>
-          )}
-        </span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left">
+            <Filter
+              className={`w-3.5 h-3.5 shrink-0 ${
+                isActive ? 'text-[var(--fdl-primary)]' : 'text-slate-400'
+              }`}
+            />
+            {isActive ? (
+              <span className="truncate min-w-0 text-left flex-1 text-[var(--fdl-primary-text)] font-semibold">
+                {selectedOpt?.label || value}
+              </span>
+            ) : hasReset ? (
+              <span className="truncate min-w-0 text-left flex-1 text-slate-700 font-medium">
+                {label}
+              </span>
+            ) : (
+              <span className="truncate min-w-0 text-left flex-1 text-slate-900 font-medium">
+                {selectedOpt?.label || label}
+              </span>
+            )}
+          </span>
+        )}
 
         <span className="inline-flex items-center shrink-0">
           {isActive && resetOpt ? (
@@ -201,7 +224,7 @@ export default function FilterDropdown({
           ) : (
             <ChevronDown
               className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-all duration-150 ${
-                open ? 'rotate-180 opacity-100' : 'opacity-0 group-hover:opacity-100'
+                open ? 'rotate-180 opacity-100' : stacked ? 'opacity-70 group-hover:opacity-100' : 'opacity-0 group-hover:opacity-100'
               }`}
             />
           )}

@@ -882,7 +882,7 @@ export function ContractsRentalPage({
       </div>
 
       {/* Flat Divider KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0">
+      <div className="grid grid-cols-2 md:grid-cols-4 border-b border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-100 bg-white flex-shrink-0">
         <div className="px-4 py-2.5">
           <div className="text-[11px] font-light text-slate-900">Hợp đồng đang theo dõi</div>
           <div className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">

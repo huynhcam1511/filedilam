@@ -151,11 +151,149 @@ export const CORE_12_MODULES_MAP = Object.fromEntries(
 
 const CORE_12_MODULE_ID_SET = new Set(CORE_12_MODULES.map((m) => m.id));
 
+export const DEFAULT_POS_FEATURES = Object.freeze({
+  weightScale: false,
+  fnbModifiers: false,
+  tableServiceMode: false,
+  sampleImage: false,
+  lineDetailCollapsed: true,
+});
+
+const L1_POS_FEATURES_CONFIG = {
+  retail_fnb: {
+    posFeatures: { weightScale: false, fnbModifiers: true, tableServiceMode: true, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  restaurant: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: true, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  central_kitchen: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: true, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  grocery: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  seafood_fresh: {
+    posFeatures: { weightScale: true, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  retail_general: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  fashion: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  beauty_cosmetics: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  mom_baby: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  pharmacy: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  medical_clinic: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: true, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo phòng',
+  },
+  spa_salon: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: true, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo giường',
+  },
+  wedding: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: true, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  flower_gift: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: true, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  electronics: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  garage: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: true, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  transport: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  construction: {
+    posFeatures: { weightScale: true, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  interior: {
+    posFeatures: { weightScale: true, fnbModifiers: false, tableServiceMode: false, sampleImage: true, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  rental: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: true, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo phòng',
+  },
+  equipment_rental: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  sports_fitness: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  books_stationery: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: true, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  jewelry_watch: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  pet_agri: {
+    posFeatures: { weightScale: true, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  textile_garment: {
+    posFeatures: { weightScale: true, fnbModifiers: false, tableServiceMode: false, sampleImage: true, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  manufacturing_craft: {
+    posFeatures: { weightScale: true, fnbModifiers: false, tableServiceMode: false, sampleImage: true, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  laundry_cleaning: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+  education_tutoring: {
+    posFeatures: { weightScale: false, fnbModifiers: false, tableServiceMode: false, sampleImage: false, lineDetailCollapsed: true },
+    tableModeLabel: 'Theo bàn',
+  },
+};
+
+const L2_POS_FEATURES_OVERRIDES = {
+  seafood_restaurant: { posFeatures: { weightScale: true } },
+  rice_grain_store: { posFeatures: { weightScale: true } },
+  tailor_ao_dai: { posFeatures: { sampleImage: true } },
+  phone_repair_shop: { posFeatures: { sampleImage: true } },
+  ac_fridge_repair: { posFeatures: { sampleImage: true } },
+  advertising_signage: { posFeatures: { weightScale: true } },
+  martial_arts_swim: { posFeatures: { tableServiceMode: true }, tableModeLabel: 'Theo bàn' },
+};
+
 const BASE_L1_LABELS = {
   shiftsLabel: 'Mở / Đóng Ca & Checklist',
   stockInLabel: 'Phiếu Nhập / Xuất kho',
   cashbookLabel: 'Sổ Thu – Chi',
   customersLabel: 'Công nợ KH & NCC',
+  readyForOnboarding: false,
   enableRecipe: true,
   enableShifts: true,
   hasBom: true,
@@ -168,7 +306,7 @@ const BASE_L1_LABELS = {
   enableVehicleTracking: false,
 };
 
-export const INDUSTRY_CATEGORIES_L1 = [
+const RAW_INDUSTRY_CATEGORIES_L1 = [
   {
     ...BASE_L1_LABELS,
     id: 'retail_fnb',
@@ -1166,6 +1304,19 @@ export const INDUSTRY_CATEGORIES_L1 = [
   },
 ];
 
+export const INDUSTRY_CATEGORIES_L1 = RAW_INDUSTRY_CATEGORIES_L1.map((l1) => {
+  const cfg = L1_POS_FEATURES_CONFIG[l1.id] || {
+    posFeatures: { ...DEFAULT_POS_FEATURES },
+    tableModeLabel: 'Theo bàn',
+  };
+  return {
+    ...l1,
+    readyForOnboarding: false,
+    posFeatures: { ...DEFAULT_POS_FEATURES, ...cfg.posFeatures },
+    tableModeLabel: cfg.tableModeLabel || 'Theo bàn',
+  };
+});
+
 export const INDUSTRY_CATEGORIES_L1_MAP = Object.fromEntries(
   INDUSTRY_CATEGORIES_L1.map((cat) => [cat.id, cat])
 );
@@ -1532,6 +1683,8 @@ const LEGACY_PRESET_ALIASES_MAP = {
     enableSessionPackages: false,
     enableTicketFlow: false,
     recipeLabel: 'Định lượng & Giá vốn',
+    posFeatures: { ...DEFAULT_POS_FEATURES },
+    tableModeLabel: 'Theo bàn',
   },
   ecom: {
     ...L1_PRESET_MAP.retail_general,
@@ -1771,6 +1924,9 @@ export const LEGACY_INDUSTRY_ALIAS = {
   jewelry: 'jewelry_watch',
   gym: 'sports_fitness',
   stationery: 'books_stationery',
+  beauty_hair: 'hair_salon_barber',
+  billiards: 'martial_arts_swim',
+  billiards_karaoke: 'martial_arts_swim',
 };
 
 export const UI_MERGED_INDUSTRY_ALIAS = {
@@ -1783,6 +1939,12 @@ export const UI_MERGED_INDUSTRY_ALIAS = {
 
 function buildL2Preset(l2Item) {
   const parent = L1_PRESET_MAP[l2Item.l1Id] || L1_PRESET_MAP.retail_fnb;
+  const l2Override = L2_POS_FEATURES_OVERRIDES[l2Item.id] || null;
+  const mergedPosFeatures = {
+    ...DEFAULT_POS_FEATURES,
+    ...(parent.posFeatures || {}),
+    ...(l2Override?.posFeatures || {}),
+  };
   return {
     ...parent,
     ...l2Item,
@@ -1791,6 +1953,8 @@ function buildL2Preset(l2Item) {
     enableRecipe: true,
     enableShifts: true,
     hasBom: true,
+    posFeatures: mergedPosFeatures,
+    tableModeLabel: l2Override?.tableModeLabel || parent.tableModeLabel || 'Theo bàn',
   };
 }
 
@@ -1827,6 +1991,11 @@ export function getIndustryPreset(industryId) {
     enableVehicleTracking: false,
     hasBom,
     shortDesc,
+    posFeatures: {
+      ...DEFAULT_POS_FEATURES,
+      ...(base.posFeatures || {}),
+    },
+    tableModeLabel: base.tableModeLabel || 'Theo bàn',
     ...base,
   };
 }
@@ -1928,10 +2097,16 @@ const L1_POS_FEATURE_DEFAULTS = Object.fromEntries(
 );
 
 export function resolveIndustryPosFeatures(preset, workspace = null) {
-  const rawId = preset?.l1Id || preset?.id || workspace?.industryId || workspace?.industry || '';
+  const rawId = preset?.l2Id || preset?.l1Id || preset?.id || workspace?.industryId || workspace?.industry || '';
   const cleanRaw = String(rawId || '').trim().toLowerCase();
-  const l2Match = INDUSTRY_CATALOG_L2_MAP[cleanRaw];
-  const normalized = l2Match?.l1Id || UI_MERGED_INDUSTRY_ALIAS[cleanRaw] || normalizeIndustryId(cleanRaw);
+  const aliasedRaw = LEGACY_INDUSTRY_ALIAS[cleanRaw] || cleanRaw;
+  const l2Match = INDUSTRY_CATALOG_L2_MAP[cleanRaw] || INDUSTRY_CATALOG_L2_MAP[aliasedRaw];
+  const explicitL1 = String(preset?.l1Id || '').trim().toLowerCase();
+  const normalized =
+    (explicitL1 && L1_POS_FEATURE_DEFAULTS[explicitL1] ? explicitL1 : '') ||
+    l2Match?.l1Id ||
+    UI_MERGED_INDUSTRY_ALIAS[cleanRaw] ||
+    normalizeIndustryId(cleanRaw);
   const resolvedL1Id = L1_POS_FEATURE_DEFAULTS[normalized]
     ? normalized
     : L1_POS_FEATURE_DEFAULTS[UI_MERGED_INDUSTRY_ALIAS[normalized]]
@@ -1945,6 +2120,22 @@ export function resolveIndustryPosFeatures(preset, workspace = null) {
     enableUtilityMeter: Boolean(preset?.enableUtilityMeter),
     enableVehicleTracking: Boolean(preset?.enableVehicleTracking),
     enableSpotMap: Boolean(preset?.enableSpotMap),
+  };
+
+  const l1MatrixCfg = L1_POS_FEATURES_CONFIG[resolvedL1Id] || {
+    posFeatures: { ...DEFAULT_POS_FEATURES },
+    tableModeLabel: 'Theo bàn',
+  };
+  const l2Override = l2Match ? L2_POS_FEATURES_OVERRIDES[l2Match.id] || null : null;
+  const isKaraokeAlias =
+    cleanRaw === 'billiards_karaoke' || (cleanRaw.includes('karaoke') && cleanRaw !== 'audio_karaoke');
+  const isBilliardAlias = !isKaraokeAlias && cleanRaw.includes('billiard');
+
+  const matrixDefaults = {
+    ...DEFAULT_POS_FEATURES,
+    ...(l1MatrixCfg.posFeatures || {}),
+    ...(l2Override?.posFeatures || {}),
+    ...(isKaraokeAlias || isBilliardAlias ? { tableServiceMode: true } : {}),
   };
 
   const toggles =
@@ -1961,6 +2152,29 @@ export function resolveIndustryPosFeatures(preset, workspace = null) {
     return Boolean(defaults[key]);
   };
 
+  const pickMatrixFlag = (key) => {
+    if (typeof toggles[key] === 'boolean') return toggles[key];
+    if (typeof preset?.posFeatures?.[key] === 'boolean') return preset.posFeatures[key];
+    return Boolean(matrixDefaults[key]);
+  };
+
+  const tableModeLabel =
+    (typeof toggles.tableModeLabel === 'string' && toggles.tableModeLabel.trim()) ||
+    (isKaraokeAlias ? 'Theo phòng' : '') ||
+    (isBilliardAlias ? 'Theo bàn' : '') ||
+    (typeof preset?.tableModeLabel === 'string' && preset.tableModeLabel.trim()) ||
+    l2Override?.tableModeLabel ||
+    l1MatrixCfg.tableModeLabel ||
+    'Theo bàn';
+
+  const normalizedPosFeatures = {
+    weightScale: pickMatrixFlag('weightScale'),
+    fnbModifiers: pickMatrixFlag('fnbModifiers'),
+    tableServiceMode: pickMatrixFlag('tableServiceMode'),
+    sampleImage: pickMatrixFlag('sampleImage'),
+    lineDetailCollapsed: pickMatrixFlag('lineDetailCollapsed'),
+  };
+
   return {
     enableKitchenFlow: pickFlag('enableKitchenFlow'),
     enableTicketFlow: pickFlag('enableTicketFlow'),
@@ -1969,7 +2183,57 @@ export function resolveIndustryPosFeatures(preset, workspace = null) {
     enableUtilityMeter: pickFlag('enableUtilityMeter'),
     enableVehicleTracking: pickFlag('enableVehicleTracking'),
     enableSpotMap: pickFlag('enableSpotMap'),
+    ...normalizedPosFeatures,
+    tableModeLabel,
+    posFeatures: normalizedPosFeatures,
   };
+}
+
+const MEDICAL_PHARMACY_INDUSTRY_IDS = new Set([
+  'pharmacy',
+  'retail_pharmacy',
+  'herbal_oriental_med',
+  'mom_health_pharma',
+  'pharma_wholesale',
+  'medical_clinic',
+  'clinic',
+  'general_clinic',
+  'pediatric_obgyn',
+  'vet_clinic',
+  'dental_clinic',
+  'dermatology_clinic',
+  'optometry_clinic',
+]);
+
+export function isMedicalPharmacyIndustry(industryOrPreset) {
+  if (!industryOrPreset) return false;
+  if (typeof industryOrPreset === 'object') {
+    const candidateId = String(industryOrPreset.l2Id || industryOrPreset.id || '').trim().toLowerCase();
+    if (candidateId) {
+      const normCandidate = normalizeIndustryId(candidateId);
+      if (MEDICAL_PHARMACY_INDUSTRY_IDS.has(candidateId) || MEDICAL_PHARMACY_INDUSTRY_IDS.has(normCandidate)) {
+        return true;
+      }
+      if (INDUSTRY_CATALOG_L2_MAP[candidateId] || INDUSTRY_CATALOG_L2_MAP[normCandidate]) {
+        return false;
+      }
+    }
+    const l1 = String(industryOrPreset.l1Id || '').trim().toLowerCase();
+    if (l1 && MEDICAL_PHARMACY_INDUSTRY_IDS.has(normalizeIndustryId(l1))) return true;
+    return false;
+  }
+  const raw = String(industryOrPreset).trim().toLowerCase();
+  if (!raw) return false;
+  const norm = normalizeIndustryId(raw);
+  if (MEDICAL_PHARMACY_INDUSTRY_IDS.has(raw) || MEDICAL_PHARMACY_INDUSTRY_IDS.has(norm)) {
+    return true;
+  }
+  if (INDUSTRY_CATALOG_L2_MAP[raw] || INDUSTRY_CATALOG_L2_MAP[norm]) {
+    return false;
+  }
+  const preset = getIndustryPreset(raw);
+  const presetId = String(preset?.id || '').trim().toLowerCase();
+  return MEDICAL_PHARMACY_INDUSTRY_IDS.has(presetId);
 }
 
 export function isSpaBeautyIndustry(industryIdOrPreset) {
@@ -1992,7 +2256,8 @@ export function isSpaBeautyIndustry(industryIdOrPreset) {
 }
 
 export function getServiceSpotLabels(preset) {
-  const isSpa = isSpaBeautyIndustry(preset);
+  const { tableModeLabel } = resolveIndustryPosFeatures(preset, null);
+  const isSpa = isSpaBeautyIndustry(preset) || tableModeLabel === 'Theo giường';
   if (isSpa) {
     return {
       spotNoun: 'Giường',
@@ -2002,6 +2267,19 @@ export function getServiceSpotLabels(preset) {
       customOptionLabel: 'Nhập tên giường...',
       takeawayLabel: 'Tại tiệm',
       areaHeadingFallback: 'Khu vực phòng / giường',
+      tableModeLabel: 'Theo giường',
+    };
+  }
+  if (tableModeLabel === 'Theo phòng') {
+    return {
+      spotNoun: 'Phòng',
+      mapLabel: 'Sơ đồ phòng',
+      emptyLabel: 'Chọn phòng / Tại quầy',
+      customPlaceholder: 'VD: Phòng 201...',
+      customOptionLabel: 'Nhập tên phòng...',
+      takeawayLabel: 'Tại quầy',
+      areaHeadingFallback: 'Khu vực / Tầng',
+      tableModeLabel: 'Theo phòng',
     };
   }
   return {
@@ -2012,6 +2290,7 @@ export function getServiceSpotLabels(preset) {
     customOptionLabel: 'Nhập tên bàn...',
     takeawayLabel: 'Mang về',
     areaHeadingFallback: 'Khu vực chính',
+    tableModeLabel: 'Theo bàn',
   };
 }
 

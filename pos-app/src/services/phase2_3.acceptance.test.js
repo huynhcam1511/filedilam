@@ -397,7 +397,7 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
         const idxTodo = html.indexOf('Công nợ hóa đơn');
         const idxChart = html.indexOf('Thác nước Lãi/Lỗ');
         const idxAside = html.indexOf('<aside');
-        const idxSupport = html.indexOf('Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm');
+        const idxSupport = html.indexOf('Chuyên viên Hỗ trợ: Huỳnh Kiến Cẩm');
         const idxQuickSetup = html.indexOf('data-tour="quick-setup"');
         const idxAsideClose = html.indexOf('</aside>');
 
@@ -406,12 +406,12 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
         assert.ok(idxAside > idxChart, '<aside> follows left column');
         assert.ok(
           idxSupport > idxAside && idxQuickSetup > idxSupport && idxAsideClose > idxQuickSetup,
-          'Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm and Khởi tạo nhanh must appear inside <aside>'
+          'Chuyên viên Hỗ trợ: Huỳnh Kiến Cẩm and Khởi tạo nhanh must appear inside <aside>'
         );
         assert.match(
           html,
-          /class="[^"]*whitespace-nowrap truncate[^"]*">\s*Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm/,
-          'Support card line must stay single-line via whitespace-nowrap truncate'
+          /class="[^"]*whitespace-nowrap[^"]*">\s*Chuyên viên Hỗ trợ: Huỳnh Kiến Cẩm/,
+          'Support card line must stay single-line via whitespace-nowrap'
         );
 
         // II.5: Old support card header/subtitle removed; direct specialist + Zalo + phone preserved
@@ -424,12 +424,8 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
         assert.ok(idxQuickSetupEnd > idxQuickSetup && idxQuickSetupEnd < idxAsideClose);
         const quickSetupCard = html.slice(idxQuickSetup, idxQuickSetupEnd);
         assert.match(quickSetupCard, />Khởi tạo nhanh</);
-        // 2 completed steps: first_product + first_order (still 5 steps total)
-        assert.match(
-          quickSetupCard,
-          /<span class="text-\[var\(--fdl-primary-text\)\] font-semibold">2<\/span><span class="text-slate-400 font-normal">\/5<\/span>/,
-          'Counter must style completed count in brand accent and /total in muted slate-400'
-        );
+        // VI.16: Counter 2/5 and action labels removed from Khởi tạo nhanh
+        assert.doesNotMatch(quickSetupCard, /2\/5/);
         assert.doesNotMatch(
           quickSetupCard,
           /h-2 w-full rounded-sm bg-slate-100/,
@@ -439,7 +435,7 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
         assert.doesNotMatch(
           quickSetupHeader,
           /w-1\.5 h-1\.5 rounded-full/,
-          'Khởi tạo nhanh header must remove the status dot next to the 2/5 counter'
+          'Khởi tạo nhanh header must remove the status dot'
         );
         assert.doesNotMatch(
           quickSetupCard,
@@ -512,40 +508,21 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
         );
 
         const idxAside = html.indexOf('<aside');
-        const idxSupport = html.indexOf('Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm');
         const idxQuota = html.indexOf('data-tour="dash-quota"');
+        const idxSupport = html.indexOf('Chuyên viên Hỗ trợ: Huỳnh Kiến Cẩm');
         const idxAsideClose = html.indexOf('</aside>');
         assert.ok(
-          idxSupport > idxAside && idxQuota > idxSupport && idxAsideClose > idxQuota,
-          'Hạn mức sử dụng renders inside <aside> below Chuyên viên hỗ trợ trực tiếp when >=80% meter triggers'
+          idxQuota > idxAside && idxSupport > idxQuota && idxAsideClose > idxSupport,
+          'Compact 1-line quota alert renders at top of <aside> above Chuyên viên Hỗ trợ when >=80% meter triggers'
         );
         assert.doesNotMatch(html, /data-tour="quick-setup"/, 'Khởi tạo nhanh must disappear when 5/5 steps complete');
 
-        const quotaCard = html.slice(idxQuota, html.indexOf('</section>', idxQuota) + 10);
-        assert.match(quotaCard, />Hạn mức sử dụng</);
-        assert.ok(
-          quotaCard.includes(`Gói: ${getTierDisplayName('plus')}`),
-          'Plan tier display name must render as "Gói: ..." in Hạn mức sử dụng header'
-        );
-
-        const expectedMeterLabels = [
-          'Sản phẩm &amp; NVL',
-          'Đơn hàng / tháng',
-          'Nhân sự đăng nhập',
-          'Chi nhánh',
-          'Kho hàng',
-          'Xuất Excel / tháng',
-        ];
-        for (const label of expectedMeterLabels) {
-          assert.ok(quotaCard.includes(label), `Missing usage meter label "${label}" in Hạn mức sử dụng card`);
-        }
-        assert.doesNotMatch(quotaCard, /Thiết bị đồng thời/, 'Hạn mức sử dụng must exclude Thiết bị đồng thời');
-        assert.doesNotMatch(quotaCard, /\(\d+%\)/, 'Hạn mức sử dụng must not show (pct%) next to meter values');
-        assert.match(quotaCard, /bg-amber-500/, '80% usage meter should render amber warning bar');
-        assert.match(quotaCard, /bg-rose-500/, '100% usage meter should render rose exhausted bar');
-        assert.match(quotaCard, />Nâng cấp gói</, 'Must include concise Nâng cấp gói footer link');
-        assert.doesNotMatch(quotaCard, /Xem chi tiết &amp; Nâng cấp gói/);
-        assert.doesNotMatch(quotaCard, /[\u2190\u2192]/, 'Footer link must not contain Unicode arrows');
+        const quotaBar = html.slice(idxQuota, html.indexOf('</div>', idxQuota) + 6);
+        assert.match(quotaBar, /8\.000\/8\.000/);
+        assert.match(quotaBar, /Đã chạm hạn mức/);
+        assert.match(quotaBar, />Nâng cấp</);
+        assert.doesNotMatch(html, />Hạn mức sử dụng</, 'VI.12 removed the tall 4-bar quota card from DashboardPage');
+        assert.doesNotMatch(quotaBar, /[\u2190\u2192]/, 'Alert bar must not contain Unicode arrows');
       } finally {
         cleanup();
       }

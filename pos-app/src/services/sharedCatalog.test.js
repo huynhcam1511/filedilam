@@ -350,14 +350,13 @@ describe('Phase XXIX: Shared Catalog, Auto-Absorb Core 6 & /admin 3-Axis Org Cha
     assert.ok(fnb.featureRecords.some((r) => r.moduleId === 'toggle_in_tach_tem_tung_ly_combo_50x30' && r.status === 'done'));
     assert.ok(rest.featureRecords.some((r) => r.moduleId === 'toggle_tach_gop_ban_phieu_bep' && r.status === 'done'));
 
-    // V.2: deterministic readyForOnboarding gate (updated after M7 unlocks all 29/29 L1 industries)
-    const expectedOpenIds = INDUSTRY_CATEGORIES_L1.map((x) => x.id).sort();
+    // VII.4: deterministic readyForOnboarding default is false across all 29 L1 industries in generated shared-catalog.js
     const actualOpenIds = catalog.industries
       .filter((x) => x.readyForOnboarding === true)
       .map((x) => x.id)
       .sort();
-    assert.deepEqual(actualOpenIds, expectedOpenIds);
-    assert.equal(actualOpenIds.length, 29);
+    assert.deepEqual(actualOpenIds, []);
+    assert.equal(catalog.industries.every((x) => x.readyForOnboarding === false), true);
     for (const ind of catalog.industries) {
       assert.equal(typeof ind.readyForOnboarding, 'boolean');
       assert.ok(Array.isArray(ind.l2Items) && ind.l2Items.length === ind.l2Names.length);
