@@ -64,6 +64,7 @@ export default function IndustryPicker({
   customName = '',
   onChange,
   onCustomNameChange,
+  visibleIndustryIds = null,
   compact = false,
   disabled = false,
 }) {
@@ -93,20 +94,25 @@ export default function IndustryPicker({
     }
   }, [value, parsed.mode, parsed.l1Id]);
 
+  const visibleL1Set = useMemo(
+    () => (Array.isArray(visibleIndustryIds) ? new Set(visibleIndustryIds) : null),
+    [visibleIndustryIds]
+  );
+
   const indexedL1 = useMemo(
     () =>
-      INDUSTRY_CATEGORIES_L1.map((l1) => ({
+      INDUSTRY_CATEGORIES_L1.filter((l1) => (visibleL1Set ? visibleL1Set.has(l1.id) : true)).map((l1) => ({
         ...l1,
         l2Count: getL2IndustriesByL1(l1.id).length,
         _normName: normalizeVi(l1.name),
         _normDesc: normalizeVi(l1.shortDesc),
       })),
-    []
+    [visibleL1Set]
   );
 
   const indexedL2 = useMemo(
     () =>
-      INDUSTRY_CATALOG_L2.map((l2) => {
+      INDUSTRY_CATALOG_L2.filter((l2) => (visibleL1Set ? visibleL1Set.has(l2.l1Id) : true)).map((l2) => {
         const parent = INDUSTRY_CATEGORIES_L1_MAP[l2.l1Id];
         return {
           ...l2,
@@ -116,7 +122,7 @@ export default function IndustryPicker({
           _normL1Name: normalizeVi(parent?.name || ''),
         };
       }),
-    []
+    [visibleL1Set]
   );
 
   const normalizedQuery = normalizeVi(query);
@@ -313,7 +319,7 @@ export default function IndustryPicker({
               className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Quay lại 27 nhóm ngành</span>
+              <span>Quay lại {indexedL1.length} nhóm ngành</span>
             </button>
             <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)]">
               Tự nhập ngành nghề
@@ -354,7 +360,7 @@ export default function IndustryPicker({
               className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Quay lại 27 nhóm ngành</span>
+              <span>Quay lại {indexedL1.length} nhóm ngành</span>
             </button>
             <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)] truncate">
               {activeL1.name}

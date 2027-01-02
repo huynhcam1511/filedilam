@@ -25,7 +25,6 @@ import {
   Package,
   PackageMinus,
   Receipt,
-  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Tag,
@@ -37,8 +36,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CORE_12_MODULES,
   getDefaultBusinessTypesForIndustry,
+  getModuleDisplayLabel,
   normalizeIndustryId,
+  resolveIndustryPreset,
+  resolveWorkspaceEnabledModules,
 } from '../services/industryPresets';
 import { hasPermission } from '../services/quota';
 import { isGenericOrOtherPresetShopName } from '../services/shopTheme';
@@ -61,13 +64,22 @@ export const PERM_BY_TAB = {
   orders_returns: 'always',
   kitchen: 'view_kitchen',
   bookings: 'manage_bookings',
+  table_map: 'always',
+  serial_warranty: 'manage_serial_warranty',
+  fleet_consignment: 'manage_fleet_consignment',
+  rental_contracts: 'manage_rental_contracts',
+  rental_schedule: 'manage_rental_contracts',
+  post_production: 'manage_rental_contracts',
+  utility_billing: 'manage_utility_billing',
   customers: 'manage_customers',
   customer_groups: 'manage_customers',
   customer_loyalty: 'manage_customers',
+  service_packages: 'manage_service_packages',
   promotions: 'manage_promotions',
   inventory: 'manage_inventory',
   product_categories: 'manage_inventory',
   product_options: 'manage_inventory',
+  variants_matrix: 'manage_variants_matrix',
   product_combos: 'manage_inventory',
   product_price_books: 'manage_inventory',
   lowstock: 'manage_inventory',
@@ -77,6 +89,10 @@ export const PERM_BY_TAB = {
   stock_history: 'manage_inventory',
   materials: 'manage_inventory',
   production: 'manage_inventory',
+  production_orders: 'manage_production',
+  branch_transfer: 'manage_branch_transfer',
+  lot_expiry: 'manage_lot_expiry',
+  loss_adjustments: 'manage_inventory',
   suppliers: 'manage_inventory',
   hr_staff: 'manage_hr',
   hr_roles: 'manage_roles',
@@ -89,6 +105,22 @@ export const PERM_BY_TAB = {
   cashbook: 'view_cashbook',
   cashbook_categories: 'view_cashbook',
   expenses: 'view_cashbook',
+};
+
+const ROUTE_TO_MODULE_ID = {
+  production_orders: 'production_orders',
+  branch_transfer: 'branch_transfer',
+  variants_matrix: 'variants_matrix',
+  lot_expiry: 'lot_expiry',
+  serial_warranty: 'serial_warranty',
+  service_packages: 'service_packages',
+  table_map: 'table_kds_qr',
+  loss_adjustments: 'weight_pricing',
+  fleet_consignment: 'fleet_consignment',
+  rental_contracts: 'rental_deposit',
+  rental_schedule: 'rental_deposit',
+  post_production: 'rental_deposit',
+  utility_billing: 'utility_billing',
 };
 
 const FNB_BOOKING_INDUSTRIES = new Set([
@@ -123,6 +155,8 @@ export function getNewFeatureBadgeSet(currentVersion = 'v2.1.0') {
   return new Set(Array.isArray(items) ? items : []);
 }
 
+const CORE_12_BY_ID = Object.fromEntries(CORE_12_MODULES.map((m) => [m.id, m]));
+
 export function canAccessNavTab(
   tabId,
   {
@@ -135,6 +169,8 @@ export function canAccessNavTab(
     industryId,
     hybridMode = false,
     enableKitchenFlow,
+    enabledModules,
+    workspace,
   } = {}
 ) {
   if (roleMode === 'kitchen') return tabId === 'kitchen';
@@ -145,6 +181,17 @@ export function canAccessNavTab(
   }
 
   const normInd = normalizeIndustryId(industryId || preset?.id || 'retail_fnb');
+  const resolvedModules = Array.isArray(enabledModules)
+    ? enabledModules
+    : workspace !== undefined && workspace !== null
+    ? resolveWorkspaceEnabledModules(preset, workspace)
+    : null;
+
+  const requiredModuleId = ROUTE_TO_MODULE_ID[tabId];
+  if (requiredModuleId && Array.isArray(resolvedModules)) {
+    if (!resolvedModules.includes(requiredModuleId)) return false;
+  }
+
   if (tabId === 'kitchen' && !enableKitchenFlow) {
     return false;
   }
@@ -153,7 +200,11 @@ export function canAccessNavTab(
   const activeTypes = hasExplicitTypes
     ? businessTypes
     : getDefaultBusinessTypesForIndustry(industryId || preset?.id || 'retail_fnb');
-  const showBookings = hybridMode ? true : activeTypes.includes('service') || (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd));
+  const showBookings = hybridMode
+    ? true
+    : activeTypes.includes('service') ||
+      (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd)) ||
+      (Array.isArray(resolvedModules) && resolvedModules.includes('bookings_timeline'));
   const showMaterials = hybridMode ? true : activeTypes.includes('production') || (!hasExplicitTypes && Boolean(preset?.hasBom));
 
   if (tabId === 'bookings' && !showBookings) {
@@ -214,6 +265,10 @@ export function getPageTitleByTab({
     customersInitialKind,
     settingsInitialTab,
   });
+  const resolvedPreset = {
+    ...resolveIndustryPreset(industryId || preset?.id || 'retail_fnb'),
+    ...(preset && typeof preset === 'object' ? preset : {}),
+  };
   const productOptionsTitle = getProductOptionsLabel(industryId, preset);
   const titles = {
     dashboard: 'Trang chủ & Việc hôm nay',
@@ -226,14 +281,23 @@ export function getPageTitleByTab({
     pos: 'Quầy Thu ngân (POS)',
     orders: preset?.ordersLabel || 'Hóa đơn & Vận đơn',
     kitchen: 'Màn hình bếp / Bar',
-    bookings: 'Đặt lịch & Lịch hẹn',
+    bookings: getModuleDisplayLabel('bookings_timeline', resolvedPreset) || 'Đặt lịch & Lịch hẹn',
+    table_map: getModuleDisplayLabel('table_kds_qr', resolvedPreset) || 'Sơ đồ bàn & QR Menu',
+    serial_warranty: getModuleDisplayLabel('serial_warranty', resolvedPreset) || 'Bảo hành & Sửa chữa',
+    fleet_consignment: getModuleDisplayLabel('fleet_consignment', resolvedPreset) || 'Chuyến xe & Đối soát',
+    rental_contracts: getModuleDisplayLabel('rental_deposit', resolvedPreset) || 'Hợp đồng & Cho thuê',
+    rental_schedule: 'Lịch đồ đang thuê',
+    post_production: 'Hậu kỳ & Trả Album',
+    utility_billing: getModuleDisplayLabel('utility_billing', resolvedPreset) || 'Phòng & Chốt Điện – Nước',
     customers: 'Danh sách khách hàng',
     customer_groups: 'Nhóm khách hàng',
     customer_loyalty: 'Thẻ thành viên & Tích điểm',
+    service_packages: getModuleDisplayLabel('service_packages', resolvedPreset) || 'Thẻ liệu trình & Gói buổi',
     promotions: 'Khuyến mãi & Giảm giá',
     inventory: 'Tất cả mặt hàng',
     product_categories: 'Danh mục',
     product_options: productOptionsTitle,
+    variants_matrix: getModuleDisplayLabel('variants_matrix', resolvedPreset) || 'Biến thể & Quy đổi',
     product_combos: 'Combo',
     product_price_books: 'Bảng giá / Thực đơn',
     lowstock: 'Tồn kho & Sắp hết hàng',
@@ -242,6 +306,10 @@ export function getPageTitleByTab({
     stock_audit: 'Kiểm kê kho',
     stock_history: 'Lịch sử kho',
     materials: 'Nguyên vật liệu & BOM',
+    production_orders: getModuleDisplayLabel('production_orders', resolvedPreset) || 'Lệnh sản xuất',
+    branch_transfer: getModuleDisplayLabel('branch_transfer', resolvedPreset) || 'Chuyển kho & Chia CN',
+    lot_expiry: getModuleDisplayLabel('lot_expiry', resolvedPreset) || 'Lô hàng & Hạn sử dụng',
+    loss_adjustments: getModuleDisplayLabel('weight_pricing', resolvedPreset) || 'Cân ký, Định lượng & Hao hụt',
     suppliers: 'Nhà cung cấp',
     hr_staff: 'Danh sách nhân viên',
     hr_roles: 'Vai trò & Phân quyền',
@@ -270,19 +338,37 @@ export function buildSidebarGroups({
   rolePermissions,
   hybridMode = false,
   enableKitchenFlow,
+  enabledModules,
+  workspace,
 } = {}) {
   const hasExplicitTypes = Array.isArray(businessTypes) && businessTypes.length > 0;
   const activeTypes = hasExplicitTypes
     ? businessTypes
     : getDefaultBusinessTypesForIndustry(industryId || preset?.id || 'retail_fnb');
   const normInd = normalizeIndustryId(industryId || preset?.id || 'retail_fnb');
-  const showBookings = hybridMode ? true : activeTypes.includes('service') || (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd));
+  const resolvedPreset = {
+    ...resolveIndustryPreset(industryId || preset?.id || 'retail_fnb'),
+    ...(preset && typeof preset === 'object' ? preset : {}),
+  };
+  const resolvedModules = Array.isArray(enabledModules)
+    ? enabledModules
+    : workspace !== undefined && workspace !== null
+    ? resolveWorkspaceEnabledModules(resolvedPreset, workspace)
+    : null;
+  const hasModule = (modId) =>
+    Boolean(CORE_12_BY_ID[modId]) && Array.isArray(resolvedModules) && resolvedModules.includes(modId);
+
+  const showBookings = hybridMode
+    ? true
+    : activeTypes.includes('service') ||
+      (!hasExplicitTypes && FNB_BOOKING_INDUSTRIES.has(normInd)) ||
+      hasModule('bookings_timeline');
   const showMaterials = hybridMode ? true : activeTypes.includes('production') || (!hasExplicitTypes && Boolean(preset?.hasBom));
   const resolvedKitchenEnabled = Boolean(enableKitchenFlow);
 
   const accessCtx = {
     hiddenNavSet,
-    preset,
+    preset: resolvedPreset,
     navPrefs,
     roleMode,
     rolePermissions,
@@ -290,7 +376,12 @@ export function buildSidebarGroups({
     industryId: normInd,
     hybridMode,
     enableKitchenFlow: resolvedKitchenEnabled,
+    enabledModules: resolvedModules,
+    workspace,
   };
+
+  const modLabel = (modId) => getModuleDisplayLabel(modId, resolvedPreset);
+  const isWeddingInd = normInd === 'wedding' || resolvedPreset?.l1Id === 'wedding';
 
   const rawGroups = [
     {
@@ -324,10 +415,39 @@ export function buildSidebarGroups({
       icon: Receipt,
       items: [
         { id: 'orders', label: 'Hóa đơn & Vận đơn', icon: Receipt },
+        ...(hasModule('table_kds_qr')
+          ? [{ id: 'table_map', label: modLabel('table_kds_qr'), icon: Receipt }]
+          : []),
         ...(resolvedKitchenEnabled
           ? [{ id: 'kitchen', label: 'Màn hình bếp / Bar', icon: ChefHat }]
           : []),
-        ...(showBookings ? [{ id: 'bookings', label: 'Đặt lịch & Lịch hẹn', icon: CalendarCheck2 }] : []),
+        ...(showBookings
+          ? [
+              {
+                id: 'bookings',
+                label: hasModule('bookings_timeline') ? modLabel('bookings_timeline') : 'Đặt lịch & Lịch hẹn',
+                icon: CalendarCheck2,
+              },
+            ]
+          : []),
+        ...(hasModule('serial_warranty')
+          ? [{ id: 'serial_warranty', label: modLabel('serial_warranty'), icon: ShieldCheck }]
+          : []),
+        ...(hasModule('fleet_consignment')
+          ? [{ id: 'fleet_consignment', label: modLabel('fleet_consignment'), icon: Receipt }]
+          : []),
+        ...(hasModule('rental_deposit')
+          ? [
+              { id: 'rental_contracts', label: modLabel('rental_deposit'), icon: Receipt },
+              { id: 'rental_schedule', label: 'Lịch đồ đang thuê', icon: CalendarDays },
+              ...(isWeddingInd
+                ? [{ id: 'post_production', label: 'Hậu kỳ & Trả Album', icon: Layers }]
+                : []),
+            ]
+          : []),
+        ...(hasModule('utility_billing')
+          ? [{ id: 'utility_billing', label: modLabel('utility_billing'), icon: Receipt }]
+          : []),
         { id: 'promotions', label: 'Khuyến mãi & Giảm giá', icon: Tag },
       ],
     },
@@ -337,6 +457,9 @@ export function buildSidebarGroups({
       icon: Users,
       items: [
         { id: 'customers', label: 'Danh sách khách hàng', icon: Users },
+        ...(hasModule('service_packages')
+          ? [{ id: 'service_packages', label: modLabel('service_packages'), icon: Award }]
+          : []),
         { id: 'customer_groups', label: 'Nhóm khách hàng', icon: Tags },
         { id: 'customer_loyalty', label: 'Thẻ thành viên & Tích điểm', icon: Award },
       ],
@@ -349,6 +472,9 @@ export function buildSidebarGroups({
         { id: 'inventory', label: 'Tất cả mặt hàng', icon: Package },
         { id: 'product_categories', label: 'Danh mục', icon: FolderTree },
         { id: 'product_options', label: getProductOptionsLabel(normInd, preset), icon: SlidersHorizontal },
+        ...(hasModule('variants_matrix')
+          ? [{ id: 'variants_matrix', label: modLabel('variants_matrix'), icon: SlidersHorizontal }]
+          : []),
         { id: 'product_combos', label: 'Combo', icon: Layers },
         { id: 'product_price_books', label: 'Bảng giá / Thực đơn', icon: BookOpen },
       ],
@@ -363,6 +489,18 @@ export function buildSidebarGroups({
         { id: 'stock_out', label: 'Xuất kho', icon: ArrowUpFromLine },
         { id: 'stock_audit', label: 'Kiểm kê kho', icon: ClipboardCheck },
         { id: 'stock_history', label: 'Lịch sử kho', icon: History },
+        ...(hasModule('production_orders')
+          ? [{ id: 'production_orders', label: modLabel('production_orders'), icon: Boxes }]
+          : []),
+        ...(hasModule('branch_transfer')
+          ? [{ id: 'branch_transfer', label: modLabel('branch_transfer'), icon: ArrowUpFromLine }]
+          : []),
+        ...(hasModule('lot_expiry')
+          ? [{ id: 'lot_expiry', label: modLabel('lot_expiry'), icon: CalendarClock }]
+          : []),
+        ...(hasModule('weight_pricing')
+          ? [{ id: 'loss_adjustments', label: modLabel('weight_pricing'), icon: PackageMinus }]
+          : []),
         ...(showMaterials ? [{ id: 'materials', label: 'Nguyên vật liệu & BOM', icon: Boxes }] : []),
         { id: 'suppliers', label: 'Nhà cung cấp', icon: Building2 },
       ],
@@ -410,6 +548,7 @@ export default function SidebarNav({
   businessTypes,
   hybridMode = false,
   enableKitchenFlow,
+  enabledModules,
   tab,
   ordersPreset = 'all',
   customersInitialKind = 'customer',
@@ -421,6 +560,8 @@ export default function SidebarNav({
   navPrefs,
   versionInfo,
   collapsed = false,
+  hoverExpanded: controlledHoverExpanded,
+  onHoverExpandedChange,
   mobileOpen = false,
   onCloseMobile,
   onBackToPortal,
@@ -437,8 +578,12 @@ export default function SidebarNav({
         rolePermissions,
         hybridMode,
         enableKitchenFlow,
+        enabledModules: Array.isArray(enabledModules)
+          ? enabledModules
+          : resolveWorkspaceEnabledModules(preset, workspace),
+        workspace,
       }),
-    [preset, industryId, businessTypes, hiddenNavSet, navPrefs, roleMode, rolePermissions, hybridMode, enableKitchenFlow]
+    [preset, industryId, businessTypes, hiddenNavSet, navPrefs, roleMode, rolePermissions, hybridMode, enableKitchenFlow, enabledModules, workspace]
   );
 
   const activeRouteId = useMemo(
@@ -452,7 +597,14 @@ export default function SidebarNav({
     [tab, ordersPreset, customersInitialKind, settingsInitialTab]
   );
 
-  const [hoverExpanded, setHoverExpanded] = useState(false);
+  const [localHoverExpanded, setLocalHoverExpanded] = useState(false);
+  const isControlledHover = typeof onHoverExpandedChange === 'function';
+  const hoverExpanded = isControlledHover ? Boolean(controlledHoverExpanded) : localHoverExpanded;
+  const setHoverExpanded = (nextVal) => {
+    const resolved = typeof nextVal === 'function' ? nextVal(hoverExpanded) : Boolean(nextVal);
+    if (isControlledHover) onHoverExpandedChange(resolved);
+    else setLocalHoverExpanded(resolved);
+  };
 
   useEffect(() => {
     if (!collapsed) setHoverExpanded(false);
@@ -522,7 +674,6 @@ export default function SidebarNav({
   const openGroupSet = new Set(openGroups);
   const versionLabel = versionInfo?.latestCoreVer || versionInfo?.currentCoreVer || 'v2.1.0';
   const badgeSet = getNewFeatureBadgeSet(versionLabel);
-  const showSettingsBtn = roleMode === 'owner';
   const isRailCompact = Boolean(collapsed && !hoverExpanded);
 
   const renderAccordionList = (compact = false) => (
@@ -551,7 +702,11 @@ export default function SidebarNav({
                   handleToggleGroup(grp.id);
                 }
               }}
-              className={`group w-full h-9 px-2.5 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
+              className={`group h-9 rounded-lg flex items-center text-xs transition ${
+                compact
+                  ? 'w-10 mx-auto px-0 justify-center'
+                  : 'w-full px-2.5 justify-between gap-2'
+              } ${
                 (isSingleItem || compact) && hasActiveChild
                   ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold'
                   : hasActiveChild
@@ -559,20 +714,22 @@ export default function SidebarNav({
                   : 'text-slate-800 font-semibold hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
-              <span className="flex items-center gap-2.5 min-w-0 flex-1">
+              <span
+                className={`flex items-center min-w-0 ${
+                  compact ? 'justify-center' : 'gap-2.5 flex-1'
+                }`}
+              >
                 <GroupIcon
                   strokeWidth={1.6}
                   className={`w-4 h-4 shrink-0 ${
                     hasActiveChild ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
                   }`}
                 />
-                <span
-                  className={`text-left whitespace-nowrap overflow-hidden transition-all duration-200 ${
-                    compact ? 'w-0 opacity-0' : 'flex-1 opacity-100 truncate'
-                  }`}
-                >
-                  {grp.label}
-                </span>
+                {!compact && (
+                  <span className="text-left whitespace-nowrap overflow-hidden flex-1 truncate transition-opacity duration-200">
+                    {grp.label}
+                  </span>
+                )}
               </span>
               {!isSingleItem && !compact && (
                 <span className="flex items-center gap-1.5 shrink-0">
@@ -633,69 +790,33 @@ export default function SidebarNav({
     </nav>
   );
 
-  const renderBottomSettingsAndFooter = (compact = false) => (
-    <div className="shrink-0 bg-white border-t border-slate-100">
-      {(showSettingsBtn || !user) && (
+  const renderBottomSettingsAndFooter = (compact = false) => {
+    const industryName =
+      String(workspace?.customIndustryName || '').trim() ||
+      preset?.shortName ||
+      preset?.name ||
+      preset?.label ||
+      '';
+    const indCode = preset?.indCode ? `${preset.indCode} • ` : '';
+    const hasFooterInfo = !compact && Boolean(industryName);
+    if (!hasFooterInfo && user) return null;
+
+    return (
+      <div className="shrink-0 bg-white border-t border-slate-100">
         <div className="px-1.5 py-1.5 space-y-1">
-          {showSettingsBtn && (
-            <button
-              type="button"
-              title={compact ? 'Thiết lập' : undefined}
-              aria-label={compact ? 'Thiết lập' : undefined}
-              onClick={() => handleNavigate('settings')}
-              aria-current={tab === 'settings' ? 'page' : undefined}
-              className={`w-full h-9 px-2.5 rounded-lg flex items-center justify-between gap-2 text-xs transition ${
-                tab === 'settings'
-                  ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold'
-                  : 'text-slate-800 hover:bg-slate-50 hover:text-slate-900 font-semibold'
-              }`}
+          {hasFooterInfo && (
+            <div
+              title={`${indCode}${industryName} • ${versionLabel}`}
+              className="px-2 pt-0.5 pb-1 flex items-center justify-between gap-2 text-[11px] whitespace-nowrap overflow-hidden"
             >
-              <span className="flex items-center gap-2.5 min-w-0 flex-1">
-                <Settings
-                  strokeWidth={1.6}
-                  className={`w-4 h-4 shrink-0 ${
-                    tab === 'settings' ? 'text-[var(--fdl-primary-text)]' : 'text-slate-500'
-                  }`}
-                />
-                <span
-                  className={`text-left whitespace-nowrap overflow-hidden transition-all duration-200 ${
-                    compact ? 'w-0 opacity-0' : 'flex-1 opacity-100 truncate'
-                  }`}
-                >
-                  Thiết lập
-                </span>
+              <span className="font-normal text-slate-500 truncate min-w-0">
+                {industryName}
               </span>
-              {!compact && versionInfo?.hasUpdate && (
-                <span
-                  aria-label="Có bản cập nhật mới"
-                  title="Có bản cập nhật mới"
-                  className="w-2 h-2 rounded-full bg-[var(--fdl-primary)] shrink-0"
-                />
-              )}
-            </button>
+              <span className="font-light text-slate-400 tabular-nums shrink-0">
+                {versionLabel}
+              </span>
+            </div>
           )}
-          {!compact && (() => {
-            const industryName =
-              String(workspace?.customIndustryName || '').trim() ||
-              preset?.shortName ||
-              preset?.name ||
-              preset?.label ||
-              '';
-            const indCode = preset?.indCode ? `${preset.indCode} • ` : '';
-            return industryName ? (
-              <div
-                title={`${indCode}${industryName} • ${versionLabel}`}
-                className="px-2 pt-0.5 pb-1 flex items-center justify-between gap-2 text-[11px] whitespace-nowrap overflow-hidden"
-              >
-                <span className="font-normal text-slate-500 truncate min-w-0">
-                  {industryName}
-                </span>
-                <span className="font-light text-slate-400 tabular-nums shrink-0">
-                  {versionLabel}
-                </span>
-              </div>
-            ) : null;
-          })()}
           {!user && (
             <button
               type="button"
@@ -717,29 +838,29 @@ export default function SidebarNav({
                   window.location.assign('/');
                 }
               }}
-              className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-2.5 transition"
+              className={`h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center transition ${
+                compact ? 'w-10 mx-auto px-0 justify-center' : 'w-full px-2.5 gap-2.5'
+              }`}
             >
               <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              <span
-                className={`whitespace-nowrap overflow-hidden transition-all duration-200 ${
-                  compact ? 'w-0 opacity-0' : 'truncate opacity-100'
-                }`}
-              >
-                Về trang chủ
-              </span>
+              {!compact && (
+                <span className="whitespace-nowrap overflow-hidden truncate">
+                  Về trang chủ
+                </span>
+              )}
             </button>
           )}
         </div>
-      )}
-    </div>
-  );
+      </div>
+    );
+  };
 
   return (
     <>
       {/* Desktop Left Sidebar Accordion + Icon Rail with Hover Slide-Out */}
       <aside
         aria-label="Thanh điều hướng chính"
-        className={`hidden lg:block relative shrink-0 h-full bg-white select-none transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`hidden lg:block relative shrink-0 h-full bg-white select-none transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           collapsed ? 'w-14 z-40' : 'w-56 z-30'
         }`}
       >
@@ -748,7 +869,7 @@ export default function SidebarNav({
             if (collapsed) setHoverExpanded(true);
           }}
           onMouseLeave={() => setHoverExpanded(false)}
-          className={`h-full flex flex-col bg-white border-r border-slate-200 overflow-hidden transition-[width,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          className={`h-full flex flex-col bg-white border-r border-slate-200 overflow-hidden transition-[width,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             isRailCompact
               ? 'w-14'
               : collapsed

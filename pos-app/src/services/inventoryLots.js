@@ -202,15 +202,22 @@ export function addOrMergeLot(existingLots = [], { lotCode = '', expiryDate = ''
 
 /**
  * Deduct qtyToDeduct using FEFO (First Expired, First Out) across active lots.
+ * When blockExpired === true, lots with expiryDate < todayIso are excluded.
  */
-export function deductLotsFefo(existingLots = [], qtyToDeduct = 0) {
+export function deductLotsFefo(existingLots = [], qtyToDeduct = 0, { blockExpired = false, todayIso = '' } = {}) {
   const targetQty = roundQty(Math.max(0, toSafePositiveNumber(qtyToDeduct, 0)));
   const list = Array.isArray(existingLots) ? existingLots.map((l) => ({ ...l })) : [];
   if (targetQty <= 0 || list.length === 0) {
     return { nextLots: list, lotAllocations: [], remainingUncovered: targetQty };
   }
 
-  const fefoOrder = sortLotsFefo(list);
+  const refTodayIso = normalizeExpiryIso(todayIso) || new Date().toISOString().slice(0, 10);
+  const fefoOrder = sortLotsFefo(list).filter((lot) => {
+    if (!blockExpired) return true;
+    const exp = normalizeExpiryIso(lot.expiryDate);
+    if (!exp) return true;
+    return exp >= refTodayIso;
+  });
   let remaining = targetQty;
   const lotAllocations = [];
   const deductById = new Map();

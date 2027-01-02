@@ -1,3 +1,156 @@
+export const CORE_12_MODULES = [
+  {
+    id: 'production_orders',
+    order: 1,
+    label: 'Lệnh sản xuất',
+    groupId: 'warehouse',
+    groupLabel: 'Kho hàng',
+    tabId: 'production_orders',
+    tabIds: ['production_orders'],
+    recordPrefix: 'MFG',
+    recordPrefixes: ['MFG-XXXXXX'],
+    description: 'Lập lệnh sản xuất theo mẻ, dự trù định lượng BOM tự động và tính giá vốn thành phẩm.',
+  },
+  {
+    id: 'branch_transfer',
+    order: 2,
+    label: 'Chuyển kho & Chia CN',
+    groupId: 'warehouse',
+    groupLabel: 'Kho hàng',
+    tabId: 'branch_transfer',
+    tabIds: ['branch_transfer'],
+    recordPrefix: 'TRF',
+    recordPrefixes: ['TRF-XXXXXX', 'CHK-XXXXXX'],
+    description: 'Điều chuyển hàng liên chi nhánh 2 bước, theo dõi hàng đi đường và chia hàng loạt.',
+  },
+  {
+    id: 'variants_matrix',
+    order: 3,
+    label: 'Biến thể & Quy đổi',
+    groupId: 'goods',
+    groupLabel: 'Hàng hóa',
+    tabId: 'variants_matrix',
+    tabIds: ['variants_matrix', 'product_options'],
+    recordPrefix: 'VAR',
+    recordPrefixes: ['VAR-XXXXXX'],
+    description: 'Lưới ma trận Size × Màu, quy đổi 3 cấp đơn vị và in tem nhãn mã vạch.',
+  },
+  {
+    id: 'lot_expiry',
+    order: 4,
+    label: 'Lô hàng & Hạn sử dụng',
+    groupId: 'warehouse',
+    groupLabel: 'Kho hàng',
+    tabId: 'lot_expiry',
+    tabIds: ['lot_expiry'],
+    recordPrefix: 'LOT',
+    recordPrefixes: ['LOT-XXXXXX'],
+    description: 'Theo dõi số lô, hạn sử dụng FEFO, cảnh báo cận date, thu hồi lô và nhật ký GPP.',
+  },
+  {
+    id: 'serial_warranty',
+    order: 5,
+    label: 'Bảo hành & Sửa chữa',
+    groupId: 'sales',
+    groupLabel: 'Bán hàng & Vận đơn',
+    tabId: 'serial_warranty',
+    tabIds: ['serial_warranty'],
+    recordPrefix: 'SER',
+    recordPrefixes: ['SER-XXXXXX', 'WRT-XXXXXX', 'RO-XXXXXX', 'LND-XXXXXX', 'LAB-XXXXXX'],
+    description: 'Quản lý IMEI/Serial, tra cứu bảo hành 1s, phiếu sửa chữa, gara, giặt sấy và Labo.',
+  },
+  {
+    id: 'bookings_timeline',
+    order: 6,
+    label: 'Đặt lịch & Lịch hẹn',
+    groupId: 'sales',
+    groupLabel: 'Bán hàng & Vận đơn',
+    tabId: 'bookings',
+    tabIds: ['bookings'],
+    recordPrefix: 'BOK',
+    recordPrefixes: ['BOK-XXXXXX', 'BKG-XXXXXX'],
+    description: 'Lịch hẹn Day Timeline theo KTV/Bác sĩ/Giường/Sân và đơn đặt giao theo giờ.',
+  },
+  {
+    id: 'service_packages',
+    order: 7,
+    label: 'Thẻ liệu trình & Gói buổi',
+    groupId: 'customers',
+    groupLabel: 'Khách hàng',
+    tabId: 'service_packages',
+    tabIds: ['service_packages'],
+    recordPrefix: 'PKG',
+    recordPrefixes: ['PKG-XXXXXX'],
+    description: 'Quản lý thẻ liệu trình, gói hội viên, check-in trừ buổi, ảnh Trước–Sau và hoa hồng KTV.',
+  },
+  {
+    id: 'table_kds_qr',
+    order: 8,
+    label: 'Sơ đồ bàn & QR Menu',
+    groupId: 'sales',
+    groupLabel: 'Bán hàng & Vận đơn',
+    tabId: 'table_map',
+    tabIds: ['table_map', 'kitchen'],
+    recordPrefix: 'KTK',
+    recordPrefixes: ['KTK-XXXXXX'],
+    description: 'Sơ đồ bàn/giường, tách gộp bàn, QR Menu tại bàn, báo hết món và bếp/bar đa trạm.',
+  },
+  {
+    id: 'weight_pricing',
+    order: 9,
+    label: 'Cân ký, Định lượng & Hao hụt',
+    groupId: 'warehouse',
+    groupLabel: 'Kho hàng',
+    tabId: 'loss_adjustments',
+    tabIds: ['loss_adjustments'],
+    recordPrefix: 'ADJ',
+    recordPrefixes: ['ADJ-XXXXXX'],
+    description: 'Cân ký trừ bì, tính mét/m²/tuổi vàng trên POS và ghi nhận sơ chế/hao hụt kho.',
+  },
+  {
+    id: 'fleet_consignment',
+    order: 10,
+    label: 'Chuyến xe & Đối soát',
+    groupId: 'sales',
+    groupLabel: 'Bán hàng & Vận đơn',
+    tabId: 'fleet_consignment',
+    tabIds: ['fleet_consignment'],
+    recordPrefix: 'TRP',
+    recordPrefixes: ['TRP-XXXXXX', 'WB-XXXXXX', 'DLV-XXXXXX'],
+    description: 'Điều phối chuyến xe, vận đơn ký gửi, giao nhiều đợt và đối soát COD sàn/ĐVVC.',
+  },
+  {
+    id: 'rental_deposit',
+    order: 11,
+    label: 'Hợp đồng & Cho thuê',
+    groupId: 'sales',
+    groupLabel: 'Bán hàng & Vận đơn',
+    tabId: 'rental_contracts',
+    tabIds: ['rental_contracts', 'rental_schedule', 'post_production'],
+    recordPrefix: 'CONT',
+    recordPrefixes: ['CONT-XXXXXX', 'RNT-XXXXXX', 'PST-XXXXXX'],
+    description: 'Hợp đồng dịch vụ/thi công nhiều đợt, cọc giữ chân riêng, ma trận lịch thuê và hậu kỳ.',
+  },
+  {
+    id: 'utility_billing',
+    order: 12,
+    label: 'Phòng & Chốt Điện – Nước',
+    groupId: 'sales',
+    groupLabel: 'Bán hàng & Vận đơn',
+    tabId: 'utility_billing',
+    tabIds: ['utility_billing'],
+    recordPrefix: 'UTL',
+    recordPrefixes: ['UTL-XXXXXX', 'ROM-XXXXXX'],
+    description: 'Sơ đồ phòng/ki-ốt/pallet, chốt chỉ số điện nước 1 màn và xuất bill VietQR hàng loạt.',
+  },
+];
+
+export const CORE_12_MODULES_MAP = Object.fromEntries(
+  CORE_12_MODULES.map((m) => [m.id, m])
+);
+
+const CORE_12_MODULE_ID_SET = new Set(CORE_12_MODULES.map((m) => m.id));
+
 const BASE_L1_LABELS = {
   shiftsLabel: 'Mở / Đóng Ca & Checklist',
   stockInLabel: 'Phiếu Nhập / Xuất kho',
@@ -41,6 +194,12 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: false,
     enableKitchenFlow: true,
+    modules: ['table_kds_qr', 'variants_matrix', 'fleet_consignment'],
+    moduleLabels: {
+      table_kds_qr: 'Sơ đồ bàn, QR Menu & Barista KDS',
+      variants_matrix: 'Size, Đá, Đường & Topping',
+      fleet_consignment: 'Đối soát App Giao đồ ăn',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -67,6 +226,14 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: false,
     enableKitchenFlow: true,
+    modules: ['table_kds_qr', 'variants_matrix', 'fleet_consignment', 'weight_pricing', 'bookings_timeline'],
+    moduleLabels: {
+      table_kds_qr: 'Sơ đồ bàn, QR Menu & Bếp Đa trạm',
+      variants_matrix: 'Size, Topping & Set Buffet',
+      fleet_consignment: 'Đối soát App Giao đồ ăn',
+      weight_pricing: 'Cân hải sản & Món thời giá',
+      bookings_timeline: 'Đặt bàn & Đặt tiệc nhiều bàn',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -94,6 +261,15 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableShipping: false,
     enableKitchenFlow: true,
     enableGiftCard: true,
+    modules: ['production_orders', 'branch_transfer', 'lot_expiry', 'bookings_timeline', 'fleet_consignment', 'variants_matrix'],
+    moduleLabels: {
+      production_orders: 'Lệnh sản xuất mẻ bánh & Sốt',
+      branch_transfer: 'Chia hàng Bếp trung tâm ra CN',
+      lot_expiry: 'Lô bánh & HSD ngắn ngày FEFO',
+      bookings_timeline: 'Đặt bánh kem & Giao theo giờ',
+      fleet_consignment: 'Suất ăn công nghiệp & Tuyến giao',
+      variants_matrix: 'Tem nhãn & Quy cách hộp',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -119,6 +295,12 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Đóng gói Combo / Thùng',
     enableChannel: false,
     enableShipping: false,
+    modules: ['lot_expiry', 'variants_matrix', 'branch_transfer'],
+    moduleLabels: {
+      lot_expiry: 'Lô hàng FEFO & Xả cận date',
+      variants_matrix: 'Quy đổi Thùng / Lốc / Hộp & Tem kệ',
+      branch_transfer: 'Chuyển kho & Chia chi nhánh',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -144,6 +326,13 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định mức Sơ chế & Đóng hộp',
     enableChannel: true,
     enableShipping: true,
+    modules: ['weight_pricing', 'lot_expiry', 'fleet_consignment', 'production_orders'],
+    moduleLabels: {
+      weight_pricing: 'Cân ký, Trừ bì & Hao hụt sơ chế',
+      lot_expiry: 'Lô hàng tươi sống & HSD',
+      fleet_consignment: 'Giao sỉ nhà hàng & Thùng xốp',
+      production_orders: 'Đóng giỏ trái cây & Set quà',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -171,6 +360,12 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: true,
     enableShipping: true,
     enableGiftCard: true,
+    modules: ['fleet_consignment', 'variants_matrix', 'branch_transfer'],
+    moduleLabels: {
+      fleet_consignment: 'Shipper / ĐVVC & Đối soát COD',
+      variants_matrix: 'Combo, Đồng giá & Phân loại',
+      branch_transfer: 'Chuyển kho & Chia chi nhánh',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -196,6 +391,13 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Thành phần Combo / Set',
     enableChannel: true,
     enableShipping: true,
+    modules: ['variants_matrix', 'branch_transfer', 'fleet_consignment', 'bookings_timeline'],
+    moduleLabels: {
+      variants_matrix: 'Ma trận Size × Màu & Tem 35×22',
+      branch_transfer: 'Chia size liên chi nhánh',
+      fleet_consignment: 'Đẩy ĐVVC, COD & Hàng hoàn',
+      bookings_timeline: 'Hẹn thử đồ (Fitting)',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -221,6 +423,14 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Combo Skincare / Quà tặng',
     enableChannel: true,
     enableShipping: true,
+    modules: ['lot_expiry', 'variants_matrix', 'production_orders', 'fleet_consignment', 'branch_transfer'],
+    moduleLabels: {
+      lot_expiry: 'Lô mỹ phẩm FEFO (≤90 ngày)',
+      variants_matrix: 'Dung tích, Tông màu & Tester',
+      production_orders: 'Chiết nước hoa & Chia tách',
+      fleet_consignment: 'Đẩy đơn Sàn TMĐT & COD',
+      branch_transfer: 'Chuyển kho chi nhánh',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -246,6 +456,15 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Combo Đi sinh / Quà đầy tháng',
     enableChannel: true,
     enableShipping: true,
+    modules: ['lot_expiry', 'variants_matrix', 'serial_warranty', 'bookings_timeline', 'branch_transfer', 'fleet_consignment'],
+    moduleLabels: {
+      lot_expiry: 'Lô HSD Sữa & Đồ ăn dặm',
+      variants_matrix: 'Size tã, Số sữa & Combo đi sinh',
+      serial_warranty: 'Bảo hành Máy hút sữa & Xe đẩy',
+      bookings_timeline: 'Lịch tắm bé & Chăm sóc sau sinh',
+      branch_transfer: 'Chia hàng chi nhánh',
+      fleet_consignment: 'Giao nhanh & Đơn Sàn TMĐT',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -271,6 +490,13 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Liều dùng / Combo chăm sóc',
     enableChannel: false,
     enableShipping: false,
+    modules: ['lot_expiry', 'variants_matrix', 'serial_warranty', 'production_orders'],
+    moduleLabels: {
+      lot_expiry: 'Số lô, HSD FEFO, Thu hồi & GPP',
+      variants_matrix: 'Quy đổi Hộp / Vỉ / Viên',
+      serial_warranty: 'Bảo hành Thiết bị Y tế',
+      production_orders: 'Bốc thang thuốc Đông y',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -299,6 +525,13 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: false,
     enableSessionPackages: true,
+    modules: ['bookings_timeline', 'service_packages', 'lot_expiry', 'serial_warranty'],
+    moduleLabels: {
+      bookings_timeline: 'Lịch hẹn Bác sĩ / Ghế nha',
+      service_packages: 'Liệu trình & Bệnh án EMR',
+      lot_expiry: 'Lô thuốc & Vật tư y tế',
+      serial_warranty: 'Phiếu Labo răng giả & Thiết bị',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -330,6 +563,13 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableSpotMap: true,
     spotType: 'bed',
     enableSessionPackages: true,
+    modules: ['bookings_timeline', 'service_packages', 'lot_expiry', 'table_kds_qr'],
+    moduleLabels: {
+      bookings_timeline: 'Lịch hẹn KTV / Giường Salon',
+      service_packages: 'Thẻ liệu trình & Ảnh Trước–Sau',
+      lot_expiry: 'Lô mỹ phẩm & Tinh chất',
+      table_kds_qr: 'Sơ đồ Giường & Phòng VIP',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -361,6 +601,12 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableTicketFlow: true,
     enableGiftCard: true,
     enableContractMilestones: true,
+    modules: ['rental_deposit', 'bookings_timeline', 'fleet_consignment'],
+    moduleLabels: {
+      rental_deposit: 'Hợp đồng, Lịch váy & Hậu kỳ Album',
+      bookings_timeline: 'Lịch Ekip, Fitting & Chụp ảnh',
+      fleet_consignment: 'Xe chở rạp / LED & Chi phí Show',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -387,6 +633,15 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: true,
     enableShipping: true,
     enableGiftCard: true,
+    modules: ['production_orders', 'bookings_timeline', 'weight_pricing', 'fleet_consignment', 'rental_deposit', 'variants_matrix'],
+    moduleLabels: {
+      production_orders: 'Lệnh cắm hoa & Đóng giỏ quà',
+      bookings_timeline: 'Đặt hoa theo giờ & Rằm/Mùng 1',
+      weight_pricing: 'Hao hụt hoa héo cuối ngày',
+      fleet_consignment: 'Ghép tuyến giao kệ hoa nội thành',
+      rental_deposit: 'Cho thuê & Chăm sóc cây VP',
+      variants_matrix: 'Mẫu hoa sáp, Chậu & Kit Terrarium',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -413,6 +668,13 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: true,
     enableShipping: true,
     enableTicketFlow: true,
+    modules: ['serial_warranty', 'variants_matrix', 'branch_transfer', 'bookings_timeline'],
+    moduleLabels: {
+      serial_warranty: 'IMEI / Serial, Bảo hành & Sửa chữa',
+      variants_matrix: 'Cấu hình RAM / Dung lượng / Màu',
+      branch_transfer: 'Điều chuyển máy chi nhánh',
+      bookings_timeline: 'Lịch KTV lắp đặt & Vệ sinh 6T',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -442,6 +704,13 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableShipping: false,
     enableTicketFlow: true,
     enableVehicleTracking: true,
+    modules: ['serial_warranty', 'bookings_timeline', 'branch_transfer', 'service_packages'],
+    moduleLabels: {
+      serial_warranty: 'Phiếu Sửa xe (RO-) & Bảo hành phụ tùng',
+      bookings_timeline: 'Lịch cầu nâng & Nhắc bảo dưỡng',
+      branch_transfer: 'Điều chuyển phụ tùng chi nhánh',
+      service_packages: 'Thẻ rửa xe & Detailing theo lượt',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -469,6 +738,13 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định mức Nhiên liệu / Đóng kiện',
     enableChannel: false,
     enableShipping: false,
+    modules: ['fleet_consignment', 'utility_billing', 'branch_transfer', 'rental_deposit'],
+    moduleLabels: {
+      fleet_consignment: 'Chuyến xe (TRP-), Ký gửi (WB-) & COD',
+      utility_billing: 'Kho bãi & Thuê Pallet Fulfillment',
+      branch_transfer: 'Luân chuyển hàng giữa các bến',
+      rental_deposit: 'Hợp đồng Chuyển nhà & Xe du lịch',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -497,6 +773,15 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: false,
     enableContractMilestones: true,
+    modules: ['weight_pricing', 'fleet_consignment', 'branch_transfer', 'production_orders', 'variants_matrix', 'rental_deposit'],
+    moduleLabels: {
+      weight_pricing: 'Quy đổi m² / Mét dài / Pha sơn',
+      fleet_consignment: 'Giao nhiều đợt (DLV-) & Xe tải',
+      branch_transfer: 'Điều chuyển kho bãi & Chi nhánh',
+      production_orders: 'Cắt nhôm kính & Cửa cuốn',
+      variants_matrix: 'Quy đổi Hộp ↔ m² & Thùng',
+      rental_deposit: 'Hợp đồng thầu & Cho mượn giàn giáo',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -527,6 +812,15 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableShipping: false,
     enableGiftCard: true,
     enableContractMilestones: true,
+    modules: ['production_orders', 'rental_deposit', 'weight_pricing', 'serial_warranty', 'bookings_timeline', 'variants_matrix'],
+    moduleLabels: {
+      production_orders: 'Lệnh gia công xưởng Gỗ / Tủ / Rèm',
+      rental_deposit: 'Hợp đồng Thi công & Nghiệm thu 4 đợt',
+      weight_pricing: 'Đo m² ván MDF, Rèm & Mặt đá',
+      serial_warranty: 'Hàng Pre-order & Bảo hành công trình',
+      bookings_timeline: 'Lịch khảo sát đo đạc & Thợ lắp đặt',
+      variants_matrix: 'Biến thể Kích thước × Vải/Da/Gỗ',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -556,6 +850,12 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: false,
     enableUtilityMeter: true,
+    modules: ['utility_billing', 'rental_deposit', 'bookings_timeline'],
+    moduleLabels: {
+      utility_billing: 'Sơ đồ Phòng & Chốt Điện – Nước',
+      rental_deposit: 'Hợp đồng Thuê phòng, CCCD & Cọc',
+      bookings_timeline: 'Lịch đặt phòng / Villa / Phòng họp',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -583,6 +883,12 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: false,
     enableTicketFlow: true,
+    modules: ['rental_deposit', 'serial_warranty', 'variants_matrix'],
+    moduleLabels: {
+      rental_deposit: 'Hợp đồng & Lịch Thiết bị / Xe',
+      serial_warranty: 'Bảo dưỡng thiết bị & Kiểm định',
+      variants_matrix: 'Combo bộ Kit thuê trọn gói',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -609,6 +915,14 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: false,
     enableSessionPackages: true,
+    modules: ['bookings_timeline', 'service_packages', 'variants_matrix', 'lot_expiry', 'serial_warranty'],
+    moduleLabels: {
+      bookings_timeline: 'Đặt sân, Bàn Bida & Lớp nhóm',
+      service_packages: 'Thẻ Hội viên, Bảo lưu & Gói PT',
+      variants_matrix: 'Size đồ tập & Phân loại vợt',
+      lot_expiry: 'Lô HSD Whey & Thực phẩm BS',
+      serial_warranty: 'Phiếu Căng vợt & Bảo dưỡng xe đạp',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -634,6 +948,14 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định mức Giấy, Mực & Gia công',
     enableChannel: true,
     enableShipping: true,
+    modules: ['weight_pricing', 'variants_matrix', 'serial_warranty', 'production_orders', 'bookings_timeline'],
+    moduleLabels: {
+      weight_pricing: 'Tính giá In ấn / Photocopy / Bạt m²',
+      variants_matrix: 'Quy đổi Thùng / Ram / Tờ & Tem',
+      serial_warranty: 'Bảo hành Nhạc cụ & Máy in',
+      production_orders: 'Sản xuất Bao bì & Tem nhãn sỉ',
+      bookings_timeline: 'Lịch lớp dạy đàn & Nhạc cụ',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -659,6 +981,14 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Gia công & Gắn đá / Cắt tròng',
     enableChannel: true,
     enableShipping: true,
+    modules: ['weight_pricing', 'serial_warranty', 'variants_matrix', 'production_orders', 'rental_deposit'],
+    moduleLabels: {
+      weight_pricing: 'Trọng lượng vàng, Tuổi vàng & Tiền công',
+      serial_warranty: 'Serial Đồng hồ, Sửa chữa & Ký gửi',
+      variants_matrix: 'Ni tay, Dây da & Thông số gọng',
+      production_orders: 'Chế tác & Khắc tên kim hoàn',
+      rental_deposit: 'Giấy đảm bảo & Cầm giữ ngắn hạn',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -684,6 +1014,15 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Combo Chăm sóc / Định lượng phối trộn',
     enableChannel: true,
     enableShipping: true,
+    modules: ['lot_expiry', 'bookings_timeline', 'weight_pricing', 'variants_matrix', 'branch_transfer', 'production_orders'],
+    moduleLabels: {
+      lot_expiry: 'Lô HSD Thuốc BVTV & Thú y FEFO',
+      bookings_timeline: 'Lịch Pet Spa & Chuồng Khách sạn Pet',
+      weight_pricing: 'Xé bao 50kg bán lẻ & Phối trộn',
+      variants_matrix: 'Quy đổi Bao / Túi / Kg',
+      branch_transfer: 'Chia hàng đại lý vùng',
+      production_orders: 'Dự toán & Setup Hồ thủy sinh',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -709,6 +1048,15 @@ export const INDUSTRY_CATEGORIES_L1 = [
     recipeLabel: 'Định mức Vải & Phụ liệu (BOM)',
     enableChannel: true,
     enableShipping: true,
+    modules: ['production_orders', 'branch_transfer', 'variants_matrix', 'weight_pricing', 'rental_deposit', 'fleet_consignment'],
+    moduleLabels: {
+      production_orders: 'Lệnh Cắt–May–In–QC 4 công đoạn',
+      branch_transfer: 'Chia hàng thành phẩm ra CN',
+      variants_matrix: 'Ma trận Size × Màu & Tem rập',
+      weight_pricing: 'Quản lý Vải cây (Mét / Kg)',
+      rental_deposit: 'Hợp đồng Đồng phục & FOB/CMT',
+      fleet_consignment: 'Giao từng đợt FOB & KCS',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -736,6 +1084,16 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: true,
     enableShipping: true,
     enableContractMilestones: true,
+    modules: ['production_orders', 'branch_transfer', 'weight_pricing', 'serial_warranty', 'fleet_consignment', 'lot_expiry', 'rental_deposit'],
+    moduleLabels: {
+      production_orders: 'Lệnh SX Bản vẽ CNC & Công thức %',
+      branch_transfer: 'Chia thành phẩm ra Đại lý / CN',
+      weight_pricing: 'Phế liệu thu hồi & Cân kg/lít',
+      serial_warranty: 'Serial Bảo hành thiết bị / Inox',
+      fleet_consignment: 'Giao tuyến & Thu hồi vỏ bình 20L',
+      lot_expiry: 'Lô SX & HSD Hóa phẩm / Nến',
+      rental_deposit: 'Báo giá & Hợp đồng gia công',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -763,6 +1121,14 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableChannel: false,
     enableShipping: true,
     enableTicketFlow: true,
+    modules: ['weight_pricing', 'bookings_timeline', 'service_packages', 'serial_warranty', 'fleet_consignment'],
+    moduleLabels: {
+      weight_pricing: 'Cân kg vs Cái & Tiêu hao hóa chất',
+      bookings_timeline: 'Lịch Vệ sinh Sofa / Máy lạnh tại nhà',
+      service_packages: 'Thẻ Giặt tháng & Khách sạn B2B',
+      serial_warranty: 'Phiếu Giặt (LND-) & Kanban 4 bước',
+      fleet_consignment: 'Điều phối Shipper giao nhận đồ',
+    },
   },
   {
     ...BASE_L1_LABELS,
@@ -791,6 +1157,12 @@ export const INDUSTRY_CATEGORIES_L1 = [
     enableShipping: false,
     enableSessionPackages: true,
     enableContractMilestones: true,
+    modules: ['bookings_timeline', 'service_packages', 'rental_deposit'],
+    moduleLabels: {
+      bookings_timeline: 'Lớp học, Lịch GV & Điểm danh',
+      service_packages: 'Gói khóa học & Nhắc học phí VietQR',
+      rental_deposit: 'Hồ sơ Du học & Hợp đồng đào tạo',
+    },
   },
 ];
 
@@ -1652,4 +2024,153 @@ export function resolveWorkspaceBusinessTypes(workspace) {
     if (cleaned.length > 0) return cleaned;
   }
   return getDefaultBusinessTypesForIndustry(workspace?.industryId || workspace?.industry);
+}
+
+export function getModuleDisplayLabel(moduleId, preset = null) {
+  const cleanId = String(moduleId || '').trim();
+  if (!cleanId) return '';
+  const fromPreset = preset?.moduleLabels?.[cleanId];
+  if (typeof fromPreset === 'string' && fromPreset.trim()) {
+    return fromPreset.trim();
+  }
+  const parentId = String(preset?.l1Id || '').trim().toLowerCase();
+  if (parentId && L1_PRESET_MAP[parentId]?.moduleLabels?.[cleanId]) {
+    return L1_PRESET_MAP[parentId].moduleLabels[cleanId];
+  }
+  return CORE_12_MODULES_MAP[cleanId]?.label || cleanId;
+}
+
+function normalizeEnabledModulesList(list = []) {
+  const seen = new Set();
+  for (const item of Array.isArray(list) ? list : []) {
+    const clean = String(item || '').trim();
+    if (CORE_12_MODULE_ID_SET.has(clean)) seen.add(clean);
+  }
+  return CORE_12_MODULES.map((m) => m.id).filter((id) => seen.has(id));
+}
+
+export function resolveWorkspaceEnabledModules(preset = null, workspace = null) {
+  if (Array.isArray(workspace?.enabledModules)) {
+    return normalizeEnabledModulesList(workspace.enabledModules);
+  }
+  const rawId = preset?.l1Id || preset?.id || workspace?.industryId || workspace?.industry || '';
+  const cleanRaw = String(rawId || '').trim().toLowerCase();
+  const l2Match = INDUSTRY_CATALOG_L2_MAP[cleanRaw];
+  const resolvedL1Id = l2Match?.l1Id || UI_MERGED_INDUSTRY_ALIAS[cleanRaw] || normalizeIndustryId(cleanRaw);
+  const baseModules = Array.isArray(preset?.modules)
+    ? preset.modules
+    : Array.isArray(L1_PRESET_MAP[resolvedL1Id]?.modules)
+    ? L1_PRESET_MAP[resolvedL1Id].modules
+    : [];
+
+  if (workspace?.posFeatureToggles && typeof workspace.posFeatureToggles === 'object') {
+    return syncModulesAndPosToggles(baseModules, workspace.posFeatureToggles, preset).enabledModules;
+  }
+  return normalizeEnabledModulesList(baseModules);
+}
+
+export function syncModulesAndPosToggles(
+  enabledModules = null,
+  posFeatureToggles = null,
+  preset = null,
+  options = {}
+) {
+  const rawId = preset?.l1Id || preset?.id || '';
+  const cleanRaw = String(rawId || '').trim().toLowerCase();
+  const l2Match = INDUSTRY_CATALOG_L2_MAP[cleanRaw];
+  const resolvedL1Id = l2Match?.l1Id || UI_MERGED_INDUSTRY_ALIAS[cleanRaw] || normalizeIndustryId(cleanRaw);
+  const l1Preset = L1_PRESET_MAP[resolvedL1Id] || preset || L1_PRESET_MAP.retail_fnb;
+
+  const baseModules = Array.isArray(enabledModules)
+    ? normalizeEnabledModulesList(enabledModules)
+    : normalizeEnabledModulesList(l1Preset?.modules || []);
+  const moduleSet = new Set(baseModules);
+
+  const defaultFlags = resolveIndustryPosFeatures(l1Preset, null);
+  const nextToggles = {
+    enableKitchenFlow: Boolean(defaultFlags.enableKitchenFlow),
+    enableTicketFlow: Boolean(defaultFlags.enableTicketFlow),
+    enableGiftCard: Boolean(defaultFlags.enableGiftCard),
+    enableContractMilestones: Boolean(defaultFlags.enableContractMilestones),
+    enableUtilityMeter: Boolean(defaultFlags.enableUtilityMeter),
+    enableVehicleTracking: Boolean(defaultFlags.enableVehicleTracking),
+    enableSpotMap: Boolean(defaultFlags.enableSpotMap),
+    ...(posFeatureToggles && typeof posFeatureToggles === 'object' ? posFeatureToggles : {}),
+  };
+
+  const isSpa = isSpaBeautyIndustry(l1Preset);
+  const isRentalFlowInd = resolvedL1Id === 'wedding' || resolvedL1Id === 'equipment_rental';
+  const isSerialFlowInd = ['electronics', 'garage', 'laundry_cleaning'].includes(resolvedL1Id);
+
+  const applyModulesToToggles = () => {
+    const hasTableKds = moduleSet.has('table_kds_qr');
+    if (isSpa) {
+      nextToggles.enableSpotMap = hasTableKds;
+    } else {
+      nextToggles.enableKitchenFlow = hasTableKds;
+      if (hasTableKds) nextToggles.enableSpotMap = true;
+      else if (posFeatureToggles?.enableSpotMap === undefined) nextToggles.enableSpotMap = false;
+    }
+
+    const hasRental = moduleSet.has('rental_deposit');
+    nextToggles.enableContractMilestones = hasRental;
+    if (isRentalFlowInd) {
+      nextToggles.enableTicketFlow = hasRental;
+    }
+
+    nextToggles.enableUtilityMeter = moduleSet.has('utility_billing');
+
+    const hasSerial = moduleSet.has('serial_warranty');
+    if (isSerialFlowInd || (!isRentalFlowInd && hasSerial)) {
+      nextToggles.enableTicketFlow = hasSerial;
+    }
+    if (resolvedL1Id === 'garage') {
+      nextToggles.enableVehicleTracking = hasSerial;
+    }
+  };
+
+  const applyTogglesToModules = () => {
+    if (nextToggles.enableKitchenFlow || nextToggles.enableSpotMap) {
+      moduleSet.add('table_kds_qr');
+    } else {
+      moduleSet.delete('table_kds_qr');
+    }
+
+    if (nextToggles.enableContractMilestones || (isRentalFlowInd && nextToggles.enableTicketFlow)) {
+      moduleSet.add('rental_deposit');
+    } else {
+      moduleSet.delete('rental_deposit');
+    }
+
+    if (nextToggles.enableUtilityMeter) {
+      moduleSet.add('utility_billing');
+    } else {
+      moduleSet.delete('utility_billing');
+    }
+
+    if (nextToggles.enableVehicleTracking || (isSerialFlowInd && nextToggles.enableTicketFlow)) {
+      moduleSet.add('serial_warranty');
+    } else if (isSerialFlowInd || resolvedL1Id === 'garage') {
+      moduleSet.delete('serial_warranty');
+    }
+  };
+
+  const changedModuleId = String(options?.changedModuleId || '').trim();
+  const changedToggleKey = String(options?.changedToggleKey || '').trim();
+  if (changedModuleId) {
+    applyModulesToToggles();
+  } else if (changedToggleKey) {
+    applyTogglesToModules();
+    applyModulesToToggles();
+  } else {
+    if (posFeatureToggles && typeof posFeatureToggles === 'object' && Object.keys(posFeatureToggles).length > 0) {
+      applyTogglesToModules();
+    }
+    applyModulesToToggles();
+  }
+
+  return {
+    enabledModules: normalizeEnabledModulesList(Array.from(moduleSet)),
+    posFeatureToggles: nextToggles,
+  };
 }

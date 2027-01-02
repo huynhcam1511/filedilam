@@ -103,6 +103,45 @@ function getPnlLabelByGroup(type, pnlGroup, includeInPnl) {
   return list.find((it) => it.value === pnlGroup)?.label || (type === 'in' ? 'G2. Thu nhập khác' : 'F. Chi phí vận hành');
 }
 
+const CASHBOOK_SOURCE_LABELS = {
+  contract_milestone: 'Hợp đồng CONT-',
+  trip_manifest: 'Chuyến xe TRP-',
+  order_exchange: 'Đổi hàng EXG-',
+  production_labor: 'Nhân công/Gia công MFG-',
+  production_order: 'Nhân công/Gia công MFG-',
+  utility_bill: 'Điện nước UTL-',
+  utility_billing: 'Điện nước UTL-',
+  utility_deposit_settlement: 'Điện nước UTL-',
+  laundry_compensation: 'Bồi thường sự cố LND-',
+  laundry_incident: 'Bồi thường sự cố LND-',
+  commission_payout: 'Hoa hồng/Tip',
+  ekip_advance: 'Tạm ứng Ekip',
+  contract_ekip_advance: 'Tạm ứng Ekip',
+  waybill_cod_payout: 'Ký gửi WB-',
+  booking_deposit: 'Đặt lịch BOK-',
+  pos_order: 'Đơn hàng',
+};
+
+function resolveCashbookSourceMeta(c) {
+  if (!c || typeof c !== 'object') return { label: '', refId: '' };
+  const rawSource = String(c.source || '').trim();
+  const sourceKey = rawSource || (c.tripManifestId ? 'trip_manifest' : '');
+  const label = CASHBOOK_SOURCE_LABELS[sourceKey] || '';
+  const refId =
+    c.tripManifestId ||
+    c.refExchangeId ||
+    c.refContractId ||
+    c.refProductionId ||
+    c.refUtilityId ||
+    c.refWaybillId ||
+    c.refTicketId ||
+    c.refOrderId ||
+    c.orderId ||
+    c.refStockInId ||
+    '';
+  return { sourceKey, label, refId };
+}
+
 export default function CashbookPage({
   user = null,
   wsId,
@@ -301,6 +340,7 @@ export default function CashbookPage({
       if (statusFilter === 'active' && isCancelled) return false;
       if (statusFilter === 'cancelled' && !isCancelled) return false;
       const matchType = typeFilter === 'ALL' || c.type === typeFilter;
+      const sourceMeta = resolveCashbookSourceMeta(c);
       const matchQ =
         !q ||
         (c.id || '').toLowerCase().includes(q) ||
@@ -308,6 +348,13 @@ export default function CashbookPage({
         (c.partner || '').toLowerCase().includes(q) ||
         (c.collectorName || '').toLowerCase().includes(q) ||
         (c.tripManifestId || '').toLowerCase().includes(q) ||
+        (c.refContractId || '').toLowerCase().includes(q) ||
+        (c.refExchangeId || '').toLowerCase().includes(q) ||
+        (c.refProductionId || '').toLowerCase().includes(q) ||
+        (c.refUtilityId || '').toLowerCase().includes(q) ||
+        (c.refWaybillId || '').toLowerCase().includes(q) ||
+        (c.refTicketId || '').toLowerCase().includes(q) ||
+        (sourceMeta.label || '').toLowerCase().includes(q) ||
         (c.vehiclePlate || '').toLowerCase().includes(q) ||
         (c.routeName || '').toLowerCase().includes(q) ||
         (c.refCode || '').toLowerCase().includes(q);
@@ -948,6 +995,7 @@ export default function CashbookPage({
         >
           {filtered.map((c) => {
             const isCancelled = c.active === false || c.status === 'cancelled' || Boolean(c.deletedAt || c.deletedAtMs);
+            const sourceMeta = resolveCashbookSourceMeta(c);
             const typeLabel = c.type === 'in' ? 'Thu tiền' : c.type === 'out' ? 'Chi tiền' : 'Công nợ';
             const typeDot = isCancelled ? 'bg-rose-500' : c.type === 'in' ? 'bg-emerald-600' : c.type === 'out' ? 'bg-rose-500' : 'bg-amber-500'; // semantic-status
             const amountColor = isCancelled ? 'text-slate-400 line-through' : c.type === 'in' ? 'text-emerald-700' : c.type === 'out' ? 'text-rose-600' : 'text-amber-600'; // semantic-status
@@ -958,7 +1006,7 @@ export default function CashbookPage({
                 onClick={() => printCashVoucher(c)}
                 title={c.title || c.id}
                 rightTop={<span className={amountColor}>{formatVnd(c.amount)}</span>}
-                subtitle={`${c.id || '-'} • ${c.dateStr || formatDateVN(c.date) || '-'}${c.partner ? ` • ${c.partner}` : ''}${c.source === 'contract_milestone' && (c.refOrderId || c.orderId) ? ` • HĐ ${c.refOrderId || c.orderId}${c.milestoneName ? ` (${c.milestoneName})` : ''}` : ''}${c.tripManifestId ? ` • Chuyến ${c.tripManifestId}${c.vehiclePlate ? ` (${c.vehiclePlate})` : ''}` : ''}`}
+                subtitle={`${c.id || '-'} • ${c.dateStr || formatDateVN(c.date) || '-'}${c.partner ? ` • ${c.partner}` : ''}${sourceMeta.label ? ` • ${sourceMeta.label}${sourceMeta.refId && !sourceMeta.label.endsWith(sourceMeta.refId) ? ` ${sourceMeta.refId}` : ''}` : ''}${c.milestoneName ? ` (${c.milestoneName})` : ''}${c.vehiclePlate ? ` (${c.vehiclePlate})` : ''}`}
                 rightBottom={
                   isCancelled ? (
                     <span className="text-[11px] font-semibold text-rose-600">Đã hủy</span>
@@ -1029,28 +1077,51 @@ export default function CashbookPage({
                 </td>
                 <td className="px-3.5 py-2.5 text-xs font-normal text-slate-900">
                   <div>{c.title}</div>
-                  {c.source === 'trip_manifest' || c.tripManifestId ? (
-                    <div className="text-[11px] font-mono font-light text-[var(--fdl-primary-text)] mt-0.5 tabular-nums">
-                      Chuyến xe: {c.tripManifestId}
-                      {c.vehiclePlate ? ` • ${c.vehiclePlate}` : ''}
-                      {c.tripExpenses ? ` (Dầu ${formatVnd(c.tripExpenses.fuel)} • Cầu đường ${formatVnd(c.tripExpenses.toll)}${Number(c.tripExpenses.other) > 0 ? ` • Khác ${formatVnd(c.tripExpenses.other)}` : ''})` : ''}
-                    </div>
-                  ) : c.source === 'contract_milestone' && (c.refOrderId || c.orderId) ? (
-                    <div className="text-[11px] font-mono font-light text-[var(--fdl-primary-text)] mt-0.5">
-                      Hợp đồng: {c.refOrderId || c.orderId}
-                      {c.milestoneName ? ` • ${c.milestoneName}` : ''}
-                    </div>
-                  ) : c.source === 'pos_order' && (c.refOrderId || c.orderId) ? (
-                    <div className="text-[11px] font-mono font-light text-slate-900 mt-0.5">
-                      Đơn hàng: {c.refOrderId || c.orderId}
-                    </div>
-                  ) : c.includeInPnl === false ? (
-                    <div className="text-[11px] font-light text-slate-900 mt-0.5">Không tính Lãi/Lỗ</div>
-                  ) : (c.refOrderId || c.refStockInId) ? (
-                    <div className="text-[11px] font-mono font-light text-slate-900 mt-0.5">
-                      Tham chiếu: {c.refOrderId || c.refStockInId}
-                    </div>
-                  ) : null}
+                  {(() => {
+                    const sourceMeta = resolveCashbookSourceMeta(c);
+                    if (c.source === 'trip_manifest' || c.tripManifestId) {
+                      return (
+                        <div className="text-[11px] font-mono font-light text-[var(--fdl-primary-text)] mt-0.5 tabular-nums">
+                          <span className="font-sans font-semibold">{sourceMeta.label || 'Chuyến xe TRP-'}</span>
+                          {c.tripManifestId ? `: ${c.tripManifestId}` : ''}
+                          {c.vehiclePlate ? ` • ${c.vehiclePlate}` : ''}
+                          {c.tripExpenses
+                            ? ` (Dầu ${formatVnd(c.tripExpenses.fuel)} • Cầu đường ${formatVnd(c.tripExpenses.toll)}${Number(c.tripExpenses.other) > 0 ? ` • Khác ${formatVnd(c.tripExpenses.other)}` : ''})`
+                            : ''}
+                        </div>
+                      );
+                    }
+                    if (sourceMeta.label && sourceMeta.sourceKey !== 'pos_order') {
+                      return (
+                        <div className="text-[11px] font-medium text-[var(--fdl-primary-text)] mt-0.5 inline-flex items-center gap-1.5 flex-wrap">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)] shrink-0" />
+                          <span>{sourceMeta.label}</span>
+                          {sourceMeta.refId && (
+                            <span className="font-mono font-semibold text-slate-700">{sourceMeta.refId}</span>
+                          )}
+                          {c.milestoneName && <span className="text-slate-600">• {c.milestoneName}</span>}
+                        </div>
+                      );
+                    }
+                    if (c.source === 'pos_order' && (c.refOrderId || c.orderId)) {
+                      return (
+                        <div className="text-[11px] font-mono font-light text-slate-900 mt-0.5">
+                          Đơn hàng: {c.refOrderId || c.orderId}
+                        </div>
+                      );
+                    }
+                    if (c.includeInPnl === false) {
+                      return <div className="text-[11px] font-light text-slate-900 mt-0.5">Không tính Lãi/Lỗ</div>;
+                    }
+                    if (c.refOrderId || c.refStockInId) {
+                      return (
+                        <div className="text-[11px] font-mono font-light text-slate-900 mt-0.5">
+                          Tham chiếu: {c.refOrderId || c.refStockInId}
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
                 </td>
                 <td className="px-3.5 py-2.5 text-xs font-normal text-slate-900">
                   <div>{c.partner || 'Khách lẻ'}</div>

@@ -37,10 +37,15 @@ rules_version = '2';
 //               acknowledgedVersions (map <= 20 keys, optional),
 //               createdAt/updatedAt (timestamp, optional).
 //       Zero-snooping: ONLY ownerUid (read/write) or active staff (staffEmails / staffWorkspaceMap, get only) can access (no admin bypass).
+//   - webapp_workspaces/{workspaceId}: Multi-tenant workspace root (enabledModules, posFeatureToggles, settings).
 //   - webapp_workspaces/{workspaceId}/{subcol}/{docId}: Operational workspace data
 //       (products, orders, shifts, cashbook, stock_ins, audit_logs, partners, roster, attendance,
 //        bookings, productCategories, optionGroups, combos, priceBooks, customerGroups,
-//        loyaltyConfig, cashbookCategories, roles, vietqr_signals, kitchen_tickets).
+//        loyaltyConfig, cashbookCategories, roles, vietqr_signals, kitchen_tickets,
+//        production_orders, branch_transfers, product_lots, product_serials, warranty_tickets,
+//        service_packages, contracts, utility_readings, trip_manifests, post_production,
+//        delivery_batches, exchange_tickets, repair_orders, vehicle_profiles, room_units,
+//        loss_adjustments, waybills, rental_handovers, labo_orders, laundry_tickets).
 //       kitchen_tickets/{ticketId}: KDS / Kitchen & Bar tickets (ID = ^KTK-\d{6}$, price-free items).
 //       Media cap: imageUrl and image <= 150000 chars on create, and on update unless unchanged legacy value.
 //       Zero-snooping: ONLY parent workspace's ownerUid (full CRUD) or active workspace staff
@@ -296,6 +301,8 @@ service cloud.firestore {
              (!('staffRoles' in data) || (data.staffRoles is map && data.staffRoles.keys().size() <= 80)) &&
              (!('ownerProfile' in data) || (data.ownerProfile is map && data.ownerProfile.keys().size() <= 15)) &&
              (!('acknowledgedVersions' in data) || (data.acknowledgedVersions is map && data.acknowledgedVersions.keys().size() <= 20)) &&
+             (!('enabledModules' in data) || (data.enabledModules is list && data.enabledModules.size() <= 20)) &&
+             (!('posFeatureToggles' in data) || (data.posFeatureToggles is map && data.posFeatureToggles.keys().size() <= 20)) &&
              (!('createdAt' in data) || data.createdAt is timestamp) &&
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
@@ -361,7 +368,12 @@ service cloud.firestore {
         'audit_logs', 'partners', 'roster', 'attendance',
         'bookings', 'productCategories', 'optionGroups', 'combos',
         'priceBooks', 'customerGroups', 'loyaltyConfig', 'cashbookCategories', 'roles',
-        'vietqr_signals', 'kitchen_tickets'
+        'vietqr_signals', 'kitchen_tickets',
+        'production_orders', 'branch_transfers', 'product_lots', 'product_serials',
+        'warranty_tickets', 'service_packages', 'contracts', 'utility_readings',
+        'trip_manifests', 'post_production', 'delivery_batches', 'exchange_tickets',
+        'repair_orders', 'vehicle_profiles', 'room_units', 'loss_adjustments',
+        'waybills', 'rental_handovers', 'labo_orders', 'laundry_tickets'
       ];
     }
 
@@ -412,13 +424,29 @@ service cloud.firestore {
              (!('name' in data) || (data.name is string && data.name.size() <= 300)) &&
              (!('title' in data) || (data.title is string && data.title.size() <= 300)) &&
              (!('note' in data) || (data.note is string && data.note.size() <= 2000)) &&
+             (!('isDemo' in data) || data.isDemo is bool) &&
+             (!('items' in data) || (data.items is list && data.items.size() <= 100)) &&
+             (!('paymentMilestones' in data) || (data.paymentMilestones is list && data.paymentMilestones.size() <= 50)) &&
+             (!('events' in data) || (data.events is list && data.events.size() <= 50)) &&
+             (!('cashDeposits' in data) || (data.cashDeposits is list && data.cashDeposits.size() <= 50)) &&
+             (!('idDeposits' in data) || (data.idDeposits is list && data.idDeposits.size() <= 50)) &&
              (!('createdAt' in data) || data.createdAt is timestamp) &&
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidModuleSubdocLists(subcol, data) {
+      return subcol in ['orders', 'kitchen_tickets'] ||
+             !('items' in data) ||
+             (data.items is list && data.items.size() <= 50);
+    }
+
     function isValidWorkspaceSubdocImagesCreate(data) {
       return (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 150000)) &&
-             (!('image' in data) || (data.image is string && data.image.size() <= 150000));
+             (!('image' in data) || (data.image is string && data.image.size() <= 150000)) &&
+             (!('sampleImageUrl' in data) || (data.sampleImageUrl is string && data.sampleImageUrl.size() <= 150000)) &&
+             (!('confirmedPhotoUrl' in data) || (data.confirmedPhotoUrl is string && data.confirmedPhotoUrl.size() <= 150000)) &&
+             (!('proofImage' in data) || (data.proofImage is string && data.proofImage.size() <= 150000)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 150000));
     }
 
     function isValidWorkspaceSubdocImagesUpdate(data, prev) {
@@ -427,7 +455,19 @@ service cloud.firestore {
               (prev != null && ('imageUrl' in prev) && prev.imageUrl == data.imageUrl)) &&
              (!('image' in data) ||
               (data.image is string && data.image.size() <= 150000) ||
-              (prev != null && ('image' in prev) && prev.image == data.image));
+              (prev != null && ('image' in prev) && prev.image == data.image)) &&
+             (!('sampleImageUrl' in data) ||
+              (data.sampleImageUrl is string && data.sampleImageUrl.size() <= 150000) ||
+              (prev != null && ('sampleImageUrl' in prev) && prev.sampleImageUrl == data.sampleImageUrl)) &&
+             (!('confirmedPhotoUrl' in data) ||
+              (data.confirmedPhotoUrl is string && data.confirmedPhotoUrl.size() <= 150000) ||
+              (prev != null && ('confirmedPhotoUrl' in prev) && prev.confirmedPhotoUrl == data.confirmedPhotoUrl)) &&
+             (!('proofImage' in data) ||
+              (data.proofImage is string && data.proofImage.size() <= 150000) ||
+              (prev != null && ('proofImage' in prev) && prev.proofImage == data.proofImage)) &&
+             (!('photoUrl' in data) ||
+              (data.photoUrl is string && data.photoUrl.size() <= 150000) ||
+              (prev != null && ('photoUrl' in prev) && prev.photoUrl == data.photoUrl));
     }
 
     function isValidStaffDoc(data) {
@@ -864,6 +904,7 @@ service cloud.firestore {
                          isAllowedWorkspaceSubcol(subcol) &&
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data) &&
+                         isValidModuleSubdocLists(subcol, request.resource.data) &&
                          isValidWorkspaceSubdocImagesCreate(request.resource.data) &&
                          (subcol != 'vietqr_signals' || isValidVietqrSignalFields(request.resource.data)) &&
                          (subcol != 'kitchen_tickets' || isValidKitchenTicketFields(request.resource.data));
@@ -871,6 +912,7 @@ service cloud.firestore {
                          isAllowedWorkspaceSubcol(subcol) &&
                          subcol.size() <= 64 &&
                          isValidWorkspaceSubdoc(request.resource.data) &&
+                         isValidModuleSubdocLists(subcol, request.resource.data) &&
                          isValidWorkspaceSubdocImagesUpdate(request.resource.data, resource.data) &&
                          (subcol != 'vietqr_signals' || isValidVietqrSignalFields(request.resource.data)) &&
                          (subcol != 'kitchen_tickets' || isValidKitchenTicketFields(request.resource.data)) &&

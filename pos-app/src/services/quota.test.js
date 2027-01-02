@@ -156,7 +156,7 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(canCreateOrder(3999, go), true);
     assert.equal(canCreateOrder(4000, go), false);
     assert.equal(go.weeklyOrders, -1);
-    assert.equal(go.maxStaff, 3);
+    assert.equal(go.maxStaff, 4);
     assert.equal(go.maxManagers, 0);
     assert.equal(go.maxOwnerDevices, 4);
     assert.equal(go.maxStaffDevices, 1);
@@ -172,8 +172,10 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(canCreateOrder(7999, plus), true);
     assert.equal(canCreateOrder(8000, plus), false);
     assert.equal(plus.weeklyOrders, -1);
-    assert.equal(plus.maxStaff, 10);
-    assert.equal(plus.maxManagers, 2);
+    assert.equal(plus.maxStaff, 14);
+    assert.equal(plus.maxManagers, 4);
+    assert.equal(plus.maxBranches, 1);
+    assert.equal(plus.maxWarehouses, 2);
     assert.equal(plus.maxOwnerDevices, 4);
     assert.equal(plus.maxStaffDevices, 1);
     assert.equal(plus.maxDevices, 14);
@@ -187,8 +189,9 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(canCreateOrder(7999, lifePlus), true);
     assert.equal(canCreateOrder(8000, lifePlus), false);
     assert.equal(lifePlus.maxBranches, 1);
-    assert.equal(lifePlus.maxStaff, 10);
-    assert.equal(lifePlus.maxManagers, 2);
+    assert.equal(lifePlus.maxWarehouses, 2);
+    assert.equal(lifePlus.maxStaff, 14);
+    assert.equal(lifePlus.maxManagers, 4);
     assert.equal(lifePlus.maxDevices, 14);
 
     const lifetime = getEffectiveLimits('lifetime_pro', false);
@@ -197,20 +200,20 @@ describe('quota & POS calculation helpers', () => {
     assert.equal(canCreateOrder(20000, lifetime), false);
     assert.equal(lifetime.maxBranches, 5);
     assert.equal(lifetime.maxWarehouses, 5);
-    assert.equal(lifetime.maxStaff, 40);
-    assert.equal(lifetime.maxManagers, 5);
+    assert.equal(lifetime.maxStaff, 38);
+    assert.equal(lifetime.maxManagers, 8);
     assert.equal(lifetime.maxDevices, -1);
 
     const pro = getEffectiveLimits('pro', false);
     assert.equal(canCreateProduct(4999, pro), true);
     assert.equal(canCreateOrder(19999, pro), true);
     assert.equal(canCreateOrder(20000, pro), false);
-    assert.equal(pro.maxBranches, 1);
-    assert.equal(pro.maxWarehouses, 1);
+    assert.equal(pro.maxBranches, 2);
+    assert.equal(pro.maxWarehouses, 3);
     assert.equal(pro.maxOwnerDevices, 4);
     assert.equal(pro.maxStaffDevices, 1);
-    assert.equal(pro.maxStaff, 40);
-    assert.equal(pro.maxManagers, 5);
+    assert.equal(pro.maxStaff, 38);
+    assert.equal(pro.maxManagers, 8);
     assert.equal(pro.maxDevices, -1);
     assert.equal(pro.weeklyOrders, -1);
     assert.equal(pro.gpsLock, true);
@@ -481,28 +484,34 @@ describe('quota & POS calculation helpers', () => {
     const oneStaff = [{ id: 'E1', loginEnabled: true, loginEmail: 'a@g.com', accessRole: 'staff' }];
     const freeBlocked = canAssignStaffLogin(oneStaff, '', 'staff', PLAN_LIMITS.free);
     assert.equal(freeBlocked.ok, false);
-    assert.match(freeBlocked.reason, /1 Chủ \+ 1 Nhân viên/);
+    assert.match(freeBlocked.reason, /1 Nhân viên/);
 
-    // Go: up to 3 staff, 0 managers
+    // Go: up to 4 staff, 0 managers
     assert.equal(canAssignStaffLogin(oneStaff, '', 'staff', PLAN_LIMITS.go).ok, true);
     assert.equal(canAssignStaffLogin([], '', 'manager', PLAN_LIMITS.go).ok, false);
-    const threeStaff = [
+    const fourStaff = [
       { id: 'E1', loginEnabled: true, loginEmail: 'a@g.com', accessRole: 'staff' },
       { id: 'E2', loginEnabled: true, loginEmail: 'b@g.com', accessRole: 'staff' },
       { id: 'E3', loginEnabled: true, loginEmail: 'c@g.com', accessRole: 'staff' },
+      { id: 'E4', loginEnabled: true, loginEmail: 'd@g.com', accessRole: 'staff' },
     ];
-    assert.equal(canAssignStaffLogin(threeStaff, '', 'staff', PLAN_LIMITS.go).ok, false);
+    assert.equal(canAssignStaffLogin(fourStaff, '', 'staff', PLAN_LIMITS.go).ok, false);
 
-    // Plus: up to 10 total (2 managers + 8 staff)
-    assert.equal(canAssignStaffLogin(threeStaff, '', 'manager', PLAN_LIMITS.plus).ok, true);
-    const withOneMgr = [...threeStaff, { id: 'E4', loginEnabled: true, loginEmail: 'm1@g.com', accessRole: 'manager' }];
-    assert.equal(canAssignStaffLogin(withOneMgr, '', 'manager', PLAN_LIMITS.plus).ok, true);
-    const withTwoMgrs = [...withOneMgr, { id: 'E5', loginEnabled: true, loginEmail: 'm2@g.com', accessRole: 'manager' }];
-    assert.equal(canAssignStaffLogin(withTwoMgrs, '', 'manager', PLAN_LIMITS.plus).ok, false);
-    assert.equal(canAssignStaffLogin(withTwoMgrs, '', 'staff', PLAN_LIMITS.plus).ok, true);
+    // Plus: up to 14 total (4 managers + 10 staff)
+    assert.equal(canAssignStaffLogin(fourStaff.slice(0, 3), '', 'manager', PLAN_LIMITS.plus).ok, true);
+    const withThreeMgrs = [
+      ...fourStaff.slice(0, 3),
+      { id: 'M1', loginEnabled: true, loginEmail: 'm1@g.com', accessRole: 'manager' },
+      { id: 'M2', loginEnabled: true, loginEmail: 'm2@g.com', accessRole: 'manager' },
+      { id: 'M3', loginEnabled: true, loginEmail: 'm3@g.com', accessRole: 'manager' },
+    ];
+    assert.equal(canAssignStaffLogin(withThreeMgrs, '', 'manager', PLAN_LIMITS.plus).ok, true);
+    const withFourMgrs = [...withThreeMgrs, { id: 'M4', loginEnabled: true, loginEmail: 'm4@g.com', accessRole: 'manager' }];
+    assert.equal(canAssignStaffLogin(withFourMgrs, '', 'manager', PLAN_LIMITS.plus).ok, false);
+    assert.equal(canAssignStaffLogin(withFourMgrs, '', 'staff', PLAN_LIMITS.plus).ok, true);
 
-    // Pro: up to 40 total, 5 managers
-    assert.equal(canAssignStaffLogin(withTwoMgrs, '', 'manager', PLAN_LIMITS.pro).ok, true);
+    // Pro: up to 38 total, 8 managers
+    assert.equal(canAssignStaffLogin(withFourMgrs, '', 'manager', PLAN_LIMITS.pro).ok, true);
 
     // Custom role permissions & X.14 granular RBAC defaults
     assert.equal(hasPermission('owner', 'view_reports'), true);
@@ -1011,13 +1020,13 @@ describe('Vietnamese tier display names, grandfathering & add-on quotas', () => 
     assert.equal(limits.maxProducts, 2500);
     assert.equal(limits.monthlyOrders, 9500);
     assert.equal(limits.weeklyOrders, -1);
-    assert.equal(limits.maxStaff, 10);
-    assert.equal(limits.maxManagers, 2);
+    assert.equal(limits.maxStaff, 14);
+    assert.equal(limits.maxManagers, 4);
     assert.equal(limits.maxBranches, 2);
     assert.equal(limits.maxDevices, 14);
     assert.equal(limits.monthlyProActions, 250);
 
-    // Pro grandfathered subscriber with stale finite limits upgrades to -1 unlimited & 40 staff
+    // Pro grandfathered subscriber with stale finite limits upgrades to -1 unlimited & 38 staff
     const proGrandfathered = getEffectiveLimits('pro', false, {
       tier: 'pro',
       grandfathering: true,
@@ -1031,7 +1040,8 @@ describe('Vietnamese tier display names, grandfathering & add-on quotas', () => 
         maxDevices: 12,
       },
     });
-    assert.equal(proGrandfathered.maxStaff, 40);
+    assert.equal(proGrandfathered.maxStaff, 38);
+    assert.equal(proGrandfathered.maxManagers, 8);
     assert.equal(proGrandfathered.weeklyOrders, -1);
     assert.equal(proGrandfathered.maxDevices, -1);
     assert.equal(proGrandfathered.maxBranches, 5); // grandfathered 5 branches preserved
@@ -1045,7 +1055,7 @@ describe('Vietnamese tier display names, grandfathering & add-on quotas', () => 
     assert.equal(nonGrandfathered.maxProducts, PLAN_LIMITS.plus.maxProducts);
   });
 
-  it('accumulates extraBranches and extraStaff add-ons into effective limits and canAssignStaffLogin', () => {
+  it('accumulates extraBranches, extraManagers and extraStaff add-ons into effective limits and canAssignStaffLogin', () => {
     const entWithAddons = {
       tier: 'go',
       extraBranches: 2,
@@ -1053,26 +1063,37 @@ describe('Vietnamese tier display names, grandfathering & add-on quotas', () => 
     };
     const goWithAddons = getEffectiveLimits('go', false, entWithAddons);
     assert.equal(goWithAddons.maxBranches, 3); // 1 base + 2 extraBranches
-    assert.equal(goWithAddons.maxStaff, 6); // 3 base + 3 extraStaff
+    assert.equal(goWithAddons.maxStaff, 7); // 4 base + 3 extraStaff
     assert.equal(goWithAddons.maxManagers, 0); // Go base still 0 managers
 
-    const sixStaff = [
+    const goWithManagerAddon = getEffectiveLimits('go', false, {
+      tier: 'go',
+      extraManagers: 2,
+      extraStaff: 1,
+    });
+    assert.equal(goWithManagerAddon.maxManagers, 2);
+    assert.equal(goWithManagerAddon.maxStaff, 7); // 4 base + 1 extraStaff + 2 extraManagers
+
+    const sevenStaff = [
       { id: 'E1', loginEnabled: true, loginEmail: 'a@g.com', accessRole: 'staff' },
       { id: 'E2', loginEnabled: true, loginEmail: 'b@g.com', accessRole: 'staff' },
       { id: 'E3', loginEnabled: true, loginPhone: '0901112223', accessRole: 'staff' },
       { id: 'E4', loginEnabled: true, authUid: 'uid-4', accessRole: 'staff' },
       { id: 'E5', loginEnabled: true, loginEmail: 'e5@g.com', accessRole: 'staff' },
       { id: 'E6', loginEnabled: true, loginEmail: 'e6@g.com', accessRole: 'staff' },
+      { id: 'E7', loginEnabled: true, loginEmail: 'e7@g.com', accessRole: 'staff' },
     ];
-    assert.equal(canAssignStaffLogin(sixStaff.slice(0, 5), '', 'staff', goWithAddons).ok, true);
-    assert.equal(canAssignStaffLogin(sixStaff, '', 'staff', goWithAddons).ok, false);
-    assert.equal(canAssignStaffLogin(sixStaff.slice(0, 5), '', 'manager', goWithAddons).ok, false);
+    assert.equal(canAssignStaffLogin(sevenStaff.slice(0, 6), '', 'staff', goWithAddons).ok, true);
+    assert.equal(canAssignStaffLogin(sevenStaff, '', 'staff', goWithAddons).ok, false);
+    assert.equal(canAssignStaffLogin(sevenStaff.slice(0, 6), '', 'manager', goWithAddons).ok, false);
+    assert.equal(canAssignStaffLogin(sevenStaff.slice(0, 6), '', 'manager', goWithManagerAddon).ok, true);
 
     // Unlimited (-1) values are never turned into positive finite numbers by add-ons
-    const unlimitedBase = applyAddonsToLimits({ maxBranches: -1, maxStaff: -1, maxManagers: -1 }, { extraBranches: 2, extraStaff: 5 });
+    const unlimitedBase = applyAddonsToLimits({ maxBranches: -1, maxStaff: -1, maxManagers: -1 }, { extraBranches: 2, extraManagers: 1, extraStaff: 5 });
     assert.equal(unlimitedBase.maxBranches, -1);
+    assert.equal(unlimitedBase.maxManagers, -1);
     assert.equal(unlimitedBase.maxStaff, -1);
-    assert.equal(canAssignStaffLogin(sixStaff, '', 'manager', unlimitedBase).ok, true);
+    assert.equal(canAssignStaffLogin(sevenStaff, '', 'manager', unlimitedBase).ok, true);
   });
 
   it('handles identity domain spoofing, unknown tiers, and expired grandfathering safely', () => {
@@ -1091,7 +1112,7 @@ describe('Vietnamese tier display names, grandfathering & add-on quotas', () => 
       extraStaff: 3,
     });
     assert.equal(gfCombo.maxBranches, 4);
-    assert.equal(gfCombo.maxStaff, 13); // max(10, 7) + 3 extraStaff
+    assert.equal(gfCombo.maxStaff, 17); // max(14, 7) + 3 extraStaff
     assert.equal(gfCombo.maxProducts, 2800);
 
     const gfUnlim = getEffectiveLimits('pro', false, {
@@ -1493,11 +1514,13 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
     assert.equal(canCreateOrder(8000, plus, 899), false);
     assert.equal(canCreateOrder(8001, plus, 899), false);
 
-    // Plus: 2 managers + 8 staff = 10 total
+    // Plus: 4 managers + 10 staff = 14 total
     const plusAtCapacity = [
       { id: 'M1', loginEnabled: true, loginEmail: 'm1@g.com', accessRole: 'manager' },
       { id: 'M2', loginEnabled: true, loginEmail: 'm2@g.com', accessRole: 'manager' },
-      ...Array.from({ length: 8 }, (_, i) => ({
+      { id: 'M3', loginEnabled: true, loginEmail: 'm3@g.com', accessRole: 'manager' },
+      { id: 'M4', loginEnabled: true, loginEmail: 'm4@g.com', accessRole: 'manager' },
+      ...Array.from({ length: 10 }, (_, i) => ({
         id: `S${i + 1}`,
         loginEnabled: true,
         loginEmail: `s${i + 1}@g.com`,
@@ -1506,14 +1529,14 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
     ];
     assert.equal(canAssignStaffLogin(plusAtCapacity, '', 'staff', plus).ok, false);
     assert.equal(canAssignStaffLogin(plusAtCapacity, '', 'manager', plus).ok, false);
-    // Removing 1 manager leaves 9 total, 1 manager -> both manager and staff allowed
+    // Removing 1 manager leaves 13 total, 3 managers -> both manager and staff allowed
     assert.equal(canAssignStaffLogin(plusAtCapacity.slice(1), '', 'manager', plus).ok, true);
     assert.equal(canAssignStaffLogin(plusAtCapacity.slice(1), '', 'staff', plus).ok, true);
-    // 2 managers + 0 staff -> 3rd manager blocked, staff allowed
-    assert.equal(canAssignStaffLogin(plusAtCapacity.slice(0, 2), '', 'manager', plus).ok, false);
-    assert.equal(canAssignStaffLogin(plusAtCapacity.slice(0, 2), '', 'staff', plus).ok, true);
-    // Editing existing 10th staff keeps slot open
-    assert.equal(canAssignStaffLogin(plusAtCapacity, 'S8', 'staff', plus).ok, true);
+    // 4 managers + 0 staff -> 5th manager blocked, staff allowed
+    assert.equal(canAssignStaffLogin(plusAtCapacity.slice(0, 4), '', 'manager', plus).ok, false);
+    assert.equal(canAssignStaffLogin(plusAtCapacity.slice(0, 4), '', 'staff', plus).ok, true);
+    // Editing existing 14th staff keeps slot open
+    assert.equal(canAssignStaffLogin(plusAtCapacity, 'S10', 'staff', plus).ok, true);
 
     // Plus distinct single-device staff accounts allowed; staff 2nd device blocked
     const plus8Sessions = Array.from({ length: 8 }, (_, i) => ({
@@ -1525,17 +1548,17 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
     assert.equal(evaluateDeviceSessions(plus8Sessions, 'PD-1', 'puser1@g.com', 'staff', plus).allowed, true);
     assert.equal(evaluateDeviceSessions(plus8Sessions, 'PD-8', 'puser8@g.com', 'staff', plus).allowed, true);
 
-    // Pro: 5 managers + 35 staff = 40 total, unlimited (-1) devices, addon_staff > 40
+    // Pro: 8 managers + 30 staff = 38 total, unlimited (-1) devices, addon_staff > 38
     const pro = getEffectiveLimits('pro', false);
     assert.equal(pro.maxDevices, -1);
     const proAtCapacity = [
-      ...Array.from({ length: 5 }, (_, i) => ({
+      ...Array.from({ length: 8 }, (_, i) => ({
         id: `PM${i + 1}`,
         loginEnabled: true,
         loginEmail: `pm${i + 1}@g.com`,
         accessRole: 'manager',
       })),
-      ...Array.from({ length: 35 }, (_, i) => ({
+      ...Array.from({ length: 30 }, (_, i) => ({
         id: `PS${i + 1}`,
         loginEnabled: true,
         loginEmail: `ps${i + 1}@g.com`,
@@ -1546,9 +1569,9 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
     assert.equal(canAssignStaffLogin(proAtCapacity, '', 'manager', pro).ok, false);
 
     const proWithAddon = getEffectiveLimits('pro', false, { tier: 'pro', extraStaff: 3 });
-    assert.equal(proWithAddon.maxStaff, 43);
+    assert.equal(proWithAddon.maxStaff, 41);
     assert.equal(canAssignStaffLogin(proAtCapacity, '', 'staff', proWithAddon).ok, true);
-    // Manager ceiling remains 5 even when addon_staff adds staff capacity
+    // Manager ceiling remains 8 even when addon_staff adds staff capacity
     assert.equal(canAssignStaffLogin(proAtCapacity, '', 'manager', proWithAddon).ok, false);
 
     const proManySessions = Array.from({ length: 15 }, (_, i) => ({
@@ -1566,8 +1589,8 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
       grandfathering: true,
       lockedLimits: { maxStaff: 5, maxManagers: 1, monthlyOrders: 2500, maxDevices: 6 },
     });
-    assert.equal(gfPlus.maxStaff, 10);
-    assert.equal(gfPlus.maxManagers, 2);
+    assert.equal(gfPlus.maxStaff, 14);
+    assert.equal(gfPlus.maxManagers, 4);
     assert.equal(gfPlus.monthlyOrders, 8000);
     assert.equal(gfPlus.maxDevices, 14);
 
@@ -1577,7 +1600,7 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
       lockedLimits: { monthlyOrders: -1, maxStaff: 5 },
     });
     assert.equal(gfPlusUnlimOrders.monthlyOrders, -1);
-    assert.equal(gfPlusUnlimOrders.maxStaff, 10);
+    assert.equal(gfPlusUnlimOrders.maxStaff, 14);
     assert.equal(canCreateOrder(50000, gfPlusUnlimOrders, 899), true);
 
     const gfPro = getEffectiveLimits('pro', false, {
@@ -1585,7 +1608,7 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
       grandfathering: true,
       lockedLimits: { maxStaff: 20, monthlyOrders: -1 },
     });
-    assert.equal(gfPro.maxStaff, 40);
+    assert.equal(gfPro.maxStaff, 38);
     assert.equal(gfPro.monthlyOrders, -1);
     assert.equal(canCreateOrder(99999, gfPro, 99999), true);
   });
@@ -1724,14 +1747,14 @@ describe('Batch 1 Gate 2 Regression Probes: Quotas, Migration, P&L, Payroll & RB
 });
 
 describe('M6: Warehouse quotas, location kind & add-on/grandfathering merge', () => {
-  it('defines maxWarehouses across all tiers in PLAN_LIMITS (XXI.1: 1 default on free/go/plus/pro, 5 on legacy lifetime)', () => {
+  it('defines maxWarehouses across all tiers in PLAN_LIMITS (1 on free/go, 2 on plus, 3 on pro, 5 on legacy lifetime)', () => {
     assert.equal(PLAN_LIMITS.free.maxWarehouses, 1);
     assert.equal(PLAN_LIMITS.go.maxWarehouses, 1);
-    assert.equal(PLAN_LIMITS.plus.maxWarehouses, 1);
-    assert.equal(PLAN_LIMITS.starter.maxWarehouses, 1);
-    assert.equal(PLAN_LIMITS.lifetime_plus.maxWarehouses, 1);
-    assert.equal(PLAN_LIMITS.pro.maxWarehouses, 1);
-    assert.equal(PLAN_LIMITS.pro.maxBranches, 1);
+    assert.equal(PLAN_LIMITS.plus.maxWarehouses, 2);
+    assert.equal(PLAN_LIMITS.starter.maxWarehouses, 2);
+    assert.equal(PLAN_LIMITS.lifetime_plus.maxWarehouses, 2);
+    assert.equal(PLAN_LIMITS.pro.maxWarehouses, 3);
+    assert.equal(PLAN_LIMITS.pro.maxBranches, 2);
     assert.equal(PLAN_LIMITS.lifetime.maxWarehouses, 5);
     assert.equal(PLAN_LIMITS.lifetime_pro.maxWarehouses, 5);
   });
@@ -1739,8 +1762,8 @@ describe('M6: Warehouse quotas, location kind & add-on/grandfathering merge', ()
   it('computes getEffectiveMaxWarehouses with clamping and fallback', () => {
     assert.equal(getEffectiveMaxWarehouses('free', 0), 1);
     assert.equal(getEffectiveMaxWarehouses('go', 2), 3);
-    assert.equal(getEffectiveMaxWarehouses('plus', 1), 2);
-    assert.equal(getEffectiveMaxWarehouses('pro', 3), 4);
+    assert.equal(getEffectiveMaxWarehouses('plus', 1), 3);
+    assert.equal(getEffectiveMaxWarehouses('pro', 3), 6);
     assert.equal(getEffectiveMaxWarehouses('lifetime_pro', 2), 7);
     assert.equal(getEffectiveMaxWarehouses('go', -5), 1);
     assert.equal(getEffectiveMaxWarehouses('go', 'invalid'), 1);
@@ -1788,7 +1811,7 @@ describe('M6: Warehouse quotas, location kind & add-on/grandfathering merge', ()
     assert.equal(gfHigher.maxBranches, 2);
 
     const gfProUpgrade = mergeGrandfatheredLimits(PLAN_LIMITS.pro, { maxWarehouses: 2 });
-    assert.equal(gfProUpgrade.maxWarehouses, 2);
+    assert.equal(gfProUpgrade.maxWarehouses, 3);
     const gfLifetimeUpgrade = mergeGrandfatheredLimits(PLAN_LIMITS.lifetime_pro, { maxWarehouses: 2 });
     assert.equal(gfLifetimeUpgrade.maxWarehouses, 5);
 

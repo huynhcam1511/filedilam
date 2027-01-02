@@ -26,10 +26,6 @@ export default function AnimatedNumber({
   const rafRef = useRef(null);
 
   useEffect(() => {
-    currentRef.current = displayValue;
-  }, [displayValue]);
-
-  useEffect(() => {
     if (rafRef.current && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -48,6 +44,9 @@ export default function AnimatedNumber({
       return undefined;
     }
 
+    const minBound = Math.min(from, numericTarget);
+    const maxBound = Math.max(from, numericTarget);
+    const isIntegerTarget = Number.isInteger(numericTarget) && Number.isInteger(from);
     const startTime = typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now()
       : Date.now();
@@ -59,9 +58,13 @@ export default function AnimatedNumber({
             ? performance.now()
             : Date.now());
       const elapsed = Math.max(0, now - startTime);
-      const progress = Math.min(1, elapsed / duration);
-      const eased = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
-      const nextVal = from + (numericTarget - from) * eased;
+      const progress = Math.max(0, Math.min(1, elapsed / duration));
+      const eased = progress >= 1 ? 1 : 1 - Math.pow(2, -10 * progress);
+      let nextVal = from + (numericTarget - from) * eased;
+      nextVal = Math.max(minBound, Math.min(maxBound, nextVal));
+      if (isIntegerTarget) {
+        nextVal = Math.round(nextVal);
+      }
       currentRef.current = nextVal;
       setDisplayValue(nextVal);
       if (progress < 1) {

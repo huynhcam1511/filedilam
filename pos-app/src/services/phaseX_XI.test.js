@@ -411,8 +411,8 @@ describe('Phase X & XI Black-Box Acceptance Suite', () => {
     const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
     assert.doesNotMatch(indexHtml, /fdlLoginModal/);
     assert.match(indexHtml, /topLoginBtn[\s\S]*doLogin\(\)/);
-    assert.match(indexHtml, /fdlTrialToLoginBtn/);
-    assert.match(indexHtml, /function openLoginModal\(\)[\s\S]*?localStorage\.removeItem\('fdl_launch_ctx'\)[\s\S]*?\/?\?view=login[\s\S]*?mountWebApp\(\{\s*appId:\s*'pos',\s*initialTab:\s*'pos'\s*\}\)/);
+    assert.match(indexHtml, /id="fdlTrialGoogleBtn"/);
+    assert.match(indexHtml, /function openLoginModal\(\)[\s\S]*?__FDL_OPEN_TRIAL__[\s\S]*?loginIntent:\s*true/);
     const notUserIdx = indexHtml.indexOf('if (!user)');
     const wantLoginIdx = indexHtml.indexOf('if (wantLogin)', notUserIdx);
     const urlIndustryIdx = indexHtml.indexOf('if (urlIndustry', notUserIdx);

@@ -35,9 +35,13 @@ import { computeAttendanceHours, getTodayKey } from '../services/quota';
 import { isSoftDeletedRecord } from '../services/setupProgress';
 import {
   getNextKitchenTicketStatus,
-  KITCHEN_STATIONS,
   resolveItemStation,
 } from '../services/kitchenTickets';
+import {
+  KITCHEN_STATIONS_4,
+  resolveDetailedKitchenStation,
+  splitTicketByStations,
+} from '../modules/TableKdsQrModule';
 import { translateAppError } from '../services/errorMessages';
 
 const STATUS_META = {
@@ -153,6 +157,7 @@ export default function KitchenPage({
   attendance = [],
   onSaveSubdoc,
   onDeleteSubdoc,
+  onUpdateProduct,
   onRingKitchenBell,
   onGoPos,
   onExitKitchenToManagement,
@@ -402,8 +407,11 @@ export default function KitchenPage({
         const stationItems =
           stationFilter === 'all'
             ? items
-            : items.filter((it) => resolveItemStation(it) === stationFilter);
-        return { ...t, _visibleItems: stationItems };
+            : stationFilter === 'kitchen' || stationFilter === 'bar'
+            ? items.filter((it) => resolveItemStation(it) === stationFilter)
+            : items.filter((it) => resolveDetailedKitchenStation(it) === stationFilter);
+        const stationSplits = splitTicketByStations({ ...t, items: stationItems });
+        return { ...t, _visibleItems: stationItems, _stationSplits: stationSplits };
       })
       .filter((t) => {
         if (stationFilter !== 'all' && t._visibleItems.length === 0) return false;
@@ -740,8 +748,15 @@ export default function KitchenPage({
     [products]
   );
 
+  const getProductAvailabilityState = (p) => {
+    if (!p) return 'available';
+    if (p.isOutOfStock || p.availabilityStatus === 'out_of_stock') return 'out_of_stock';
+    if (p.availabilityStatus === 'off_online') return 'off_online';
+    return 'available';
+  };
+
   const outOfStockCount = useMemo(
-    () => sellableProducts.filter((p) => Boolean(p.isOutOfStock)).length,
+    () => sellableProducts.filter((p) => getProductAvailabilityState(p) !== 'available').length,
     [sellableProducts]
   );
 
@@ -755,32 +770,47 @@ export default function KitchenPage({
             String(p.displayName || '').toLowerCase().includes(q) ||
             String(p.id || '').toLowerCase().includes(q)
         );
-    return [...list].sort((a, b) => Number(Boolean(b.isOutOfStock)) - Number(Boolean(a.isOutOfStock)));
+    return [...list].sort(
+      (a, b) =>
+        Number(getProductAvailabilityState(b) !== 'available') -
+        Number(getProductAvailabilityState(a) !== 'available')
+    );
   }, [sellableProducts, oosQuery]);
 
-  const handleToggleOutOfStock = async (prod) => {
+  const handleSetProductAvailability = async (prod, nextState) => {
     if (!prod?.id || busyProductId) return;
-    const nextOos = !prod.isOutOfStock;
+    if (getProductAvailabilityState(prod) === nextState) return;
+    const nextOos = nextState === 'out_of_stock';
     setBusyProductId(prod.id);
     try {
-      await onSaveSubdoc?.('products', {
+      const nextProduct = {
         ...prod,
+        availabilityStatus: nextState,
         isOutOfStock: nextOos,
         updatedAtMs: Date.now(),
-      });
+      };
+      if (typeof onUpdateProduct === 'function') {
+        await onUpdateProduct(nextProduct);
+      } else {
+        await onSaveSubdoc?.('products', nextProduct);
+      }
+      const stateLabel =
+        nextState === 'out_of_stock'
+          ? 'Hết món'
+          : nextState === 'off_online'
+          ? 'Tắt QR/Online'
+          : 'Đang bán';
       onLogAudit?.(
         'UPDATE',
         'Bếp / Bar',
-        `${nextOos ? 'Báo hết món' : 'Mở bán lại'} "${prod.displayName || prod.name}" (${prod.id})`
+        `Cập nhật "${prod.displayName || prod.name}" (${prod.id}): ${stateLabel}`
       );
       onToast?.(
-        nextOos
-          ? `Đã báo HẾT MÓN: ${prod.displayName || prod.name}`
-          : `Đã mở bán lại: ${prod.displayName || prod.name}`,
+        `Đã chuyển "${prod.displayName || prod.name}" sang ${stateLabel}`,
         'success'
       );
     } catch (err) {
-      onToast?.(translateAppError(err, 'Không thể cập nhật trạng thái hết món.'), 'error');
+      onToast?.(translateAppError(err, 'Không thể cập nhật trạng thái món.'), 'error');
     } finally {
       setBusyProductId('');
     }
@@ -837,13 +867,24 @@ export default function KitchenPage({
     const stKey = isCancelled ? 'cancelled' : String(ticket.status || 'pending').toLowerCase();
     const meta = STATUS_META[stKey] || STATUS_META.pending;
     const visibleItems = ticket._visibleItems || [];
+    const stationSplits = Array.isArray(ticket._stationSplits) ? ticket._stationSplits : [];
     const createdMs = resolveTimestampMs(ticket.createdAtMs || ticket.createdAt);
     const elapsed = formatElapsedMinutes(createdMs, nowMs);
-    const isOverdue =
-      !isCancelled &&
-      (stKey === 'pending' || stKey === 'preparing') &&
-      createdMs > 0 &&
-      nowMs - createdMs > 15 * 60000;
+    const elapsedMins =
+      !isCancelled && (stKey === 'pending' || stKey === 'preparing') && createdMs > 0
+        ? Math.floor((nowMs - createdMs) / 60000)
+        : 0;
+    const isUrgentOverdue = elapsedMins > 12;
+    const isWarningOverdue = !isUrgentOverdue && elapsedMins > 7;
+    const isOverdue = isUrgentOverdue || isWarningOverdue;
+    const overdueBadgeLabel =
+      elapsedMins > 15
+        ? 'Quá 15p'
+        : isUrgentOverdue
+        ? 'Quá 12p'
+        : isWarningOverdue
+        ? 'Chờ > 7p'
+        : '';
     const timeLabel = formatTimeHm(ticket.createdAtMs || ticket.createdAt);
     const totalDishQty = visibleItems.reduce((s, it) => s + (Number(it.qty) || 0), 0);
     const isNewTicket =
@@ -855,8 +896,10 @@ export default function KitchenPage({
       <div
         key={ticket.id}
         className={`rounded-lg border bg-white flex flex-col overflow-hidden ${
-          isOverdue
+          isUrgentOverdue
             ? 'border-rose-300 ring-1 ring-rose-200'
+            : isWarningOverdue
+            ? 'border-amber-300 ring-1 ring-amber-200'
             : isNewTicket
             ? 'fdl-kds-new border-slate-200 ring-2 ring-[var(--fdl-primary-border)]'
             : 'border-slate-200'
@@ -864,7 +907,11 @@ export default function KitchenPage({
       >
         <div
           className={`px-4 py-3 border-b flex items-start justify-between gap-3 ${
-            isOverdue ? 'bg-rose-50/80 border-b-rose-200' : meta.headerClass || 'border-slate-100 bg-white'
+            isUrgentOverdue
+              ? 'bg-rose-50/80 border-b-rose-200'
+              : isWarningOverdue
+              ? 'bg-amber-50/80 border-b-amber-200'
+              : meta.headerClass || 'border-slate-100 bg-white'
           }`}
         >
           <div className="min-w-0">
@@ -873,22 +920,52 @@ export default function KitchenPage({
                 {ticket.tableName || 'Tại quầy'}
               </span>
               <span className="font-mono text-xs font-semibold text-slate-700">{ticket.id}</span>
-              {isOverdue && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600">
+              {overdueBadgeLabel && (
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                    isUrgentOverdue ? 'text-rose-600' : 'text-amber-700'
+                  }`}
+                >
                   <AlertTriangle className="w-3 h-3 shrink-0" />
-                  <span>Quá 15p</span>
+                  <span>{overdueBadgeLabel}</span>
                 </span>
               )}
             </div>
+            {stationSplits.length > 0 && (
+              <div className="mt-1 flex items-center gap-1 flex-wrap">
+                {stationSplits.map((sp) => (
+                  <span
+                    key={`${ticket.id}-st-${sp.stationId}`}
+                    className="px-1.5 py-0.5 rounded bg-white/80 border border-slate-200 text-[11px] font-medium text-slate-700"
+                  >
+                    {sp.stationLabel} ({sp.items.reduce((s, it) => s + (Number(it.qty) || 1), 0)})
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="mt-0.5 flex items-center gap-2 flex-wrap text-[11px] font-light text-slate-900 tabular-nums">
               {timeLabel && (
                 <span className="inline-flex items-center gap-1">
-                  <Clock className={`w-3 h-3 ${isOverdue ? 'text-rose-600' : 'text-slate-500'}`} />
+                  <Clock
+                    className={`w-3 h-3 ${
+                      isUrgentOverdue ? 'text-rose-600' : isWarningOverdue ? 'text-amber-700' : 'text-slate-500'
+                    }`}
+                  />
                   <span>{timeLabel}</span>
                 </span>
               )}
               {elapsed && (
-                <span className={isOverdue ? 'font-bold text-rose-600' : ''}>• {elapsed}</span>
+                <span
+                  className={
+                    isUrgentOverdue
+                      ? 'font-bold text-rose-600'
+                      : isWarningOverdue
+                      ? 'font-bold text-amber-700'
+                      : ''
+                  }
+                >
+                  • {elapsed}
+                </span>
               )}
               {ticket.cashierName && <span>• {ticket.cashierName}</span>}
               {ticket.kitchenStaffName && (
@@ -963,7 +1040,13 @@ export default function KitchenPage({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setPrintTicket(ticket)}
+              onClick={() => {
+                const splitMatch =
+                  stationFilter !== 'all'
+                    ? stationSplits.find((s) => s.stationId === stationFilter)?.ticket
+                    : null;
+                setPrintTicket(splitMatch || { ...ticket, items: visibleItems });
+              }}
               title="In phiếu bếp"
               className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
             >
@@ -1104,10 +1187,10 @@ export default function KitchenPage({
           />
 
           <FilterDropdown
-            label="Quầy"
+            label="Trạm"
             value={stationFilter}
             onChange={setStationFilter}
-            options={KITCHEN_STATIONS.map((st) => ({ value: st.id, label: st.label }))}
+            options={KITCHEN_STATIONS_4.map((st) => ({ value: st.id, label: st.label }))}
           />
         </div>
 
@@ -1328,11 +1411,18 @@ export default function KitchenPage({
             const visibleItems = ticket._visibleItems || [];
             const createdMs = resolveTimestampMs(ticket.createdAtMs || ticket.createdAt);
             const elapsed = formatElapsedMinutes(createdMs, nowMs);
-            const isOverdue =
-              !isCancelled &&
-              (stKey === 'pending' || stKey === 'preparing') &&
-              createdMs > 0 &&
-              nowMs - createdMs > 15 * 60000;
+            const elapsedMins =
+              !isCancelled && (stKey === 'pending' || stKey === 'preparing') && createdMs > 0
+                ? Math.floor((nowMs - createdMs) / 60000)
+                : 0;
+            const overdueTag =
+              elapsedMins > 15
+                ? 'Quá 15p'
+                : elapsedMins > 12
+                ? 'Quá 12p'
+                : elapsedMins > 7
+                ? 'Chờ > 7p'
+                : '';
             const timeLabel = formatTimeHm(ticket.createdAtMs || ticket.createdAt);
 
             return (
@@ -1347,7 +1437,7 @@ export default function KitchenPage({
                 }
                 subtitle={`${visibleItems.reduce((s, it) => s + (Number(it.qty) || 0), 0)} món${
                   timeLabel ? ` • ${timeLabel}` : ''
-                }${elapsed ? ` (${elapsed}${isOverdue ? ' • Quá 15p' : ''})` : ''}`}
+                }${elapsed ? ` (${elapsed}${overdueTag ? ` • ${overdueTag}` : ''})` : ''}`}
                 footer={
                   <div className="w-full space-y-2 pt-1">
                     <div className="space-y-1 border-t border-slate-100 pt-1.5">
@@ -1570,29 +1660,59 @@ export default function KitchenPage({
           ) : (
             <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
               {filteredOosProducts.map((p) => {
-                const isOos = Boolean(p.isOutOfStock);
+                const avState = getProductAvailabilityState(p);
+                const stateLabel =
+                  avState === 'out_of_stock'
+                    ? 'Hết món'
+                    : avState === 'off_online'
+                    ? 'Tắt QR/Online'
+                    : 'Đang bán';
                 return (
-                  <div key={p.id} className="py-2.5 flex items-center justify-between gap-3">
+                  <div key={p.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className={`text-xs font-semibold truncate ${isOos ? 'text-rose-700' : 'text-slate-900'}`}>
+                      <div
+                        className={`text-xs font-semibold truncate ${
+                          avState === 'out_of_stock'
+                            ? 'text-rose-700'
+                            : avState === 'off_online'
+                            ? 'text-amber-700'
+                            : 'text-slate-900'
+                        }`}
+                      >
                         {p.displayName || p.name}
                       </div>
                       <div className="text-[11px] font-light text-slate-600 font-mono">
-                        {p.id} • {isOos ? 'Đang báo hết' : 'Đang bán'}
+                        {p.id} • {stateLabel}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busyProductId === p.id}
-                      onClick={() => handleToggleOutOfStock(p)}
-                      className={`h-8 px-3 rounded-lg border text-xs font-semibold shrink-0 transition disabled:opacity-50 ${
-                        isOos
-                          ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
-                          : 'border-rose-200 bg-white hover:bg-rose-50 text-rose-700'
-                      }`}
-                    >
-                      {isOos ? 'Mở bán lại' : 'Báo hết'}
-                    </button>
+                    <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 shrink-0 self-start sm:self-auto">
+                      {[
+                        { id: 'available', label: 'Đang bán' },
+                        { id: 'out_of_stock', label: 'Hết món' },
+                        { id: 'off_online', label: 'Tắt QR/Online' },
+                      ].map((opt) => {
+                        const active = avState === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={busyProductId === p.id}
+                            onClick={() => handleSetProductAvailability(p, opt.id)}
+                            className={`h-8 px-2 rounded-md text-[11px] font-semibold transition whitespace-nowrap disabled:opacity-50 ${
+                              active
+                                ? opt.id === 'out_of_stock'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : opt.id === 'off_online'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })}

@@ -26,6 +26,7 @@ const EMERALD_HEX_LEAK_RE = /#(?:059669|047857)\b/i;
 const UI_PAREN_CLUTTER_RE = /\(\.xlsx\)|\(tùy chọn\)/i;
 const RAW_SELECT_TAG_RE = /<select(?:\s|>|$)/;
 const FULLBLEED_MAX_WIDTH_RE = /\bmax-w-(?:4|6)xl\b/;
+const MIN_H_SCREEN_RE = /\bmin-h-screen\b/;
 
 const CONTAINER_TAG_RE = /<(div|section|label)\b/;
 const NESTED_BG_RE =
@@ -55,7 +56,8 @@ const issues = [];
 for (const file of files) {
   const rel = path.relative(SRC_DIR, file).replace(/\\/g, '/');
   const isJsx = rel.endsWith('.jsx');
-  const isPage = rel.startsWith('pages/');
+  const isPage = rel.startsWith('pages/') || rel.startsWith('modules/');
+  const isModule = rel.startsWith('modules/');
   const isComponent = rel.startsWith('components/');
   const isService = rel.startsWith('services/');
   const isBrandAuditFile =
@@ -63,6 +65,10 @@ for (const file of files) {
   const isHexAuditFile = isBrandAuditFile || isService;
 
   const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  const publicFeedbackStartIdx =
+    rel === 'pages/ExtraPages.jsx'
+      ? lines.findIndex((l) => l.includes('export function PublicFeedbackView'))
+      : -1;
 
   let inThead = false;
   let inSideDrawer = false;
@@ -248,9 +254,9 @@ for (const file of files) {
       });
     }
 
-    // 12. Zero max-w-4xl / max-w-6xl in full-bleed ExtraPages.jsx or AccountPage.jsx
+    // 12. Zero max-w-4xl / max-w-6xl in full-bleed ExtraPages.jsx, AccountPage.jsx, or modules/
     if (
-      (rel === 'pages/ExtraPages.jsx' || rel === 'pages/AccountPage.jsx') &&
+      (rel === 'pages/ExtraPages.jsx' || rel === 'pages/AccountPage.jsx' || isModule) &&
       !isCommentLine &&
       FULLBLEED_MAX_WIDTH_RE.test(line)
     ) {
@@ -258,7 +264,24 @@ for (const file of files) {
         file: rel,
         line: ln,
         rule: 'NO_MAX_WIDTH_IN_FULLBLEED_PAGES',
-        msg: 'Không dùng max-w-4xl/max-w-6xl trong ExtraPages/AccountPage — dùng full-bleed w-full px-5 py-5',
+        msg: 'Không dùng max-w-4xl/max-w-6xl trong ExtraPages/AccountPage/modules — dùng full-bleed w-full px-5 py-5',
+      });
+    }
+
+    // 13. Zero min-h-screen inside shell pages/ and modules/ (standalone LoginPage & PublicFeedbackView excluded)
+    const isStandalonePageBlock =
+      rel === 'pages/LoginPage.jsx' ||
+      (publicFeedbackStartIdx !== -1 && idx >= publicFeedbackStartIdx);
+    if (
+      (isModule || (isPage && !isStandalonePageBlock)) &&
+      !isCommentLine &&
+      MIN_H_SCREEN_RE.test(line)
+    ) {
+      issues.push({
+        file: rel,
+        line: ln,
+        rule: 'NO_MIN_H_SCREEN_IN_SHELL',
+        msg: 'Không dùng min-h-screen bên trong shell pages/ và modules/ — dùng layout full-bleed chuẩn của AppShell',
       });
     }
   });

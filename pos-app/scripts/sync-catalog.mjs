@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { INDUSTRY_CATEGORIES_L1, getL2IndustriesByL1 } from '../src/services/industryPresets.js';
+import { CORE_12_MODULES, INDUSTRY_CATEGORIES_L1, getL2IndustriesByL1 } from '../src/services/industryPresets.js';
 import { PLAN_PRICING, PLAN_LIMITS } from '../src/services/quota.js';
 import { SEEDED_INDUSTRY_KEYS } from '../src/services/demoData.js';
 import { VN_PROVINCES } from '../src/services/vnProvinces.js';
@@ -48,6 +48,21 @@ const extraPagesSrc = readSrcSafe('pages/ExtraPages.jsx');
 const cashbookPageSrc = readSrcSafe('pages/CashbookPage.jsx');
 const dashboardPageSrc = readSrcSafe('pages/DashboardPage.jsx');
 const bookingsPageSrc = readSrcSafe('pages/BookingsPage.jsx');
+const modulesSrc = (() => {
+  const modulesDir = path.join(srcRoot, 'modules');
+  try {
+    if (!fs.existsSync(modulesDir)) return '';
+    return fs
+      .readdirSync(modulesDir)
+      .filter((f) => f.endsWith('.jsx') || f.endsWith('.js'))
+      .sort()
+      .map((f) => fs.readFileSync(path.join(modulesDir, f), 'utf8'))
+      .join('\n');
+  } catch {
+    return '';
+  }
+})();
+const pagesAndModulesSrc = `${posPageSrc}\n${ordersPageSrc}\n${inventoryPageSrc}\n${coreOpsSrc}\n${extraPagesSrc}\n${cashbookPageSrc}\n${bookingsPageSrc}\n${kitchenPageSrc}\n${modulesSrc}`;
 
 const VERIFIED_CAPABILITY_BY_SLUG = {
   in_tach_tem_tung_ly_combo_50x30:
@@ -78,61 +93,68 @@ const VERIFIED_CAPABILITY_BY_SLUG = {
   quan_ly_so_lo_hsd:
     inventoryLotsSrc.includes('deductLotsFefo') &&
     inventoryLotsSrc.includes('addOrMergeLot') &&
-    inventoryPageSrc.includes('trackExpiry') &&
-    coreOpsSrc.includes('expiryDate') &&
+    (inventoryPageSrc.includes('trackExpiry') || modulesSrc.includes('trackExpiry')) &&
+    (coreOpsSrc.includes('expiryDate') || modulesSrc.includes('expiryDate')) &&
     posStoreSrc.includes('deductLotsFefo'),
   quan_ly_size_mau_bien_the:
     inventoryLotsSrc.includes('generateVariantMatrix') &&
     inventoryLotsSrc.includes('sumVariantStocks') &&
-    inventoryPageSrc.includes('generateVariantMatrix') &&
+    (inventoryPageSrc.includes('generateVariantMatrix') || modulesSrc.includes('generateVariantMatrix')) &&
     posStoreSrc.includes('deductVariantStock') &&
     posPageSrc.includes('selectedVariantSize') &&
     posPageSrc.includes('selectedVariantColor'),
   ho_so_tai_kham_nhac_lich_hen:
-    extraPagesSrc.includes('nextFollowUpDate') &&
+    (extraPagesSrc.includes('nextFollowUpDate') || modulesSrc.includes('nextFollowUpDate')) &&
     posStoreSrc.includes('saveCustomerFollowUp') &&
     dashboardPageSrc.includes('dueFollowUpCustomers') &&
-    bookingsPageSrc.includes('prefillCustomer'),
+    (bookingsPageSrc.includes('prefillCustomer') || modulesSrc.includes('prefillCustomer')),
   imei_serial_bao_hanh:
     inventoryLotsSrc.includes('allocateSerials') &&
     inventoryLotsSrc.includes('restoreSerials') &&
-    inventoryPageSrc.includes('SerialWarrantyEditor') &&
+    (inventoryPageSrc.includes('SerialWarrantyEditor') || modulesSrc.includes('SerialWarrantyEditor')) &&
     posPageSrc.includes('selectedSerialIds') &&
-    ordersPageSrc.includes('lookupWarrantyRecords') &&
+    (ordersPageSrc.includes('lookupWarrantyRecords') || modulesSrc.includes('lookupWarrantyRecords')) &&
     receiptModalSrc.includes('selectedSerials'),
   quan_ly_hop_dong_tien_do:
-    ordersPageSrc.includes('contractMilestones') &&
+    (ordersPageSrc.includes('contractMilestones') || modulesSrc.includes('contractMilestones')) &&
     posPageSrc.includes('contractMilestones') &&
     posStoreSrc.includes('recordContractMilestonePayment') &&
     cashbookPageSrc.includes('contract_milestone'),
   lenh_san_xuat_theo_me_chia_cn:
-    coreOpsSrc.includes('MFG-') &&
-    coreOpsSrc.includes('TRF-') &&
-    inventoryPageSrc.includes('branchStocks') &&
+    (coreOpsSrc.includes('MFG-') || modulesSrc.includes('MFG-')) &&
+    (coreOpsSrc.includes('TRF-') || modulesSrc.includes('TRF-')) &&
+    (inventoryPageSrc.includes('branchStocks') || modulesSrc.includes('branchStocks')) &&
     posStoreSrc.includes('createBranchTransferTransaction'),
   anh_mau_thanh_pham_thiep_chuc:
     posPageSrc.includes('sampleImageUrl') &&
-    ordersPageSrc.includes('sampleImageUrl') &&
+    (ordersPageSrc.includes('sampleImageUrl') || modulesSrc.includes('sampleImageUrl')) &&
     receiptModalSrc.includes('giftCardNote'),
   diem_danh_check_in_the_hoi_vien:
     sessionPkgSrc.includes('recordSessionCheckIn') &&
     posStoreSrc.includes('checkInCustomerPackageTransaction') &&
-    extraPagesSrc.includes('handleOneTapCheckIn') &&
+    (extraPagesSrc.includes('handleOneTapCheckIn') || modulesSrc.includes('handleOneTapCheckIn')) &&
     posPageSrc.includes('handleInstantCheckInPackage'),
   giao_hang_nhieu_dot_bang_ke:
-    ordersPageSrc.includes('deliveryBatches') &&
+    (ordersPageSrc.includes('deliveryBatches') || modulesSrc.includes('deliveryBatches')) &&
     posStoreSrc.includes('recordOrderDeliveryBatch') &&
     shippingExcelSrc.includes('exportDeliveryBatchManifest'),
   chot_chi_so_dien_nuoc:
-    posPageSrc.includes('utilityMeterReading') && ordersPageSrc.includes('electricStart'),
+    posPageSrc.includes('utilityMeterReading') &&
+    (ordersPageSrc.includes('electricStart') || modulesSrc.includes('electricStart')),
   bien_so_xe_nhac_bao_duong:
-    extraPagesSrc.includes('vehiclePlate') && posPageSrc.includes('vehiclePlate'),
+    (extraPagesSrc.includes('vehiclePlate') || modulesSrc.includes('vehiclePlate')) &&
+    posPageSrc.includes('vehiclePlate'),
   nhac_lich_lay_do_giat_theo_can:
-    posPageSrc.includes('laundryWeightKg') && ordersPageSrc.includes('laundryWeightKg'),
+    posPageSrc.includes('laundryWeightKg') &&
+    (ordersPageSrc.includes('laundryWeightKg') || modulesSrc.includes('laundryWeightKg')),
   bang_ke_chuyen_xe:
-    ordersPageSrc.includes('TRP-') && cashbookPageSrc.includes('tripManifestId'),
+    (ordersPageSrc.includes('TRP-') || modulesSrc.includes('TRP-')) &&
+    cashbookPageSrc.includes('tripManifestId'),
   quan_ly_trong_luong_tuoi_vang:
-    inventoryPageSrc.includes('goldPurity') && receiptModalSrc.includes('goldWeightChi'),
+    (inventoryPageSrc.includes('goldPurity') || modulesSrc.includes('goldPurity')) &&
+    receiptModalSrc.includes('goldWeightChi'),
+  can_dien_tu_ma_vach_can_ky:
+    pagesAndModulesSrc.includes('weight_pricing') && modulesSrc.includes('weightNetQty'),
 };
 
 const REQUIRED_ONBOARDING_CAPS = {
@@ -492,6 +514,8 @@ const INDUSTRIES = INDUSTRY_CATEGORIES_L1.map((l1) => {
     active: true,
     businessTypes: ['commerce', 'production', 'service'],
     disabledModules: [],
+    modules: Array.isArray(l1.modules) ? [...l1.modules] : [],
+    moduleLabels: l1.moduleLabels && typeof l1.moduleLabels === 'object' ? { ...l1.moduleLabels } : {},
     l2Names: l2Items.map((x) => x.name),
     l2Items: l2Items.map((x) => ({
       id: x.id,
@@ -565,6 +589,7 @@ const payload = {
     pro: { label: 'Chuyên nghiệp', price: PLAN_PRICING.pro, maxProducts: PLAN_LIMITS.pro.maxProducts, monthlyOrders: PLAN_LIMITS.pro.monthlyOrders },
   },
   coreModules: CORE_MODULES,
+  core12Modules: CORE_12_MODULES.map((m) => ({ ...m })),
   autoAbsorbedSummary: {
     totalToggles: AUTO_ABSORBED_MODULES.length,
     doneCount: AUTO_ABSORBED_MODULES.filter((m) => m.active).length,

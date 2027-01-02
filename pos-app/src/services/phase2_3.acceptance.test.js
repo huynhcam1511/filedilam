@@ -393,21 +393,26 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
           })
         );
 
-        const idxToday = html.indexOf('Kết quả hôm nay');
-        const idxTodo = html.indexOf('Cần xử lý');
+        const idxToday = html.indexOf('Doanh thu hôm nay');
+        const idxTodo = html.indexOf('Công nợ hóa đơn');
+        const idxChart = html.indexOf('Thác nước Lãi/Lỗ');
         const idxAside = html.indexOf('<aside');
-        const idxQuickSetup = html.indexOf('data-tour="quick-setup"');
         const idxSupport = html.indexOf('Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm');
+        const idxQuickSetup = html.indexOf('data-tour="quick-setup"');
         const idxAsideClose = html.indexOf('</aside>');
-        const idxChart = html.indexOf('Biểu đồ Doanh thu thuần');
 
-        assert.ok(idxToday >= 0 && idxTodo > idxToday, 'Row 1 left column renders Kết quả hôm nay then Cần xử lý');
-        assert.ok(idxAside > idxTodo, 'Row 1 <aside> follows left column');
+        assert.ok(idxToday >= 0 && idxTodo > idxToday, 'Left column renders Doanh thu hôm nay then KPI row 2');
+        assert.ok(idxChart > idxTodo, 'Waterfall chart renders below KPI rows');
+        assert.ok(idxAside > idxChart, '<aside> follows left column');
         assert.ok(
-          idxQuickSetup > idxAside && idxSupport > idxQuickSetup && idxAsideClose > idxSupport,
-          'Khởi tạo nhanh must appear at top of <aside> directly above Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm'
+          idxSupport > idxAside && idxQuickSetup > idxSupport && idxAsideClose > idxQuickSetup,
+          'Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm and Khởi tạo nhanh must appear inside <aside>'
         );
-        assert.ok(idxChart > idxAsideClose, 'Row 2 Biểu đồ Doanh thu thuần must be separated below Row 1 </aside>');
+        assert.match(
+          html,
+          /class="[^"]*whitespace-nowrap truncate[^"]*">\s*Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm/,
+          'Support card line must stay single-line via whitespace-nowrap truncate'
+        );
 
         // II.5: Old support card header/subtitle removed; direct specialist + Zalo + phone preserved
         assert.doesNotMatch(html, /Hỗ trợ triển khai 1-1/);
@@ -416,7 +421,7 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
         assert.match(html, /0938\.134\.576/);
 
         const idxQuickSetupEnd = html.indexOf('</section>', idxQuickSetup);
-        assert.ok(idxQuickSetupEnd > idxQuickSetup && idxQuickSetupEnd < idxSupport);
+        assert.ok(idxQuickSetupEnd > idxQuickSetup && idxQuickSetupEnd < idxAsideClose);
         const quickSetupCard = html.slice(idxQuickSetup, idxQuickSetupEnd);
         assert.match(quickSetupCard, />Khởi tạo nhanh</);
         // 2 completed steps: first_product + first_order (still 5 steps total)
@@ -492,6 +497,7 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
             branchesCount: 1,
             warehousesCount: 1,
             proActionsCount: 50,
+            onOpenPricing: () => {},
             workspace: {
               shopName: 'Quán Trà Sữa Hạnh Phúc',
               province: 'TP. Hồ Chí Minh',
@@ -506,15 +512,16 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
         );
 
         const idxAside = html.indexOf('<aside');
-        const idxQuota = html.indexOf('data-tour="usage-quota"');
         const idxSupport = html.indexOf('Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm');
+        const idxQuota = html.indexOf('data-tour="dash-quota"');
+        const idxAsideClose = html.indexOf('</aside>');
         assert.ok(
-          idxQuota > idxAside && idxSupport > idxQuota,
-          'Hạn mức sử dụng renders at top of <aside> above Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm'
+          idxSupport > idxAside && idxQuota > idxSupport && idxAsideClose > idxQuota,
+          'Hạn mức sử dụng renders inside <aside> below Chuyên viên hỗ trợ trực tiếp when >=80% meter triggers'
         );
         assert.doesNotMatch(html, /data-tour="quick-setup"/, 'Khởi tạo nhanh must disappear when 5/5 steps complete');
 
-        const quotaCard = html.slice(idxQuota, idxSupport);
+        const quotaCard = html.slice(idxQuota, html.indexOf('</section>', idxQuota) + 10);
         assert.match(quotaCard, />Hạn mức sử dụng</);
         assert.ok(
           quotaCard.includes(`Gói: ${getTierDisplayName('plus')}`),
@@ -544,54 +551,49 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
       }
     });
 
-    it('configures both buildExpensePieOption donuts with bottom horizontal legend (<=24 chars truncated, full in tooltip), center [50%,40%], radius [40%,62%], and inside labels', async () => {
-      const { DashboardPage, capturedCharts, cleanup } = await loadDashboardComponent({
-        initialChartTab: 'expenses',
-      });
+    it('configures Waterfall Lãi/Lỗ with dash zero-steps + markLine connectors and Treemap category breakdown with % labels', async () => {
+      const { DashboardPage, capturedCharts, cleanup } = await loadDashboardComponent();
       try {
-        const longExpenseName = 'Chi phí vận chuyển bao bì đóng gói đặc biệt tháng 12';
         renderToStaticMarkup(
           React.createElement(DashboardPage, {
             period: 'all',
-            products: [{ id: 'PRD-555001', name: 'Cà phê', price: 30000 }],
+            products: [
+              { id: 'PRD-555001', name: 'Cà phê muối', category: 'Đồ uống', price: 35000, cost: 12000 },
+              { id: 'PRD-555002', name: 'Bánh sừng bò', category: 'Bánh ngọt', price: 45000, cost: 18000 },
+            ],
             orders: [
-              { id: 'POS-555001', total: 100000, platformFee: 22000, dateStr: '30/12/2026', paymentMethod: 'cash' },
+              {
+                id: 'POS-555001',
+                total: 115000,
+                dateStr: '30/12/2026',
+                paymentMethod: 'cash',
+                items: [
+                  { id: 'PRD-555001', name: 'Cà phê muối', qty: 2, price: 35000 },
+                  { id: 'PRD-555002', name: 'Bánh sừng bò', qty: 1, price: 45000 },
+                ],
+              },
             ],
-            cashbook: [
-              { id: 'TXN-555001', type: 'out', amount: 300000, category: 'Nhập hàng nguyên liệu', dateStr: '30/12/2026' },
-              { id: 'TXN-555002', type: 'out', amount: 200000, category: 'Lương nhân viên', dateStr: '30/12/2026' },
-              { id: 'TXN-555003', type: 'out', amount: 150000, category: 'Mặt bằng cửa hàng', dateStr: '30/12/2026' },
-              { id: 'TXN-555004', type: 'out', amount: 80000, category: longExpenseName, dateStr: '30/12/2026' },
-            ],
+            cashbook: [],
           })
         );
 
-        assert.equal(capturedCharts.length, 2, 'Expenses tab must render 2 pie charts (group + detail)');
-        for (const chart of capturedCharts) {
-          const opt = chart.option;
-          assert.equal(opt.legend.orient, 'horizontal');
-          assert.equal(opt.legend.bottom, 0);
-          assert.equal(opt.legend.left, 'center');
+        const wfChart = capturedCharts.find((c) => c.option?.series?.some((s) => s.stack === 'waterfall'));
+        const tmChart = capturedCharts.find((c) => c.option?.series?.[0]?.type === 'treemap');
+        assert.ok(wfChart, 'DashboardPage must render Waterfall chart');
+        assert.ok(tmChart, 'DashboardPage must render Treemap chart');
 
-          const formattedLong = opt.legend.formatter(longExpenseName);
-          assert.ok(formattedLong.length <= 24, `Legend formatter must truncate to <=24 chars, got ${formattedLong.length}`);
-          assert.ok(formattedLong.endsWith('...'));
-          assert.equal(opt.legend.formatter('Ngắn gọn'), 'Ngắn gọn');
+        const wfBar = wfChart.option.series.find((s) => s.name === 'Dòng tiền Lãi/Lỗ');
+        assert.equal(wfBar.data[2].value, '-', 'Zero Lương & MB must use "-" instead of drawing bar from 0');
+        assert.equal(wfBar.data[3].value, '-', 'Zero Ship & Khác must use "-" instead of drawing bar from 0');
+        assert.ok(wfBar.markLine?.data?.length >= 2, 'Zero steps must draw horizontal markLine connectors');
+        assert.equal(wfBar.data[4].label.show, true);
 
-          const tooltipHtml = opt.tooltip.formatter({ name: longExpenseName, value: 80000, percent: 12 });
-          assert.ok(tooltipHtml.includes(longExpenseName), 'Tooltip must preserve full untruncated name');
-          assert.ok(tooltipHtml.includes('12%'));
-
-          const series = opt.series[0];
-          assert.equal(series.type, 'pie');
-          assert.deepEqual(series.center, ['50%', '40%']);
-          assert.deepEqual(series.radius, ['40%', '62%']);
-          assert.equal(series.label.position, 'inside');
-          assert.equal(series.label.show, true);
-          assert.equal(series.labelLine.show, false);
-          assert.equal(series.label.formatter({ percent: 14.6 }), '15%');
-          assert.equal(series.label.formatter({ percent: 4.9 }), '');
-        }
+        const tmSeries = tmChart.option.series[0];
+        assert.ok(tmSeries.data.length >= 2, 'Treemap must split COGS by product category when <= 1 expense group');
+        const lbl = tmSeries.label.formatter({ name: 'Đồ uống', value: 24000 });
+        assert.match(lbl, /\(\d+%\)/, 'Treemap label formatter must display percentage');
+        const tip = tmChart.option.tooltip.formatter({ name: 'Đồ uống', value: 24000 });
+        assert.match(tip, /\(\d+%\)/, 'Treemap tooltip formatter must display percentage');
       } finally {
         cleanup();
       }
@@ -623,34 +625,26 @@ describe('PHASE II & PHASE III Black-Box Acceptance Suite', () => {
       assert.match(html, /function\s+ensureFbClients\s*\(\)/);
     });
 
-    it('binds #topLoginBtn and #fdlTrialToLoginBtn cleanly to unified LoginPage mount even when Firebase is unavailable or apps is empty', () => {
+    it('binds #topLoginBtn cleanly to unified Google modal (#fdlTrialModal) even when Firebase is unavailable or apps is empty', () => {
       for (const firebaseValue of [undefined, { apps: [] }]) {
         const harness = createIndexDomHarness({ firebaseValue });
         const topLoginBtn = harness.getEl('topLoginBtn');
-        const trialToLoginBtn = harness.getEl('fdlTrialToLoginBtn');
+        const trialCloseBtn = harness.getEl('fdlTrialCloseBtn');
         const trialModal = harness.getEl('fdlTrialModal');
-        const portalShell = harness.getEl('portalShell');
-        const webappRoot = harness.getEl('root');
+        const trialTitle = harness.getEl('fdlTrialTitle');
 
-        // 1. Clicking #topLoginBtn clears stale trial ctx, updates URL to /?view=login, and mounts Web App
-        harness.localStorage.setItem('fdl_launch_ctx', '{"industry":"retail_fnb"}');
-        harness.localStorage.setItem('fdl_needs_onboarding', '1');
+        // 1. Clicking #topLoginBtn opens unified #fdlTrialModal Step 1 (Google Sign-In) with loginIntent copy
         assert.doesNotThrow(() => topLoginBtn.click());
-        assert.equal(harness.localStorage.getItem('fdl_launch_ctx'), null);
-        assert.equal(harness.localStorage.getItem('fdl_needs_onboarding'), null);
-        assert.ok(harness.replaceCalls.includes('/?view=login'));
-        assert.equal(portalShell.style.display, 'none');
-        assert.equal(webappRoot.style.display, 'block');
+        assert.equal(trialModal.classList.contains('is-open'), true, '#topLoginBtn must open #fdlTrialModal');
+        assert.equal(harness.window.__FDL_TRIAL_WIZARD_ACTIVE__, true);
+        assert.equal(trialTitle.textContent, 'Đăng nhập vào File Đi Làm');
+
+        // 2. Closing via #fdlTrialCloseBtn cleanly resets modal & scroll locks
+        assert.doesNotThrow(() => trialCloseBtn.click());
+        assert.equal(trialModal.classList.contains('is-open'), false, '#fdlTrialCloseBtn must close #fdlTrialModal');
+        assert.equal(harness.window.__FDL_TRIAL_WIZARD_ACTIVE__, false);
         assert.equal(harness.document.documentElement.style.overflow, '');
         assert.equal(harness.document.body.style.overflow, '');
-
-        // 2. Switching from #fdlTrialModal via #fdlTrialToLoginBtn closes trial modal and mounts unified LoginPage
-        trialModal.classList.add('is-open');
-        harness.window.__FDL_TRIAL_WIZARD_ACTIVE__ = true;
-        assert.doesNotThrow(() => trialToLoginBtn.click());
-        assert.equal(trialModal.classList.contains('is-open'), false, '#fdlTrialToLoginBtn must close #fdlTrialModal');
-        assert.equal(harness.window.__FDL_TRIAL_WIZARD_ACTIVE__, false);
-        assert.equal(webappRoot.style.display, 'block');
       }
     });
   });

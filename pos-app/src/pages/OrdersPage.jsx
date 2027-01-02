@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Calendar, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, FileSpreadsheet, HelpCircle, MessageCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Star, Tag, Truck, Upload, Wallet, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Calendar, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, FileSpreadsheet, FileText, HelpCircle, MessageCircle, MoreVertical, Package, Plus, Printer, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Star, Tag, Truck, Upload, Wallet, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -10,8 +10,9 @@ import SideDrawer from '../components/SideDrawer';
 import ReceiptModal from '../components/ReceiptModal';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import AddressPicker2Level, { composeFullAddress } from '../components/AddressPicker2Level';
+import OrderExchangeModal from '../modules/OrderExchangeModal';
 import { isDateLocked, loadSecurityConfig, normalizeDateToYmd } from '../services/auditLog';
-import { ECOM_CHANNELS, SHIPPING_STATUSES, TICKET_STATUSES, getCodStatusInfo } from '../services/industryPresets';
+import { ECOM_CHANNELS, SHIPPING_STATUSES, TICKET_STATUSES, getCodStatusInfo, resolveWorkspaceEnabledModules } from '../services/industryPresets';
 import { extractAddressDetailFromFull, parseLegacyShippingAddress } from '../services/vnAddressData';
 import { translateAppError } from '../services/errorMessages';
 import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
@@ -440,7 +441,21 @@ export default function OrdersPage({
   onLocalCashbookDelete,
   onLocalProductPatch,
   onOpenTour,
+  enabledModules = null,
+  onOrderExchanged,
+  onSaveSubdoc,
+  onToast,
 }) {
+  const activeModulesList = useMemo(
+    () =>
+      Array.isArray(enabledModules)
+        ? enabledModules
+        : resolveWorkspaceEnabledModules(preset, workspace),
+    [enabledModules, preset, workspace]
+  );
+  const hasFleetConsignment = activeModulesList.includes('fleet_consignment');
+  const hasRentalDeposit = activeModulesList.includes('rental_deposit');
+  const [exchangeOrder, setExchangeOrder] = useState(null);
   const resolvedSecurityConfig = useMemo(
     () => securityConfig || loadSecurityConfig(wsId, user?.email || ''),
     [securityConfig, wsId, user?.email]
@@ -977,10 +992,10 @@ export default function OrdersPage({
     }
   };
 
-  const openPrintReceipt = (order, explicitDocType = '') => {
-    if (!order) return;
+  const openPrintReceipt = (order, explicitDocType = '', extraDocData = null) => {
+    if (!order && !extraDocData) return;
     const docType = explicitDocType || resolveOrderDocType(order);
-    setPrintOrderModal({ order, docType });
+    setPrintOrderModal({ order, docType, docData: extraDocData });
   };
 
   const handlePrintLabels = (order) => {
@@ -2144,6 +2159,9 @@ export default function OrdersPage({
         (o.id || '').toLowerCase().includes(q) ||
         (o.trackingCode || '').toLowerCase().includes(q) ||
         (o.tripManifestId || '').toLowerCase().includes(q) ||
+        (o.contractId || '').toLowerCase().includes(q) ||
+        (o.latestExchangeId || o.exchangeTicketId || '').toLowerCase().includes(q) ||
+        (Array.isArray(o.deliveryBatches) && o.deliveryBatches.some((b) => (b?.id || '').toLowerCase().includes(q))) ||
         (o.vehiclePlate || '').toLowerCase().includes(q) ||
         (o.platformOrderId || '').toLowerCase().includes(q) ||
         (o.customerName || '').toLowerCase().includes(q) ||
@@ -2353,6 +2371,28 @@ export default function OrdersPage({
             <span>Tra cứu BH</span>
           </button>
 
+          {hasFleetConsignment && typeof onNavigateTab === 'function' && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('fleet_consignment')}
+              className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
+            >
+              <Truck className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
+              <span>Đối soát COD / Giao đợt</span>
+            </button>
+          )}
+
+          {hasRentalDeposit && typeof onNavigateTab === 'function' && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('rental_contracts')}
+              className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold items-center gap-1.5 transition whitespace-nowrap"
+            >
+              <FileText className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
+              <span>Hợp đồng</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setTripDrawerOpen(true)}
@@ -2455,6 +2495,32 @@ export default function OrdersPage({
                   <ShieldCheck className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
                   <span>Tra cứu bảo hành</span>
                 </button>
+                {hasFleetConsignment && typeof onNavigateTab === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionsOpen(false);
+                      onNavigateTab('fleet_consignment');
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                  >
+                    <Truck className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
+                    <span>Đối soát COD / Giao đợt</span>
+                  </button>
+                )}
+                {hasRentalDeposit && typeof onNavigateTab === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionsOpen(false);
+                      onNavigateTab('rental_contracts');
+                    }}
+                    className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
+                    <span>Hợp đồng</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   title="Bảng kê chuyến xe"
@@ -2573,7 +2639,7 @@ export default function OrdersPage({
                 onClick={() => openDetailDrawer(o)}
                 title={`${o.id} • ${customerLabel}`}
                 rightTop={formatVnd(o.total)}
-                subtitle={`${dateDisplay}${itemsCount ? ` • ${itemsCount} món` : ''}${laundryKg > 0 ? ` • ${laundryKg} kg` : ''}${Number(o.customerRating) > 0 ? ` • ★ ${o.customerRating}/5` : ''}${o.vehiclePlate ? ` • Xe: ${o.vehiclePlate}` : ''}${o.tripManifestId ? ` • Chuyến ${o.tripManifestId}` : ''}${o.channel ? ` • ${o.channel}` : ''}${returnSchedule ? ` • Hẹn trả: ${returnSchedule}` : ''}`}
+                subtitle={`${dateDisplay}${itemsCount ? ` • ${itemsCount} món` : ''}${laundryKg > 0 ? ` • ${laundryKg} kg` : ''}${Number(o.customerRating) > 0 ? ` • ★ ${o.customerRating}/5` : ''}${o.vehiclePlate ? ` • Xe: ${o.vehiclePlate}` : ''}${o.contractId ? ` • ${o.contractId}` : ''}${o.latestExchangeId || o.exchangeTicketId ? ` • ${o.latestExchangeId || o.exchangeTicketId}` : ''}${o.tripManifestId ? ` • Chuyến ${o.tripManifestId}` : ''}${Array.isArray(o.deliveryBatches) && o.deliveryBatches.length > 0 ? ` • ${o.deliveryBatches[o.deliveryBatches.length - 1]?.id || `DLV (${o.deliveryBatches.length})`}` : ''}${o.channel ? ` • ${o.channel}` : ''}${returnSchedule ? ` • Hẹn trả: ${returnSchedule}` : ''}`}
                 rightBottom={
                   <span className="inline-flex items-center gap-2 flex-wrap justify-end">
                     {(deadlineAlert.level === 'overdue' || deadlineAlert.level === 'due_soon') && (
@@ -2737,9 +2803,24 @@ export default function OrdersPage({
                     )}
                     <td className="px-3 py-2 text-xs font-mono font-medium text-slate-900 tabular-nums whitespace-nowrap">
                       <div>{o.id}</div>
+                      {(o.latestExchangeId || o.exchangeTicketId) && (
+                        <div className="font-mono text-xs font-semibold text-slate-700 mt-0.5">
+                          {o.latestExchangeId || o.exchangeTicketId}
+                        </div>
+                      )}
+                      {o.contractId && (
+                        <div className="font-mono text-xs font-semibold text-slate-700 mt-0.5">
+                          {o.contractId}
+                        </div>
+                      )}
                       {o.tripManifestId && (
-                        <div className="text-[11px] font-mono font-semibold text-[var(--fdl-primary-text)] mt-0.5">
+                        <div className="font-mono text-xs font-semibold text-slate-700 mt-0.5">
                           {o.tripManifestId}
+                        </div>
+                      )}
+                      {Array.isArray(o.deliveryBatches) && o.deliveryBatches.length > 0 && (
+                        <div className="font-mono text-xs font-semibold text-slate-700 mt-0.5">
+                          {o.deliveryBatches[o.deliveryBatches.length - 1]?.id || `DLV-${o.deliveryBatches.length}`}
                         </div>
                       )}
                       {shipStatus === 'cancelled' && (
@@ -3175,6 +3256,19 @@ export default function OrdersPage({
                 >
                   <Tag className="w-3.5 h-3.5" /> In tem
                 </button>
+                {detailOrder.shippingStatus !== 'cancelled' &&
+                  detailOrder.shippingStatus !== 'returned' &&
+                  detailOrder.status !== 'cancelled' &&
+                  detailOrder.status !== 'refunded' && (
+                    <button
+                      type="button"
+                      onClick={() => setExchangeOrder(detailOrder)}
+                      className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-[var(--fdl-primary-text)]" />
+                      <span>Đổi Size / Đổi Hàng</span>
+                    </button>
+                  )}
                 {detailOrder.shippingStatus !== 'cancelled' && detailOrder.status !== 'cancelled' && (
                   <button
                     type="button"
@@ -3261,6 +3355,79 @@ export default function OrdersPage({
       >
         {detailOrder && (
           <>
+            {(detailOrder.contractId ||
+              detailOrder.latestExchangeId ||
+              detailOrder.exchangeTicketId ||
+              detailOrder.tripManifestId ||
+              (Array.isArray(detailOrder.deliveryBatches) && detailOrder.deliveryBatches.length > 0) ||
+              ((hasFleetConsignment || hasRentalDeposit) && typeof onNavigateTab === 'function')) && (
+              <div className="border-l-2 border-[var(--fdl-primary)] pl-3 py-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {(detailOrder.latestExchangeId || detailOrder.exchangeTicketId) && (
+                    <span className="font-mono text-xs font-semibold text-slate-700">
+                      {detailOrder.latestExchangeId || detailOrder.exchangeTicketId}
+                    </span>
+                  )}
+                  {detailOrder.contractId && (
+                    <span className="font-mono text-xs font-semibold text-slate-700">
+                      {detailOrder.contractId}
+                    </span>
+                  )}
+                  {detailOrder.tripManifestId && (
+                    <span className="font-mono text-xs font-semibold text-slate-700">
+                      {detailOrder.tripManifestId}
+                    </span>
+                  )}
+                  {Array.isArray(detailOrder.deliveryBatches) &&
+                    detailOrder.deliveryBatches.map((b) => (
+                      <span key={b.id || b.batchNo} className="font-mono text-xs font-semibold text-slate-700">
+                        {b.id || `DLV-${b.batchNo}`}
+                      </span>
+                    ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {detailOrder.latestExchangeTicket && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openPrintReceipt(detailOrder, 'exchange_receipt', detailOrder.latestExchangeTicket)
+                      }
+                      className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1"
+                    >
+                      <Printer className="w-3 h-3 text-slate-500" />
+                      <span>In phiếu đổi {detailOrder.latestExchangeTicket.id}</span>
+                    </button>
+                  )}
+                  {hasRentalDeposit && typeof onNavigateTab === 'function' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailOrder(null);
+                        onNavigateTab('rental_contracts');
+                      }}
+                      className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1"
+                    >
+                      <FileText className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                      <span>Mở Hợp đồng</span>
+                    </button>
+                  )}
+                  {hasFleetConsignment && typeof onNavigateTab === 'function' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailOrder(null);
+                        onNavigateTab('fleet_consignment');
+                      }}
+                      className="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1"
+                    >
+                      <Truck className="w-3 h-3 text-[var(--fdl-primary-text)]" />
+                      <span>Đối soát COD / Giao đợt</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {(Number(detailOrder.customerRating) > 0 || detailOrder.customerFeedback) && (
               <div className="border-l-2 border-amber-500 pl-3 py-1.5 space-y-1">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -5673,10 +5840,93 @@ export default function OrdersPage({
         );
       })()}
 
-      {printOrderModal?.order && (
+      <OrderExchangeModal
+        open={Boolean(exchangeOrder)}
+        onClose={() => setExchangeOrder(null)}
+        order={exchangeOrder}
+        products={products}
+        user={user}
+        wsId={wsId}
+        isDemoMode={isDemoMode}
+        onToast={(msg, tone) => {
+          showToast(msg, tone === 'error' ? 'err' : 'ok');
+          onToast?.(msg, tone);
+        }}
+        onConfirmExchange={async (result) => {
+          const ticket = result?.exchangeTicket || null;
+          const txn = result?.txnEntry || null;
+          if (ticket && exchangeOrder?.id) {
+            const workingById = new Map(
+              (products || []).map((p) => [p.id, { ...p, variants: Array.isArray(p.variants) ? p.variants.map((v) => ({ ...v })) : p.variants }])
+            );
+            const touchedIds = new Set();
+            (ticket.returnedItems || []).forEach((it) => {
+              const p = workingById.get(it.productId);
+              if (!p) return;
+              let nextVariants = p.variants;
+              if ((it.variantId || it.variantName) && hasTrackedVariantStocks(nextVariants)) {
+                nextVariants = restoreVariantStock(nextVariants, it.variantId || it.variantName, it.qty);
+              }
+              const nextStock =
+                hasTrackedVariantStocks(nextVariants) && (it.variantId || it.variantName)
+                  ? sumVariantStocks(nextVariants)
+                  : Math.round(((Number(p.stock) || 0) + Number(it.qty || 0)) * 10000) / 10000;
+              workingById.set(it.productId, { ...p, stock: nextStock, ...(nextVariants ? { variants: nextVariants } : {}) });
+              touchedIds.add(it.productId);
+            });
+            (ticket.newItems || []).forEach((it) => {
+              const p = workingById.get(it.productId);
+              if (!p) return;
+              let nextVariants = p.variants;
+              if ((it.variantId || it.variantName) && hasTrackedVariantStocks(nextVariants)) {
+                nextVariants = deductVariantStock(nextVariants, it.variantId || it.variantName, it.qty);
+              }
+              const nextStock =
+                hasTrackedVariantStocks(nextVariants) && (it.variantId || it.variantName)
+                  ? sumVariantStocks(nextVariants)
+                  : Math.max(0, Math.round(((Number(p.stock) || 0) - Number(it.qty || 0)) * 10000) / 10000);
+              workingById.set(it.productId, { ...p, stock: nextStock, ...(nextVariants ? { variants: nextVariants } : {}) });
+              touchedIds.add(it.productId);
+            });
+            touchedIds.forEach((pid) => {
+              const upd = workingById.get(pid);
+              if (upd) {
+                onLocalProductPatch?.(pid, {
+                  stock: upd.stock,
+                  ...(upd.variants ? { variants: upd.variants } : {}),
+                });
+              }
+            });
+            if (txn) {
+              onLocalCashbookAdd?.(txn);
+            }
+            if (typeof onSaveSubdoc === 'function') {
+              await onSaveSubdoc('exchange_tickets', ticket).catch(() => {});
+            }
+            const nextTickets = [
+              ...(Array.isArray(exchangeOrder.exchangeTickets) ? exchangeOrder.exchangeTickets : []),
+              ticket,
+            ];
+            const orderPatch = {
+              latestExchangeId: ticket.id,
+              latestExchangeTicket: ticket,
+              exchangeTickets: nextTickets,
+            };
+            if (!isDemoMode && wsId) {
+              updateOrderDetails(wsId, exchangeOrder.id, orderPatch).catch(() => {});
+            }
+            onLocalOrderPatch?.(exchangeOrder.id, orderPatch);
+            setDetailOrder((prev) => (prev && prev.id === exchangeOrder.id ? { ...prev, ...orderPatch } : prev));
+          }
+          await onOrderExchanged?.(result);
+        }}
+      />
+
+      {(printOrderModal?.order || printOrderModal?.docData) && (
         <ReceiptModal
           docType={printOrderModal.docType}
           order={printOrderModal.order}
+          docData={printOrderModal.docData}
           workspace={workspace}
           shopBrand={shopBrand}
           preset={preset}

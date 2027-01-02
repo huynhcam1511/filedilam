@@ -2940,6 +2940,498 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     },
   ];
 
+  const cc = String(seed.catIdx).padStart(2, '0');
+  const firstMat = seededAllProducts.find((p) => p.isMaterial) || seededAllProducts[0];
+  const firstCust = customerPartners[0] || { id: 'CUS-910001', name: 'Chị Lan Anh', phone: '0908234561' };
+  const secondCust = customerPartners[1] || { id: 'CUS-910002', name: 'Anh Minh Hoàng', phone: '0913445782' };
+  const firstStaff = staffPool[0] || { id: 'EMP-200001', name: 'Nhân viên phụ trách' };
+
+  const production_orders = [
+    {
+      id: `MFG-91${cc}01`,
+      productId: firstProd?.id || '',
+      productName: firstProd?.name || `Thành phẩm ${preset.name}`,
+      unit: firstProd?.unit || 'Cái',
+      qty: 10,
+      status: 'completed',
+      materials: firstMat
+        ? [{ materialId: firstMat.id, materialName: firstMat.name, qtyNeeded: 5, unitCost: firstMat.cost || 0 }]
+        : [],
+      laborCost: 120000,
+      overheadCost: 40000,
+      wastageQty: 0.5,
+      branchId: 'KHO-100001',
+      staffName: firstStaff.name,
+      dateStr: todayVn,
+      date: todayIso,
+      active: true,
+    },
+    {
+      id: `MFG-91${cc}02`,
+      productId: secondProd?.id || firstProd?.id || '',
+      productName: secondProd?.name || firstProd?.name || `Mẻ ${preset.name}`,
+      unit: secondProd?.unit || 'Phần',
+      qty: 6,
+      status: 'in_progress',
+      materials: firstMat
+        ? [{ materialId: firstMat.id, materialName: firstMat.name, qtyNeeded: 3, unitCost: firstMat.cost || 0 }]
+        : [],
+      laborCost: 80000,
+      overheadCost: 25000,
+      wastageQty: 0,
+      branchId: 'KHO-100001',
+      staffName: firstStaff.name,
+      dateStr: todayVn,
+      date: todayIso,
+      active: true,
+    },
+  ];
+
+  const branch_transfers = [
+    {
+      id: `TRF-91${cc}01`,
+      fromBranchId: 'KHO-100001',
+      fromBranchName: 'Kho Tổng',
+      toBranchId: 'CN-100002',
+      toBranchName: 'Chi nhánh 2',
+      status: 'received',
+      items: [
+        {
+          productId: firstProd?.id || '',
+          productName: firstProd?.name || 'Sản phẩm mẫu',
+          unit: firstProd?.unit || 'Cái',
+          sentQty: 5,
+          receivedQty: 5,
+        },
+      ],
+      note: `Điều chuyển định kỳ ${preset.name}`,
+      dateStr: todayVn,
+      date: todayIso,
+      active: true,
+    },
+    {
+      id: `TRF-91${cc}02`,
+      fromBranchId: 'KHO-100001',
+      fromBranchName: 'Kho Tổng',
+      toBranchId: 'CN-100002',
+      toBranchName: 'Chi nhánh 2',
+      status: 'in_transit',
+      items: [
+        {
+          productId: secondProd?.id || firstProd?.id || '',
+          productName: secondProd?.name || 'Sản phẩm 2',
+          unit: secondProd?.unit || 'Cái',
+          sentQty: 4,
+          receivedQty: 0,
+        },
+      ],
+      note: 'Hàng đang trên đường chuyển chi nhánh',
+      dateStr: todayVn,
+      date: todayIso,
+      active: true,
+    },
+  ];
+
+  const product_lots = [
+    {
+      id: `LOT-91${cc}01`,
+      productId: firstProd?.id || '',
+      productName: firstProd?.name || 'Sản phẩm theo lô',
+      lotCode: `LOT-${cc}2027A`,
+      mfgDate: todayIso,
+      expiryDate: shiftSeedIsoDays(25),
+      qty: 12,
+      cost: firstProd?.cost || 50000,
+      registrationNo: l1Key === 'pharmacy' ? `VD-${cc}901-24` : '',
+      supplierName: mergedSupplierNames[0] || 'Nhà cung cấp chính',
+      status: 'active',
+      active: true,
+    },
+    {
+      id: `LOT-91${cc}02`,
+      productId: secondProd?.id || firstProd?.id || '',
+      productName: secondProd?.name || 'Sản phẩm lô mới',
+      lotCode: `LOT-${cc}2027B`,
+      mfgDate: todayIso,
+      expiryDate: shiftSeedIsoDays(180),
+      qty: 30,
+      cost: secondProd?.cost || 45000,
+      supplierName: mergedSupplierNames[0] || 'Nhà cung cấp chính',
+      status: 'active',
+      active: true,
+    },
+  ];
+
+  const product_serials = [
+    {
+      id: `SER-91${cc}01`,
+      code: `SN-${cc}0001`,
+      productId: firstProd?.id || '',
+      productName: firstProd?.name || 'Thiết bị / Sản phẩm Serial',
+      status: 'in_stock',
+      warrantyMonths: 12,
+      conditionNote: 'Nguyên seal mới 100%',
+      active: true,
+    },
+    {
+      id: `SER-91${cc}02`,
+      code: `SN-${cc}0002`,
+      productId: firstProd?.id || '',
+      productName: firstProd?.name || 'Thiết bị / Sản phẩm Serial',
+      status: 'sold',
+      orderId: `POS-82${cc}01`,
+      soldAt: todayIso,
+      warrantyMonths: 12,
+      warrantyExpiresAt: shiftSeedIsoDays(365),
+      customerId: firstCust.id,
+      customerName: firstCust.name,
+      customerPhone: firstCust.phone,
+      active: true,
+    },
+  ];
+
+  const warranty_tickets = [
+    {
+      id: `WRT-91${cc}01`,
+      customerId: firstCust.id,
+      customerName: firstCust.name,
+      customerPhone: firstCust.phone,
+      productId: firstProd?.id || '',
+      productName: firstProd?.name || 'Sản phẩm bảo hành',
+      serialCode: `SN-${cc}0002`,
+      issueNote: l1Key === 'electronics' ? 'Kiểm tra chân sạc & vệ sinh loa' : `Kiểm tra bảo hành ${preset.name}`,
+      status: 'repairing',
+      estimatedCost: 150000,
+      warrantyCovered: true,
+      dueDate: tomorrowIso,
+      staffName: firstStaff.name,
+      dateStr: todayVn,
+      active: true,
+    },
+  ];
+
+  const service_packages = [
+    {
+      id: `PKG-91${cc}01`,
+      customerId: firstCust.id,
+      customerName: firstCust.name,
+      customerPhone: firstCust.phone,
+      productId: (packageProducts[0] || firstProd)?.id || '',
+      packageName: (packageProducts[0] || firstProd)?.name || `Thẻ dịch vụ ${preset.name} 10 buổi`,
+      totalSessions: 10,
+      usedSessions: 3,
+      purchasedAt: todayIso,
+      purchasedDateStr: todayVn,
+      expiryDate: shiftSeedIsoDays(180),
+      status: 'active',
+      active: true,
+    },
+    {
+      id: `PKG-91${cc}02`,
+      customerId: secondCust.id,
+      customerName: secondCust.name,
+      customerPhone: secondCust.phone,
+      productId: (packageProducts[0] || secondProd || firstProd)?.id || '',
+      packageName: (packageProducts[0] || secondProd || firstProd)?.name || `Gói ưu đãi ${preset.name} 5 buổi`,
+      totalSessions: 5,
+      usedSessions: 4,
+      purchasedAt: todayIso,
+      purchasedDateStr: todayVn,
+      expiryDate: shiftSeedIsoDays(60),
+      status: 'active',
+      active: true,
+    },
+  ];
+
+  const contracts = [
+    {
+      id: `CONT-91${cc}01`,
+      contractType: ['wedding', 'equipment_rental', 'rental'].includes(l1Key) ? 'SERVICE' : 'SALES',
+      paperNo: `HD-${cc}01`,
+      signedDate: todayIso,
+      customerId: firstCust.id,
+      customerName: firstCust.name,
+      customerPhone: firstCust.phone,
+      salesName: firstStaff.name,
+      events: [
+        {
+          id: 'EVT-1',
+          name: l1Key === 'wedding' ? 'Tiệc Cưới Chính' : `Đợt thực hiện ${preset.name}`,
+          eventDate: shiftSeedIsoDays(7),
+          pickupDate: shiftSeedIsoDays(5),
+          returnDate: shiftSeedIsoDays(9),
+          location: 'TP. Hồ Chí Minh',
+        },
+      ],
+      items: [
+        {
+          eventId: 'EVT-1',
+          groupName: firstProd?.category || 'Dịch vụ chính',
+          productId: firstProd?.id || '',
+          name: firstProd?.name || `Hạng mục ${preset.name}`,
+          qty: 1,
+          price: Math.max(500000, Number(firstProd?.price) || 1500000),
+          total: Math.max(500000, Number(firstProd?.price) || 1500000),
+          note: 'Hạng mục mẫu theo hợp đồng',
+        },
+      ],
+      totalAmount: Math.max(500000, Number(firstProd?.price) || 1500000),
+      paidAmount: 500000,
+      debtAmount: Math.max(0, (Math.max(500000, Number(firstProd?.price) || 1500000)) - 500000),
+      paymentMilestones: [
+        { id: 'MS-1', name: 'Đặt cọc đợt 1', amount: 500000, dueDate: todayIso, status: 'paid', paidDateStr: todayVn },
+        { id: 'MS-2', name: 'Nghiệm thu & Tất toán', amount: Math.max(0, (Math.max(500000, Number(firstProd?.price) || 1500000)) - 500000), dueDate: shiftSeedIsoDays(7), status: 'pending' },
+      ],
+      cashDeposits: [{ id: 'DEP-1', date: todayIso, method: 'vietqr', status: 'held', amount: 500000 }],
+      idDeposits: [{ id: 'IDP-1', date: todayIso, docType: 'CCCD', status: 'held', note: 'CCCD bản chính' }],
+      status: 'active',
+      active: true,
+    },
+  ];
+
+  const room_units = [
+    {
+      id: `ROM-91${cc}01`,
+      code: 'P.101',
+      name: l1Key === 'transport' ? 'Kệ Pallet A1' : 'Phòng 101',
+      floor: 'Tầng 1',
+      status: 'occupied',
+      tenantName: firstCust.name,
+      tenantPhone: firstCust.phone,
+      monthlyRate: 3500000,
+      depositHeld: 3500000,
+      lastElectricReading: 1240,
+      lastWaterReading: 86,
+      active: true,
+    },
+    {
+      id: `ROM-91${cc}02`,
+      code: 'P.102',
+      name: l1Key === 'transport' ? 'Kệ Pallet A2' : 'Phòng 102',
+      floor: 'Tầng 1',
+      status: 'vacant',
+      tenantName: '',
+      tenantPhone: '',
+      monthlyRate: 3200000,
+      depositHeld: 0,
+      lastElectricReading: 820,
+      lastWaterReading: 42,
+      active: true,
+    },
+  ];
+
+  const utility_readings = [
+    {
+      id: `UTL-91${cc}01`,
+      roomId: `ROM-91${cc}01`,
+      roomName: room_units[0].name,
+      monthKey: todayIso.slice(0, 7),
+      electricStart: 1120,
+      electricEnd: 1240,
+      electricUsage: 120,
+      electricRate: 3500,
+      electricAmount: 420000,
+      waterStart: 80,
+      waterEnd: 86,
+      waterUsage: 6,
+      waterRate: 15000,
+      waterAmount: 90000,
+      roomFee: 3500000,
+      serviceFee: 150000,
+      totalAmount: 4160000,
+      paymentStatus: 'unpaid',
+      dateStr: todayVn,
+      active: true,
+    },
+  ];
+
+  const trip_manifests = [
+    {
+      id: `TRP-91${cc}01`,
+      driverName: firstStaff.name,
+      vehiclePlate: '51C-888.99',
+      routeName: `Tuyến nội thành • ${preset.name}`,
+      capacityKg: 1500,
+      loadedKg: 680,
+      status: 'in_transit',
+      orderIds: [`POS-82${cc}01`],
+      fuelCost: 220000,
+      tollCost: 45000,
+      otherCost: 20000,
+      totalExpenses: 285000,
+      dateStr: todayVn,
+      active: true,
+    },
+  ];
+
+  const post_production = [
+    {
+      id: `PST-91${cc}01`,
+      contractId: `CONT-91${cc}01`,
+      customerName: firstCust.name,
+      customerPhone: firstCust.phone,
+      title: l1Key === 'wedding' ? 'Album Photobook 30×30 + Retouch' : `Hậu kỳ & Hoàn thiện ${preset.name}`,
+      stage: 'retouching',
+      assigneeName: firstStaff.name,
+      dueDate: shiftSeedIsoDays(5),
+      active: true,
+    },
+  ];
+
+  const delivery_batches = [
+    {
+      id: `DLV-91${cc}01`,
+      orderId: `POS-82${cc}01`,
+      batchNo: 1,
+      driverName: firstStaff.name,
+      status: 'completed',
+      items: [{ productId: firstProd?.id || '', name: firstProd?.name || 'Sản phẩm', qty: 2 }],
+      dateStr: todayVn,
+      active: true,
+    },
+  ];
+
+  const exchange_tickets = [
+    {
+      id: `EXG-91${cc}01`,
+      orderId: `POS-82${cc}01`,
+      customerName: firstCust.name,
+      customerPhone: firstCust.phone,
+      returnedItems: [{ productId: firstProd?.id || '', name: firstProd?.name || 'Mẫu cũ', qty: 1, price: firstProd?.price || 100000 }],
+      newItems: [{ productId: secondProd?.id || firstProd?.id || '', name: secondProd?.name || 'Mẫu đổi', qty: 1, price: secondProd?.price || 100000 }],
+      priceDifference: (Number(secondProd?.price) || 100000) - (Number(firstProd?.price) || 100000),
+      reason: 'Đổi quy cách / kích cỡ cho khách',
+      dateStr: todayVn,
+      active: true,
+    },
+  ];
+
+  const repair_orders = [
+    {
+      id: `RO-91${cc}01`,
+      customerId: firstCust.id,
+      customerName: firstCust.name,
+      customerPhone: firstCust.phone,
+      vehiclePlate: '51A-888.99',
+      vehicleModel: 'Toyota Vios 2023',
+      odoKm: 32500,
+      fuelLevel: '50%',
+      status: 'in_progress',
+      parts: [{ productId: firstProd?.id || '', name: firstProd?.name || 'Phụ tùng thay thế', qty: 1, price: firstProd?.price || 250000 }],
+      laborItems: [{ title: 'Công kiểm tra & thay thế', mechanicName: firstStaff.name, amount: 150000 }],
+      totalAmount: (Number(firstProd?.price) || 250000) + 150000,
+      dateStr: todayVn,
+      active: true,
+    },
+  ];
+
+  const vehicle_profiles = [
+    {
+      id: `VEH-91${cc}01`,
+      partnerId: firstCust.id,
+      ownerName: firstCust.name,
+      ownerPhone: firstCust.phone,
+      plate: '51A-888.99',
+      model: 'Toyota Vios 2023',
+      currentOdoKm: 32500,
+      nextServiceOdoKm: 37500,
+      nextServiceDate: shiftSeedIsoDays(30).split('-').reverse().join('/'),
+      active: true,
+    },
+  ];
+
+  const loss_adjustments = [
+    {
+      id: `ADJ-91${cc}01`,
+      entryType: l1Key === 'pharmacy' ? 'gpp_log' : 'loss',
+      productId: firstProd?.id || '',
+      productName: firstProd?.name || 'Sản phẩm',
+      qty: l1Key === 'pharmacy' ? 0 : 0.4,
+      unit: firstProd?.unit || 'kg',
+      reason: l1Key === 'pharmacy' ? 'Nhật ký nhiệt độ 24.5°C / Độ ẩm 58% (Đạt GPP)' : 'Hao hụt sơ chế / bảo quản trong ngày',
+      temperatureC: l1Key === 'pharmacy' ? 24.5 : undefined,
+      humidityPct: l1Key === 'pharmacy' ? 58 : undefined,
+      costImpact: l1Key === 'pharmacy' ? 0 : 35000,
+      staffName: firstStaff.name,
+      dateStr: todayVn,
+      date: todayIso,
+      active: true,
+    },
+  ];
+
+  const waybills = [
+    {
+      id: `WB-91${cc}01`,
+      senderName: firstCust.name,
+      senderPhone: firstCust.phone,
+      receiverName: secondCust.name,
+      receiverPhone: secondCust.phone,
+      destination: 'Cần Thơ',
+      packageCount: 3,
+      weightKg: 18.5,
+      freightFee: 145000,
+      freightPayer: 'sender',
+      codAmount: 450000,
+      tripId: `TRP-91${cc}01`,
+      status: 'in_transit',
+      dateStr: todayVn,
+      active: true,
+    },
+  ];
+
+  const rental_handovers = [
+    {
+      id: `RNT-91${cc}01`,
+      contractId: `CONT-91${cc}01`,
+      customerId: firstCust.id,
+      customerName: firstCust.name,
+      customerPhone: firstCust.phone,
+      productId: firstProd?.id || '',
+      productName: firstProd?.name || `Trang phục / Thiết bị ${preset.name}`,
+      pickupDate: shiftSeedIsoDays(0),
+      returnDate: shiftSeedIsoDays(3),
+      accessoriesChecklist: [{ name: 'Túi bảo quản & Phụ kiện kèm', checkedOut: true, checkedIn: false }],
+      status: 'rented',
+      depositHeld: 500000,
+      damageFee: 0,
+      active: true,
+    },
+  ];
+
+  const labo_orders = [
+    {
+      id: `LAB-91${cc}01`,
+      patientName: firstCust.name,
+      patientPhone: firstCust.phone,
+      labName: 'Labo Răng Sứ & Kính Thuốc Sài Gòn',
+      spec: l1Key === 'medical_clinic' ? 'Răng sứ Zirconia hàm trên #11' : 'Gia công đặt xưởng theo thông số',
+      sentDate: todayIso,
+      dueDate: shiftSeedIsoDays(4),
+      labCost: 650000,
+      status: 'in_lab',
+      active: true,
+    },
+  ];
+
+  const laundry_tickets = [
+    {
+      id: `LND-91${cc}01`,
+      customerId: firstCust.id,
+      customerName: firstCust.name,
+      customerPhone: firstCust.phone,
+      mode: 'kg',
+      weightKg: 4.5,
+      itemCount: 12,
+      pricePerUnit: 18000,
+      totalAmount: 81000,
+      status: 'washing',
+      dueDate: todayIso,
+      dueTime: '17:30',
+      note: 'Tách đồ trắng và đồ màu',
+      active: true,
+    },
+  ];
+
   const tagExtraDemo = (list) => (list || []).map((x) => ({ ...x, isDemo: true }));
   return {
     bookings: tagExtraDemo(bookings),
@@ -2952,6 +3444,26 @@ export function getExtraDemoCollections(industryId = 'retail_fnb') {
     customerGroups: tagExtraDemo(DEFAULT_CUSTOMER_GROUPS),
     cashbookCategories: tagExtraDemo(DEFAULT_CASHBOOK_CATEGORIES),
     loyaltyConfig: { ...DEFAULT_LOYALTY_CONFIG, isDemo: true },
+    production_orders: tagExtraDemo(production_orders),
+    branch_transfers: tagExtraDemo(branch_transfers),
+    product_lots: tagExtraDemo(product_lots),
+    product_serials: tagExtraDemo(product_serials),
+    warranty_tickets: tagExtraDemo(warranty_tickets),
+    service_packages: tagExtraDemo(service_packages),
+    contracts: tagExtraDemo(contracts),
+    utility_readings: tagExtraDemo(utility_readings),
+    trip_manifests: tagExtraDemo(trip_manifests),
+    post_production: tagExtraDemo(post_production),
+    delivery_batches: tagExtraDemo(delivery_batches),
+    exchange_tickets: tagExtraDemo(exchange_tickets),
+    repair_orders: tagExtraDemo(repair_orders),
+    vehicle_profiles: tagExtraDemo(vehicle_profiles),
+    room_units: tagExtraDemo(room_units),
+    loss_adjustments: tagExtraDemo(loss_adjustments),
+    waybills: tagExtraDemo(waybills),
+    rental_handovers: tagExtraDemo(rental_handovers),
+    labo_orders: tagExtraDemo(labo_orders),
+    laundry_tickets: tagExtraDemo(laundry_tickets),
   };
 }
 

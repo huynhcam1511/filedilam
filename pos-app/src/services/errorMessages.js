@@ -35,6 +35,18 @@ const CODE_MESSAGE_MAP = {
   ORDER_ALREADY_PUSHED: 'Đơn này đã được đẩy sang đơn vị vận chuyển trước đó.',
   SESSION_PACKAGE_EXHAUSTED:
     'Thẻ liệu trình / gói buổi đã hết lượt hoặc hết hạn. Vui lòng kiểm tra lại hồ sơ khách hàng.',
+  LOT_EXPIRED_BLOCKED:
+    'Lô hàng đã hết hạn sử dụng — không thể xuất bán. Vui lòng chọn lô khác còn hạn hoặc xuất hủy lô hết hạn.',
+  TRANSFER_SAME_BRANCH:
+    'Kho xuất và kho nhận đang trùng nhau. Vui lòng chọn 2 chi nhánh hoặc 2 kho khác nhau.',
+  CONTRACT_PAYLOAD_TOO_LARGE:
+    'Dung lượng ảnh và dữ liệu hợp đồng vượt mức cho phép (700KB). Vui lòng giảm số ảnh hoặc chọn ảnh nhẹ hơn.',
+  INSUFFICIENT_BRANCH_STOCK:
+    'Tồn kho tại chi nhánh nguồn không đủ để thực hiện điều chuyển.',
+  RENTAL_DATE_CONFLICT:
+    'Sản phẩm hoặc thiết bị đã có lịch thuê trùng ngày trong khoảng thời gian này.',
+  ORDER_PAYLOAD_TOO_LARGE:
+    'Dữ liệu đơn hàng quá lớn. Vui lòng giảm bớt ảnh đính kèm rồi thử lại.',
   aborted: 'Thao tác bị xung đột dữ liệu đồng thời. Vui lòng thử lại.',
   ABORTED: 'Thao tác bị xung đột dữ liệu đồng thời. Vui lòng thử lại.',
   'resource-exhausted':
@@ -153,7 +165,7 @@ function extractCodesFromText(text) {
   }
 
   // Extract QUOTA_EXCEEDED_* or HTTP_XXX or ERR_* tokens embedded in text
-  const tokenRegex = /\b(QUOTA_EXCEEDED[A-Z0-9_]*|HTTP_\d{3}|ERR_[A-Z0-9_]+|ORDER_NOT_FOUND|STOCK_SLIP_NOT_FOUND|ALREADY_CANCELLED|ORDER_ALREADY_PUSHED|SESSION_PACKAGE_EXHAUSTED|PERMISSION_DENIED|FAILED_PRECONDITION|ALREADY_EXISTS|AUTH_REQUIRED)\b/gi;
+  const tokenRegex = /\b(QUOTA_EXCEEDED[A-Z0-9_]*|HTTP_\d{3}|ERR_[A-Z0-9_]+|ORDER_NOT_FOUND|STOCK_SLIP_NOT_FOUND|ALREADY_CANCELLED|ORDER_ALREADY_PUSHED|SESSION_PACKAGE_EXHAUSTED|LOT_EXPIRED_BLOCKED|TRANSFER_SAME_BRANCH|CONTRACT_PAYLOAD_TOO_LARGE|INSUFFICIENT_BRANCH_STOCK|RENTAL_DATE_CONFLICT|ORDER_PAYLOAD_TOO_LARGE|PERMISSION_DENIED|FAILED_PRECONDITION|ALREADY_EXISTS|AUTH_REQUIRED)\b/gi;
   while ((m = tokenRegex.exec(s)) !== null) {
     candidates.push(m[1]);
   }

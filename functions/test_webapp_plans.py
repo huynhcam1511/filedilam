@@ -427,11 +427,11 @@ class TestWebAppPlansAndSkus(unittest.TestCase):
             self.assertEqual(cfg["price"], price)
             self.assertEqual(cfg["duration_days"], days)
 
-    def test_addon_branch_and_warehouse_skus(self):
+    def test_addon_branch_warehouse_manager_and_staff_skus(self):
         branch_expected = {
-            "webapp_addon_branch_3month": ("3month", 147000, 90),
-            "webapp_addon_branch_6month": ("6month", 294000, 210),
-            "webapp_addon_branch_yearly": ("yearly", 588000, 420),
+            "webapp_addon_branch_3month": ("3month", 87000, 90),
+            "webapp_addon_branch_6month": ("6month", 174000, 210),
+            "webapp_addon_branch_yearly": ("yearly", 348000, 420),
         }
         for sku, (cycle, price, days) in branch_expected.items():
             cfg = webapp_plans.WEBAPP_PLAN_SKUS[sku]
@@ -442,9 +442,9 @@ class TestWebAppPlansAndSkus(unittest.TestCase):
             self.assertEqual(cfg["extra_branches"], 1)
 
         wh_expected = {
-            "webapp_addon_warehouse_3month": ("3month", 87000, 90),
-            "webapp_addon_warehouse_6month": ("6month", 174000, 210),
-            "webapp_addon_warehouse_yearly": ("yearly", 348000, 420),
+            "webapp_addon_warehouse_3month": ("3month", 57000, 90),
+            "webapp_addon_warehouse_6month": ("6month", 114000, 210),
+            "webapp_addon_warehouse_yearly": ("yearly", 228000, 420),
         }
         for sku, (cycle, price, days) in wh_expected.items():
             cfg = webapp_plans.WEBAPP_PLAN_SKUS[sku]
@@ -454,9 +454,36 @@ class TestWebAppPlansAndSkus(unittest.TestCase):
             self.assertEqual(cfg["duration_days"], days)
             self.assertEqual(cfg["extra_warehouses"], 1)
 
+        mgr_expected = {
+            "webapp_addon_manager_3month": ("3month", 45000, 90),
+            "webapp_addon_manager_6month": ("6month", 90000, 210),
+            "webapp_addon_manager_yearly": ("yearly", 180000, 420),
+        }
+        for sku, (cycle, price, days) in mgr_expected.items():
+            cfg = webapp_plans.WEBAPP_PLAN_SKUS[sku]
+            self.assertEqual(cfg["tier"], "addon_manager")
+            self.assertEqual(cfg["billing_cycle"], cycle)
+            self.assertEqual(cfg["price"], price)
+            self.assertEqual(cfg["duration_days"], days)
+            self.assertEqual(cfg["extra_managers"], 1)
+            self.assertEqual(cfg["extra_staff"], 1)
+
+        staff_expected = {
+            "webapp_addon_staff_3month": ("3month", 27000, 90),
+            "webapp_addon_staff_6month": ("6month", 54000, 210),
+            "webapp_addon_staff_yearly": ("yearly", 108000, 420),
+        }
+        for sku, (cycle, price, days) in staff_expected.items():
+            cfg = webapp_plans.WEBAPP_PLAN_SKUS[sku]
+            self.assertEqual(cfg["tier"], "addon_staff")
+            self.assertEqual(cfg["billing_cycle"], cycle)
+            self.assertEqual(cfg["price"], price)
+            self.assertEqual(cfg["duration_days"], days)
+            self.assertEqual(cfg["extra_staff"], 1)
+
         self.assertEqual(
             webapp_plans.ADDON_PLAN_TIERS,
-            ("addon_branch", "addon_warehouse", "addon_staff"),
+            ("addon_branch", "addon_warehouse", "addon_manager", "addon_staff"),
         )
 
     def test_legacy_skus_preserved_for_backward_compatibility(self):
@@ -469,7 +496,6 @@ class TestWebAppPlansAndSkus(unittest.TestCase):
             "webapp_plan_pro_2year": ("pro", "biennial", 1890000, 730),
             "webapp_addon_branch_monthly": ("addon_branch", "monthly", 49000, 30),
             "webapp_addon_staff_monthly": ("addon_staff", "monthly", 15000, 30),
-            "webapp_addon_staff_yearly": ("addon_staff", "yearly", 150000, 365),
         }
         for sku, (tier, cycle, price, days) in legacy_checks.items():
             self.assertIn(sku, webapp_plans.WEBAPP_PLAN_SKUS)
@@ -484,12 +510,12 @@ class TestWebAppPlansAndSkus(unittest.TestCase):
             ("go", "3month", 87000, 90, 29000, 1),
             ("go", "6month", 174000, 210, 29000, 1),
             ("go", "yearly", 348000, 420, 29000, 1),
-            ("plus", "3month", 147000, 90, 49000, 1),
-            ("plus", "6month", 294000, 210, 49000, 1),
-            ("plus", "yearly", 588000, 420, 49000, 1),
-            ("pro", "3month", 297000, 90, 99000, 1),
-            ("pro", "6month", 594000, 210, 99000, 1),
-            ("pro", "yearly", 1188000, 420, 99000, 1),
+            ("plus", "3month", 147000, 90, 49000, 2),
+            ("plus", "6month", 294000, 210, 49000, 2),
+            ("plus", "yearly", 588000, 420, 49000, 2),
+            ("pro", "3month", 297000, 90, 99000, 3),
+            ("pro", "6month", 594000, 210, 99000, 3),
+            ("pro", "yearly", 1188000, 420, 99000, 3),
         ]
         for tier, cycle, amt, days, equiv, expected_wh in cases:
             snap = webapp_plans.build_plan_snapshot("pos", tier, cycle, amt, days)
@@ -555,6 +581,7 @@ class TestExtractionAndLimitsResolution(unittest.TestCase):
                             },
                             "extraBranches": 2,
                             "extraWarehouses": 4,
+                            "extraManagers": 2,
                             "extraStaff": 1,
                         }
                     }
@@ -577,9 +604,11 @@ class TestExtractionAndLimitsResolution(unittest.TestCase):
         self.assertEqual(limits["tier"], "plus")
         self.assertEqual(limits["maxBranches"], 5)  # 3 locked + 2 extra
         self.assertEqual(limits["maxWarehouses"], 6)  # 2 locked + 4 extra
-        self.assertEqual(limits["maxStaff"], 11)  # max(10, 6) + 1 extra
+        self.assertEqual(limits["maxManagers"], 6)  # 4 plus base + 2 extraManagers
+        self.assertEqual(limits["maxStaff"], 17)  # max(14, 6) + 1 extraStaff + 2 extraManagers
         self.assertEqual(limits["extraBranches"], 2)
         self.assertEqual(limits["extraWarehouses"], 4)
+        self.assertEqual(limits["extraManagers"], 2)
 
         expired_limits = webapp_plans._resolve_owner_pos_limits(db, "owner_expired")
         self.assertEqual(expired_limits["tier"], "free")
@@ -727,7 +756,7 @@ class TestMainPyOrderAndLimitsIntegration(unittest.TestCase):
         resolved = main_mod._resolve_owner_pos_limits(mock_db, "uid_gf")
         self.assertEqual(resolved["maxBranches"], 2)
         self.assertEqual(resolved["maxWarehouses"], 5)  # 3 locked + 2 extra
-        self.assertEqual(resolved["maxStaff"], 10)  # max(10, 6)
+        self.assertEqual(resolved["maxStaff"], 14)  # max(14, 6)
 
         # 1) Multi-SKU POST /orders: server recomputes total, preserves combined name, builds base planSnapshot
         req_multi = _FakeHttpReq(
@@ -735,13 +764,14 @@ class TestMainPyOrderAndLimitsIntegration(unittest.TestCase):
             method="POST",
             body={
                 "product_id": "webapp_plan_plus_6month",
-                "product_name": "Gói Nâng cao (6 tháng + 1 tháng) + 1 Chi nhánh + 1 Kho",
+                "product_name": "Gói Nâng cao (6 tháng + 1 tháng) + 1 Chi nhánh + 1 Kho + 1 Quản lý",
                 "product_type": "web_app",
                 "amount": 1000,  # tampered client amount must be overridden by server sum
                 "items": [
                     {"product_id": "webapp_plan_plus_6month", "qty": 1, "product_type": "web_app", "webapp_industry": "retail_fnb"},
                     {"product_id": "webapp_addon_branch_6month", "qty": 1, "product_type": "web_app", "webapp_industry": "retail_fnb"},
                     {"product_id": "webapp_addon_warehouse_6month", "qty": 1, "product_type": "web_app", "webapp_industry": "retail_fnb"},
+                    {"product_id": "webapp_addon_manager_6month", "qty": 1, "product_type": "web_app", "webapp_industry": "retail_fnb"},
                 ],
                 "customer_email": "owner@gmail.com",
                 "customer_name": "Chủ Shop",
@@ -751,19 +781,20 @@ class TestMainPyOrderAndLimitsIntegration(unittest.TestCase):
         res_multi = main_mod.api(req_multi)
         self.assertEqual(res_multi.status, 200)
         body_multi = json.loads(res_multi.get_data())
-        self.assertEqual(body_multi["amount"], 294000 + 294000 + 174000)
+        self.assertEqual(body_multi["amount"], 294000 + 174000 + 114000 + 90000)
 
         saved_order = mock_db.collection("orders").document(body_multi["order_id"]).get().to_dict()
-        self.assertEqual(saved_order["product_name"], "Gói Nâng cao (6 tháng + 1 tháng) + 1 Chi nhánh + 1 Kho")
+        self.assertEqual(saved_order["product_name"], "Gói Nâng cao (6 tháng + 1 tháng) + 1 Chi nhánh + 1 Kho + 1 Quản lý")
         self.assertIn("planSnapshot", saved_order)
         self.assertEqual(saved_order["planSnapshot"]["lockedPrice"]["monthlyEquivalent"], 49000)
-        self.assertEqual(saved_order["planSnapshot"]["lockedLimits"]["maxWarehouses"], 1)
+        self.assertEqual(saved_order["planSnapshot"]["lockedLimits"]["maxWarehouses"], 2)
+        self.assertEqual(saved_order["items"][3]["extra_managers"], 1)
         self.assertEqual(saved_order["webapp_version"], "v2.1.0")
         self.assertEqual(saved_order["webapp_core_version"], "v2.1.0")
 
         # 2) Identical non-tampered payload reuses existing PENDING order
         req_multi_honest = copy.deepcopy(req_multi)
-        req_multi_honest._body["amount"] = 294000 + 294000 + 174000
+        req_multi_honest._body["amount"] = 294000 + 174000 + 114000 + 90000
         res_reuse = main_mod.api(req_multi_honest)
         body_reuse = json.loads(res_reuse.get_data())
         self.assertTrue(body_reuse.get("reused"))
@@ -777,7 +808,7 @@ class TestMainPyOrderAndLimitsIntegration(unittest.TestCase):
                 "product_id": "webapp_plan_plus_6month",
                 "product_name": "Gói Nâng cao + 2 Chi nhánh",
                 "product_type": "web_app",
-                "amount": 294000 + 2 * 294000,
+                "amount": 294000 + 2 * 174000,
                 "items": [
                     {"product_id": "webapp_plan_plus_6month", "qty": 1, "product_type": "web_app", "webapp_industry": "retail_fnb"},
                     {"product_id": "webapp_addon_branch_6month", "qty": 2, "product_type": "web_app", "webapp_industry": "retail_fnb"},
@@ -790,7 +821,7 @@ class TestMainPyOrderAndLimitsIntegration(unittest.TestCase):
         body_changed = json.loads(res_changed.get_data())
         self.assertFalse(body_changed.get("reused", False))
         self.assertNotEqual(body_changed["order_id"], body_multi["order_id"])
-        self.assertEqual(body_changed["amount"], 294000 + 2 * 294000)
+        self.assertEqual(body_changed["amount"], 294000 + 2 * 174000)
 
         # 4) Add-on-only order omits planSnapshot (never writes 'free' snapshot)
         req_addon_only = _FakeHttpReq(
@@ -800,7 +831,7 @@ class TestMainPyOrderAndLimitsIntegration(unittest.TestCase):
                 "product_id": "webapp_addon_branch_3month",
                 "product_name": "Mở thêm 1 Chi nhánh (3 Tháng)",
                 "product_type": "web_app",
-                "amount": 147000,
+                "amount": 87000,
                 "items": [
                     {"product_id": "webapp_addon_branch_3month", "qty": 1, "product_type": "web_app", "webapp_industry": "retail_fnb"},
                 ],
@@ -811,7 +842,7 @@ class TestMainPyOrderAndLimitsIntegration(unittest.TestCase):
         res_addon = main_mod.api(req_addon_only)
         self.assertEqual(res_addon.status, 200)
         body_addon = json.loads(res_addon.get_data())
-        self.assertEqual(body_addon["amount"], 147000)
+        self.assertEqual(body_addon["amount"], 87000)
         saved_addon = mock_db.collection("orders").document(body_addon["order_id"]).get().to_dict()
         self.assertNotIn("planSnapshot", saved_addon)
 

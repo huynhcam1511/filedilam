@@ -296,7 +296,7 @@ async function loadModuleWithStubs(relPathFromSrc, { firestoreCalls = null } = {
 
 describe('Phase XI.3 — Unified Owner Account & Dynamic Passcode Hint', () => {
   it('XI.3a — ManagerPasscodeModal renders dynamic SECURITY_NAV_LABELS hint in verify mode with SVG ChevronRight and no Unicode arrows', async () => {
-    assert.equal(SECURITY_NAV_LABELS.settingsLabel, 'Thiết lập');
+    assert.equal(SECURITY_NAV_LABELS.settingsLabel, 'Cài đặt');
     assert.equal(SECURITY_NAV_LABELS.securityLabel, 'Bảo mật & Khóa sổ');
 
     const { mod, cleanup } = await loadModuleWithStubs('components/ManagerPasscodeModal.jsx');

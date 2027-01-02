@@ -109,7 +109,7 @@ for (const f of pyFiles) {
   }
 }
 
-// 3. Audit Firestore unbounded queries (informational warning count)
+// 3. Audit Firestore unbounded queries
 const codeFiles = [
   ...walkFiles(POS_SRC_DIR).filter((f) => /\.(js|jsx)$/.test(f.rel) && !/\.test\.(js|jsx)$/.test(f.rel)),
   ...(fs.existsSync(path.join(ROOT_DIR, 'admin.js'))
@@ -117,21 +117,103 @@ const codeFiles = [
     : []),
 ];
 
-let unboundedReadCount = 0;
+function extractBalancedParenBlock(lines, startLineIdx, startColIdx) {
+  let depth = 0;
+  let started = false;
+  const chunks = [];
+  for (let i = startLineIdx; i < Math.min(lines.length, startLineIdx + 12); i += 1) {
+    const src = i === startLineIdx ? lines[i].slice(startColIdx) : lines[i];
+    let slice = '';
+    for (let j = 0; j < src.length; j += 1) {
+      const ch = src[j];
+      if (ch === '(') {
+        depth += 1;
+        started = true;
+      } else if (ch === ')') {
+        depth -= 1;
+      }
+      slice += ch;
+      if (started && depth <= 0) {
+        chunks.push(slice);
+        return chunks.join(' ');
+      }
+    }
+    chunks.push(slice);
+  }
+  return chunks.join(' ');
+}
+
+function hasVarQueryBound(lines, lineIdx, firstArgIdent) {
+  if (!firstArgIdent || /^(collection|query|doc)$/.test(firstArgIdent)) return false;
+  const defRe = new RegExp(`\\b(?:const|let|var)\\s+${firstArgIdent}\\s*=`);
+  for (let k = lineIdx - 1; k >= Math.max(0, lineIdx - 35); k -= 1) {
+    if (defRe.test(lines[k])) {
+      const defWindow = lines.slice(k, Math.min(lines.length, k + 10)).join(' ');
+      if (/limit\(|doc\(/i.test(defWindow)) return true;
+      break;
+    }
+  }
+  return false;
+}
+
+const unboundedLocations = [];
 for (const f of codeFiles) {
   const lines = fs.readFileSync(f.full, 'utf8').split(/\r?\n/);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    if (/(?:getDocs\(|onSnapshot\(|\.collection\([^)]+\)\.get\()/.test(line)) {
-      const windowText = lines.slice(Math.max(0, i - 1), Math.min(lines.length, i + 5)).join(' ');
-      if (!/limit\(|doc\(/i.test(windowText)) {
-        unboundedReadCount += 1;
+
+    // Modular SDK: getDocs(...) / onSnapshot(...) or Compat SDK: .onSnapshot(...)
+    const modMatches = [...line.matchAll(/\b(getDocs|onSnapshot)\s*\(/g)];
+    for (const m of modMatches) {
+      const isMethodChain = m.index > 0 && line[m.index - 1] === '.';
+      if (isMethodChain) {
+        const preChain = [
+          ...lines.slice(Math.max(0, i - 4), i),
+          line.slice(0, m.index),
+        ].join(' ');
+        if (!/limit\(|doc\(/i.test(preChain)) {
+          unboundedLocations.push(`${f.rel}:${i + 1} (.${m[1]}())`);
+        }
+        continue;
+      }
+      const callBlock = extractBalancedParenBlock(lines, i, m.index);
+      const firstArgMatch = callBlock.match(/^(?:getDocs|onSnapshot)\s*\(\s*([A-Za-z_$][A-Za-z0-9_$]*)/);
+      const firstArg = firstArgMatch ? firstArgMatch[1] : '';
+      const isBounded =
+        /limit\(|doc\(/i.test(callBlock) ||
+        hasVarQueryBound(lines, i, firstArg);
+      if (!isBounded) {
+        unboundedLocations.push(`${f.rel}:${i + 1} (${m[1]})`);
+      }
+    }
+
+    // Compat SDK: .collection(...)[.where/.orderBy...].get(...)
+    const colMatches = [...line.matchAll(/\.collection\([^)]+\)/g)];
+    for (const m of colMatches) {
+      const chainText = lines.slice(i, Math.min(lines.length, i + 4)).join(' ').slice(m.index);
+      const stmtEnd = chainText.search(/[;\n]/);
+      const stmt = stmtEnd >= 0 ? chainText.slice(0, stmtEnd) : chainText;
+      if (/\.doc\(/i.test(stmt)) continue;
+      if (/\.get\(/i.test(stmt)) {
+        // Check each .collection(...)...get( segment independently (e.g. .catch(() => db.collection(...).get()))
+        const segments = stmt.split(/\.collection\([^)]+\)/).slice(1);
+        for (const seg of segments) {
+          const getPos = seg.search(/\.get\(/);
+          if (getPos >= 0) {
+            const beforeGet = seg.slice(0, getPos);
+            if (!/\.doc\(/i.test(beforeGet) && !/\.limit\(/i.test(beforeGet)) {
+              unboundedLocations.push(`${f.rel}:${i + 1} (.collection().get())`);
+            }
+          }
+        }
       }
     }
   }
 }
+
+const unboundedReadCount = unboundedLocations.length;
 if (unboundedReadCount > 0) {
-  warnings.push(`Phát hiện ${unboundedReadCount} query Firestore (getDocs/onSnapshot/.get) chưa có limit() trong pos-app/src & admin.js.`);
+  warnings.push(`Phát hiện ${unboundedReadCount} query Firestore (getDocs/onSnapshot/.get) chưa có limit() trong pos-app/src & admin.js: ${unboundedLocations.slice(0, 10).join(', ')}`);
 }
 
 console.log(`ℹ [COST-GUARD] Hosting deploy size: ${totalHostingMB} MB (${hostingFiles.length} files). Với keep=3 -> ~${(totalHostingMB * 3 / 1024).toFixed(2)} GB / 10 GB Free.`);

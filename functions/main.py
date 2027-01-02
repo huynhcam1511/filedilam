@@ -1677,6 +1677,7 @@ def send_webapp_activation_email(customer_email, customer_name, order_id, webapp
         addon_tier_labels = {
             "addon_branch": "Mở rộng Chi nhánh",
             "addon_warehouse": "Mở rộng Kho hàng",
+            "addon_manager": "Mở rộng Quản lý",
             "addon_staff": "Mở rộng Nhân viên",
         }
         resolved_base_tiers = [
@@ -4906,6 +4907,116 @@ def _is_valid_public_feedback_order_id(order_id: str) -> bool:
     return True
 
 
+def _claim_pending_staff_invite_for_user(db, uid: str, user_email: str, email_verified: bool = True):
+    clean_uid = str(uid or "").strip()
+    clean_email = str(user_email or "").strip().lower()
+    if (
+        not clean_uid
+        or not email_verified
+        or not _is_valid_real_email(clean_email)
+        or clean_email.endswith("@phone.filedilam.vn")
+    ):
+        return None
+    inv_ref = db.collection("webapp_staff_invites").document(clean_email)
+    inv_doc = inv_ref.get()
+    if not inv_doc.exists:
+        return None
+    inv = inv_doc.to_dict() or {}
+    if inv.get("active") is False:
+        return None
+    ws_id = str(inv.get("wsId") or "").strip()
+    staff_id = str(inv.get("staffId") or "").strip()
+    owner_uid = str(inv.get("ownerUid") or "").strip()
+    if not ws_id or not staff_id:
+        return None
+    if clean_uid == owner_uid:
+        return None
+    owned_ws = list(db.collection("webapp_workspaces").where("ownerUid", "==", clean_uid).limit(1).stream())
+    if owned_ws:
+        return None
+    ex_map = db.collection("staffWorkspaceMap").document(clean_uid).get()
+    emd = ex_map.to_dict() if ex_map.exists else {}
+    if ex_map.exists and emd.get("active") is True and emd.get("wsId") != ws_id:
+        return None
+
+    ws_ref = db.collection("webapp_workspaces").document(ws_id)
+    ws_snap = ws_ref.get()
+    if not ws_snap.exists:
+        return None
+    staff_ref = ws_ref.collection("staff").document(staff_id)
+    staff_doc = staff_ref.get()
+    if not staff_doc.exists:
+        return None
+    sdata = staff_doc.to_dict() or {}
+    if sdata.get("loginEnabled") is False or sdata.get("accountLocked") is True:
+        return None
+
+    access_role = "manager" if str(inv.get("accessRole") or sdata.get("accessRole") or "staff").strip().lower() == "manager" else "staff"
+    system_role_id = str(inv.get("systemRoleId") or sdata.get("systemRoleId") or access_role).strip()[:64] or access_role
+    default_portal = "kitchen" if (system_role_id == "kitchen" or str(inv.get("defaultPortal") or "").strip().lower() == "kitchen") else "pos"
+    raw_branches = inv.get("branchIds") if isinstance(inv.get("branchIds"), list) else (sdata.get("branchIds") if isinstance(sdata.get("branchIds"), list) else ["BR-001"])
+    branch_ids = [str(b).strip()[:64] for b in raw_branches if str(b).strip()][:20] or ["BR-001"]
+    phone_digits = normalize_vietnam_phone(str(inv.get("phone") or sdata.get("phone") or ""))
+
+    db.collection("staffWorkspaceMap").document(clean_uid).set({
+        "uid": clean_uid,
+        "wsId": ws_id,
+        "ownerUid": owner_uid or str((ws_snap.to_dict() or {}).get("ownerUid") or ""),
+        "staffId": staff_id,
+        "role": access_role,
+        "systemRoleId": system_role_id,
+        "defaultPortal": default_portal,
+        "branchIds": branch_ids,
+        "phone": phone_digits,
+        "loginEmail": clean_email,
+        "linkedEmail": clean_email,
+        "linkedEmailVerified": True,
+        "linkedEmailVerifiedFor": clean_email,
+        "active": True,
+        "updatedAt": firestore.SERVER_TIMESTAMP,
+    }, merge=True)
+    staff_ref.set({
+        "authUid": clean_uid,
+        "loginEnabled": True,
+        "loginEmail": clean_email,
+        "linkedEmail": clean_email,
+        "linkedEmailVerified": True,
+        "linkedEmailVerifiedFor": clean_email,
+        "invitePending": False,
+        "updatedAt": firestore.SERVER_TIMESTAMP,
+    }, merge=True)
+    ws_ref.set({
+        "staffEmails": firestore.ArrayUnion([clean_email]),
+        "staffUids": firestore.ArrayUnion([clean_uid]),
+        "staffRoles": {clean_uid: access_role},
+        "staffPortals": {clean_uid: default_portal},
+        "updatedAt": firestore.SERVER_TIMESTAMP,
+    }, merge=True)
+    db.collection("accountAliases").document(_alias_key_email(clean_email)).set({
+        "uid": clean_uid,
+        "authEmail": clean_email,
+        "hasRealEmail": True,
+        "linkedEmail": clean_email,
+        "linkedEmailVerified": True,
+        "aliasType": "email",
+        "aliasValue": clean_email,
+        "active": True,
+        "updatedAt": firestore.SERVER_TIMESTAMP,
+    }, merge=True)
+    try:
+        inv_ref.delete()
+    except Exception:
+        inv_ref.set({"active": False, "claimedUid": clean_uid, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+    return {
+        "claimed": True,
+        "wsId": ws_id,
+        "staffId": staff_id,
+        "role": access_role,
+        "systemRoleId": system_role_id,
+        "defaultPortal": default_portal,
+    }
+
+
 @https_fn.on_request()
 def api(req: https_fn.Request) -> https_fn.Response:
     db = get_db()
@@ -5573,14 +5684,42 @@ def api(req: https_fn.Request) -> https_fn.Response:
             and synced_verified_for == synced_linked_email
         )
 
+        claimed_staff_invite = None
+        if is_token_email_verified:
+            try:
+                claimed_staff_invite = _claim_pending_staff_invite_for_user(
+                    db, uid, token_email, email_verified=True
+                )
+            except Exception:
+                claimed_staff_invite = None
+
         return json_response({
             "ok": True,
             "uid": uid,
             "tier": (apps_map.get("pos") or {}).get("tier", "free"),
             "claimedPending": claimed_pending,
+            "claimedStaffInvite": claimed_staff_invite,
             "linkedEmail": synced_linked_email,
             "linkedEmailVerified": is_verified_match,
             "linkedEmailVerifiedFor": synced_verified_for if is_verified_match else "",
+        })
+
+    if path == "/webapp/accept-staff-invite" and method == "POST":
+        user = require_user(req)
+        if not user or not user.get("uid"):
+            return json_response({"ok": False, "error": "AUTH_REQUIRED"}, 401)
+        uid = str(user["uid"]).strip()
+        token_email = str(user.get("email") or "").strip().lower()
+        email_verified = bool(user.get("email_verified") is True)
+        claimed_info = None
+        if token_email and email_verified:
+            claimed_info = _claim_pending_staff_invite_for_user(
+                db, uid, token_email, email_verified=True
+            )
+        return json_response({
+            "ok": True,
+            "claimed": bool(claimed_info),
+            **(claimed_info or {}),
         })
 
     if path == "/admin/generate-magic-link" and method == "POST":
@@ -5853,6 +5992,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
                             item_dict["extra_branches"] = int(sku_cfg["extra_branches"])
                         if sku_cfg.get("extra_warehouses"):
                             item_dict["extra_warehouses"] = int(sku_cfg["extra_warehouses"])
+                        if sku_cfg.get("extra_managers"):
+                            item_dict["extra_managers"] = int(sku_cfg["extra_managers"])
                         if sku_cfg.get("extra_staff"):
                             item_dict["extra_staff"] = int(sku_cfg["extra_staff"])
                     elif resolved_type == "web_app":
@@ -5866,6 +6007,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
                             item_dict["extra_branches"] = int(it.get("extra_branches") or it.get("extraBranches") or 0)
                         if it.get("extra_warehouses") or it.get("extraWarehouses"):
                             item_dict["extra_warehouses"] = int(it.get("extra_warehouses") or it.get("extraWarehouses") or 0)
+                        if it.get("extra_managers") or it.get("extraManagers"):
+                            item_dict["extra_managers"] = int(it.get("extra_managers") or it.get("extraManagers") or 0)
                         if it.get("extra_staff") or it.get("extraStaff"):
                             item_dict["extra_staff"] = int(it.get("extra_staff") or it.get("extraStaff") or 0)
                     if it.get("combo_items"):
@@ -5957,6 +6100,8 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 order_doc_data["extra_branches"] = int(top_sku["extra_branches"])
             if top_sku.get("extra_warehouses"):
                 order_doc_data["extra_warehouses"] = int(top_sku["extra_warehouses"])
+            if top_sku.get("extra_managers"):
+                order_doc_data["extra_managers"] = int(top_sku["extra_managers"])
             if top_sku.get("extra_staff"):
                 order_doc_data["extra_staff"] = int(top_sku["extra_staff"])
             order_doc_data["webapp_industry"] = str(data.get("webapp_industry") or "all_industries").strip().lower()
@@ -7485,7 +7630,70 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 existing_user = None
 
             if existing_user is None:
-                if len(password) < 6:
+                if is_email_login and not password:
+                    inv_ref = db.collection("webapp_staff_invites").document(auth_email)
+                    inv_snap = inv_ref.get()
+                    if inv_snap.exists:
+                        inv_d = inv_snap.to_dict() or {}
+                        if inv_d.get("active") is not False and inv_d.get("wsId") and inv_d.get("wsId") != ws_id:
+                            return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "ACTIVE_IN_OTHER_WORKSPACE"}, 409)
+                    staff_ref = ws_ref.collection("staff").document(staff_id)
+                    prev_staff_doc = staff_ref.get()
+                    inv_ref.set({
+                        "email": auth_email,
+                        "wsId": ws_id,
+                        "ownerUid": owner_uid,
+                        "staffId": staff_id,
+                        "name": name,
+                        "phone": digits,
+                        "accessRole": access_role,
+                        "systemRoleId": system_role_id,
+                        "defaultPortal": default_portal,
+                        "branchIds": branch_ids,
+                        "active": True,
+                        "updatedAt": firestore.SERVER_TIMESTAMP,
+                    }, merge=True)
+                    ws_ref.set({
+                        "staffEmails": firestore.ArrayUnion([auth_email]),
+                        "updatedAt": firestore.SERVER_TIMESTAMP,
+                    }, merge=True)
+                    staff_payload = {
+                        "id": staff_id,
+                        "name": name,
+                        "phone": digits,
+                        "loginEnabled": True,
+                        "authUid": "",
+                        "loginPhone": "",
+                        "loginEmail": auth_email,
+                        "linkedEmail": auth_email,
+                        "linkedEmailVerified": False,
+                        "accessRole": access_role,
+                        "systemRoleId": system_role_id,
+                        "defaultPortal": default_portal,
+                        "branchIds": branch_ids,
+                        "accountLocked": False,
+                        "provisionedBy": "admin_api",
+                        "invitePending": True,
+                        "updatedAt": firestore.SERVER_TIMESTAMP,
+                    }
+                    if not prev_staff_doc.exists:
+                        staff_payload["createdAt"] = firestore.SERVER_TIMESTAMP
+                    staff_ref.set(staff_payload, merge=True)
+                    return json_response({
+                        "ok": True,
+                        "staffUid": "",
+                        "staffId": staff_id,
+                        "loginPhone": "",
+                        "loginEmail": auth_email,
+                        "accessRole": access_role,
+                        "systemRoleId": system_role_id,
+                        "defaultPortal": default_portal,
+                        "pendingInvite": True,
+                    })
+
+                if not is_email_login and len(password) < 6:
+                    return json_response({"error": "WEAK_PASSWORD"}, 400)
+                if is_email_login and password and len(password) < 6:
                     return json_response({"error": "WEAK_PASSWORD"}, 400)
                 try:
                     create_kwargs = {"email": auth_email, "password": password, "display_name": name}
@@ -7508,28 +7716,34 @@ def api(req: https_fn.Request) -> https_fn.Response:
                 if ex_map.exists and emd.get("active") is True and emd.get("wsId") != ws_id:
                     return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "ACTIVE_IN_OTHER_WORKSPACE"}, 409)
 
-                has_google_provider = any(
-                    str(getattr(prov, "provider_id", "") or "").strip().lower() == "google.com"
-                    for prov in (getattr(existing_user, "provider_data", None) or [])
-                )
-                is_mapped_to_this_ws = bool(ex_map.exists and emd.get("wsId") == ws_id)
-                if has_google_provider:
-                    return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "GOOGLE_ACCOUNT_EXISTS"}, 409)
-                if not is_mapped_to_this_ws:
-                    return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "EXISTING_ACCOUNT_PROTECTED"}, 409)
+                if not is_email_login:
+                    has_google_provider = any(
+                        str(getattr(prov, "provider_id", "") or "").strip().lower() == "google.com"
+                        for prov in (getattr(existing_user, "provider_data", None) or [])
+                    )
+                    is_mapped_to_this_ws = bool(ex_map.exists and emd.get("wsId") == ws_id)
+                    if has_google_provider:
+                        return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "GOOGLE_ACCOUNT_EXISTS"}, 409)
+                    if not is_mapped_to_this_ws:
+                        return json_response({"error": "STAFF_ACCOUNT_CONFLICT", "reason": "EXISTING_ACCOUNT_PROTECTED"}, 409)
 
                 if password and len(password) < 6:
                     return json_response({"error": "WEAK_PASSWORD"}, 400)
-                update_kwargs = {"display_name": name, "disabled": False}
-                if is_email_login:
-                    update_kwargs["email_verified"] = True
-                if password:
-                    update_kwargs["password"] = password
+                if not is_email_login or password:
+                    update_kwargs = {"display_name": name, "disabled": False}
+                    if is_email_login:
+                        update_kwargs["email_verified"] = True
+                    if password:
+                        update_kwargs["password"] = password
+                    try:
+                        auth.update_user(staff_uid, **update_kwargs)
+                    except Exception as exc:
+                        print(f"[Staff Account] update_user failed for {staff_uid}: {exc}")
+                        return json_response({"error": "AUTH_UPDATE_FAILED"}, 500)
                 try:
-                    auth.update_user(staff_uid, **update_kwargs)
-                except Exception as exc:
-                    print(f"[Staff Account] update_user failed for {staff_uid}: {exc}")
-                    return json_response({"error": "AUTH_UPDATE_FAILED"}, 500)
+                    db.collection("webapp_staff_invites").document(auth_email).delete()
+                except Exception:
+                    pass
 
             staff_ref = ws_ref.collection("staff").document(staff_id)
             prev_staff_doc = staff_ref.get()
@@ -7650,7 +7864,71 @@ def api(req: https_fn.Request) -> https_fn.Response:
             )
             if map_matches:
                 staff_uid = map_matches[0].id
+        staff_login_email = str(staff_data.get("loginEmail") or "").strip().lower()
         if not staff_uid:
+            inv_ref = db.collection("webapp_staff_invites").document(staff_login_email) if staff_login_email else None
+            inv_snap = inv_ref.get() if inv_ref is not None else None
+            if inv_snap is not None and inv_snap.exists and (inv_snap.to_dict() or {}).get("wsId") == ws_id:
+                if action == "toggle_lock":
+                    locked = bool(data["locked"]) if "locked" in data else (not bool(staff_data.get("accountLocked")))
+                    inv_ref.set({"active": (not locked), "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+                    staff_ref.set({"accountLocked": locked, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+                    return json_response({"ok": True, "action": "toggle_lock", "staffId": staff_id, "staffUid": "", "locked": locked})
+                if action == "update":
+                    next_role = "manager" if str(data.get("accessRole") or staff_data.get("accessRole") or "staff").strip().lower() == "manager" else "staff"
+                    raw_sys_role = str(data.get("systemRoleId") or staff_data.get("systemRoleId") or "").strip()[:64]
+                    next_sys_role = raw_sys_role or next_role
+                    raw_portal = str(data.get("defaultPortal") or "").strip().lower()
+                    next_portal = "kitchen" if (next_sys_role == "kitchen" or raw_portal == "kitchen") else "pos"
+                    next_name = str(data.get("name") or staff_data.get("name") or "").strip()[:100]
+                    raw_branches = data.get("branchIds") if "branchIds" in data else (staff_data.get("branchIds") or ["BR-001"])
+                    next_branches = [str(b).strip()[:64] for b in raw_branches if str(b).strip()][:20] if isinstance(raw_branches, list) else ["BR-001"]
+                    if not next_branches:
+                        next_branches = ["BR-001"]
+                    inv_patch = {
+                        "accessRole": next_role,
+                        "systemRoleId": next_sys_role,
+                        "defaultPortal": next_portal,
+                        "branchIds": next_branches,
+                        "updatedAt": firestore.SERVER_TIMESTAMP,
+                    }
+                    if next_name:
+                        inv_patch["name"] = next_name
+                    inv_ref.set(inv_patch, merge=True)
+                    st_patch = {
+                        "accessRole": next_role,
+                        "systemRoleId": next_sys_role,
+                        "defaultPortal": next_portal,
+                        "branchIds": next_branches,
+                        "updatedAt": firestore.SERVER_TIMESTAMP,
+                    }
+                    if next_name:
+                        st_patch["name"] = next_name
+                    staff_ref.set(st_patch, merge=True)
+                    return json_response({
+                        "ok": True,
+                        "action": "update",
+                        "staffId": staff_id,
+                        "staffUid": "",
+                        "accessRole": next_role,
+                        "systemRoleId": next_sys_role,
+                        "defaultPortal": next_portal,
+                        "branchIds": next_branches,
+                    })
+                if action == "revoke":
+                    try:
+                        inv_ref.delete()
+                    except Exception:
+                        inv_ref.set({"active": False, "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
+                    staff_ref.set({
+                        "loginEnabled": False,
+                        "accountLocked": False,
+                        "invitePending": False,
+                        "updatedAt": firestore.SERVER_TIMESTAMP,
+                    }, merge=True)
+                    if staff_login_email:
+                        ws_ref.update({"updatedAt": firestore.SERVER_TIMESTAMP, "staffEmails": firestore.ArrayRemove([staff_login_email])})
+                    return json_response({"ok": True, "action": "revoke", "staffId": staff_id, "staffUid": ""})
             return json_response({"error": "STAFF_ACCOUNT_NOT_FOUND"}, 404)
 
         smap_ref = db.collection("staffWorkspaceMap").document(staff_uid)
@@ -7659,8 +7937,6 @@ def api(req: https_fn.Request) -> https_fn.Response:
             return json_response({"error": "STAFF_WORKSPACE_MISMATCH"}, 403)
         if staff_uid == caller_uid and action in ("revoke", "toggle_lock"):
             return json_response({"error": "CANNOT_MODIFY_SELF"}, 400)
-
-        staff_login_email = str(staff_data.get("loginEmail") or "").strip().lower()
 
         if action == "reset_password":
             new_password = str(data.get("password") or data.get("newPassword") or "")

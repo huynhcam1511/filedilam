@@ -31,8 +31,17 @@ import {
 } from 'lucide-react';
 import { auth, db, googleProvider } from './firebase';
 import SideDrawer from './components/SideDrawer';
-import { APP_ID, DEFAULT_NAV_ORDER, DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, filterFreshSessions, formatUserIdentity, getEffectiveLimits, getLocationKind, getMonthKey, getPlanExpiryMeta, getTierDisplayName, hasPermission, hasTierFeature, isSessionFresh, loadNavPrefs, MANAGEMENT_PORTAL_PERMS, resolveEffectiveTier, resolveIndustryEntitlement, resolvePaperSizeForDocType, resolveWeekIsoInfo, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
-import { getDefaultBusinessTypesForIndustry, getIndustryPreset, INDUSTRY_PRESETS, resolveIndustryPreset, resolveWorkspaceBusinessTypes } from './services/industryPresets';
+import { APP_ID, buildUsageMeters, DEFAULT_NAV_ORDER, DEFAULT_PRINT_PAPER_SIZES_BY_TYPE, DEFAULT_ROLE_PERMISSIONS, evaluateDeviceSessions, filterFreshSessions, formatUserIdentity, getEffectiveLimits, getLocationKind, getMonthKey, getPlanExpiryMeta, getTierDisplayName, getTodayKey, hasPermission, hasTierFeature, isSessionFresh, loadNavPrefs, MANAGEMENT_PORTAL_PERMS, resolveEffectiveTier, resolveIndustryEntitlement, resolvePaperSizeForDocType, resolveWeekIsoInfo, saveNavPrefs, syncStaffToSecurityMembers } from './services/quota';
+import {
+  getDefaultBusinessTypesForIndustry,
+  getIndustryPreset,
+  getModuleDisplayLabel,
+  INDUSTRY_PRESETS,
+  resolveIndustryPosFeatures,
+  resolveIndustryPreset,
+  resolveWorkspaceBusinessTypes,
+  resolveWorkspaceEnabledModules,
+} from './services/industryPresets';
 import { DEFAULT_CASHBOOK_CATEGORIES, DEFAULT_CUSTOMER_GROUPS, DEFAULT_LOYALTY_CONFIG, loadWorkspaceCatalogs, saveWorkspaceCatalogs } from './services/masterCatalogs';
 import {
   calculateDistanceMeters,
@@ -73,6 +82,7 @@ import {
   resolveStaffWorkspaceMap,
   saveDemoSubcollection,
   saveWorkspaceSubdoc,
+  seedIndustryDemoData,
   submitBetaFeedback,
   submitWeeklyFeedback,
   subscribeWorkspaceSubcollection,
@@ -84,7 +94,25 @@ import {
   upgradeLegacySeedCollection,
   clearWorkspaceDemoData,
   writeWeeklyFeedbackLocalStatus,
+  generateRecordId,
+  saveContractTransaction,
+  saveRentalHandoverTransaction,
+  createTripManifestTransaction,
+  recordOrderDeliveryBatch,
+  saveUtilityBillsBatchTransaction,
 } from './services/posStore';
+import { buildKitchenTicketPayload } from './services/kitchenTickets';
+import ProductionOrdersPage from './modules/ProductionOrdersPage';
+import BranchTransferPage from './modules/BranchTransferPage';
+import VariantsMatrixPage from './modules/VariantsMatrixPage';
+import LotExpiryPage from './modules/LotExpiryPage';
+import WeightPricingPage from './modules/WeightPricingModule';
+import TableMapPage from './modules/TableKdsQrModule';
+import ServicePackagesPage from './modules/ServicePackagesPage';
+import SerialWarrantyPage from './modules/SerialWarrantyPage';
+import { ContractsRentalPage } from './modules/ContractsRentalPage';
+import { FleetConsignmentPage } from './modules/FleetConsignmentPage';
+import { UtilityBillingPage } from './modules/UtilityBillingPage';
 import LoginPage from './pages/LoginPage';
 import AccountPage from './pages/AccountPage';
 import ReportsCatalogPage from './pages/ReportsCatalogPage';
@@ -106,7 +134,7 @@ import { HrStaffPage, HrPayrollPage } from './pages/HrPages';
 import PromotionsPage from './pages/PromotionsPage';
 import ReceiptModal from './components/ReceiptModal';
 import TopNavBar from './components/TopNavBar';
-import SidebarNav, { canAccessNavTab, FNB_OPTION_INDUSTRIES } from './components/SidebarNav';
+import SidebarNav, { canAccessNavTab, FNB_OPTION_INDUSTRIES, getPageTitleByTab } from './components/SidebarNav';
 import MobileBottomBar from './components/MobileBottomBar';
 import OnboardingModal from './components/OnboardingModal';
 import PasswordConfirmDialog from './components/PasswordConfirmDialog';
@@ -132,6 +160,30 @@ if (typeof window !== 'undefined') {
 }
 
 const APP_VERSION = CORE_VERSION;
+
+const NEW_MODULE_SUBCOL_KEYS = [
+  'production_orders',
+  'branch_transfers',
+  'product_lots',
+  'product_serials',
+  'warranty_tickets',
+  'service_packages',
+  'contracts',
+  'utility_readings',
+  'trip_manifests',
+  'post_production',
+  'delivery_batches',
+  'exchange_tickets',
+  'repair_orders',
+  'vehicle_profiles',
+  'room_units',
+  'loss_adjustments',
+  'waybills',
+  'rental_handovers',
+  'labo_orders',
+  'laundry_tickets',
+];
+const NEW_MODULE_SUBCOL_SET = new Set(NEW_MODULE_SUBCOL_KEYS);
 
 class TabErrorBoundary extends React.Component {
   constructor(props) {
@@ -374,7 +426,10 @@ export default function App() {
   const [loyaltyConfig, setLoyaltyConfig] = useState(DEFAULT_LOYALTY_CONFIG);
   const [cashbookCategories, setCashbookCategories] = useState(DEFAULT_CASHBOOK_CATEGORIES);
   const [roles, setRoles] = useState([]);
+  const [moduleCollections, setModuleCollections] = useState({});
   const [pendingBookingOrder, setPendingBookingOrder] = useState(null);
+  const [prefillBookingOrder, setPrefillBookingOrder] = useState(null);
+  const [prefillTableOrder, setPrefillTableOrder] = useState(null);
   const [prefillBookingCustomer, setPrefillBookingCustomer] = useState(null);
   const [customerRouteIntent, setCustomerRouteIntent] = useState(null);
   const roster = useMemo(() => {
@@ -471,6 +526,8 @@ export default function App() {
       return false;
     }
   });
+  const [sidebarHoverExpanded, setSidebarHoverExpanded] = useState(false);
+  const [visibleIndustryIds, setVisibleIndustryIds] = useState(null);
   const [syncedEmailMeta, setSyncedEmailMeta] = useState({ email: '', verified: false, verifiedFor: '' });
   const [entitlementEmailMeta, setEntitlementEmailMeta] = useState({ email: '', verified: false, verifiedFor: '' });
   const [settingsInitialTab, setSettingsInitialTab] = useState(() => {
@@ -787,9 +844,13 @@ export default function App() {
     if (tab && !['pos', 'kitchen', 'settings', 'account'].includes(tab)) {
       setLastManagementTab(tab);
     }
-  }, [tab]);
+    if (tab !== 'pos' && prefillTableOrder) {
+      setPrefillTableOrder(null);
+    }
+  }, [tab, prefillTableOrder]);
 
   const handleToggleSidebar = () => {
+    setSidebarHoverExpanded(false);
     setSidebarCollapsed((prev) => {
       const next = !prev;
       try {
@@ -852,6 +913,23 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (user?.uid || !db) return undefined;
+    const unsubPublicCfg = onSnapshot(
+      doc(db, 'webapp_config', APP_ID),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data() || {};
+          setVisibleIndustryIds(Array.isArray(d.visibleIndustryIds) ? d.visibleIndustryIds : null);
+        }
+      },
+      () => {}
+    );
+    return () => {
+      try { unsubPublicCfg(); } catch {}
+    };
+  }, [user?.uid]);
+
+  useEffect(() => {
     if (typeof document === 'undefined') return;
     const rootStyle = document.documentElement.style;
     Object.entries(themeVars).forEach(([k, v]) => {
@@ -905,7 +983,27 @@ export default function App() {
         ]);
 
       // 1. Check staffWorkspaceMap/{uid} FIRST (O(1) authoritative staff/manager mapping)
-      const staffMap = await withTimeout(resolveStaffWorkspaceMap(u.uid), 3500).catch(() => null);
+      let staffMap = await withTimeout(resolveStaffWorkspaceMap(u.uid), 3500).catch(() => null);
+      if (!staffMap && u.email && !/@phone\.filedilam\.vn$/i.test(u.email)) {
+        const syncRes = await withTimeout(syncProfilePromise, 3500).catch(() => null);
+        if (syncRes?.data?.claimedStaffInvite?.claimed) {
+          staffMap = await withTimeout(resolveStaffWorkspaceMap(u.uid), 3500).catch(() => null);
+        } else if (!syncRes?.ok) {
+          const claimRes = await withTimeout(
+            u.getIdToken().then((tok) =>
+              fetch('/api/webapp/accept-staff-invite', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+                body: JSON.stringify({}),
+              }).then((r) => r.json().catch(() => null))
+            ),
+            3000
+          ).catch(() => null);
+          if (claimRes?.claimed) {
+            staffMap = await withTimeout(resolveStaffWorkspaceMap(u.uid), 3500).catch(() => null);
+          }
+        }
+      }
       if (staffMap) {
         if (staffMap.active === false) {
           setStaffAccessDeniedMsg('Tài khoản nhân viên đã bị khóa hoặc thu hồi quyền.');
@@ -1318,6 +1416,14 @@ export default function App() {
       setBookings((prev) => prev.filter((x) => !isDemoRecord(x, 'booking')));
       setKitchenTickets((prev) => prev.filter((x) => x?.isDemo === false));
       setCombos((prev) => prev.filter((x) => !isDemoRecord(x, 'combo')));
+      setModuleCollections((prev) => {
+        const next = {};
+        for (const k of NEW_MODULE_SUBCOL_KEYS) {
+          const list = Array.isArray(prev?.[k]) ? prev[k] : [];
+          next[k] = list.filter((x) => x?.isDemo === false);
+        }
+        return next;
+      });
       setRosterByWeek({});
     }
   }, [workspace?.demoCleared, wsId, brandScopeKey, isDemoMode, isUrlIndustryActive, allDemoIds]);
@@ -1471,6 +1577,15 @@ export default function App() {
             : (savedLoyalty && typeof savedLoyalty === 'object' ? savedLoyalty : DEFAULT_LOYALTY_CONFIG)
         );
         setRoles(loadDemoSubcollection(scopeKey, 'roles', []));
+        const nextModCols = {};
+        for (const modSub of NEW_MODULE_SUBCOL_KEYS) {
+          nextModCols[modSub] = loadDemoSubcollection(
+            scopeKey,
+            modSub,
+            guestCleared ? [] : (extraDemo[modSub] || [])
+          );
+        }
+        setModuleCollections(nextModCols);
         setSyncedFlags({ products: true, orders: true, cashbook: true, workspace: true });
       } else {
         setSyncedFlags({ products: false, orders: false, cashbook: false, workspace: false });
@@ -1609,7 +1724,7 @@ export default function App() {
       }
     }, onErr);
     const unsubProds = onSnapshot(
-      collection(db, 'webapp_workspaces', wsId, 'products'),
+      query(collection(db, 'webapp_workspaces', wsId, 'products'), limit(5000)),
       (snap) => {
         setSyncedFlags((prev) => (prev.products ? prev : { ...prev, products: true }));
         if (!snap.empty) {
@@ -1897,6 +2012,7 @@ export default function App() {
           industryVersions: (d.industryVersions && typeof d.industryVersions === 'object') ? d.industryVersions : {},
           releaseHistory: Array.isArray(d.releaseHistory) ? d.releaseHistory : [],
         });
+        setVisibleIndustryIds(Array.isArray(d.visibleIndustryIds) ? d.visibleIndustryIds : null);
       }
     });
     const unsubUsage = onSnapshot(
@@ -1915,7 +2031,7 @@ export default function App() {
       () => {}
     );
     const unsubStaff = onSnapshot(
-      collection(db, 'webapp_workspaces', wsId, 'staff'),
+      query(collection(db, 'webapp_workspaces', wsId, 'staff'), limit(200)),
       (snap) => {
         const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
         const ds = getDemoDataset(activeIndustry);
@@ -1947,7 +2063,7 @@ export default function App() {
       () => {}
     );
     const unsubRoster = onSnapshot(
-      collection(db, 'webapp_workspaces', wsId, 'roster'),
+      query(collection(db, 'webapp_workspaces', wsId, 'roster'), limit(100)),
       (snap) => {
         const activeIndustry = resolveIndustryPreset(launchContext?.industry || workspaceIndustryRef.current || 'retail_fnb').id;
         if (!snap.empty) {
@@ -2057,6 +2173,17 @@ export default function App() {
     bindListSubcol('cashbookCategories', setCashbookCategories, extraDemo.cashbookCategories || DEFAULT_CASHBOOK_CATEGORIES);
     bindListSubcol('roles', setRoles, []);
 
+    for (const modSub of NEW_MODULE_SUBCOL_KEYS) {
+      const modSetter = (nextOrUpdater) => {
+        setModuleCollections((prev) => {
+          const curList = Array.isArray(prev?.[modSub]) ? prev[modSub] : [];
+          const nextList = typeof nextOrUpdater === 'function' ? nextOrUpdater(curList) : nextOrUpdater;
+          return { ...(prev || {}), [modSub]: Array.isArray(nextList) ? nextList : [] };
+        });
+      };
+      bindListSubcol(modSub, modSetter, extraDemo[modSub] || [], (d) => !isDemoRecord(d, 'module'));
+    }
+
     const unsubLoyalty = subscribeWorkspaceSubcollection(
       wsId,
       'loyaltyConfig',
@@ -2100,7 +2227,7 @@ export default function App() {
       setPartners(cached);
     }
     const unsubPartners = onSnapshot(
-      collection(db, 'webapp_workspaces', wsId, 'partners'),
+      query(collection(db, 'webapp_workspaces', wsId, 'partners'), limit(2000)),
       (snap) => {
         const demoPartners = getExtraDemoCollections(activeInd)?.partners || [];
         if (!snap.empty) {
@@ -2444,12 +2571,15 @@ export default function App() {
     customIndustryName
   );
   const industryId = preset.id || resolveIndustryPreset(launchContext?.industry || 'retail_fnb').id;
-  const enableKitchenFlow = useMemo(() => {
-    if (workspace?.enableKitchenFlow !== undefined) {
-      return Boolean(workspace.enableKitchenFlow);
-    }
-    return FNB_OPTION_INDUSTRIES.has(industryId);
-  }, [workspace?.enableKitchenFlow, industryId]);
+  const enabledModules = useMemo(
+    () => resolveWorkspaceEnabledModules(preset, workspace),
+    [preset, workspace]
+  );
+  const posFeatureFlags = useMemo(
+    () => resolveIndustryPosFeatures(preset, workspace),
+    [preset, workspace]
+  );
+  const enableKitchenFlow = Boolean(posFeatureFlags.enableKitchenFlow);
   const resolvedShopName = useMemo(() => {
     const rawBrand = String(shopBrand?.shopName || '').trim();
     const rawWs = String(workspace?.shopName || workspace?.name || '').trim();
@@ -2497,11 +2627,13 @@ export default function App() {
     [workspace, industryId, launchContext?.businessTypes]
   );
 
-  const subcolSetterMap = useMemo(
-    () => ({
+  const subcolSetterMap = useMemo(() => {
+    const base = {
       bookings: setBookings,
       kitchen_tickets: setKitchenTickets,
       partners: setPartners,
+      orders: setOrders,
+      cashbook: setCashbook,
       productCategories: setProductCategories,
       optionGroups: setOptionGroups,
       combos: setCombos,
@@ -2510,15 +2642,27 @@ export default function App() {
       cashbookCategories: setCashbookCategories,
       roles: setRoles,
       attendance: setAttendance,
-    }),
-    []
-  );
+    };
+    NEW_MODULE_SUBCOL_KEYS.forEach((modSub) => {
+      base[modSub] = (updater) => {
+        setModuleCollections((prev) => {
+          const curList = Array.isArray(prev?.[modSub]) ? prev[modSub] : [];
+          const nextList = typeof updater === 'function' ? updater(curList) : updater;
+          return { ...(prev || {}), [modSub]: Array.isArray(nextList) ? nextList : [] };
+        });
+      };
+    });
+    return base;
+  }, []);
 
   const subcolStateRef = useRef({});
   subcolStateRef.current = {
     bookings,
     kitchen_tickets: kitchenTickets,
     partners,
+    orders,
+    cashbook,
+    products: rawProducts,
     productCategories,
     optionGroups,
     combos,
@@ -2528,6 +2672,7 @@ export default function App() {
     roles,
     attendance,
     loyaltyConfig,
+    ...(moduleCollections || {}),
   };
 
   const handleSaveSubdoc = async (subcol, record) => {
@@ -2548,6 +2693,12 @@ export default function App() {
     const prevLocalSnapshot =
       subcol === 'partners'
         ? readGuestJson(`fdl_guest_partners_${brandScopeKey}`, null)
+        : subcol === 'products'
+        ? readGuestJson(`fdl_guest_products_${brandScopeKey}`, null)
+        : subcol === 'orders'
+        ? readGuestJson(`fdl_guest_orders_${brandScopeKey}`, null)
+        : subcol === 'cashbook'
+        ? readGuestJson(`fdl_guest_cashbook_${brandScopeKey}`, null)
         : isGuestOrDemo
         ? loadDemoSubcollection(localScopeKey, subcol, [])
         : null;
@@ -2557,6 +2708,15 @@ export default function App() {
       if (!user) {
         saveDemoSubcollection(brandScopeKey, 'loyaltyConfig', normalizedRecord);
       }
+    } else if (subcol === 'products') {
+      const exists = targetId && prevList.some((item) => item && item.id === targetId);
+      const nextRaw = exists
+        ? prevList.map((item) => (item && item.id === targetId ? { ...item, ...normalizedRecord } : item))
+        : [normalizedRecord, ...prevList];
+      const nextWithDisplay = nextRaw.map((p) => (p ? { ...p, displayName: p.displayName || p.name } : p));
+      setRawProducts(nextWithDisplay);
+      setProducts(nextWithDisplay);
+      if (!user) writeGuestJson(`fdl_guest_products_${brandScopeKey}`, nextWithDisplay);
     } else {
       const setter = subcolSetterMap[subcol];
       if (setter) {
@@ -2568,6 +2728,10 @@ export default function App() {
             : [normalizedRecord, ...list];
           if (subcol === 'partners') {
             writeGuestJson(`fdl_guest_partners_${brandScopeKey}`, next);
+          } else if (subcol === 'orders' && !user) {
+            writeGuestJson(`fdl_guest_orders_${brandScopeKey}`, next);
+          } else if (subcol === 'cashbook' && !user) {
+            writeGuestJson(`fdl_guest_cashbook_${brandScopeKey}`, next);
           } else if (subcol === 'attendance' && !user) {
             writeGuestJson(`fdl_guest_att_${brandScopeKey}`, next);
           } else if (!user) {
@@ -2585,6 +2749,9 @@ export default function App() {
     } catch (err) {
       if (subcol === 'loyaltyConfig') {
         setLoyaltyConfig(prevConfig || DEFAULT_LOYALTY_CONFIG);
+      } else if (subcol === 'products') {
+        setRawProducts(prevList);
+        setProducts(prevList.map((p) => (p ? { ...p, displayName: p.displayName || p.name } : p)));
       } else {
         const setter = subcolSetterMap[subcol];
         if (setter) {
@@ -2605,6 +2772,12 @@ export default function App() {
       }
       if (subcol === 'partners') {
         writeGuestJson(`fdl_guest_partners_${brandScopeKey}`, Array.isArray(prevLocalSnapshot) ? prevLocalSnapshot : prevList);
+      } else if (subcol === 'products' && !user && Array.isArray(prevLocalSnapshot)) {
+        writeGuestJson(`fdl_guest_products_${brandScopeKey}`, prevLocalSnapshot);
+      } else if (subcol === 'orders' && !user && Array.isArray(prevLocalSnapshot)) {
+        writeGuestJson(`fdl_guest_orders_${brandScopeKey}`, prevLocalSnapshot);
+      } else if (subcol === 'cashbook' && !user && Array.isArray(prevLocalSnapshot)) {
+        writeGuestJson(`fdl_guest_cashbook_${brandScopeKey}`, prevLocalSnapshot);
       } else if (prevLocalSnapshot !== null) {
         saveDemoSubcollection(localScopeKey, subcol, prevLocalSnapshot);
       }
@@ -3008,7 +3181,7 @@ export default function App() {
       }
     });
     const unsubSess = onSnapshot(
-      collection(db, 'webapp_workspaces', wsId, 'sessions'),
+      query(collection(db, 'webapp_workspaces', wsId, 'sessions'), limit(100)),
       (snap) => {
         const nowMs = Date.now();
         const list = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -3267,15 +3440,24 @@ export default function App() {
       'report_promotions',
       'report_staff',
       'orders',
+      'table_map',
       'kitchen',
       'bookings',
+      'serial_warranty',
+      'fleet_consignment',
+      'rental_contracts',
+      'rental_schedule',
+      'post_production',
+      'utility_billing',
       'customers',
+      'service_packages',
       'customer_groups',
       'customer_loyalty',
       'promotions',
       'inventory',
       'product_categories',
       'product_options',
+      'variants_matrix',
       'product_combos',
       'product_price_books',
       'lowstock',
@@ -3283,6 +3465,10 @@ export default function App() {
       'stock_out',
       'stock_audit',
       'stock_history',
+      'production_orders',
+      'branch_transfer',
+      'lot_expiry',
+      'loss_adjustments',
       'materials',
       'production',
       'suppliers',
@@ -3323,6 +3509,8 @@ export default function App() {
       rolePermissions,
       hybridMode: true,
       enableKitchenFlow,
+      enabledModules,
+      workspace,
     };
     if (preferredTab && !['pos', 'kitchen', 'settings', 'account'].includes(preferredTab) && canAccessNavTab(preferredTab, ctx)) {
       return preferredTab;
@@ -3351,6 +3539,8 @@ export default function App() {
       rolePermissions,
       hybridMode: true,
       enableKitchenFlow,
+      enabledModules,
+      workspace,
     };
     if (canAccessNavTab(tab, ctx)) return;
     const firstAllowed =
@@ -3358,7 +3548,7 @@ export default function App() {
     if (firstAllowed !== tab) {
       setTab(firstAllowed);
     }
-  }, [tab, user, roleMode, canEnterManagement, rolePermissions, hiddenNavSet, preset, industryId, businessTypes, navPrefs, managementPriorityTabs, enableKitchenFlow]);
+  }, [tab, user, roleMode, canEnterManagement, rolePermissions, hiddenNavSet, preset, industryId, businessTypes, navPrefs, managementPriorityTabs, enableKitchenFlow, enabledModules, workspace]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -4548,6 +4738,28 @@ export default function App() {
     setProducts((prev) => prev.map((p) => (p.id === prodId ? { ...p, ...patch } : p)));
   };
 
+  const handleLocalProductsBatchPatch = (updatedList) => {
+    const arr = Array.isArray(updatedList) ? updatedList.filter((p) => p && p.id) : [];
+    if (arr.length === 0) return;
+    const byId = new Map(arr.map((p) => [p.id, p]));
+    setRawProducts((prev) => {
+      const next = prev.map((p) => (byId.has(p.id) ? { ...p, ...byId.get(p.id) } : p));
+      persistGuestList('products', next);
+      return next;
+    });
+    setProducts((prev) =>
+      prev.map((p) =>
+        byId.has(p.id)
+          ? {
+              ...p,
+              ...byId.get(p.id),
+              displayName: byId.get(p.id).displayName || byId.get(p.id).name || p.displayName,
+            }
+          : p
+      )
+    );
+  };
+
   const handleLocalProductDelete = (prodId) => {
     if (!prodId) return;
     const nowMs = Date.now();
@@ -4882,14 +5094,18 @@ export default function App() {
     fn();
   };
 
-  const openSubscriptionFullscreen = (planId = '') => {
-    guardNavigation('settings', () => {
-      const normalizedPlan = typeof planId === 'string' ? planId.trim().toLowerCase() : '';
-      setInitialUpgradePlan(normalizedPlan);
-      setSettingsInitialTab('subscription');
-      setSettingsNavSeq((n) => n + 1);
-      setTab('settings');
-    });
+  const openSubscriptionFullscreen = (planId = '', opts = {}) => {
+    guardNavigation(
+      'settings',
+      () => {
+        const normalizedPlan = typeof planId === 'string' ? planId.trim().toLowerCase() : '';
+        setInitialUpgradePlan(normalizedPlan);
+        setSettingsInitialTab('subscription');
+        setSettingsNavSeq((n) => n + 1);
+        setTab('settings');
+      },
+      { skipLegacyPwd: Boolean(opts?.skipLegacyPwd) }
+    );
   };
 
   const handleNavigateTab = (nextTab, opts = {}) => {
@@ -5025,6 +5241,45 @@ export default function App() {
       Date.now()
     ).length || 1;
   const proActionsCount = Number(usage?.proActionsCount || 0);
+  const quotaSummary = useMemo(() => {
+    const meters = buildUsageMeters({
+      limits,
+      productsCount: activeProductsCount,
+      monthlyOrdersCount: usage?.ordersCount || 0,
+      staffCount: activeStaffCount,
+      devicesCount: activeDevicesCount,
+      branchesCount,
+      warehousesCount,
+      proActionsCount,
+      entitlement: activeEntitlement || appEntitlement,
+    });
+    const coreMeters = meters.filter(
+      (m) => ['products', 'orders', 'staff', 'exports'].includes(m.key) && m.max > 0
+    );
+    const topMeter = [...coreMeters].sort((a, b) => (b.pct || 0) - (a.pct || 0))[0] || meters[0];
+    if (!topMeter) return null;
+    const isUnlimited = topMeter.max === -1;
+    return {
+      label: isUnlimited ? `${topMeter.label} (Không giới hạn)` : `Hạn mức • ${topMeter.label}`,
+      ratioText: isUnlimited
+        ? topMeter.used.toLocaleString('vi-VN')
+        : `${topMeter.used.toLocaleString('vi-VN')} / ${topMeter.max.toLocaleString('vi-VN')}`,
+      pct: topMeter.pct,
+      isWarning: topMeter.isWarning,
+      isExhausted: topMeter.isExhausted,
+    };
+  }, [
+    limits,
+    activeProductsCount,
+    usage?.ordersCount,
+    activeStaffCount,
+    activeDevicesCount,
+    branchesCount,
+    warehousesCount,
+    proActionsCount,
+    activeEntitlement,
+    appEntitlement,
+  ]);
   const rawBaseEntitlementTier = String(activeEntitlement?.tier || appEntitlement?.tier || effectiveTier || 'free').trim().toLowerCase();
   const planExpiryMeta = getPlanExpiryMeta(rawBaseEntitlementTier, activeEntitlement || appEntitlement);
   const showInAppRenewalBanner =
@@ -5148,9 +5403,17 @@ export default function App() {
               customerGroups={customerGroups}
               loyaltyConfig={loyaltyConfig}
               pendingBookingOrder={pendingBookingOrder}
-              onClearPendingBookingOrder={() => setPendingBookingOrder(null)}
+              prefillBookingOrder={prefillBookingOrder}
+              prefillTableOrder={prefillTableOrder}
+              onClearPendingBookingOrder={() => {
+                setPendingBookingOrder(null);
+                setPrefillBookingOrder(null);
+                setPrefillTableOrder(null);
+              }}
               onSaveSubdoc={handleSaveSubdoc}
+              onOpenTableMap={() => setTab('table_map')}
               enableKitchenFlow={enableKitchenFlow}
+              enabledModules={enabledModules}
               kitchenTickets={kitchenTickets}
               auditLogs={auditLogs}
               canEnterManagement={canEnterManagement}
@@ -5163,6 +5426,8 @@ export default function App() {
               searchQuery=""
               usage={usage}
               limits={limits}
+              planSummary={planSummary}
+              quotaSummary={quotaSummary}
               shopBrand={shopBrand}
               preset={preset}
               versionInfo={versionInfo}
@@ -5206,6 +5471,19 @@ export default function App() {
               }}
               onToast={showGlobalToast}
               onOpenAccount={() => guardNavigation('account', () => setTab('account'), { skipLegacyPwd: true })}
+              onOpenPricing={(planId) => openSubscriptionFullscreen(planId, { skipLegacyPwd: true })}
+              onOpenThemeSettings={() =>
+                guardNavigation(
+                  'settings',
+                  () => {
+                    setSettingsInitialTab('theme');
+                    setSettingsNavSeq((n) => n + 1);
+                    setTab('settings');
+                  },
+                  { skipLegacyPwd: true }
+                )
+              }
+              onOpenWhatsNew={() => setWhatsNewOpen(true)}
               onBackToPortal={handleBackToPortal}
               onOpenTrial={handleGuestToTrial}
               onSignInGoogle={handleGuestToLogin}
@@ -5311,6 +5589,10 @@ export default function App() {
               canEnterManagement={canEnterManagement}
               onSaveSubdoc={handleSaveSubdoc}
               onDeleteSubdoc={handleDeleteSubdoc}
+              onUpdateProduct={async (nextProd) => {
+                if (!nextProd?.id) return null;
+                return handleSaveSubdoc('products', nextProd);
+              }}
               onRingKitchenBell={async (ticket) => {
                 if (!ticket || !ticket.id) return;
                 const nowMs = Date.now();
@@ -5378,6 +5660,7 @@ export default function App() {
             enableKitchenFlow={enableKitchenFlow}
             canEnterManagement={canEnterManagement}
             planSummary={planSummary}
+            quotaSummary={quotaSummary}
             staffSession={staffSession}
             products={products}
             orders={orders}
@@ -5387,6 +5670,7 @@ export default function App() {
             auditLogs={auditLogs}
             navItems={navItems}
             sidebarCollapsed={sidebarCollapsed}
+            sidebarHoverExpanded={sidebarHoverExpanded}
             onToggleSidebar={handleToggleSidebar}
             onGoPos={() => {
               if (posLockMode) setPosUnlocked(false);
@@ -5428,6 +5712,7 @@ export default function App() {
                 setTab('settings');
               })
             }
+            onOpenWhatsNew={() => setWhatsNewOpen(true)}
             onSwitchIndustry={(nextInd) => {
               const nextPreset = resolveIndustryPreset(nextInd);
               const nextCtx = {
@@ -5461,6 +5746,7 @@ export default function App() {
               businessTypes={businessTypes}
               hybridMode={true}
               enableKitchenFlow={enableKitchenFlow}
+              enabledModules={enabledModules}
               tab={tab}
               ordersPreset={ordersPreset}
               customersInitialKind={customersInitialKind}
@@ -5472,6 +5758,8 @@ export default function App() {
               navPrefs={navPrefs}
               versionInfo={versionInfo}
               collapsed={sidebarCollapsed}
+              hoverExpanded={sidebarHoverExpanded}
+              onHoverExpandedChange={setSidebarHoverExpanded}
               mobileOpen={mobileNavOpen}
               onCloseMobile={() => setMobileNavOpen(false)}
               onBackToPortal={handleBackToPortal}
@@ -5485,13 +5773,21 @@ export default function App() {
                   'dashboard',
                   'pos',
                   'orders',
+                  'table_map',
                   'kitchen',
                   'bookings',
+                  'serial_warranty',
+                  'fleet_consignment',
+                  'rental_contracts',
+                  'rental_schedule',
+                  'post_production',
+                  'utility_billing',
                   'cashbook',
                   'cashbook_categories',
                   'inventory',
                   'product_categories',
                   'product_options',
+                  'variants_matrix',
                   'product_combos',
                   'product_price_books',
                   'materials',
@@ -5507,6 +5803,7 @@ export default function App() {
                   'report_staff',
                   'lowstock',
                   'customers',
+                  'service_packages',
                   'customer_groups',
                   'customer_loyalty',
                   'suppliers',
@@ -5519,6 +5816,10 @@ export default function App() {
                   'stock_out',
                   'stock_audit',
                   'stock_history',
+                  'production_orders',
+                  'branch_transfer',
+                  'lot_expiry',
+                  'loss_adjustments',
                   'production',
                   'expenses',
                   'hr_staff',
@@ -5760,6 +6061,27 @@ export default function App() {
               preset={preset}
               usage={usage}
               limits={limits}
+              enabledModules={enabledModules}
+              onSaveSubdoc={handleSaveSubdoc}
+              onToast={showGlobalToast}
+              onOrderExchanged={(result) => {
+                if (result?.exchangeTicket) {
+                  setModuleCollections((prev) => {
+                    const cur = Array.isArray(prev?.exchange_tickets) ? prev.exchange_tickets : [];
+                    const next = [
+                      result.exchangeTicket,
+                      ...cur.filter((x) => x?.id !== result.exchangeTicket.id),
+                    ];
+                    if (!user) saveDemoSubcollection(brandScopeKey, 'exchange_tickets', next);
+                    return { ...(prev || {}), exchange_tickets: next };
+                  });
+                  logAudit(
+                    'CREATE',
+                    'Đổi trả hàng',
+                    `Phiếu đổi ${result.exchangeTicket.id} cho đơn ${result.exchangeTicket.orderId || ''}`
+                  );
+                }
+              }}
               isLoading={Boolean(user) && (!wsId || !syncedFlags.orders)}
               initialFilterPreset={ordersPreset}
               onNavigateTab={handleNavigateTab}
@@ -5858,6 +6180,7 @@ export default function App() {
               cashbook={cashbook}
               catalogs={masterCatalogs}
               onSaveSubdoc={handleSaveSubdoc}
+              onSaveBooking={(b) => handleSaveSubdoc('bookings', b)}
               onDeleteSubdoc={handleDeleteSubdoc}
               onCreateBookingWithDeposit={handleCreateBookingWithDeposit}
               onCreateOrderFromBooking={handleCreateOrderFromBooking}
@@ -5890,6 +6213,7 @@ export default function App() {
               workspace={workspace}
               products={products}
               orders={orders}
+              enabledModules={enabledModules}
               usage={usage}
               limits={limits}
               privacyPin={privacyPin}
@@ -5906,6 +6230,7 @@ export default function App() {
               isDemoMode={isDemoMode}
               onGoStockIn={() => setTab('stock_in')}
               onGoProduction={() => setTab('production')}
+              onNavigate={handleNavigateTab}
               onNavigateTab={handleNavigateTab}
               onSaveSubdoc={handleSaveSubdoc}
               onDeleteSubdoc={handleDeleteSubdoc}
@@ -5930,6 +6255,7 @@ export default function App() {
               workspace={workspaceWithPromos}
               isDemoMode={isDemoMode}
               roleMode={roleMode}
+              visibleIndustryIds={visibleIndustryIds}
               products={products}
               combos={combos}
               priceBooks={priceBooks}
@@ -5960,12 +6286,15 @@ export default function App() {
               stockIns={resolvedStockIns}
               shifts={shifts}
               staffList={staffList}
+              attendance={attendance}
               bookings={bookings}
               promotions={effectivePromotions}
+              moduleCollections={moduleCollections}
               preset={preset}
               businessTypes={businessTypes}
               activeReportTab={['report', 'report_list', 'reports'].includes(tab) ? 'report_revenue' : tab}
               onSelectReportTab={(nextRep) => setTab(nextRep)}
+              onNavigateTab={handleNavigateTab}
               period={reportPeriod}
               usage={usage}
               limits={limits}
@@ -6579,6 +6908,7 @@ export default function App() {
               workspace={workspace}
               wsId={wsId}
               roleMode={roleMode}
+              visibleIndustryIds={visibleIndustryIds}
               products={products}
               orders={orders}
               staffList={staffList}
@@ -6679,6 +7009,95 @@ export default function App() {
               versionInfo={versionInfo}
               industryName={preset.name}
               onApplyUpdate={handleApplyUpdate}
+              onSeedDemoData={async (targetIndustryId) => {
+                const resolvedInd = resolveIndustryPreset(targetIndustryId || industryId).id;
+                const scopeKey = wsId || brandScopeKey || 'demo';
+                demoClearedRef.current = false;
+                try {
+                  localStorage.removeItem(`fdl_pos_demo_cleared_${scopeKey}`);
+                  localStorage.removeItem(`fdl_pos_demo_cleared_${brandScopeKey}`);
+                  localStorage.removeItem('fdl_pos_demo_cleared_demo');
+                } catch {}
+                await seedIndustryDemoData(scopeKey, resolvedInd, {
+                  user,
+                  isDemoMode: !user || isDemoMode,
+                });
+                const ds = getDemoDataset(resolvedInd);
+                const extra = getExtraDemoCollections(resolvedInd);
+                const mergeRealAndDemo = (prevList, demoList) => {
+                  const keptReal = (Array.isArray(prevList) ? prevList : []).filter((x) => x && x.isDemo === false);
+                  const taggedDemo = (Array.isArray(demoList) ? demoList : []).map((x) => ({ ...x, isDemo: true }));
+                  return [...taggedDemo, ...keptReal];
+                };
+                setRawProducts((prev) => {
+                  const next = mergeRealAndDemo(prev, ds.products);
+                  if (!user) writeGuestJson(`fdl_guest_products_${brandScopeKey}`, next);
+                  setProducts(next.map((p) => ({ ...p, displayName: p.displayName || p.name })));
+                  return next;
+                });
+                setOrders((prev) => {
+                  const next = mergeRealAndDemo(prev, ds.orders);
+                  if (!user) writeGuestJson(`fdl_guest_orders_${brandScopeKey}`, next);
+                  return next;
+                });
+                setCashbook((prev) => {
+                  const next = mergeRealAndDemo(prev, ds.cashbook);
+                  if (!user) writeGuestJson(`fdl_guest_cashbook_${brandScopeKey}`, next);
+                  return next;
+                });
+                setShifts((prev) => {
+                  const next = mergeRealAndDemo(prev, ds.shifts);
+                  if (!user) writeGuestJson(`fdl_guest_shifts_${brandScopeKey}`, next);
+                  return next;
+                });
+                setStockIns((prev) => {
+                  const next = mergeRealAndDemo(prev, ds.stockIns);
+                  if (!user) writeGuestJson(`fdl_guest_stockins_${brandScopeKey}`, next);
+                  return next;
+                });
+                setAttendance((prev) => {
+                  const next = mergeRealAndDemo(prev, ds.attendance);
+                  if (!user) writeGuestJson(`fdl_guest_att_${brandScopeKey}`, next);
+                  return next;
+                });
+                setStaffList((prev) => {
+                  const next = mergeRealAndDemo(prev, ds.staff);
+                  if (!user) writeGuestJson(`fdl_guest_staff_${brandScopeKey}`, next);
+                  return next;
+                });
+                setPartners((prev) => {
+                  const next = mergeRealAndDemo(prev, extra.partners);
+                  writeGuestJson(`fdl_guest_partners_${brandScopeKey}`, next);
+                  return next;
+                });
+                setBookings((prev) => mergeRealAndDemo(prev, extra.bookings));
+                setProductCategories((prev) => mergeRealAndDemo(prev, extra.productCategories));
+                setOptionGroups((prev) => mergeRealAndDemo(prev, extra.optionGroups));
+                setCombos((prev) => mergeRealAndDemo(prev, extra.combos));
+                setPriceBooks((prev) => mergeRealAndDemo(prev, extra.priceBooks));
+                setCustomerGroups((prev) => mergeRealAndDemo(prev, extra.customerGroups));
+                setCashbookCategories((prev) => mergeRealAndDemo(prev, extra.cashbookCategories));
+                if (extra.loyaltyConfig) setLoyaltyConfig({ ...extra.loyaltyConfig, isDemo: true });
+                if (ds.roster) {
+                  const nextRoster = { default: { ...ds.roster, isDemo: true } };
+                  setRosterByWeek(nextRoster);
+                  if (!user) writeGuestJson(`fdl_guest_roster_${brandScopeKey}`, nextRoster);
+                }
+                setModuleCollections((prev) => {
+                  const nextMods = {};
+                  for (const modSub of NEW_MODULE_SUBCOL_KEYS) {
+                    nextMods[modSub] = mergeRealAndDemo(prev?.[modSub], extra[modSub]);
+                  }
+                  return nextMods;
+                });
+                const keptPromos = (effectivePromotions || []).filter((p) => p && p.isDemo === false);
+                const seededPromos = (extra.promotions || []).map((p) => ({ ...p, isDemo: true }));
+                const nextPromos = [...keptPromos, ...seededPromos];
+                try {
+                  localStorage.setItem(`fdl_pos_promotions_${wsId || 'demo'}`, JSON.stringify(nextPromos));
+                } catch {}
+                setWorkspace((prev) => ({ ...(prev || {}), demoCleared: false, promotions: nextPromos }));
+              }}
               onClearDemoData={async () => {
                 demoClearedRef.current = true;
                 try {
@@ -6695,8 +7114,23 @@ export default function App() {
                   saveDemoSubcollection(brandScopeKey, 'optionGroups', []);
                   saveDemoSubcollection(brandScopeKey, 'combos', []);
                   saveDemoSubcollection(brandScopeKey, 'priceBooks', []);
+                  for (const modSub of NEW_MODULE_SUBCOL_KEYS) {
+                    const realOnly = (Array.isArray(moduleCollections?.[modSub]) ? moduleCollections[modSub] : []).filter(
+                      (x) => x && x.isDemo === false
+                    );
+                    saveDemoSubcollection(brandScopeKey, modSub, realOnly);
+                  }
                   localStorage.setItem(`fdl_recurring_expenses_${wsId || 'demo'}_${industryId || 'core'}`, '[]');
                 } catch {}
+                setModuleCollections((prev) => {
+                  const next = {};
+                  for (const modSub of NEW_MODULE_SUBCOL_KEYS) {
+                    next[modSub] = (Array.isArray(prev?.[modSub]) ? prev[modSub] : []).filter(
+                      (x) => x && x.isDemo === false
+                    );
+                  }
+                  return next;
+                });
                 setBookings((prev) => prev.filter((x) => !isDemoRecord(x, 'booking')));
                 setKitchenTickets((prev) => prev.filter((x) => x?.isDemo === false));
                 setCombos((prev) => prev.filter((x) => !isDemoRecord(x, 'combo')));
@@ -6761,6 +7195,650 @@ export default function App() {
                   await clearWorkspaceDemoData(wsId);
                 }
               }}
+            />
+          )}
+          {tab === 'production_orders' && (
+            <ProductionOrdersPage
+              user={user}
+              wsId={wsId}
+              isDemoMode={isDemoMode}
+              preset={preset}
+              products={products}
+              productionOrders={moduleCollections.production_orders || []}
+              branches={locationList}
+              staffList={staffList}
+              onLocalOrderSave={(savedOrder) => {
+                if (!savedOrder?.id) return;
+                setModuleCollections((prev) => {
+                  const cur = Array.isArray(prev?.production_orders) ? prev.production_orders : [];
+                  const exists = cur.some((x) => x?.id === savedOrder.id);
+                  const next = exists
+                    ? cur.map((x) => (x?.id === savedOrder.id ? { ...x, ...savedOrder } : x))
+                    : [savedOrder, ...cur];
+                  if (!user) saveDemoSubcollection(brandScopeKey, 'production_orders', next);
+                  return { ...(prev || {}), production_orders: next };
+                });
+                logAudit('UPDATE', 'Lệnh sản xuất', `Lưu lệnh ${savedOrder.id} (${savedOrder.productName || ''})`);
+              }}
+              onLocalOrderDelete={(orderId) => handleDeleteSubdoc('production_orders', orderId)}
+              onLocalProductsPatch={handleLocalProductsBatchPatch}
+              onLocalCashbookAdd={handleLocalCashbookAdd}
+              onToast={showGlobalToast}
+            />
+          )}
+          {tab === 'branch_transfer' && (
+            <BranchTransferPage
+              user={user}
+              wsId={wsId}
+              isDemoMode={isDemoMode}
+              preset={preset}
+              products={products}
+              branches={locationList}
+              branchTransfers={moduleCollections.branch_transfers || []}
+              stockIns={resolvedStockIns}
+              activeBranchId={workspace?.activeBranchId || locationList[0]?.id || 'KHO-100001'}
+              onLocalTransferSave={(savedTrf) => {
+                if (!savedTrf?.id) return;
+                setModuleCollections((prev) => {
+                  const cur = Array.isArray(prev?.branch_transfers) ? prev.branch_transfers : [];
+                  const exists = cur.some((x) => x?.id === savedTrf.id);
+                  const next = exists
+                    ? cur.map((x) => (x?.id === savedTrf.id ? { ...x, ...savedTrf } : x))
+                    : [savedTrf, ...cur];
+                  if (!user) saveDemoSubcollection(brandScopeKey, 'branch_transfers', next);
+                  return { ...(prev || {}), branch_transfers: next };
+                });
+                logAudit('UPDATE', 'Chuyển kho CN', `Lưu phiếu chuyển ${savedTrf.id}`);
+              }}
+              onLocalStockInAdd={(rec) => {
+                if (!rec) return;
+                setStockIns((prev) => {
+                  const next = [rec, ...prev.filter((s) => s?.id !== rec.id)];
+                  persistGuestList('stockins', next);
+                  return next;
+                });
+              }}
+              onLocalProductsPatch={handleLocalProductsBatchPatch}
+              onToast={showGlobalToast}
+            />
+          )}
+          {tab === 'variants_matrix' && (
+            <VariantsMatrixPage
+              wsId={wsId}
+              isDemoMode={isDemoMode}
+              preset={preset}
+              products={products}
+              onLocalProductsPatch={handleLocalProductsBatchPatch}
+              onToast={showGlobalToast}
+            />
+          )}
+          {tab === 'lot_expiry' && (
+            <LotExpiryPage
+              user={user}
+              wsId={wsId}
+              isDemoMode={isDemoMode}
+              preset={preset}
+              products={products}
+              orders={orders}
+              productLots={moduleCollections.product_lots || []}
+              lossAdjustments={moduleCollections.loss_adjustments || []}
+              onLocalLotSave={(savedLot) => {
+                if (!savedLot?.id) return;
+                setModuleCollections((prev) => {
+                  const cur = Array.isArray(prev?.product_lots) ? prev.product_lots : [];
+                  const exists = cur.some((x) => x?.id === savedLot.id);
+                  const next = exists
+                    ? cur.map((x) => (x?.id === savedLot.id ? { ...x, ...savedLot } : x))
+                    : [savedLot, ...cur];
+                  if (!user) saveDemoSubcollection(brandScopeKey, 'product_lots', next);
+                  return { ...(prev || {}), product_lots: next };
+                });
+              }}
+              onLocalProductPatch={handleLocalProductsBatchPatch}
+              onLocalLossAdjustmentAdd={(adj) => {
+                if (!adj?.id) return;
+                setModuleCollections((prev) => {
+                  const cur = Array.isArray(prev?.loss_adjustments) ? prev.loss_adjustments : [];
+                  const next = [adj, ...cur.filter((x) => x?.id !== adj.id)];
+                  if (!user) saveDemoSubcollection(brandScopeKey, 'loss_adjustments', next);
+                  return { ...(prev || {}), loss_adjustments: next };
+                });
+              }}
+              onPromotionCreate={async (promo) => {
+                if (!promo?.id) return;
+                const nextPromos = [promo, ...(effectivePromotions || []).filter((p) => p?.id !== promo.id)];
+                try {
+                  localStorage.setItem(`fdl_pos_promotions_${wsId || 'demo'}`, JSON.stringify(nextPromos));
+                } catch {}
+                setWorkspace((prev) => ({ ...(prev || {}), promotions: nextPromos }));
+                if (!isDemoMode && wsId && user?.uid) {
+                  await setDoc(
+                    doc(db, 'webapp_workspaces', wsId),
+                    { promotions: nextPromos, updatedAt: serverTimestamp() },
+                    { merge: true }
+                  );
+                }
+                logAudit('CREATE', 'Khuyến mãi', `Tạo khuyến mãi xả hàng ${promo.label || promo.id}`);
+              }}
+              onToast={showGlobalToast}
+            />
+          )}
+          {tab === 'loss_adjustments' && (
+            <WeightPricingPage
+              user={user}
+              wsId={wsId}
+              isDemoMode={isDemoMode}
+              preset={preset}
+              products={products}
+              lossAdjustments={moduleCollections.loss_adjustments || []}
+              onLocalLossAdjustmentAdd={(adj) => {
+                if (!adj?.id) return;
+                setModuleCollections((prev) => {
+                  const cur = Array.isArray(prev?.loss_adjustments) ? prev.loss_adjustments : [];
+                  const next = [adj, ...cur.filter((x) => x?.id !== adj.id)];
+                  if (!user) saveDemoSubcollection(brandScopeKey, 'loss_adjustments', next);
+                  return { ...(prev || {}), loss_adjustments: next };
+                });
+                logAudit('CREATE', 'Sơ chế & Hao hụt', `Ghi nhận phiếu ${adj.id}`);
+              }}
+              onLocalProductsPatch={handleLocalProductsBatchPatch}
+              onToast={showGlobalToast}
+            />
+          )}
+          {tab === 'table_map' && (
+            <TableMapPage
+              workspace={workspace}
+              preset={preset}
+              products={products}
+              orders={orders}
+              bookings={bookings}
+              kitchenTickets={kitchenTickets}
+              shopBrand={shopBrand}
+              onOpenTableInPos={(tblPayload) => {
+                setPrefillTableOrder(tblPayload || { tableName: 'Bàn 01' });
+                setTab('pos');
+              }}
+              onConvertBookingToTable={(bkPayload) => {
+                setPrefillTableOrder({
+                  tableName: bkPayload?.tableName || 'Bàn đặt',
+                  customerName: bkPayload?.customerName || '',
+                  customerPhone: bkPayload?.customerPhone || '',
+                  depositAmount: Number(bkPayload?.depositAmount) || 0,
+                  note: bkPayload?.note || '',
+                });
+                setTab('pos');
+              }}
+              onSubmitQrSelfOrder={async (payload) => {
+                const now = new Date();
+                const todayIso = getTodayKey(now);
+                const todayVn = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+                const timeHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                const items = Array.isArray(payload?.items) ? payload.items : [];
+                const existingOrd = (orders || []).find(
+                  (o) =>
+                    o &&
+                    !isSoftDeletedRecord(o) &&
+                    o.status === 'unpaid' &&
+                    String(o.tableName || '').trim().toLowerCase() === String(payload?.tableName || '').trim().toLowerCase()
+                );
+                const orderId = existingOrd?.id || generateRecordId('POS');
+                const mergedItems = existingOrd
+                  ? [...(existingOrd.items || []), ...items]
+                  : items;
+                const mergedTotal = mergedItems.reduce(
+                  (sum, it) => sum + (Number(it?.price) || 0) * Math.max(1, Number(it?.qty) || 1),
+                  0
+                );
+                const qrOrder = {
+                  ...(existingOrd || {}),
+                  id: orderId,
+                  isDemo: false,
+                  orderMode: 'dine_in',
+                  channel: 'QR Tự gọi',
+                  tableName: payload?.tableName || 'Tại bàn',
+                  customerName: payload?.guestName || existingOrd?.customerName || 'Khách QR tại bàn',
+                  note: [existingOrd?.note, payload?.note].filter(Boolean).join(' • '),
+                  items: mergedItems,
+                  subtotal: mergedTotal,
+                  discount: Number(existingOrd?.discount) || 0,
+                  total: Math.max(0, mergedTotal - (Number(existingOrd?.discount) || 0)),
+                  paidAmount: Number(existingOrd?.paidAmount) || 0,
+                  status: 'unpaid',
+                  date: existingOrd?.date || todayIso,
+                  dateStr: existingOrd?.dateStr || todayVn,
+                  timeStr: existingOrd?.timeStr || timeHm,
+                };
+                await handleSaveSubdoc('orders', qrOrder);
+                const ktkPayload = buildKitchenTicketPayload({
+                  invoice: {
+                    id: orderId,
+                    tableName: qrOrder.tableName,
+                    channel: 'QR Tự gọi',
+                    cashierName: qrOrder.customerName,
+                    orderNote: payload?.note || '',
+                    cart: items,
+                  },
+                  orderId,
+                  tableName: qrOrder.tableName,
+                  cashierName: qrOrder.customerName,
+                });
+                ktkPayload.source = 'qr_menu';
+                await handleSaveSubdoc('kitchen_tickets', ktkPayload);
+              }}
+              onSaveSubdoc={handleSaveSubdoc}
+              onUpdateWorkspace={async (patch) => {
+                if (!patch || typeof patch !== 'object') return;
+                setWorkspace((prev) => {
+                  const next = { ...(prev || {}), ...patch };
+                  if (!user) writeGuestJson(`fdl_guest_workspace_${brandScopeKey}`, next);
+                  return next;
+                });
+                if (!isDemoMode && wsId && user?.uid) {
+                  await setDoc(
+                    doc(db, 'webapp_workspaces', wsId),
+                    { ...patch, updatedAt: serverTimestamp() },
+                    { merge: true }
+                  ).catch(() => {});
+                }
+              }}
+              onToast={showGlobalToast}
+              onLogAudit={logAudit}
+            />
+          )}
+          {tab === 'service_packages' && (
+            <ServicePackagesPage
+              user={user}
+              wsId={wsId}
+              workspace={workspace}
+              isDemoMode={isDemoMode}
+              preset={preset}
+              industryId={industryId}
+              servicePackages={moduleCollections.service_packages || []}
+              moduleCollections={moduleCollections}
+              partners={partners}
+              products={products}
+              staffList={staffList}
+              shopBrand={shopBrand}
+              onSaveSubdoc={handleSaveSubdoc}
+              onOpenTour={() => handleOpenTour('service_packages')}
+              onLogAudit={logAudit}
+              onToast={showGlobalToast}
+            />
+          )}
+          {tab === 'serial_warranty' && (
+            <SerialWarrantyPage
+              user={user}
+              wsId={wsId}
+              workspace={workspace}
+              isDemoMode={isDemoMode}
+              preset={preset}
+              industryId={industryId}
+              products={products}
+              partners={partners}
+              staffList={staffList}
+              moduleCollections={moduleCollections}
+              onSaveSubdoc={handleSaveSubdoc}
+              onOpenTour={() => handleOpenTour('serial_warranty')}
+              onLogAudit={logAudit}
+              onToast={showGlobalToast}
+            />
+          )}
+          {['rental_contracts', 'rental_schedule', 'post_production'].includes(tab) && (
+            <ContractsRentalPage
+              user={user}
+              wsId={wsId}
+              workspace={workspace}
+              shopBrand={shopBrand}
+              isDemoMode={isDemoMode}
+              roleMode={roleMode}
+              mode={tab === 'rental_schedule' ? 'schedule' : tab === 'post_production' ? 'post_production' : 'contracts'}
+              contracts={moduleCollections.contracts || []}
+              rentalHandovers={moduleCollections.rental_handovers || []}
+              postProduction={moduleCollections.post_production || []}
+              products={products}
+              partners={partners}
+              staffList={staffList}
+              cashbook={cashbook}
+              onSaveContract={async ({ contract, existingHandovers }) => {
+                const res = await saveContractTransaction({
+                  user,
+                  wsId,
+                  contract,
+                  existingHandovers,
+                  autoCreatePrepOrder: true,
+                  isDemoMode,
+                });
+                const saved = res?.contract || contract;
+                if (saved?.id) {
+                  setModuleCollections((prev) => {
+                    const cur = Array.isArray(prev?.contracts) ? prev.contracts : [];
+                    const exists = cur.some((c) => c?.id === saved.id);
+                    const next = exists
+                      ? cur.map((c) => (c?.id === saved.id ? { ...c, ...saved } : c))
+                      : [saved, ...cur];
+                    if (!user) saveDemoSubcollection(brandScopeKey, 'contracts', next);
+                    return { ...(prev || {}), contracts: next };
+                  });
+                }
+                if (res?.prepOrder?.id) {
+                  setOrders((prev) => {
+                    const exists = prev.some((o) => o?.id === res.prepOrder.id);
+                    const next = exists ? prev : [res.prepOrder, ...prev];
+                    persistGuestList('orders', next);
+                    return next;
+                  });
+                }
+                const paidMilestones = Array.isArray(saved?.paymentMilestones)
+                  ? saved.paymentMilestones.filter((m) => m.status === 'paid' && Number(m.amount) > 0)
+                  : [];
+                if (paidMilestones.length > 0 && (!user || isDemoMode)) {
+                  const now = new Date();
+                  const todayIso = getTodayKey(now);
+                  const todayVn = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+                  for (const ms of paidMilestones) {
+                    if (!ms.txnId) {
+                      const txnId = generateRecordId('TXN');
+                      ms.txnId = txnId;
+                      handleLocalCashbookAdd({
+                        id: txnId,
+                        isDemo: false,
+                        active: true,
+                        type: 'in',
+                        source: 'contract_milestone',
+                        includeInPnl: false,
+                        category: 'Thu tiền hợp đồng',
+                        refContractId: saved.id,
+                        title: `Thu ${ms.name || 'đợt thanh toán'} — HĐ ${saved.id}`,
+                        partner: saved.customerName || saved.customerPhone || 'Khách hợp đồng',
+                        phone: saved.customerPhone || '',
+                        paymentMethod: ms.paymentMethod || 'cash',
+                        amount: ms.amount,
+                        date: todayIso,
+                        dateStr: todayVn,
+                      });
+                    }
+                  }
+                }
+                if (saved?.contractType === 'SERVICE' && Array.isArray(saved.items) && (!user || isDemoMode)) {
+                  const events = Array.isArray(saved.events) ? saved.events : [];
+                  const newHandovers = [];
+                  saved.items.forEach((it) => {
+                    if (!it?.productId) return;
+                    const evt = events.find((e) => e.id === it.eventId) || events[0];
+                    const pDate = it.pickupDate || evt?.pickupDate || evt?.eventDate || '';
+                    const rDate = it.returnDate || evt?.returnDate || evt?.eventDate || pDate;
+                    if (!pDate) return;
+                    newHandovers.push({
+                      id: generateRecordId('RNT'),
+                      isDemo: false,
+                      active: true,
+                      contractId: saved.id,
+                      customerId: saved.customerId || '',
+                      customerName: saved.customerName || '',
+                      customerPhone: saved.customerPhone || '',
+                      productId: it.productId,
+                      productName: it.name || 'Đồ cho thuê',
+                      pickupDate: pDate,
+                      returnDate: rDate || pDate,
+                      status: 'reserved',
+                    });
+                  });
+                  if (newHandovers.length > 0) {
+                    setModuleCollections((prev) => {
+                      const cur = Array.isArray(prev?.rental_handovers) ? prev.rental_handovers : [];
+                      const next = [...newHandovers, ...cur];
+                      if (!user) saveDemoSubcollection(brandScopeKey, 'rental_handovers', next);
+                      return { ...(prev || {}), rental_handovers: next };
+                    });
+                  }
+                }
+                logAudit('UPDATE', 'Hợp đồng & Cho thuê', `Lưu hợp đồng ${saved?.id || ''}`);
+                return res;
+              }}
+              onSaveHandover={async ({ handover, existingHandovers }) => {
+                const res = await saveRentalHandoverTransaction({
+                  wsId,
+                  handover,
+                  existingHandovers,
+                  isDemoMode,
+                });
+                const saved = res?.handover || handover;
+                if (saved?.id) {
+                  setModuleCollections((prev) => {
+                    const cur = Array.isArray(prev?.rental_handovers) ? prev.rental_handovers : [];
+                    const exists = cur.some((h) => h?.id === saved.id);
+                    const next = exists
+                      ? cur.map((h) => (h?.id === saved.id ? { ...h, ...saved } : h))
+                      : [saved, ...cur];
+                    if (!user) saveDemoSubcollection(brandScopeKey, 'rental_handovers', next);
+                    return { ...(prev || {}), rental_handovers: next };
+                  });
+                }
+                logAudit('UPDATE', 'Lịch thuê & Bàn giao', `Cập nhật phiếu ${saved?.id || ''}`);
+                return res;
+              }}
+              onSaveSubdoc={handleSaveSubdoc}
+              onDeleteSubdoc={handleDeleteSubdoc}
+              onToast={showGlobalToast}
+              onOpenTour={() => handleOpenTour(tab)}
+            />
+          )}
+          {tab === 'fleet_consignment' && (
+            <FleetConsignmentPage
+              user={user}
+              wsId={wsId}
+              workspace={workspace}
+              shopBrand={shopBrand}
+              isDemoMode={isDemoMode}
+              orders={orders}
+              products={products}
+              partners={partners}
+              staffList={staffList}
+              tripManifests={moduleCollections.trip_manifests || []}
+              waybills={moduleCollections.waybills || []}
+              vehicleProfiles={moduleCollections.vehicle_profiles || []}
+              cashbook={cashbook}
+              onSaveSubdoc={handleSaveSubdoc}
+              onSaveOrder={(newOrd) => handleSaveSubdoc('orders', newOrd)}
+              onCreateTripManifest={async (payload) => {
+                const res = await createTripManifestTransaction({
+                  user,
+                  wsId,
+                  ...payload,
+                  branchId: workspace?.activeBranchId || locationList[0]?.id || '',
+                  isDemoMode,
+                });
+                if (res?.txnEntry) {
+                  handleLocalCashbookAdd(res.txnEntry);
+                }
+                if (res?.tripManifestId && Array.isArray(payload?.orderIds) && payload.orderIds.length > 0) {
+                  const idSet = new Set(payload.orderIds);
+                  setOrders((prev) => {
+                    const next = prev.map((o) =>
+                      idSet.has(o.id)
+                        ? {
+                            ...o,
+                            tripManifestId: res.tripManifestId,
+                            ...(payload.driverName ? { tripDriverName: payload.driverName } : {}),
+                            ...(payload.vehiclePlate ? { tripVehiclePlate: payload.vehiclePlate } : {}),
+                            ...(payload.routeName ? { tripRouteName: payload.routeName } : {}),
+                          }
+                        : o
+                    );
+                    persistGuestList('orders', next);
+                    return next;
+                  });
+                }
+                logAudit('CREATE', 'Chuyến xe & Đối soát', `Lập chuyến ${res?.tripManifestId || ''}`);
+                return res;
+              }}
+              onRecordDeliveryBatch={async ({ order, batch }) => {
+                const res = await recordOrderDeliveryBatch({
+                  user,
+                  wsId,
+                  order,
+                  batch,
+                  isDemoMode,
+                });
+                if (order?.id && res) {
+                  setOrders((prev) => {
+                    const next = prev.map((o) =>
+                      o.id === order.id
+                        ? {
+                            ...o,
+                            deliveryBatches: res.deliveryBatches || o.deliveryBatches,
+                            shippingStatus: res.shippingStatus || o.shippingStatus,
+                          }
+                        : o
+                    );
+                    persistGuestList('orders', next);
+                    return next;
+                  });
+                }
+                if (res?.batch?.id) {
+                  setModuleCollections((prev) => {
+                    const cur = Array.isArray(prev?.delivery_batches) ? prev.delivery_batches : [];
+                    const batchDoc = {
+                      ...res.batch,
+                      orderId: order?.id || '',
+                      customerName: order?.customerName || '',
+                      customerPhone: order?.customerPhone || '',
+                      status: 'completed',
+                      active: true,
+                      isDemo: false,
+                    };
+                    const next = [batchDoc, ...cur.filter((x) => x?.id !== batchDoc.id)];
+                    if (!user) saveDemoSubcollection(brandScopeKey, 'delivery_batches', next);
+                    return { ...(prev || {}), delivery_batches: next };
+                  });
+                }
+                logAudit('UPDATE', 'Giao hàng nhiều đợt', `Ghi nhận ${res?.batch?.id || ''} cho đơn ${order?.id || ''}`);
+                return res;
+              }}
+              onToast={showGlobalToast}
+              onOpenTour={() => handleOpenTour('fleet_consignment')}
+            />
+          )}
+          {tab === 'utility_billing' && (
+            <UtilityBillingPage
+              user={user}
+              wsId={wsId}
+              workspace={workspace}
+              shopBrand={shopBrand}
+              isDemoMode={isDemoMode}
+              roleMode={roleMode}
+              roomUnits={moduleCollections.room_units || []}
+              utilityReadings={moduleCollections.utility_readings || []}
+              contracts={moduleCollections.contracts || []}
+              onSaveSubdoc={handleSaveSubdoc}
+              onDeleteSubdoc={handleDeleteSubdoc}
+              onSaveUtilityBillsBatch={async ({ readings, createDebtOrders }) => {
+                const res = await saveUtilityBillsBatchTransaction({
+                  user,
+                  wsId,
+                  readings,
+                  createDebtOrders,
+                  isDemoMode,
+                });
+                const savedReadings = Array.isArray(res?.savedReadings) ? res.savedReadings : [];
+                const generatedOrders = Array.isArray(res?.generatedOrders) ? res.generatedOrders : [];
+                if (savedReadings.length > 0) {
+                  setModuleCollections((prev) => {
+                    const curUtl = Array.isArray(prev?.utility_readings) ? prev.utility_readings : [];
+                    const utlMap = new Map(curUtl.map((x) => [x.id, x]));
+                    savedReadings.forEach((s) => utlMap.set(s.id, s));
+                    const nextUtl = Array.from(utlMap.values());
+
+                    const curRooms = Array.isArray(prev?.room_units) ? prev.room_units : [];
+                    const nextRooms = curRooms.map((rm) => {
+                      const match = savedReadings.find((s) => s.roomId === rm.id);
+                      return match
+                        ? {
+                            ...rm,
+                            lastElectricReading: match.electricEnd,
+                            lastWaterReading: match.waterEnd,
+                          }
+                        : rm;
+                    });
+                    if (!user) {
+                      saveDemoSubcollection(brandScopeKey, 'utility_readings', nextUtl);
+                      saveDemoSubcollection(brandScopeKey, 'room_units', nextRooms);
+                    }
+                    return { ...(prev || {}), utility_readings: nextUtl, room_units: nextRooms };
+                  });
+                }
+                if (generatedOrders.length > 0) {
+                  setOrders((prev) => {
+                    const existingIds = new Set(prev.map((o) => o?.id));
+                    const fresh = generatedOrders.filter((o) => !existingIds.has(o.id));
+                    const next = [...fresh, ...prev];
+                    persistGuestList('orders', next);
+                    return next;
+                  });
+                  if (!user || isDemoMode) {
+                    generatedOrders.forEach((ord) => {
+                      handleLocalCashbookAdd({
+                        id: generateRecordId('DEB'),
+                        isDemo: false,
+                        type: 'debt',
+                        debtType: 'customer',
+                        title: `Phiếu thu ${ord.items?.[0]?.name || ord.id}`,
+                        partner: ord.customerName,
+                        phone: ord.customerPhone,
+                        refOrderId: ord.id,
+                        orderId: ord.id,
+                        amount: ord.total,
+                        date: ord.date,
+                        dateStr: ord.dateStr,
+                        time: ord.timeStr,
+                      });
+                    });
+                  }
+                }
+                logAudit('CREATE', 'Chốt Điện – Nước', `Chốt ${savedReadings.length} hóa đơn điện nước`);
+                return res;
+              }}
+              onCollectUtilityPayment={async (updatedReading) => {
+                if (!updatedReading?.id) return;
+                await handleSaveSubdoc('utility_readings', updatedReading);
+                const now = new Date();
+                const todayIso = getTodayKey(now);
+                const todayVn = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+                const txn = {
+                  id: generateRecordId('TXN'),
+                  isDemo: false,
+                  active: true,
+                  type: 'in',
+                  source: 'utility_billing',
+                  includeInPnl: true,
+                  category: 'Thu tiền phòng & Điện nước',
+                  refUtilityId: updatedReading.id,
+                  refOrderId: updatedReading.orderId || '',
+                  title: `Thu tiền ${updatedReading.roomName || ''} (${updatedReading.monthKey || ''})`,
+                  partner: updatedReading.tenantName || updatedReading.roomName || 'Khách thuê',
+                  phone: updatedReading.tenantPhone || '',
+                  paymentMethod: 'vietqr',
+                  amount: Math.max(0, Number(updatedReading.totalAmount) || 0),
+                  date: todayIso,
+                  dateStr: todayVn,
+                };
+                await handleSaveSubdoc('cashbook', txn);
+                if (updatedReading.orderId) {
+                  const targetOrd = (orders || []).find((o) => o?.id === updatedReading.orderId);
+                  if (targetOrd) {
+                    await handleSaveSubdoc('orders', {
+                      ...targetOrd,
+                      status: 'paid',
+                      debtAmount: 0,
+                      paidAmount: Math.max(0, Number(updatedReading.totalAmount) || Number(targetOrd.total) || 0),
+                      paymentMethod: 'vietqr',
+                    });
+                  }
+                }
+                logAudit('UPDATE', 'Thu tiền Phòng & Điện – Nước', `Gạch nợ ${updatedReading.roomName || updatedReading.id}`);
+              }}
+              onToast={showGlobalToast}
+              onOpenTour={() => handleOpenTour('utility_billing')}
             />
           )}
           </TabErrorBoundary>
@@ -7125,6 +8203,7 @@ export default function App() {
         initialOwnerName={trialMeta?.ownerName || trialMeta?.fullName || shopBrand?.ownerName || workspace?.ownerName || user?.displayName || formatUserIdentity(user?.email) || ''}
         initialPhone={trialMeta?.phone || shopBrand?.phone || workspace?.phone || ''}
         initialProvince={trialMeta?.province || shopBrand?.province || workspace?.province || ''}
+        visibleIndustryIds={visibleIndustryIds}
         onClose={() => {
           try {
             localStorage.removeItem('fdl_needs_onboarding');

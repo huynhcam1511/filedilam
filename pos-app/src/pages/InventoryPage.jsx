@@ -27,7 +27,16 @@ import FilterDropdown from '../components/FilterDropdown';
 import SideDrawer from '../components/SideDrawer';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
 import { loadSecurityConfig } from '../services/auditLog';
-import { canCreateProduct, canUseProAction, computeMaxAssemblableQty, computeRecipeCost, computeRecipeRetailValue, getTodayKey } from '../services/quota';
+import {
+  canCreateProduct,
+  canUseProAction,
+  computeMaxAssemblableQty,
+  computeRecipeCost,
+  computeRecipeRetailValue,
+  getTodayKey,
+  parseItemDate,
+} from '../services/quota';
+import { resolveWorkspaceEnabledModules } from '../services/industryPresets';
 import { translateAppError } from '../services/errorMessages';
 import { getDraftStorageKey, useFormDraft } from '../services/draftStorage';
 import {
@@ -740,7 +749,8 @@ export default function InventoryPage({
   wsId,
   workspace,
   products,
-  orders,
+  orders = [],
+  enabledModules = null,
   usage = null,
   limits,
   privacyPin,
@@ -758,6 +768,7 @@ export default function InventoryPage({
   priceBooks = [],
   onGoStockIn,
   onGoProduction,
+  onNavigate = null,
   onNavigateTab,
   onSaveSubdoc,
   onDeleteSubdoc,
@@ -776,6 +787,56 @@ export default function InventoryPage({
     [securityConfig, wsId, user?.email]
   );
   const isMaterialsMode = mode === 'materials';
+  const navigateTarget = onNavigate || onNavigateTab;
+  const effectiveEnabledModules = useMemo(
+    () =>
+      Array.isArray(enabledModules)
+        ? enabledModules
+        : resolveWorkspaceEnabledModules(preset, workspace),
+    [enabledModules, preset, workspace]
+  );
+  const moduleShortcuts = useMemo(() => {
+    if (typeof navigateTarget !== 'function') return [];
+    const list = [];
+    if (effectiveEnabledModules.includes('variants_matrix')) {
+      list.push({ id: 'variants_matrix', label: 'Ma trận Biến thể' });
+    }
+    if (effectiveEnabledModules.includes('lot_expiry')) {
+      list.push({ id: 'lot_expiry', label: 'Lô hàng & HSD' });
+    }
+    if (effectiveEnabledModules.includes('production_orders')) {
+      list.push({ id: 'production_orders', label: 'Lệnh sản xuất' });
+    }
+    if (effectiveEnabledModules.includes('branch_transfer')) {
+      list.push({ id: 'branch_transfer', label: 'Chuyển kho CN' });
+    }
+    return list;
+  }, [effectiveEnabledModules, navigateTarget]);
+  const lastSoldMsByProdId = useMemo(() => {
+    const map = {};
+    (orders || []).forEach((o) => {
+      if (!o || o.status === 'cancelled' || o.status === 'refunded' || o.shippingStatus === 'cancelled') {
+        return;
+      }
+      const d = parseItemDate(o);
+      const ts = d ? d.getTime() : Number(o.createdAtMs) || 0;
+      if (!ts) return;
+      (o.items || []).forEach((it) => {
+        const pid = it?.id || it?.productId;
+        if (!pid) return;
+        if (!map[pid] || ts > map[pid]) map[pid] = ts;
+      });
+    });
+    return map;
+  }, [orders]);
+  const isSlowMovingProduct = (prod) => {
+    if (!prod || Number(prod.stock) <= 0) return false;
+    const nowMs = Date.now();
+    const lastSoldMs = lastSoldMsByProdId[prod.id] || 0;
+    if (lastSoldMs > 0) return nowMs - lastSoldMs > 60 * 86400000;
+    if (Number(prod.createdAtMs) > 0) return nowMs - Number(prod.createdAtMs) > 60 * 86400000;
+    return false;
+  };
   const [activeTab, setActiveTab] = useState(() =>
     ['all', 'categories', 'options', 'combos', 'price_books'].includes(initialSubTab) ? initialSubTab : 'all'
   ); // 'all' | 'categories' | 'options' | 'combos' | 'price_books'
@@ -893,6 +954,8 @@ export default function InventoryPage({
   const [editGoldWeightChi, setEditGoldWeightChi] = useState('');
   const [editGoldPurity, setEditGoldPurity] = useState('');
   const [editCraftFee, setEditCraftFee] = useState('');
+  const [editIsTester, setEditIsTester] = useState(false);
+  const [editTesterStock, setEditTesterStock] = useState('');
   const warehouseOptions = useMemo(() => {
     const activeWh = (Array.isArray(catalogs?.warehouses) ? catalogs.warehouses : []).filter(
       (w) => w && w.active !== false && w.status !== 'cancelled' && !w.deletedAt && !w.deletedAtMs
@@ -996,6 +1059,8 @@ export default function InventoryPage({
       goldWeightChi: '',
       goldPurity: '',
       craftFee: '',
+      isTester: false,
+      testerStock: '',
     };
   }, [isMaterialsMode, catalogCategoryOptions, unitOptions]);
 
@@ -1053,6 +1118,8 @@ export default function InventoryPage({
   const cGoldWeightChi = createDraft.goldWeightChi ?? '';
   const cGoldPurity = createDraft.goldPurity || '';
   const cCraftFee = createDraft.craftFee ?? '';
+  const cIsTester = Boolean(createDraft.isTester);
+  const cTesterStock = createDraft.testerStock ?? '';
   const isJewelryIndustry = preset?.id === 'jewelry_watch';
   const todayIso = getTodayKey();
 
@@ -1173,6 +1240,8 @@ export default function InventoryPage({
     setEditGoldWeightChi(Number(prod.goldWeightChi) > 0 ? String(prod.goldWeightChi) : '');
     setEditGoldPurity(prod.goldPurity ? String(prod.goldPurity) : '');
     setEditCraftFee(Number(prod.craftFee) > 0 ? String(prod.craftFee) : '');
+    setEditIsTester(Boolean(prod.isTester || Number(prod.testerStock) > 0));
+    setEditTesterStock(Number(prod.testerStock) > 0 ? String(prod.testerStock) : '');
     setEditPhotoError('');
     setShowEditTier2(
       Boolean(
@@ -1184,6 +1253,8 @@ export default function InventoryPage({
           Number(prod.goldWeightChi) > 0 ||
           prod.goldPurity ||
           Number(prod.craftFee) > 0 ||
+          prod.isTester ||
+          Number(prod.testerStock) > 0 ||
           loadedVariants.some((v) => v.size || v.color || v.stock !== undefined)
       )
     );
@@ -1320,6 +1391,8 @@ export default function InventoryPage({
       goldWeightChi: !isMat ? Math.max(0, Math.round((Number(editGoldWeightChi) || 0) * 1000) / 1000) : 0,
       goldPurity: !isMat ? String(editGoldPurity || '').trim() : '',
       craftFee: !isMat ? Math.max(0, Math.round(Number(editCraftFee) || 0)) : 0,
+      isTester: !isMat && Boolean(editIsTester),
+      testerStock: !isMat ? Math.max(0, Number(editTesterStock) || 0) : 0,
     };
     if (typeof onLocalProductPatch === 'function') {
       onLocalProductPatch(editTarget.id, patch);
@@ -2221,6 +2294,8 @@ export default function InventoryPage({
       goldWeightChi: cItemKind !== 'MAT' ? Math.max(0, Math.round((Number(cGoldWeightChi) || 0) * 1000) / 1000) : 0,
       goldPurity: cItemKind !== 'MAT' ? String(cGoldPurity || '').trim() : '',
       craftFee: cItemKind !== 'MAT' ? Math.max(0, Math.round(Number(cCraftFee) || 0)) : 0,
+      isTester: cItemKind !== 'MAT' && Boolean(cIsTester),
+      testerStock: cItemKind !== 'MAT' ? Math.max(0, Number(cTesterStock) || 0) : 0,
       ...(cleanRecipe.length > 0 ? { recipe: cleanRecipe, deductMode: cDeductMode } : {}),
       note: cProdNote.trim(),
       imageUrl: cImageUrl || '',
@@ -2582,6 +2657,16 @@ export default function InventoryPage({
                   Nhập mua NVL
                 </button>
               )}
+              {moduleShortcuts.map((sc) => (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => navigateTarget(sc.id)}
+                  className="hidden 2xl:inline-flex h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary-border)] text-slate-700 hover:text-[var(--fdl-primary-text)] text-xs font-semibold items-center gap-1 transition whitespace-nowrap"
+                >
+                  {sc.label}
+                </button>
+              ))}
 
               <div ref={actionsRef} className="relative 2xl:hidden">
                 <button
@@ -2672,6 +2757,22 @@ export default function InventoryPage({
                         Nhập mua NVL
                       </button>
                     )}
+                    {moduleShortcuts.length > 0 && (
+                      <div className="my-1 border-t border-slate-100" />
+                    )}
+                    {moduleShortcuts.map((sc) => (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        onClick={() => {
+                          setActionsOpen(false);
+                          navigateTarget(sc.id);
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs font-medium text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] flex items-center gap-2"
+                      >
+                        {sc.label}
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
@@ -2805,6 +2906,8 @@ export default function InventoryPage({
             ]
               .filter(Boolean)
               .join(' • ');
+            const isSlowMoving = isSlowMovingProduct(p);
+            const hasTester = Boolean(p.isTester || Number(p.testerStock) > 0);
             return (
               <MobileListRow
                 key={p.id}
@@ -2812,7 +2915,7 @@ export default function InventoryPage({
                 onClick={() => openEditDrawer(p)}
                 title={p.displayName || p.name}
                 rightTop={formatVnd(p.price)}
-                subtitle={`${p.id} • ${p.category || 'Sản phẩm'}${goldBadge ? ` • ${goldBadge}` : ''}${expiryDmy ? ` • HSD: ${expiryDmy}` : ''}${activeVarCount > 0 ? ` • ${activeVarCount} biến thể` : ''}${branchBreakdown ? ` • ${branchBreakdown}` : ''}${rentalSub}`}
+                subtitle={`${p.id} • ${p.category || 'Sản phẩm'}${hasTester ? ` • Tester${Number(p.testerStock) > 0 ? `: ${p.testerStock}` : ''}` : ''}${isSlowMoving ? ' • Tồn chậm > 60 ngày' : ''}${goldBadge ? ` • ${goldBadge}` : ''}${expiryDmy ? ` • HSD: ${expiryDmy}` : ''}${activeVarCount > 0 ? ` • ${activeVarCount} biến thể` : ''}${branchBreakdown ? ` • ${branchBreakdown}` : ''}${rentalSub}`}
                 rightBottom={
                   isCancelled
                     ? 'Đã hủy'
@@ -2870,6 +2973,17 @@ export default function InventoryPage({
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 text-[11px] font-medium text-slate-700">
                             <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
                             <span>Ẩn POS</span>
+                          </span>
+                        )}
+                        {(p.isTester || Number(p.testerStock) > 0) && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[var(--fdl-primary-soft)] text-[11px] font-semibold text-[var(--fdl-primary-text)] tabular-nums">
+                            Tester{Number(p.testerStock) > 0 ? `: ${p.testerStock}` : ''}
+                          </span>
+                        )}
+                        {isSlowMovingProduct(p) && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 text-[11px] font-medium text-amber-800 border border-amber-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            <span>Tồn chậm &gt; 60 ngày</span>
                           </span>
                         )}
                       </div>
@@ -4059,6 +4173,31 @@ export default function InventoryPage({
               )}
 
               {cItemKind !== 'MAT' && (
+                <div className="grid grid-cols-12 gap-2.5 items-center pt-2 border-t border-slate-100">
+                  <label className="col-span-7 flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={cIsTester}
+                      onChange={(e) => updateCreateDraft({ isTester: e.target.checked })}
+                      className="accent-[var(--fdl-primary)] w-4 h-4"
+                    />
+                    <span className="text-xs font-semibold text-slate-900">Hàng dùng thử (Tester)</span>
+                  </label>
+                  <div className="col-span-5">
+                    <input
+                      type="number"
+                      min="0"
+                      disabled={!cIsTester}
+                      value={cTesterStock}
+                      onChange={(e) => updateCreateDraft({ testerStock: e.target.value })}
+                      placeholder="SL Tester"
+                      className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums disabled:bg-slate-50"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {cItemKind !== 'MAT' && (
                 <div className="pt-3 border-t border-slate-100 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div>
@@ -4718,6 +4857,47 @@ export default function InventoryPage({
                             className="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums"
                           />
                         </div>
+                      </div>
+                    )}
+                    {!editIsMat && (
+                      <div className="grid grid-cols-12 gap-2.5 items-center pt-2 border-t border-slate-100">
+                        <label className="col-span-7 flex items-center gap-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={editIsTester}
+                            onChange={(e) => setEditIsTester(e.target.checked)}
+                            className="accent-[var(--fdl-primary)] w-4 h-4"
+                          />
+                          <span className="text-xs font-semibold text-slate-900">Hàng dùng thử (Tester)</span>
+                        </label>
+                        <div className="col-span-5">
+                          <input
+                            type="number"
+                            min="0"
+                            disabled={!editIsTester}
+                            value={editTesterStock}
+                            onChange={(e) => setEditTesterStock(e.target.value)}
+                            placeholder="SL Tester"
+                            className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs text-right tabular-nums disabled:bg-slate-50"
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {moduleShortcuts.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100 flex items-center gap-1.5 flex-wrap">
+                        {moduleShortcuts.map((sc) => (
+                          <button
+                            key={sc.id}
+                            type="button"
+                            onClick={() => {
+                              setDrawerMode(null);
+                              navigateTarget(sc.id);
+                            }}
+                            className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-[var(--fdl-primary-soft)] text-[11px] font-semibold text-slate-700 hover:text-[var(--fdl-primary-text)] transition"
+                          >
+                            Mở {sc.label}
+                          </button>
+                        ))}
                       </div>
                     )}
                     <div>

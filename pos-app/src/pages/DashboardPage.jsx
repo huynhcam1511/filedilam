@@ -70,6 +70,13 @@ function formatTimelineHmDm(d) {
   return `${hh}:${mi} • ${dd}/${mm}`;
 }
 
+function formatTimelineHm(d) {
+  if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mi}`;
+}
+
 function formatDashboardPeriodLabel(period) {
   if (!period || period === '7d') return '7 ngày gần nhất';
   if (period === '30d') return '30 ngày gần nhất';
@@ -203,6 +210,7 @@ export default function DashboardPage({
   const [excludeCapex, setExcludeCapex] = useState(true);
   const [ownerRightChartMode, setOwnerRightChartMode] = useState('treemap'); // 'treemap' | 'pareto'
   const [topProdSort, setTopProdSort] = useState('revenue'); // 'revenue' | 'qty'
+  const [liveFeedFilter, setLiveFeedFilter] = useState('all'); // 'all' | 'sale' | 'expense' | 'stock'
 
   const activeTheme = useMemo(() => getShopTheme(shopBrand?.themeId), [shopBrand?.themeId]);
   const brandColors = useMemo(() => resolveBrandChartColors(shopBrand), [shopBrand]);
@@ -547,7 +555,7 @@ export default function DashboardPage({
 
     const wfNet = totalRev - totalCogs - payrollAndRent - shipAndOther;
 
-    // Treemap data: Cost & expense structure (or fallback to product categories if zero costs)
+    // Treemap data: Cost & expense structure (break down COGS by product category when <= 1 cost group)
     const tmEntries = [];
     if (totalCogs > 0) tmEntries.push({ name: 'Giá vốn hàng bán', value: totalCogs });
     expenseBucketMap.forEach((val, key) => {
@@ -555,6 +563,32 @@ export default function DashboardPage({
     });
     if (totalPlatformAndShip > 0) {
       tmEntries.push({ name: 'Phí sàn TMĐT', value: totalPlatformAndShip });
+    }
+    if (tmEntries.length <= 1 && totalCogs > 0) {
+      const prodCatMap = new Map();
+      (products || []).forEach((p) => {
+        if (!p) return;
+        const catName = String(p.category || p.group || 'Khác').trim() || 'Khác';
+        if (p.id) prodCatMap.set(p.id, catName);
+        if (p.name) prodCatMap.set(p.name, catName);
+        if (p.displayName) prodCatMap.set(p.displayName, catName);
+      });
+      const cogsByCat = new Map();
+      (filteredOrders || []).forEach((o) => {
+        (o.items || []).forEach((it) => {
+          const unitCost = costMap[it.id] ?? costMap[it.name] ?? Math.round((Number(it.price) || 0) * 0.45);
+          const itemCogs = Math.max(0, unitCost * (Number(it.qty) || 0));
+          if (!itemCogs) return;
+          const catName = String(it.category || prodCatMap.get(it.id) || prodCatMap.get(it.name) || 'Khác').trim() || 'Khác';
+          cogsByCat.set(catName, (cogsByCat.get(catName) || 0) + itemCogs);
+        });
+      });
+      if (cogsByCat.size > 1) {
+        tmEntries.length = 0;
+        cogsByCat.forEach((val, catName) => {
+          if (val > 0) tmEntries.push({ name: catName, value: val });
+        });
+      }
     }
     const palette = [primaryColor, secondaryColor, accentColor, darkenHex(primaryColor, 0.2), darkenHex(secondaryColor, 0.18), '#64748b'];
     const tmNodes = tmEntries
@@ -610,6 +644,7 @@ export default function DashboardPage({
     anchorDate,
     filteredOrders,
     filteredCashbook,
+    products,
     costMap,
     allocateFixedDaily,
     excludeCapex,
@@ -938,6 +973,10 @@ export default function DashboardPage({
     () => postTrialFreeMeters.some((m) => coreMeterKeys.has(m.key) && (m.isWarning || m.isExhausted || m.pct >= 80)),
     [postTrialFreeMeters, coreMeterKeys]
   );
+  const hasPaidOverOrNear = useMemo(
+    () => usageMeters.some((m) => coreMeterKeys.has(m.key) && (m.isWarning || m.isExhausted || m.pct >= 80)),
+    [usageMeters, coreMeterKeys]
+  );
 
   const liveFeed = useMemo(() => {
     const events = [];
@@ -945,14 +984,16 @@ export default function DashboardPage({
     (auditLogs || []).forEach((l) => {
       const ts = parseTimestampMs(l, l.timeStr);
       if (!ts) return;
-      const actor = formatUserIdentity(l.actorName || l.actorEmail) || 'Hệ thống';
+      const dt = new Date(ts);
       events.push({
         id: `log:${l.id || ts}`,
         kind: 'audit',
-        dotColor: 'bg-[var(--fdl-primary)]',
+        filterGroup: 'other',
+        dotColor: 'bg-slate-400',
         title: l.summary || l.module || 'Thao tác hệ thống',
-        meta: `${actor} • ${l.module || 'Nhật ký'}`,
-        timeLabel: formatTimelineHmDm(new Date(ts)),
+        code: l.id || l.module || 'LOG',
+        timeHm: formatTimelineHm(dt),
+        timeLabel: formatTimelineHmDm(dt),
         ts,
       });
     });
@@ -960,27 +1001,19 @@ export default function DashboardPage({
     (orders || []).slice(0, 40).forEach((o) => {
       const ts = parseTimestampMs(o, o.timeStr);
       if (!ts) return;
+      const dt = new Date(ts);
       const cust = o.customerName ? ` • ${o.customerName}` : '';
-      const pmLabel =
-        o.paymentMethod === 'vietqr' || o.paymentMethod === 'qr'
-          ? 'VietQR'
-          : o.paymentMethod === 'card'
-          ? 'Thẻ'
-          : o.paymentMethod === 'cod'
-          ? 'COD'
-          : o.paymentMethod === 'debt'
-          ? 'Ghi nợ'
-          : 'Tiền mặt';
-      const actor = formatUserIdentity(o.cashierName) || 'Thu ngân';
       events.push({
         id: `ord:${o.id}`,
         kind: 'order',
-        dotColor: 'bg-[var(--fdl-primary)]',
-        title: `Đơn ${o.id}${cust}`,
-        meta: `${actor} • ${pmLabel}`,
+        filterGroup: 'sale',
+        dotColor: 'bg-emerald-500', // semantic-status
+        title: `Bán đơn${cust ? cust : ` ${o.id}`}`,
+        code: o.id,
         amountText: `+${formatVnd(o.total)}`,
         amountTone: 'text-emerald-700', // semantic-status
-        timeLabel: formatTimelineHmDm(new Date(ts)),
+        timeHm: formatTimelineHm(dt),
+        timeLabel: formatTimelineHmDm(dt),
         ts,
       });
     });
@@ -988,16 +1021,19 @@ export default function DashboardPage({
     (stockIns || []).slice(0, 30).forEach((s) => {
       const ts = parseTimestampMs(s, s.timeStr);
       if (!ts) return;
+      const dt = new Date(ts);
       const isStocktake = s.slipType === 'KIEM_KE';
       events.push({
         id: `stk:${s.id}`,
         kind: 'stockin',
-        dotColor: 'bg-[var(--fdl-primary)]',
-        title: `${isStocktake ? 'Kiểm kho' : 'Nhập kho'} ${s.productName || s.productId || s.id}`,
-        meta: `${s.id}${s.supplier ? ` • ${s.supplier}` : ''}`,
+        filterGroup: 'stock',
+        dotColor: 'bg-amber-500',
+        title: `${isStocktake ? 'Kiểm kho' : 'Nhập kho'} ${s.productName || s.productId || ''}`.trim(),
+        code: s.id,
         amountText: s.totalAmount ? formatVnd(s.totalAmount) : `${s.qty ?? 0} SP`,
         amountTone: 'text-slate-700',
-        timeLabel: formatTimelineHmDm(new Date(ts)),
+        timeHm: formatTimelineHm(dt),
+        timeLabel: formatTimelineHmDm(dt),
         ts,
       });
     });
@@ -1005,16 +1041,18 @@ export default function DashboardPage({
     (shifts || []).slice(0, 20).forEach((sh) => {
       const ts = parseTimestampMs(sh, sh.closedAtStr || sh.openedAtStr);
       if (!ts) return;
-      const actor = formatUserIdentity(sh.staffName) || 'Thu ngân';
+      const dt = new Date(ts);
       events.push({
         id: `shf:${sh.id}`,
         kind: 'shift',
-        dotColor: 'bg-[var(--fdl-primary)]',
-        title: `${sh.status === 'closed' ? 'Chốt ca' : 'Mở ca'} ${sh.id}`,
-        meta: `${actor} • ${sh.shiftSlot || 'Ca làm việc'}`,
+        filterGroup: 'other',
+        dotColor: 'bg-slate-400',
+        title: `${sh.status === 'closed' ? 'Chốt ca' : 'Mở ca'} ${sh.shiftSlot || ''}`.trim(),
+        code: sh.id,
         amountText: sh.status === 'closed' ? formatVnd(sh.closingCash) : formatVnd(sh.openingCash),
         amountTone: 'text-slate-700',
-        timeLabel: formatTimelineHmDm(new Date(ts)),
+        timeHm: formatTimelineHm(dt),
+        timeLabel: formatTimelineHmDm(dt),
         ts,
       });
     });
@@ -1026,24 +1064,34 @@ export default function DashboardPage({
         if (isManager && c.type === 'out') return;
         const ts = parseTimestampMs(c, c.time);
         if (!ts) return;
+        const dt = new Date(ts);
         const isOut = c.type === 'out';
         const isDebt = c.type === 'debt';
-        const actor = formatUserIdentity(c.collectorName || c.partner) || 'Sổ quỹ';
         events.push({
           id: `cb:${c.id}`,
           kind: 'cashbook',
-          dotColor: 'bg-[var(--fdl-primary)]',
+          filterGroup: isOut || isDebt ? 'expense' : 'sale',
+          dotColor: isOut ? 'bg-rose-500' : isDebt ? 'bg-amber-500' : 'bg-emerald-500', // semantic-status
           title: c.title || c.id,
-          meta: `${actor} • ${c.id}`,
+          code: c.id,
           amountText: `${isOut ? '-' : '+'}${formatVnd(c.amount)}`,
           amountTone: isOut ? 'text-rose-600' : isDebt ? 'text-amber-600' : 'text-emerald-700', // semantic-status
-          timeLabel: formatTimelineHmDm(new Date(ts)),
+          timeHm: formatTimelineHm(dt),
+          timeLabel: formatTimelineHmDm(dt),
           ts,
         });
       });
 
-    return events.sort((a, b) => b.ts - a.ts).slice(0, 14);
+    return events.sort((a, b) => b.ts - a.ts).slice(0, 40);
   }, [auditLogs, orders, stockIns, shifts, cashbook, isManager]);
+
+  const filteredLiveFeed = useMemo(() => {
+    const list =
+      liveFeedFilter === 'all'
+        ? liveFeed
+        : liveFeed.filter((ev) => ev.filterGroup === liveFeedFilter);
+    return list.slice(0, 14);
+  }, [liveFeed, liveFeedFilter]);
 
   // Main Chart: Smooth Area + Bar with 3 brand colors & complete date labels
   const mainChartOption = useMemo(() => {
@@ -1151,37 +1199,60 @@ export default function DashboardPage({
   // Owner Chart Left: Waterfall Lãi/Lỗ
   const waterfallOption = useMemo(() => {
     const { revenue, cogs, payrollAndRent, shipAndOther, netProfit } = waterfallMetrics;
-    const afterCogs = revenue - cogs;
-    const afterPayroll = afterCogs - payrollAndRent;
-    const afterShip = afterPayroll - shipAndOther;
-
-    const stepOffset = (prev, val) => {
-      const next = prev - val;
-      if (prev >= 0 && next >= 0) return next;
-      return Math.min(prev, next);
-    };
-
-    const baseData = [
-      0,
-      stepOffset(revenue, cogs),
-      stepOffset(afterCogs, payrollAndRent),
-      stepOffset(afterPayroll, shipAndOther),
-      netProfit >= 0 ? 0 : netProfit,
-    ];
+    let curr = revenue;
+    const baseData = [0];
     const barData = [
-      { value: Math.max(0, revenue), signed: revenue, itemStyle: { color: primaryColor, borderRadius: [4, 4, 0, 0] } },
-      { value: Math.max(0, cogs), signed: -cogs, itemStyle: { color: secondaryColor, borderRadius: [4, 4, 0, 0] } },
-      { value: Math.max(0, payrollAndRent), signed: -payrollAndRent, itemStyle: { color: accentColor, borderRadius: [4, 4, 0, 0] } },
-      { value: Math.max(0, shipAndOther), signed: -shipAndOther, itemStyle: { color: secondaryColor, borderRadius: [4, 4, 0, 0] } },
       {
-        value: Math.abs(afterShip),
-        signed: netProfit,
-        itemStyle: {
-          color: netProfit >= 0 ? primaryColor : '#e11d48',
-          borderRadius: [4, 4, 0, 0],
-        },
+        value: Math.max(0, revenue),
+        signed: revenue,
+        itemStyle: { color: primaryColor, borderRadius: [4, 4, 0, 0] },
       },
     ];
+    const connectorLines = [];
+
+    [
+      { val: cogs, color: secondaryColor },
+      { val: payrollAndRent, color: accentColor },
+      { val: shipAndOther, color: secondaryColor },
+    ].forEach((step, idx) => {
+      const colIdx = idx + 1;
+      const amt = Math.max(0, Number(step.val) || 0);
+      if (amt === 0) {
+        baseData.push('-');
+        barData.push({ value: '-', signed: 0 });
+        connectorLines.push([
+          { coord: [colIdx - 1, curr] },
+          { coord: [colIdx, curr] },
+        ]);
+      } else {
+        const next = curr - amt;
+        baseData.push(Math.min(curr, next));
+        barData.push({
+          value: amt,
+          signed: -amt,
+          itemStyle: { color: step.color, borderRadius: [4, 4, 0, 0] },
+        });
+        curr = next;
+      }
+    });
+
+    baseData.push(netProfit >= 0 ? 0 : netProfit);
+    barData.push({
+      value: Math.abs(netProfit),
+      signed: netProfit,
+      itemStyle: {
+        color: netProfit >= 0 ? primaryColor : '#e11d48',
+        borderRadius: netProfit >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4],
+      },
+      label: {
+        show: true,
+        position: netProfit >= 0 ? 'top' : 'bottom',
+        fontSize: 10.5,
+        fontWeight: 600,
+        color: netProfit >= 0 ? primaryColor : '#e11d48',
+        formatter: () => formatShort(netProfit),
+      },
+    });
 
     return {
       animation: true,
@@ -1196,11 +1267,11 @@ export default function DashboardPage({
           const idx = params?.[0]?.dataIndex ?? 0;
           const labels = ['Doanh thu', 'Giá vốn', 'Lương & Mặt bằng', 'Ship & Khác', 'Lãi ròng'];
           const signed = barData[idx]?.signed ?? 0;
-          const prefix = idx > 0 && idx < 4 && signed < 0 ? '' : signed > 0 && idx === 4 ? '+' : '';
+          const prefix = signed > 0 && idx === 4 ? '+' : '';
           return `<div><b>${labels[idx]}</b></div><div>${prefix}${formatVnd(signed)}</div>`;
         },
       },
-      grid: { top: 20, right: 12, bottom: 28, left: 52 },
+      grid: { top: 26, right: 12, bottom: 28, left: 52 },
       xAxis: {
         type: 'category',
         data: ['Doanh thu', '-Giá vốn', '-Lương & MB', '-Ship & Khác', 'Lãi ròng'],
@@ -1229,46 +1300,66 @@ export default function DashboardPage({
           stack: 'waterfall',
           barMaxWidth: 32,
           data: barData,
+          markLine: connectorLines.length
+            ? {
+                symbol: 'none',
+                silent: true,
+                lineStyle: { color: '#cbd5e1', type: 'solid', width: 1.5 },
+                label: { show: false },
+                data: connectorLines,
+              }
+            : undefined,
         },
       ],
     };
   }, [waterfallMetrics, primaryColor, secondaryColor, accentColor]);
 
   // Owner Chart Right: Treemap or Pareto 80/20
-  const treemapOption = useMemo(() => ({
-    animation: true,
-    animationDuration: 450,
-    tooltip: {
-      backgroundColor: '#0f172a',
-      borderWidth: 0,
-      textStyle: { color: '#fff', fontSize: 11 },
-      formatter: (p) => `${p.name}: <b>${formatVnd(p.value)}</b>`,
-    },
-    series: [
-      {
-        name: 'Cơ cấu chi phí',
-        type: 'treemap',
-        roam: false,
-        nodeClick: false,
-        breadcrumb: { show: false },
-        top: 6,
-        right: 4,
-        bottom: 6,
-        left: 4,
-        label: {
-          show: true,
-          color: '#ffffff',
-          fontSize: 11,
-          fontWeight: 600,
-          formatter: (p) => `${p.name}\n${formatShort(p.value)}`,
+  const treemapOption = useMemo(() => {
+    const totalTm = treemapNodes.reduce((s, x) => s + (Number(x.value) || 0), 0);
+    return {
+      animation: true,
+      animationDuration: 450,
+      tooltip: {
+        backgroundColor: '#0f172a',
+        borderWidth: 0,
+        textStyle: { color: '#fff', fontSize: 11 },
+        formatter: (p) => {
+          const val = Number(p.value) || 0;
+          const pct = totalTm > 0 ? Math.round((val / totalTm) * 100) : 0;
+          return `${p.name}: <b>${formatVnd(val)}</b> (${pct}%)`;
         },
-        itemStyle: { borderColor: '#ffffff', borderWidth: 2, gapWidth: 2 },
-        data: treemapNodes.length
-          ? treemapNodes
-          : [{ name: 'Chưa phát sinh chi phí', value: 1, itemStyle: { color: '#cbd5e1' } }],
       },
-    ],
-  }), [treemapNodes]);
+      series: [
+        {
+          name: 'Cơ cấu chi phí',
+          type: 'treemap',
+          roam: false,
+          nodeClick: false,
+          breadcrumb: { show: false },
+          top: 6,
+          right: 4,
+          bottom: 6,
+          left: 4,
+          label: {
+            show: true,
+            color: '#ffffff',
+            fontSize: 11,
+            fontWeight: 600,
+            formatter: (p) => {
+              const val = Number(p.value) || 0;
+              const pct = totalTm > 0 ? Math.round((val / totalTm) * 100) : 0;
+              return `${p.name} • ${formatShort(val)} (${pct}%)`;
+            },
+          },
+          itemStyle: { borderColor: '#ffffff', borderWidth: 2, gapWidth: 2 },
+          data: treemapNodes.length
+            ? treemapNodes
+            : [{ name: 'Chưa phát sinh chi phí', value: 1, itemStyle: { color: '#cbd5e1' } }],
+        },
+      ],
+    };
+  }, [treemapNodes]);
 
   const paretoOption = useMemo(() => {
     const hasItems = paretoProducts.length > 0;
@@ -1464,7 +1555,11 @@ export default function DashboardPage({
                     </div>
                   )}
 
-                  <div className="px-3.5 py-3 space-y-0.5 min-w-0">
+                  <div
+                    className={`px-3.5 py-3 space-y-0.5 min-w-0 ${
+                      isManager ? 'col-span-2 md:col-span-1' : 'col-span-2 md:col-span-2 xl:col-span-1'
+                    }`}
+                  >
                     <div className="text-xs font-normal text-slate-900 truncate">So sánh kỳ trước</div>
                     <div className="flex items-center gap-2 min-w-0">
                       <span
@@ -2357,7 +2452,10 @@ export default function DashboardPage({
             <aside className="min-w-0 flex flex-col gap-3 h-full">
               {/* 1. Hỗ trợ 1-1 at top */}
               <section className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5 shrink-0">
-                <div className="text-xs font-semibold text-slate-900 leading-snug">
+                <div
+                  title="Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm"
+                  className="text-[11px] font-semibold text-slate-900 whitespace-nowrap truncate"
+                >
                   Chuyên viên hỗ trợ trực tiếp: Huỳnh Kiến Cẩm
                 </div>
                 <div className="grid grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-1.5">
@@ -2434,12 +2532,10 @@ export default function DashboardPage({
               )}
 
               {(() => {
-                const isSetupDone = setupProgress.completed >= setupProgress.total;
                 const showEarlyFairUse = trialState.phase === 'trial_early' && hasHighFairUse;
                 const showWarningTrial = trialState.phase === 'trial_warning';
-                const showFreeQuota =
-                  trialState.phase === 'free' && (hasFreeOverOrNear || isSetupDone);
-                const showPaidQuota = trialState.phase === 'paid' && isSetupDone;
+                const showFreeQuota = trialState.phase === 'free' && hasFreeOverOrNear;
+                const showPaidQuota = trialState.phase === 'paid' && hasPaidOverOrNear;
                 const shouldShowQuotaCard =
                   showEarlyFairUse || showWarningTrial || showFreeQuota || showPaidQuota;
 
@@ -2451,27 +2547,40 @@ export default function DashboardPage({
                   ? fairUseMeters.filter((m) => coreMeterKeys.has(m.key))
                   : usageMeters.filter((m) => m.key !== 'devices' && m.max !== -1);
 
+                const overFreeWarningItems = showWarningTrial
+                  ? cardMeters
+                      .filter((m) => m.max > 0 && m.used > m.max)
+                      .map((m) => {
+                        const shortLabel = m.label
+                          .replace(/\s*\/\s*tháng$/i, '')
+                          .replace(/\s*đăng nhập$/i, '')
+                          .replace(/^Nhân sự.*/i, 'Nhân sự');
+                        return `${shortLabel} ${m.used}/${m.max}`;
+                      })
+                  : [];
+
                 const showUpgradeCta =
                   typeof onOpenPricing === 'function' &&
                   (showWarningTrial ||
                     (trialState.phase === 'free' && hasFreeOverOrNear) ||
-                    (trialState.phase === 'trial_early' && hasHighFairUse));
+                    (trialState.phase === 'trial_early' && hasHighFairUse) ||
+                    (trialState.phase === 'paid' && hasPaidOverOrNear));
 
                 return (
                   <section
                     data-tour="dash-quota"
                     className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5 shrink-0"
                   >
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                    <div className="flex items-center justify-between gap-2 flex-nowrap">
+                      <h2 className="font-heading text-[13px] font-semibold text-slate-900 truncate min-w-0">
                         {showWarningTrial ? 'Thời hạn dùng thử & Hạn mức' : 'Hạn mức sử dụng'}
                       </h2>
                       {showWarningTrial ? (
-                        <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 tabular-nums whitespace-nowrap">
-                          Còn {trialState.daysLeft} ngày dùng thử
+                        <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 tabular-nums whitespace-nowrap shrink-0">
+                          Còn {trialState.daysLeft} ngày
                         </span>
                       ) : (
-                        <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)] truncate">
+                        <span className="text-[11px] font-semibold text-[var(--fdl-primary-text)] truncate shrink-0">
                           Gói: {showEarlyFairUse ? 'Dùng thử 14 ngày' : resolvedTierLabel}
                         </span>
                       )}
@@ -2479,7 +2588,12 @@ export default function DashboardPage({
 
                     {showWarningTrial && (
                       <p className="text-[11px] font-light text-slate-900 leading-snug">
-                        So sánh trực tiếp với hạn mức gói <strong className="font-semibold">Miễn phí 0đ</strong> sau khi kết thúc dùng thử:
+                        Sau ngày 14, dữ liệu áp dụng theo gói <strong className="font-semibold">Miễn phí 0đ</strong>:
+                        {overFreeWarningItems.length > 0 && (
+                          <span className="text-amber-700 font-medium">
+                            {' '}({overFreeWarningItems.join(', ')} vượt gói 0đ)
+                          </span>
+                        )}
                       </p>
                     )}
 
@@ -2542,32 +2656,55 @@ export default function DashboardPage({
 
               {/* 3. Hoạt động gần đây (flex-1 full height flush with Top 10 bottom — no max-h-[340px]) */}
               <section data-tour="dash-activity" className="flex-1 min-h-0 flex flex-col rounded-xl border border-slate-200 bg-white overflow-hidden">
-                <div className="px-3.5 py-3 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
-                  <h2 className="font-heading text-[13px] font-semibold text-slate-900">
-                    Hoạt động gần đây
-                  </h2>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                    <span>Trực tiếp</span>
-                  </span>
+                <div className="px-3.5 py-2.5 border-b border-slate-200 space-y-2 shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-heading text-[13px] font-semibold text-slate-900">
+                      Hoạt động gần đây
+                    </h2>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fdl-primary-text)]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
+                      <span>Trực tiếp</span>
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                    {[
+                      { id: 'all', label: 'Tất cả' },
+                      { id: 'sale', label: 'Bán' },
+                      { id: 'expense', label: 'Chi' },
+                      { id: 'stock', label: 'Kho' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setLiveFeedFilter(opt.id)}
+                        className={`h-6 rounded-md text-[11px] font-semibold transition ${
+                          liveFeedFilter === opt.id
+                            ? 'bg-white text-[var(--fdl-primary-text)] shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {liveFeed.length === 0 ? (
+                {filteredLiveFeed.length === 0 ? (
                   <div className="flex-1 flex items-center justify-center px-4 py-8 text-center text-xs font-light text-slate-900">
                     Chưa có hoạt động nào được ghi nhận.
                   </div>
                 ) : (
                   <div className="flex-1 min-h-0 p-3.5 overflow-y-auto fdl-thin-scroll">
                     <div className="relative pl-4 space-y-3 before:content-[''] before:absolute before:left-[3px] before:top-1.5 before:bottom-1.5 before:w-px before:bg-slate-200">
-                      {liveFeed.map((ev) => (
+                      {filteredLiveFeed.map((ev) => (
                         <div key={ev.id} className="relative">
                           <span
                             className={`w-1.5 h-1.5 rounded-full absolute -left-4 top-1.5 ${
-                              ev.dotColor || 'bg-[var(--fdl-primary)]'
+                              ev.dotColor || 'bg-slate-400'
                             }`}
                           />
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-medium text-slate-900 line-clamp-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-medium text-slate-900 truncate min-w-0">
                               {ev.title}
                             </span>
                             {ev.amountText && (
@@ -2580,8 +2717,8 @@ export default function DashboardPage({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] font-light text-slate-900 mt-0.5 truncate">
-                            {ev.timeLabel} • {ev.meta}
+                          <div className="text-[11px] font-light text-slate-900 mt-0.5 truncate tabular-nums">
+                            {ev.timeHm || ev.timeLabel} • {ev.code}
                           </div>
                         </div>
                       ))}

@@ -1,22 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  ChefHat,
   ChevronDown,
   HelpCircle,
-  LayoutDashboard,
-  LogOut,
   Menu,
   MessageSquarePlus,
   MessageSquareText,
   Monitor,
-  Palette,
   PhoneCall,
   Printer,
   Settings,
-  Sparkles,
   Store,
-  User,
 } from 'lucide-react';
 import { formatUserIdentity, hasPermission } from '../services/quota';
 import {
@@ -25,7 +19,7 @@ import {
 } from '../services/errorTelemetry';
 import { isGenericOrOtherPresetShopName } from '../services/shopTheme';
 import { canAccessNavTab } from './SidebarNav';
-import SaaSSelect from './SaaSSelect';
+import AccountPopover from './AccountPopover';
 
 export default function TopNavBar({
   user,
@@ -47,6 +41,7 @@ export default function TopNavBar({
   enableKitchenFlow = false,
   canEnterManagement,
   planSummary,
+  quotaSummary = null,
   staffSession,
   products = [],
   orders = [],
@@ -56,6 +51,7 @@ export default function TopNavBar({
   auditLogs = [],
   navItems = [],
   sidebarCollapsed = false,
+  sidebarHoverExpanded = false,
   onToggleSidebar,
   onGoPos,
   onGoKitchen,
@@ -71,6 +67,7 @@ export default function TopNavBar({
   onOpenSettings,
   onOpenPricing,
   onOpenThemeSettings,
+  onOpenWhatsNew,
   onSwitchIndustry,
   onBackToPortal,
   onOpenTrial,
@@ -79,18 +76,12 @@ export default function TopNavBar({
   onInspectOrder,
 }) {
   const [supportOpen, setSupportOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [avatarError, setAvatarError] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
   const supportRef = useRef(null);
-  const profileRef = useRef(null);
 
   const isPosMode = tab === 'pos';
-
-  useEffect(() => {
-    setAvatarError(false);
-  }, [user?.photoURL]);
+  const isSidebarExpanded = !sidebarCollapsed || sidebarHoverExpanded;
 
   useEffect(() => {
     setLogoError(false);
@@ -99,12 +90,10 @@ export default function TopNavBar({
   useEffect(() => {
     const onDocDown = (e) => {
       if (supportRef.current && !supportRef.current.contains(e.target)) setSupportOpen(false);
-      if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false);
     };
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         setSupportOpen(false);
-        setProfileOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocDown);
@@ -118,7 +107,6 @@ export default function TopNavBar({
   const handleNavigate = (nextTab) => {
     const normalized = nextTab === 'stockin' ? 'stock_in' : nextTab;
     setSupportOpen(false);
-    setProfileOpen(false);
     onSelectTab?.(normalized);
   };
 
@@ -205,7 +193,7 @@ export default function TopNavBar({
 
   return (
     <div className="w-full flex-shrink-0 z-40 bg-white">
-      <header className="w-full h-12 shrink-0 border-b border-slate-200 bg-white pl-1.5 pr-3 sm:pr-4 flex items-center justify-between gap-3">
+      <header className="w-full h-12 shrink-0 border-b border-slate-200 bg-white pl-1.5 lg:pl-0 pr-3 sm:pr-4 flex items-center justify-between gap-3">
         {/* Left: Desktop [☰ MENU] aligned with Sidebar column + Store Logo + Shop Name + Subtitle */}
         <div className="flex items-center gap-2 min-w-0">
           {!isPosMode && (
@@ -219,20 +207,22 @@ export default function TopNavBar({
                 <Menu className="w-4 h-4" />
               </button>
               <div
-                className={`hidden lg:flex items-center shrink-0 transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                  sidebarCollapsed ? 'w-auto pr-1' : 'w-[210px]'
+                className={`hidden lg:flex items-center shrink-0 overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                  isSidebarExpanded ? 'w-56 px-2.5 justify-start' : 'w-14 justify-center'
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => onToggleSidebar?.()}
                   aria-label={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
-                  aria-expanded={!sidebarCollapsed}
+                  aria-expanded={isSidebarExpanded}
                   title={sidebarCollapsed ? 'Mở menu trái' : 'Thu gọn menu trái'}
-                  className="h-8 px-2.5 rounded-lg border-0 bg-transparent hover:bg-slate-100 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition"
+                  className={`h-8 rounded-lg border-0 bg-transparent hover:bg-slate-100 text-slate-700 text-xs font-semibold inline-flex items-center shrink-0 transition ${
+                    isSidebarExpanded ? 'px-2.5 gap-1.5' : 'w-10 justify-center px-0'
+                  }`}
                 >
                   <Menu className="w-4 h-4 shrink-0" />
-                  <span>MENU</span>
+                  {isSidebarExpanded && <span className="whitespace-nowrap">MENU</span>}
                 </button>
               </div>
             </>
@@ -288,7 +278,6 @@ export default function TopNavBar({
               type="button"
               onClick={() => {
                 setSupportOpen(false);
-                setProfileOpen(false);
                 if (onGoPos) onGoPos();
                 else handleNavigate('pos');
               }}
@@ -304,7 +293,6 @@ export default function TopNavBar({
             <button
               type="button"
               onClick={() => {
-                setProfileOpen(false);
                 setSupportOpen((v) => !v);
               }}
               aria-expanded={supportOpen}
@@ -429,6 +417,18 @@ export default function TopNavBar({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                aria-label="Cài đặt"
+                title="Cài đặt"
+                onClick={() => {
+                  if (onOpenSettings) onOpenSettings('hub');
+                  else handleNavigate('settings');
+                }}
+                className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 inline-flex items-center justify-center shrink-0 transition"
+              >
+                <Settings className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   if (typeof document !== 'undefined') {
                     document.documentElement.classList.remove('fdl-app-locked');
@@ -458,252 +458,57 @@ export default function TopNavBar({
               </button>
             </div>
           ) : (
-            <div ref={profileRef} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setSupportOpen(false);
-                  setProfileOpen((v) => !v);
-                }}
-                aria-expanded={profileOpen}
-                className="group h-9 px-1.5 rounded-lg hover:bg-slate-50 flex items-center gap-2 text-left transition whitespace-nowrap"
-              >
-                {user?.photoURL && !avatarError ? (
-                  <img
-                    src={user.photoURL}
-                    alt={displayName}
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarError(true)}
-                    className="w-8 h-8 rounded-full object-cover shrink-0"
-                  />
-                ) : (
-                  <div
-                    aria-hidden="true"
-                    className="w-8 h-8 rounded-full bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold text-xs flex items-center justify-center shrink-0"
-                  >
-                    {avatarInitials}
-                  </div>
-                )}
-                <div className="hidden sm:block min-w-0 max-w-[160px] lg:max-w-[250px]">
-                  <div className="text-xs font-medium text-slate-900 truncate leading-tight">
-                    {displayName}
-                  </div>
-                  {cleanIdentity && (
-                    <div className="text-[11px] font-light text-slate-900 font-mono truncate leading-tight">
-                      {cleanIdentity}
-                    </div>
-                  )}
-                </div>
-                <ChevronDown
-                  className={`hidden sm:block w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform duration-150 ${
-                    profileOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {profileOpen && (
-                <div className="absolute right-0 top-11 z-50 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5 animate-popover-in">
-                  <div className="px-2 py-1.5 space-y-1.5">
-                    <div className="flex items-center gap-2.5">
-                      {user?.photoURL && !avatarError ? (
-                        <img
-                          src={user.photoURL}
-                          alt={displayName}
-                          referrerPolicy="no-referrer"
-                          className="w-8 h-8 rounded-full object-cover shrink-0"
-                        />
-                      ) : (
-                        <div className="w-8 h-8 rounded-full bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold text-xs flex items-center justify-center shrink-0">
-                          {avatarInitials}
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold text-slate-900 truncate">
-                          {displayName}
-                        </div>
-                        {cleanIdentity && (
-                          <div className="text-[11px] font-light text-slate-900 font-mono truncate">
-                            {cleanIdentity}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <span className="text-[11px] font-semibold text-slate-900 truncate">
-                        {planSummary?.name || 'Gói Miễn phí'}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900 shrink-0">
-                        <span
-                          className="w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: 'var(--fdl-primary, #334155)' }}
-                        />
-                        <span>{roleLabel}</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  {(canEnterManagementResolved || roleMode !== 'kitchen' || canGoKitchenPortal) && (
-                    <div className="border-t border-slate-100 pt-1 space-y-0.5">
-                      <div className="px-2 py-0.5 text-[11px] font-light text-slate-900">
-                        Chuyển cổng làm việc
-                      </div>
-                      {canEnterManagementResolved && (
-                        <button
-                          type="button"
-                          onClick={() => handleNavigate('dashboard')}
-                          className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-left transition ${
-                            !isPosMode && tab !== 'kitchen'
-                              ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                              : 'text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2 min-w-0">
-                            <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">Cổng Quản lý</span>
-                          </span>
-                          {!isPosMode && tab !== 'kitchen' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                              Đang mở
-                            </span>
-                          )}
-                        </button>
-                      )}
-                      {roleMode !== 'kitchen' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileOpen(false);
-                            if (onGoPos) onGoPos();
-                            else handleNavigate('pos');
-                          }}
-                          className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-left transition ${
-                            isPosMode
-                              ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                              : 'text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2 min-w-0">
-                            <Monitor className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">Cổng POS Bán hàng</span>
-                          </span>
-                          {isPosMode && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                              Đang mở
-                            </span>
-                          )}
-                        </button>
-                      )}
-                      {canGoKitchenPortal && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileOpen(false);
-                            if (onGoKitchen) onGoKitchen();
-                            else handleNavigate('kitchen');
-                          }}
-                          className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-left transition ${
-                            tab === 'kitchen'
-                              ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
-                              : 'text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2 min-w-0">
-                            <ChefHat className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">Cổng Bếp / Bar</span>
-                          </span>
-                          {tab === 'kitchen' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
-                              Đang mở
-                            </span>
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="border-t border-slate-100 pt-1 space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        if (onOpenAccount) onOpenAccount();
-                        else handleNavigate('account');
-                      }}
-                      className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                    >
-                      <User className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span>Tài khoản của tôi</span>
-                    </button>
-
-                    {roleMode === 'owner' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileOpen(false);
-                            if (onOpenSettings) onOpenSettings('profile');
-                            else handleNavigate('settings');
-                          }}
-                          className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                        >
-                          <Settings className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                          <span>Cài đặt cửa hàng</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileOpen(false);
-                            if (onOpenThemeSettings) onOpenThemeSettings();
-                            else if (onOpenSettings) onOpenSettings('theme');
-                            else handleNavigate('settings');
-                          }}
-                          className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                        >
-                          <Palette className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                          <span>Chủ đề &amp; Màu thương hiệu</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileOpen(false);
-                            if (onOpenPricing) onOpenPricing();
-                            else if (onOpenSettings) onOpenSettings('subscription');
-                            else handleNavigate('settings');
-                          }}
-                          className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                        >
-                          <Sparkles className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
-                          <span>Gói dịch vụ &amp; Hạn mức</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="border-t border-slate-100 pt-1">
-                    <div className="px-2 py-1 text-[11px] font-light text-slate-900">
-                      Ngành shop: <strong className="font-semibold text-slate-900">{preset?.name}</strong>
-                    </div>
-                  </div>
-
-                  <div className="border-t border-slate-100 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        onSignOut?.();
-                      }}
-                      className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 text-left"
-                    >
-                      <LogOut className="w-3.5 h-3.5 shrink-0" />
-                      <span>Đăng xuất</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <AccountPopover
+              user={user}
+              displayName={displayName}
+              cleanIdentity={cleanIdentity}
+              avatarInitials={avatarInitials}
+              planSummary={planSummary}
+              quotaSummary={quotaSummary}
+              roleMode={roleMode}
+              roleLabel={roleLabel}
+              activePortal={isPosMode ? 'pos' : tab === 'kitchen' ? 'kitchen' : 'management'}
+              canEnterManagement={canEnterManagementResolved}
+              canAccessPos={roleMode !== 'kitchen'}
+              canAccessKitchen={canGoKitchenPortal}
+              onGoManagement={() => handleNavigate('dashboard')}
+              onGoPos={() => {
+                if (onGoPos) onGoPos();
+                else handleNavigate('pos');
+              }}
+              onGoKitchen={() => {
+                if (onGoKitchen) onGoKitchen();
+                else handleNavigate('kitchen');
+              }}
+              onOpenPricing={() => {
+                if (onOpenPricing) onOpenPricing();
+                else if (onOpenSettings) onOpenSettings('subscription');
+                else handleNavigate('settings');
+              }}
+              onOpenThemeSettings={() => {
+                if (onOpenThemeSettings) onOpenThemeSettings();
+                else if (onOpenSettings) onOpenSettings('theme');
+                else handleNavigate('settings');
+              }}
+              onOpenAccount={() => {
+                if (onOpenAccount) onOpenAccount();
+                else handleNavigate('account');
+              }}
+              onOpenSettings={(subTab) => {
+                if (onOpenSettings) onOpenSettings(subTab || 'hub');
+                else handleNavigate('settings');
+              }}
+              onOpenWhatsNew={onOpenWhatsNew}
+              onOpenFeedback={() => {
+                if (typeof onOpenTicketComposer === 'function') onOpenTicketComposer();
+                else if (typeof onOpenFeedback === 'function') onOpenFeedback();
+                else handleNavigate('chat_center');
+              }}
+              onSignOut={onSignOut}
+              onOpenStateChange={(isOpen) => {
+                if (isOpen) setSupportOpen(false);
+              }}
+            />
           )}
         </div>
       </header>

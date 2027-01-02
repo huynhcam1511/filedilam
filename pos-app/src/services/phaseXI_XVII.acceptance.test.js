@@ -554,7 +554,9 @@ describe('PLAN 3112 Acceptance Suite (PHASE XI, XII, XIII, XIV, XVI, XVII)', () 
       assert.match(htmlLogin, new RegExp(`--fdl-primary:${mintVars['--fdl-primary']}`));
       assert.doesNotMatch(htmlLogin, /<input[^>]+placeholder=/i);
       assert.doesNotMatch(htmlLogin, /checked=""[^>]*>\s*<span>Ghi nhớ đăng nhập/);
-      assert.match(htmlLogin, /Email \/ Gmail/);
+      assert.match(htmlLogin, /Tiếp tục với Google/);
+      assert.match(htmlLogin, /Đăng nhập bằng Google/);
+      assert.doesNotMatch(htmlLogin, /Email \/ Gmail/);
       assert.match(htmlLogin, /py-8 sm:py-10 md:py-12/);
     } finally {
       loginCleanup();
@@ -640,7 +642,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE XI, XII, XIII, XIV, XVI, XVII)', () 
           workspace: { shopName: 'Tiệm Checkout Test' },
         })
       );
-      assert.match(htmlCheckoutGmail, /Tài khoản &amp; Email nhận hóa đơn/);
+      assert.match(htmlCheckoutGmail, /Email nhận hóa đơn/);
       assert.doesNotMatch(htmlCheckoutGmail, /Email nhận hóa đơn &amp; bảo hành gói/);
       assert.doesNotMatch(htmlCheckoutGmail, /Cửa hàng được nâng cấp/);
     } finally {

@@ -59,14 +59,14 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   lifetime_plus: {
-    label: 'Plus Trọn đời (2 Quản lý & 8 Nhân viên)',
+    label: 'Plus Trọn đời (4 Quản lý & 10 Nhân viên)',
     maxProducts: 2000,
     monthlyOrders: 8000,
     weeklyOrders: -1,
-    maxStaff: 10,
-    maxManagers: 2,
+    maxStaff: 14,
+    maxManagers: 4,
     maxBranches: 1,
-    maxWarehouses: 1,
+    maxWarehouses: 2,
     maxOwnerDevices: 4,
     maxStaffDevices: 1,
     maxDevices: 14,
@@ -80,12 +80,12 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   lifetime_pro: {
-    label: 'Pro Trọn đời (5 CN, 5 Quản lý & 35 Nhân viên)',
+    label: 'Pro Trọn đời (5 CN, 8 Quản lý & 30 Nhân viên)',
     maxProducts: 5000,
     monthlyOrders: 20000,
     weeklyOrders: -1,
-    maxStaff: 40,
-    maxManagers: 5,
+    maxStaff: 38,
+    maxManagers: 8,
     maxBranches: 5,
     maxWarehouses: 5,
     maxOwnerDevices: 4,
@@ -101,12 +101,12 @@ export const PLAN_LIMITS = {
     auditLog: true,
   },
   lifetime: {
-    label: 'Pro Trọn đời (5 CN, 5 Quản lý & 35 Nhân viên)',
+    label: 'Pro Trọn đời (5 CN, 8 Quản lý & 30 Nhân viên)',
     maxProducts: 5000,
     monthlyOrders: 20000,
     weeklyOrders: -1,
-    maxStaff: 40,
-    maxManagers: 5,
+    maxStaff: 38,
+    maxManagers: 8,
     maxBranches: 5,
     maxWarehouses: 5,
     maxOwnerDevices: 4,
@@ -122,11 +122,11 @@ export const PLAN_LIMITS = {
     auditLog: true,
   },
   go: {
-    label: 'Go (29k/tháng • 3 Nhân viên)',
+    label: 'Go (29k/tháng • 4 Nhân viên)',
     maxProducts: 600,
     monthlyOrders: 4000,
     weeklyOrders: -1,
-    maxStaff: 3,
+    maxStaff: 4,
     maxManagers: 0,
     maxBranches: 1,
     maxWarehouses: 1,
@@ -143,14 +143,14 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   plus: {
-    label: 'Plus (49k/tháng • 2 Quản lý & 8 NV)',
+    label: 'Plus (49k/tháng • 4 Quản lý & 10 NV)',
     maxProducts: 2000,
     monthlyOrders: 8000,
     weeklyOrders: -1,
-    maxStaff: 10,
-    maxManagers: 2,
+    maxStaff: 14,
+    maxManagers: 4,
     maxBranches: 1,
-    maxWarehouses: 1,
+    maxWarehouses: 2,
     maxOwnerDevices: 4,
     maxStaffDevices: 1,
     maxDevices: 14,
@@ -164,14 +164,14 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   starter: {
-    label: 'Plus (49k/tháng • 2 Quản lý & 8 NV)',
+    label: 'Plus (49k/tháng • 4 Quản lý & 10 NV)',
     maxProducts: 2000,
     monthlyOrders: 8000,
     weeklyOrders: -1,
-    maxStaff: 10,
-    maxManagers: 2,
+    maxStaff: 14,
+    maxManagers: 4,
     maxBranches: 1,
-    maxWarehouses: 1,
+    maxWarehouses: 2,
     maxOwnerDevices: 4,
     maxStaffDevices: 1,
     maxDevices: 14,
@@ -185,14 +185,14 @@ export const PLAN_LIMITS = {
     auditLog: false,
   },
   pro: {
-    label: 'Pro (99k/tháng • 5 Quản lý & 35 NV)',
+    label: 'Pro (99k/tháng • 8 Quản lý & 30 NV)',
     maxProducts: 5000,
     monthlyOrders: 20000,
     weeklyOrders: -1,
-    maxStaff: 40,
-    maxManagers: 5,
-    maxBranches: 1,
-    maxWarehouses: 1,
+    maxStaff: 38,
+    maxManagers: 8,
+    maxBranches: 2,
+    maxWarehouses: 3,
     maxOwnerDevices: 4,
     maxStaffDevices: 1,
     maxDevices: -1,
@@ -345,6 +345,7 @@ export function applyAddonsToLimits(baseLimits = PLAN_LIMITS.free, entitlement =
   const base = baseLimits && typeof baseLimits === 'object' ? baseLimits : PLAN_LIMITS.free;
   const extraBranches = Math.max(0, Number(entitlement?.extraBranches || 0) || 0);
   const extraWarehouses = Math.max(0, Number(entitlement?.extraWarehouses || 0) || 0);
+  const extraManagers = Math.max(0, Number(entitlement?.extraManagers || 0) || 0);
   const extraStaff = Math.max(0, Number(entitlement?.extraStaff || 0) || 0);
 
   const nextBranches =
@@ -355,15 +356,20 @@ export function applyAddonsToLimits(baseLimits = PLAN_LIMITS.free, entitlement =
     base.maxWarehouses === -1
       ? -1
       : Math.max(1, Number(base.maxWarehouses ?? 1) + extraWarehouses);
+  const nextManagers =
+    base.maxManagers === -1
+      ? -1
+      : Math.max(0, Number(base.maxManagers ?? 0) + extraManagers);
   const nextStaff =
     base.maxStaff === -1
       ? -1
-      : Math.max(0, Number(base.maxStaff ?? 0) + extraStaff);
+      : Math.max(0, Number(base.maxStaff ?? 0) + extraStaff + extraManagers);
 
   return {
     ...base,
     maxBranches: nextBranches,
     maxWarehouses: nextWarehouses,
+    maxManagers: nextManagers,
     maxStaff: nextStaff,
   };
 }
@@ -662,24 +668,42 @@ export function computeRecipeRetailValue(recipe = [], products = []) {
   }, 0);
 }
 
+function roundQty4(val) {
+  return Math.round((Number(val) || 0) * 10000) / 10000;
+}
+
+export function resolveCartItemEffectiveQty(item) {
+  if (!item || item.isSessionRedeem) return 0;
+  const weightNetQty = Number(item.weightNetQty);
+  if (Number.isFinite(weightNetQty) && weightNetQty > 0) {
+    return roundQty4(weightNetQty);
+  }
+  const soldQty = Math.max(0, Number(item.qty) || 0);
+  if (soldQty <= 0) return 0;
+  const rawFactor = Number(item.unitConversionFactor);
+  const unitFactor = Number.isFinite(rawFactor) && rawFactor > 0 ? rawFactor : 1;
+  return unitFactor === 1 ? soldQty : roundQty4(soldQty * unitFactor);
+}
+
 export function computeStockDeductions(cartItems = [], productDocsMap = {}) {
   const deductions = {};
   for (const item of cartItems || []) {
-    const soldQty = Math.max(0, Number(item.qty) || 0);
-    if (soldQty <= 0 || item?.isSessionRedeem) continue;
+    if (!item || item?.isSessionRedeem) continue;
+    const effectiveQty = resolveCartItemEffectiveQty(item);
+    if (effectiveQty <= 0) continue;
     const pData = productDocsMap[item.id];
     const recipe = Array.isArray(pData?.recipe) ? pData.recipe : [];
     const useRecipeOnSale = recipe.length > 0 && pData?.deductMode !== 'finished';
     if (useRecipeOnSale) {
       for (const r of recipe) {
         if (!r.materialId) continue;
-        const matQty = Math.max(0, Number(r.qty) || 0) * soldQty;
+        const matQty = Math.max(0, Number(r.qty) || 0) * effectiveQty;
         if (matQty > 0) {
           deductions[r.materialId] = (deductions[r.materialId] || 0) + matQty;
         }
       }
     } else {
-      deductions[item.id] = (deductions[item.id] || 0) + soldQty;
+      deductions[item.id] = (deductions[item.id] || 0) + effectiveQty;
     }
   }
   return deductions;
@@ -1560,6 +1584,14 @@ export const MANAGEMENT_PORTAL_PERMS = [
   'edit_orders',
   'manage_promotions',
   'manage_inventory',
+  'manage_production',
+  'manage_branch_transfer',
+  'manage_variants_matrix',
+  'manage_lot_expiry',
+  'manage_serial_warranty',
+  'manage_rental_contracts',
+  'manage_fleet_consignment',
+  'manage_utility_billing',
   'view_cost',
   'view_cashbook',
   'view_reports',
@@ -1575,8 +1607,17 @@ export const PERMISSION_DEFINITIONS = [
   { key: 'edit_orders', label: 'Sửa / Hủy đơn đã chốt & Giảm giá trên POS' },
   { key: 'manage_bookings', label: 'Quản lý Đặt lịch, Lịch hẹn & Tiền cọc' },
   { key: 'manage_customers', label: 'Quản lý Khách hàng, Nhóm KH & Thẻ thành viên' },
+  { key: 'manage_service_packages', label: 'Quản lý Thẻ liệu trình, Gói buổi & Check-in' },
   { key: 'manage_promotions', label: 'Quản lý Khuyến mãi & Giảm giá' },
   { key: 'manage_inventory', label: 'Quản lý Hàng hóa, Kho hàng, Nhập – Xuất & Sản xuất' },
+  { key: 'manage_production', label: 'Quản lý Lệnh sản xuất theo mẻ (MFG-)' },
+  { key: 'manage_branch_transfer', label: 'Quản lý Chuyển kho & Chia hàng chi nhánh (TRF-)' },
+  { key: 'manage_variants_matrix', label: 'Quản lý Biến thể Size/Màu & Quy đổi đơn vị' },
+  { key: 'manage_lot_expiry', label: 'Quản lý Lô hàng, Hạn sử dụng FEFO & Thu hồi lô' },
+  { key: 'manage_serial_warranty', label: 'Quản lý IMEI/Serial, Bảo hành, Sửa chữa & Giặt sấy' },
+  { key: 'manage_rental_contracts', label: 'Quản lý Hợp đồng (CONT-), Cho thuê (RNT-) & Hậu kỳ' },
+  { key: 'manage_fleet_consignment', label: 'Quản lý Chuyến xe (TRP-), Vận đơn & Đối soát COD' },
+  { key: 'manage_utility_billing', label: 'Quản lý Phòng/Ki-ốt & Chốt Điện – Nước (UTL-)' },
   { key: 'view_cost', label: 'Xem Giá vốn & Định lượng nguyên liệu' },
   { key: 'view_cashbook', label: 'Xem & Ghi Sổ Thu – Chi, Chi phí định kỳ' },
   { key: 'view_reports', label: 'Xem Báo cáo vận hành (Doanh thu, Mặt hàng, Kho, KM, NV)' },
@@ -1594,8 +1635,17 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     edit_orders: true,
     manage_bookings: true,
     manage_customers: true,
+    manage_service_packages: true,
     manage_promotions: true,
     manage_inventory: true,
+    manage_production: true,
+    manage_branch_transfer: true,
+    manage_variants_matrix: true,
+    manage_lot_expiry: true,
+    manage_serial_warranty: true,
+    manage_rental_contracts: true,
+    manage_fleet_consignment: true,
+    manage_utility_billing: true,
     view_cost: false,
     view_cashbook: false,
     view_reports: true,
@@ -1611,8 +1661,17 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     edit_orders: false,
     manage_bookings: true,
     manage_customers: true,
+    manage_service_packages: true,
     manage_promotions: false,
     manage_inventory: false,
+    manage_production: false,
+    manage_branch_transfer: false,
+    manage_variants_matrix: false,
+    manage_lot_expiry: false,
+    manage_serial_warranty: false,
+    manage_rental_contracts: false,
+    manage_fleet_consignment: false,
+    manage_utility_billing: false,
     view_cost: false,
     view_cashbook: false,
     view_reports: false,
@@ -1628,8 +1687,17 @@ export const DEFAULT_ROLE_PERMISSIONS = {
     edit_orders: false,
     manage_bookings: false,
     manage_customers: false,
+    manage_service_packages: false,
     manage_promotions: false,
     manage_inventory: false,
+    manage_production: false,
+    manage_branch_transfer: false,
+    manage_variants_matrix: false,
+    manage_lot_expiry: false,
+    manage_serial_warranty: false,
+    manage_rental_contracts: false,
+    manage_fleet_consignment: false,
+    manage_utility_billing: false,
     view_cost: false,
     view_cashbook: false,
     view_reports: false,
@@ -1674,7 +1742,7 @@ export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRol
       ok: false,
       usedTotal,
       usedManagers,
-      reason: 'Gói hiện tại chưa có tài khoản nhân viên. Nâng cấp Cơ bản (3 NV), Nâng cao (2 Quản lý & 8 NV) hoặc Chuyên nghiệp (5 Quản lý & 35 NV) để cấp tài khoản.',
+      reason: 'Gói hiện tại chưa có tài khoản nhân viên. Nâng cấp Cơ bản (4 NV), Nâng cao (4 Quản lý & 10 NV) hoặc Chuyên nghiệp (8 Quản lý & 30 NV) để cấp tài khoản.',
     };
   }
   if (maxStaff !== -1 && usedTotal >= maxStaff) {
@@ -1684,8 +1752,8 @@ export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRol
       usedManagers,
       reason:
         maxStaff === 1
-          ? 'Gói Miễn phí hỗ trợ 1 Chủ + 1 Nhân viên. Nâng cấp Cơ bản (3 NV), Nâng cao (2 Quản lý & 8 NV) hoặc Chuyên nghiệp (5 Quản lý & 35 NV) để thêm nhân viên.'
-          : `Đã đạt tối đa ${maxStaff} tài khoản nhân sự của gói hiện tại. Nâng cấp gói hoặc mua thêm Add-on nhân viên để mở rộng.`,
+          ? 'Gói Miễn phí hỗ trợ 1 Nhân viên. Nâng cấp Cơ bản (4 NV), Nâng cao (4 Quản lý & 10 NV) hoặc Chuyên nghiệp (8 Quản lý & 30 NV) để thêm nhân viên.'
+          : `Đã đạt tối đa ${maxStaff} tài khoản nhân sự của gói hiện tại. Nâng cấp gói hoặc mua thêm Add-on nhân sự để mở rộng.`,
     };
   }
   if (normalizedRole === 'manager' && maxManagers !== -1 && usedManagers >= maxManagers) {
@@ -1695,8 +1763,8 @@ export function canAssignStaffLogin(staffList = [], editingEmpId = '', accessRol
       usedManagers,
       reason:
         maxManagers <= 0
-          ? 'Gói hiện tại hỗ trợ Thu ngân (tối đa 3 NV ở gói Cơ bản) và chưa có tài khoản Quản lý. Nâng cấp Nâng cao (2 Quản lý & 8 NV) hoặc Chuyên nghiệp (5 Quản lý & 35 NV) để cấp quyền Quản lý.'
-          : `Đã đạt tối đa ${maxManagers} tài khoản Quản lý của gói hiện tại. Nâng cấp Chuyên nghiệp để mở tới 5 Quản lý.`,
+          ? 'Gói hiện tại hỗ trợ Thu ngân (tối đa 4 NV ở gói Cơ bản) và chưa có tài khoản Quản lý. Nâng cấp Nâng cao (4 Quản lý & 10 NV) hoặc Chuyên nghiệp (8 Quản lý & 30 NV) để cấp quyền Quản lý.'
+          : `Đã đạt tối đa ${maxManagers} tài khoản Quản lý của gói hiện tại. Nâng cấp Chuyên nghiệp để mở tới 8 Quản lý hoặc mua thêm Add-on Quản lý.`,
     };
   }
   return { ok: true, usedTotal, usedManagers, reason: '' };
@@ -1808,6 +1876,8 @@ export function buildUsageMeters({
 } = {}) {
   const safeLimits = limits && typeof limits === 'object' ? limits : PLAN_LIMITS.free;
   const extraStaff = Math.max(0, Number(entitlement?.extraStaff || 0) || 0);
+  const extraManagers = Math.max(0, Number(entitlement?.extraManagers || 0) || 0);
+  const totalExtraStaff = extraStaff + extraManagers;
   const extraBranches = Math.max(0, Number(entitlement?.extraBranches || 0) || 0);
   const extraWarehouses = Math.max(0, Number(entitlement?.extraWarehouses || 0) || 0);
   const ownerDevMax = Math.max(1, Number(safeLimits.maxOwnerDevices) || 3);
@@ -1833,7 +1903,7 @@ export function buildUsageMeters({
       label: 'Nhân sự đăng nhập',
       used: Math.max(0, Number(staffCount) || 0),
       max: Number(safeLimits.maxStaff ?? 1),
-      extraNote: extraStaff > 0 ? `+${extraStaff} đã mua thêm` : '',
+      extraNote: totalExtraStaff > 0 ? `+${totalExtraStaff} đã mua thêm` : '',
     },
     {
       key: 'devices',

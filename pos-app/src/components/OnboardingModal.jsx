@@ -44,6 +44,7 @@ export default function OnboardingModal({
   initialOwnerName = '',
   initialPhone = '',
   initialProvince = '',
+  visibleIndustryIds = null,
   onClose,
   onComplete,
 }) {
@@ -561,6 +562,7 @@ export default function OnboardingModal({
                 <IndustryPicker
                   value={industryId}
                   customName={customIndustryName}
+                  visibleIndustryIds={visibleIndustryIds}
                   onChange={(nextId, meta) => {
                     setIndustryId(nextId);
                     setCustomIndustryName(

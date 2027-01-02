@@ -659,6 +659,18 @@ async function identifyTikTokCustomer(email, phone, externalId) {
   var isFirestoreProductsLoaded = false;
   var hasFreshFirestoreProducts = false;
   window.isFirestoreProductsLoaded = false;
+  function isProductHidden(product) {
+    if (!product) return true;
+    return (
+      product.hidden === true ||
+      product.hidden === "true" ||
+      product.is_hidden === true ||
+      product.is_hidden === "true" ||
+      product.active === false ||
+      product.active === "false" ||
+      String(product.status || "").toLowerCase() === "hidden"
+    );
+  }
   function getBuiltinWebAppProducts() {
     return [
       {
@@ -714,27 +726,32 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     localStorage.removeItem("filedilam_cached_products_v4");
     localStorage.removeItem("filedilam_cached_products_v5");
     localStorage.removeItem("filedilam_cached_products_v6");
+    localStorage.removeItem("filedilam_cached_products_v7");
     localStorage.removeItem("filedilam_cached_coupons_v1");
 
-    // 1. Giữ bộ sản phẩm tĩnh/cache làm fallback, chờ Firestore trả bản mới nhất để tránh nháy tên/giá cũ
-    if (Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
-      data.products = injectBuiltinWebAppProducts(window.GeneratedStorefrontProducts.map(normalizeProductImages));
-    } else {
-      var cachedProductsStr = localStorage.getItem("filedilam_cached_products_v7");
-      if (cachedProductsStr) {
-        var cachedList = JSON.parse(cachedProductsStr);
-        if (Array.isArray(cachedList) && cachedList.length > 0) {
-          data.products = injectBuiltinWebAppProducts(cachedList.map(normalizeProductImages));
-        }
+    // 1. Giữ bộ sản phẩm tĩnh/cache làm fallback ngoại tuyến; không nạp trước vào data.products khi đang chờ Firestore để chống nháy giá cũ & SP ẩn
+    var initialFallbackProducts = [];
+    var cachedProductsStr = localStorage.getItem("filedilam_cached_products_v8");
+    if (cachedProductsStr) {
+      var cachedList = JSON.parse(cachedProductsStr);
+      if (Array.isArray(cachedList) && cachedList.length > 0) {
+        initialFallbackProducts = injectBuiltinWebAppProducts(cachedList.map(normalizeProductImages));
       }
     }
+    if (!initialFallbackProducts.length && Array.isArray(window.GeneratedStorefrontProducts) && window.GeneratedStorefrontProducts.length > 0) {
+      initialFallbackProducts = injectBuiltinWebAppProducts(window.GeneratedStorefrontProducts.map(normalizeProductImages));
+    }
+    data.products = [];
     window.setTimeout(function() {
-      if (!isFirestoreProductsLoaded && Array.isArray(data.products) && data.products.length > 0) {
+      if (!isFirestoreProductsLoaded && initialFallbackProducts.length > 0) {
+        data.products = initialFallbackProducts;
         isFirestoreProductsLoaded = true;
         window.isFirestoreProductsLoaded = true;
+        if (typeof renderFolders === "function") renderFolders();
         if (typeof renderProducts === "function") renderProducts();
+        if (typeof renderCart === "function") renderCart();
       }
-    }, 2500);
+    }, 6000);
   } catch(e) {}
 
   var URL_PREFILL_STORAGE_KEY = "filedilam_prefill_customer";
@@ -1025,7 +1042,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       if (newProducts.length > 0) {
         data.products = injectBuiltinWebAppProducts(newProducts);
         try {
-          localStorage.setItem("filedilam_cached_products_v7", JSON.stringify(data.products));
+          localStorage.setItem("filedilam_cached_products_v8", JSON.stringify(data.products));
         } catch(e) {}
       }
       isFirestoreProductsLoaded = true;
@@ -1044,11 +1061,16 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       checkAndHandleDirectProductHash();
     }, function(error) {
       console.error("Error listening to Firestore products:", error);
+      if ((!data.products || !data.products.length) && Array.isArray(initialFallbackProducts) && initialFallbackProducts.length > 0) {
+        data.products = initialFallbackProducts;
+      }
       isFirestoreProductsLoaded = true;
       hasFreshFirestoreProducts = true;
       window.isFirestoreProductsLoaded = true;
       cleanCart();
+      renderFolders();
       renderProducts();
+      renderCart();
       processPendingAutoAddCheckout();
       if (pendingHashCheckout && (!pendingAutoAddState || pendingAutoAddState.handled)) {
         pendingHashCheckout = false;
@@ -1057,9 +1079,15 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       checkAndHandleDirectProductHash();
     });
   } else {
+    if ((!data.products || !data.products.length) && Array.isArray(initialFallbackProducts) && initialFallbackProducts.length > 0) {
+      data.products = initialFallbackProducts;
+    }
     isFirestoreProductsLoaded = true;
     hasFreshFirestoreProducts = true;
     window.isFirestoreProductsLoaded = true;
+    renderFolders();
+    renderProducts();
+    renderCart();
     if (pendingHashCheckout && (!pendingAutoAddState || pendingAutoAddState.handled)) {
       pendingHashCheckout = false;
       openCheckout(true);
@@ -3059,26 +3087,29 @@ async function identifyTikTokCustomer(email, phone, externalId) {
         .map(function (category) {
           var activeClass = category.id === state.activeCategoryId ? " active" : "";
           var count = 0;
-          if (category.id === "all") {
-            count = (data.products || []).filter(function(p) {
-              return (Number(p.price) || 0) >= 10000;
-            }).length;
-          } else if (category.id === "file-9k") {
-            count = (data.products || []).filter(function(p) {
-              var pr = Number(p.price) || 0;
-              return pr > 0 && pr < 10000;
-            }).length;
-          } else {
-            count = (data.products || []).filter(function(p) {
-              var pr = Number(p.price) || 0;
-              if (pr > 0 && pr < 10000) return false;
-              var pCat = p.categoryId || p.category || 'kinh-doanh';
-              if (['ban-hang-online', 'quan-ly-kho', 'fnb-cost', 'combo'].indexOf(pCat) !== -1) pCat = 'kinh-doanh';
-              if (['cong-no', 'thu-chi-dong-tien'].indexOf(pCat) !== -1) pCat = 'ke-toan';
-              return pCat === category.id;
-            }).length;
+          if (isFirestoreProductsLoaded) {
+            var visibleList = (data.products || []).filter(function(p) { return !isProductHidden(p); });
+            if (category.id === "all") {
+              count = visibleList.filter(function(p) {
+                return (Number(p.price) || 0) >= 10000;
+              }).length;
+            } else if (category.id === "file-9k") {
+              count = visibleList.filter(function(p) {
+                var pr = Number(p.price) || 0;
+                return pr > 0 && pr < 10000;
+              }).length;
+            } else {
+              count = visibleList.filter(function(p) {
+                var pr = Number(p.price) || 0;
+                if (pr > 0 && pr < 10000) return false;
+                var pCat = p.categoryId || p.category || 'kinh-doanh';
+                if (['ban-hang-online', 'quan-ly-kho', 'fnb-cost', 'combo'].indexOf(pCat) !== -1) pCat = 'kinh-doanh';
+                if (['cong-no', 'thu-chi-dong-tien'].indexOf(pCat) !== -1) pCat = 'ke-toan';
+                return pCat === category.id;
+              }).length;
+            }
           }
-          var countBadge = count > 0 ? ' <span class="cat-count">' + count + '</span>' : '';
+          var countBadge = (isFirestoreProductsLoaded && count > 0) ? ' <span class="cat-count">' + count + '</span>' : '';
           
           var displayName = category.name;
 
@@ -3385,12 +3416,6 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       if (catalogDescription) catalogDescription.textContent = category ? category.description : "Toàn bộ file Excel và Google Sheets đang có trên cửa hàng.";
     }
 
-    var statTotalFilesEl = document.getElementById("statTotalFiles");
-    if (statTotalFilesEl && data.products && data.products.length > 0) {
-      statTotalFilesEl.setAttribute("data-target", data.products.length);
-      statTotalFilesEl.textContent = data.products.length;
-    }
-
     if (!isFirestoreProductsLoaded) {
       var skeletonCardsHtml = '';
       for (var sk = 0; sk < 6; sk++) {
@@ -3407,6 +3432,13 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       }
       productGrid.innerHTML = skeletonCardsHtml;
       return;
+    }
+
+    var statTotalFilesEl = document.getElementById("statTotalFiles");
+    var visibleTotalCount = (data.products || []).filter(function(p) { return !isProductHidden(p); }).length;
+    if (statTotalFilesEl && visibleTotalCount > 0) {
+      statTotalFilesEl.setAttribute("data-target", visibleTotalCount);
+      statTotalFilesEl.textContent = visibleTotalCount;
     }
 
     if (masterSearchStatus) {
@@ -3984,6 +4016,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     var cartCats = mainCartCats.size > 0 ? mainCartCats : allCartCats;
 
     var bumpItems = (data.products || []).filter(function(prod) {
+      if (isProductHidden(prod)) return false;
       var pr = Number(prod.price) || 0;
       return pr > 0 && pr < 10000 && !comboChildIds.has(prod.id);
     });
@@ -4116,6 +4149,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
 
     // 2. Lọc sản phẩm gợi ý: Không nằm trong danh sách đã có trong đơn và không trùng nhóm File 9K (< 10.000đ)
     var availableUpsells = (data.products || []).filter(function(prod) {
+      if (isProductHidden(prod)) return false;
       var pr = Number(prod.price) || 0;
       if (pr > 0 && pr < 10000) return false;
       return !excludedProductIds.has(prod.id);
@@ -4799,7 +4833,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       '</div>';
 
     // RELATED PRODUCTS BUILDER (Optimate style, clean card without button)
-    var otherProducts = (data.products || []).filter(function(p) { return p.id !== product.id && Number(p.price || 0) > 9000 && !p.is_order_bump; });
+    var otherProducts = (data.products || []).filter(function(p) { return !isProductHidden(p) && p.id !== product.id && Number(p.price || 0) > 9000 && !p.is_order_bump; });
     var relatedItems = otherProducts.slice(0, 4);
     var relatedHtml = "";
     if (relatedItems.length > 0) {
@@ -8378,7 +8412,7 @@ async function identifyTikTokCustomer(email, phone, externalId) {
     var hasSearch = !!(state.searchTerm && state.searchTerm.length > 0);
     return data.products.filter(function (product) {
       // Sản phẩm đánh dấu ẩn khỏi trang chủ (chỉ dùng link trực tiếp /#san-pham=...)
-      if (product.is_hidden === true || product.is_hidden === 'true') return false;
+      if (isProductHidden(product)) return false;
       // Master Search: khi có từ khóa tìm kiếm (dù 1-2 ký tự), tìm xuyên suốt tất cả danh mục & File 9K
       if (!hasSearch) {
         // Category filter: File 9K (< 10.000đ) chỉ hiện trong tab "File 9K", ẩn khỏi "Tất cả" và các danh mục chính
@@ -10389,7 +10423,8 @@ async function identifyTikTokCustomer(email, phone, externalId) {
       hasAnimated = true;
 
       function getTargetFiles() {
-        if (data.products && data.products.length > 0) return data.products.length;
+        var visibleCount = (data.products || []).filter(function(p) { return !isProductHidden(p); }).length;
+        if (visibleCount > 0) return visibleCount;
         if (statTotalFilesEl) {
           var parsed = parseInt(statTotalFilesEl.getAttribute("data-target"), 10);
           if (parsed && !isNaN(parsed)) return parsed;

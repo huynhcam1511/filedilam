@@ -19,7 +19,6 @@ import {
   EyeOff,
   FileCheck,
   HelpCircle,
-  History,
   ImagePlus,
   Link2,
   MoreVertical,
@@ -79,14 +78,18 @@ import {
 } from '../services/masterCatalogs';
 import { evaluateStoreSetup, isDemoRecord, isSoftDeletedRecord } from '../services/setupProgress';
 import {
+  CORE_12_MODULES,
   INDUSTRY_CATEGORIES_L1,
   getDefaultBusinessTypesForIndustry,
+  getModuleDisplayLabel,
   getServiceSpotLabels,
   isSpaBeautyIndustry,
   normalizeIndustryId,
   resolveIndustryPosFeatures,
   resolveIndustryPreset,
   resolveWorkspaceBusinessTypes,
+  resolveWorkspaceEnabledModules,
+  syncModulesAndPosToggles,
 } from '../services/industryPresets';
 import { FNB_OPTION_INDUSTRIES } from '../components/SidebarNav';
 import * as shopThemeService from '../services/shopTheme';
@@ -4203,6 +4206,7 @@ export function SimpleSettingsPage({
   onBrandChange = null,
   onIndustryChange,
   onClearDemoData,
+  onSeedDemoData = null,
   versionInfo,
   industryName = 'Cửa hàng',
   onApplyUpdate,
@@ -4232,6 +4236,7 @@ export function SimpleSettingsPage({
   onPosLockModeChange = null,
   roleMode = 'owner',
   isDemoMode = false,
+  visibleIndustryIds = null,
 }) {
   const effectiveRoleMode =
     roleMode !== 'owner'
@@ -4694,6 +4699,15 @@ export function SimpleSettingsPage({
   const [newShiftTplStart, setNewShiftTplStart] = useState('08:00');
   const [newShiftTplEnd, setNewShiftTplEnd] = useState('14:00');
   const [confirmDeleteShiftTpl, setConfirmDeleteShiftTpl] = useState(null);
+  const activeSettingsPreset = useMemo(
+    () => resolveIndustryPreset(selectedIndustryId || industryId, customIndustryName),
+    [selectedIndustryId, industryId, customIndustryName]
+  );
+  const [enabledModules, setEnabledModules] = useState(() => {
+    const initInd = workspace?.industryId || workspace?.industry || industryId || 'retail_fnb';
+    const initPreset = resolveIndustryPreset(initInd, workspace?.customIndustryName || '');
+    return resolveWorkspaceEnabledModules(initPreset, workspace);
+  });
   const [enableKitchenFlow, setEnableKitchenFlow] = useState(() => {
     const initInd = workspace?.industryId || workspace?.industry || industryId || 'retail_fnb';
     return resolveIndustryPosFeatures(resolveIndustryPreset(initInd), workspace).enableKitchenFlow;
@@ -4705,6 +4719,34 @@ export function SimpleSettingsPage({
     const initInd = workspace?.industryId || workspace?.industry || industryId || 'retail_fnb';
     return resolveIndustryPosFeatures(resolveIndustryPreset(initInd), workspace);
   });
+
+  const handleToggleHybridModule = (moduleId) => {
+    const exists = enabledModules.includes(moduleId);
+    const nextRaw = exists
+      ? enabledModules.filter((id) => id !== moduleId)
+      : [...enabledModules, moduleId];
+    const synced = syncModulesAndPosToggles(nextRaw, posFeatureToggles, activeSettingsPreset, {
+      changedModuleId: moduleId,
+    });
+    setEnabledModules(synced.enabledModules);
+    setPosFeatureToggles(synced.posFeatureToggles);
+    setEnableKitchenFlow(Boolean(synced.posFeatureToggles.enableKitchenFlow));
+  };
+
+  const handleTogglePosSpecialFeature = (key) => {
+    const nextTogglesInput = {
+      ...posFeatureToggles,
+      [key]: !Boolean(posFeatureToggles?.[key]),
+    };
+    const synced = syncModulesAndPosToggles(enabledModules, nextTogglesInput, activeSettingsPreset, {
+      changedToggleKey: key,
+    });
+    setEnabledModules(synced.enabledModules);
+    setPosFeatureToggles(synced.posFeatureToggles);
+    if (key === 'enableKitchenFlow') {
+      setEnableKitchenFlow(Boolean(synced.posFeatureToggles.enableKitchenFlow));
+    }
+  };
   const [tableAreas, setTableAreas] = useState(() => {
     const initInd = workspace?.industryId || workspace?.industry || industryId || 'retail_fnb';
     return normalizeTableAreasList(workspace?.tableAreas, isSpaBeautyIndustry(initInd));
@@ -5179,6 +5221,7 @@ export function SimpleSettingsPage({
       shiftTemplates: normalizedShifts,
       enableKitchenFlow: Boolean(enableKitchenFlow),
       kitchenAutoPrintOnCheckout: Boolean(kitchenAutoPrintOnCheckout),
+      enabledModules,
       posFeatureToggles: {
         ...posFeatureToggles,
         enableKitchenFlow: Boolean(enableKitchenFlow),
@@ -5284,6 +5327,7 @@ export function SimpleSettingsPage({
     shiftTemplates,
     enableKitchenFlow,
     kitchenAutoPrintOnCheckout,
+    enabledModules,
     posFeatureToggles,
     tableAreas,
     shopSlug,
@@ -5370,6 +5414,8 @@ export function SimpleSettingsPage({
 
   const [confirmClearDemo, setConfirmClearDemo] = useState(false);
   const [clearingDemo, setClearingDemo] = useState(false);
+  const [confirmSeedDemo, setConfirmSeedDemo] = useState(false);
+  const [seedingDemo, setSeedingDemo] = useState(false);
   const [clearedDemoMsg, setClearedDemoMsg] = useState('');
 
   // Viettel Post Integration state (Spoke 'shipping')
@@ -6752,13 +6798,6 @@ export function SimpleSettingsPage({
             icon: Building2,
           },
           {
-            id: 'updates',
-            title: 'Lịch sử cập nhật',
-            desc: 'Theo dõi phiên bản mới của Core và tính năng mở rộng theo ngành',
-            icon: History,
-            hasDot: Boolean(versionInfo?.hasUpdate),
-          },
-          {
             id: 'subscription',
             title: 'Gói dịch vụ & Hạn mức',
             desc: 'Bảng giá 4 gói, mức dùng thực tế, add-on & lịch sử thanh toán gói',
@@ -7798,7 +7837,7 @@ export function SimpleSettingsPage({
                           }}
                           className="group flex items-start gap-3.5 text-left p-2.5 -m-2.5 rounded-xl hover:bg-slate-50/90 transition"
                         >
-                          <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600 group-hover:border-[var(--fdl-primary-border)] group-hover:bg-[var(--fdl-primary-soft)] group-hover:text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0 transition">
+                          <div className="w-8 h-8 rounded-lg text-slate-600 group-hover:text-[var(--fdl-primary-text)] flex items-center justify-center shrink-0 mt-0.5 transition">
                             <Icon className="w-4 h-4" strokeWidth={1.6} />
                           </div>
                           <div className="min-w-0 flex-1">
@@ -8183,6 +8222,7 @@ export function SimpleSettingsPage({
                     <IndustryPicker
                       value={selectedIndustryId}
                       customName={draftCustomIndustryName}
+                      visibleIndustryIds={visibleIndustryIds}
                       disabled={isIndustryLocked}
                       onChange={handleIndustryPickerChange}
                       onCustomNameChange={(val) => {
@@ -9056,13 +9096,18 @@ export function SimpleSettingsPage({
                         role="switch"
                         aria-checked={enableKitchenFlow}
                         aria-label="Bật quy trình Bếp / Bar và Tách gộp bàn"
-                        onClick={() =>
-                          setEnableKitchenFlow((v) => {
-                            const next = !v;
-                            setPosFeatureToggles((prev) => ({ ...prev, enableKitchenFlow: next }));
-                            return next;
-                          })
-                        }
+                        onClick={() => {
+                          const next = !enableKitchenFlow;
+                          const synced = syncModulesAndPosToggles(
+                            enabledModules,
+                            { ...posFeatureToggles, enableKitchenFlow: next },
+                            activeSettingsPreset,
+                            { changedToggleKey: 'enableKitchenFlow' }
+                          );
+                          setEnableKitchenFlow(next);
+                          setPosFeatureToggles(synced.posFeatureToggles);
+                          setEnabledModules(synced.enabledModules);
+                        }}
                         className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
                           enableKitchenFlow ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
                         }`}
@@ -9514,6 +9559,64 @@ export function SimpleSettingsPage({
               )}
 
               <SpokeSection
+                id="sec-hybrid-modules"
+                title="Bật / Tắt 12 Module Nghiệp vụ (Mô hình lai)"
+                description="Kích hoạt hoặc tắt từng module nghiệp vụ chuyên biệt theo mô hình kinh doanh thực tế của cửa hàng."
+              >
+                <div className="space-y-3">
+                  <div className="divide-y divide-slate-100 border-t border-b border-slate-100">
+                    {CORE_12_MODULES.map((mod) => {
+                      const isEnabled = enabledModules.includes(mod.id);
+                      const modTitle = getModuleDisplayLabel(mod.id, activeSettingsPreset);
+                      return (
+                        <div key={mod.id} className="py-3.5 flex items-center justify-between gap-4">
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-slate-900">{modTitle}</div>
+                            <div className="text-[11px] font-light text-slate-900">{mod.description}</div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isEnabled}
+                            aria-label={modTitle}
+                            onClick={() => handleToggleHybridModule(mod.id)}
+                            className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                              isEnabled ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                isEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const defaultToggles = resolveIndustryPosFeatures(activeSettingsPreset, null);
+                        const synced = syncModulesAndPosToggles(
+                          activeSettingsPreset?.modules || [],
+                          defaultToggles,
+                          activeSettingsPreset
+                        );
+                        setEnabledModules(synced.enabledModules);
+                        setPosFeatureToggles(synced.posFeatureToggles);
+                        setEnableKitchenFlow(Boolean(synced.posFeatureToggles.enableKitchenFlow));
+                      }}
+                      className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition"
+                    >
+                      Khôi phục 12 module theo ngành
+                    </button>
+                  </div>
+                </div>
+              </SpokeSection>
+
+              <SpokeSection
                 id="sec-orders-pos-features"
                 title="Tính năng đặc thù tại quầy POS"
                 description="Bật hoặc tắt các nghiệp vụ chuyên biệt theo mô hình kinh doanh để giữ màn hình thu ngân gọn gàng."
@@ -9533,12 +9636,7 @@ export function SimpleSettingsPage({
                             role="switch"
                             aria-checked={enabled}
                             aria-label={item.title}
-                            onClick={() =>
-                              setPosFeatureToggles((prev) => ({
-                                ...prev,
-                                [item.key]: !enabled,
-                              }))
-                            }
+                            onClick={() => handleTogglePosSpecialFeature(item.key)}
                             className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
                               enabled ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
                             }`}
@@ -9565,12 +9663,7 @@ export function SimpleSettingsPage({
                           role="switch"
                           aria-checked={Boolean(posFeatureToggles?.enableSpotMap)}
                           aria-label="Sơ đồ giường và Phòng dịch vụ"
-                          onClick={() =>
-                            setPosFeatureToggles((prev) => ({
-                              ...prev,
-                              enableSpotMap: !prev?.enableSpotMap,
-                            }))
-                          }
+                          onClick={() => handleTogglePosSpecialFeature('enableSpotMap')}
                           className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
                             posFeatureToggles?.enableSpotMap ? 'bg-[var(--fdl-primary)]' : 'bg-slate-200'
                           }`}
@@ -9588,12 +9681,16 @@ export function SimpleSettingsPage({
                     <button
                       type="button"
                       onClick={() => {
-                        const defaults = resolveIndustryPosFeatures(
-                          resolveIndustryPreset(selectedIndustryId || industryId, customIndustryName),
-                          null
+                        const defaults = resolveIndustryPosFeatures(activeSettingsPreset, null);
+                        const synced = syncModulesAndPosToggles(
+                          enabledModules,
+                          defaults,
+                          activeSettingsPreset,
+                          { changedToggleKey: 'enableKitchenFlow' }
                         );
-                        setPosFeatureToggles(defaults);
-                        setEnableKitchenFlow(defaults.enableKitchenFlow);
+                        setPosFeatureToggles(synced.posFeatureToggles);
+                        setEnabledModules(synced.enabledModules);
+                        setEnableKitchenFlow(Boolean(synced.posFeatureToggles.enableKitchenFlow));
                       }}
                       className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition"
                     >
@@ -12689,33 +12786,46 @@ export function SimpleSettingsPage({
             </div>
           )}
 
-          {/* ==================== SPOKE 12: XÓA DỮ LIỆU MẪU ==================== */}
+          {/* ==================== SPOKE 12: XÓA / ĐỔ DỮ LIỆU MẪU ==================== */}
           {settingsTab === 'clear_demo' && (
             <div className="space-y-8">
               <SpokeSection
                 id="sec-clear-demo"
-                title="Dọn sạch dữ liệu mẫu khởi tạo"
-                description="Xóa toàn bộ sản phẩm, đơn hàng, sổ quỹ, nhân sự và ca mẫu ban đầu để bắt đầu nhập số liệu thật. Dữ liệu bạn tự tạo được giữ nguyên 100%."
+                title="Dữ liệu mẫu theo ngành & Dọn sạch dữ liệu dùng thử"
+                description="Đổ bộ dữ liệu mẫu theo đúng ngành đang chọn (đầy đủ 8 Core + 12 Module) hoặc xóa sạch toàn bộ bản ghi mẫu. Dữ liệu thật bạn tự tạo (isDemo = false) luôn được giữ nguyên 100%."
               >
                 <div className="py-3 flex items-center justify-between gap-4 flex-wrap border-t border-b border-slate-100">
-                  <div className="min-w-0 space-y-1">
-                    <div className="text-xs font-semibold text-slate-900">Xóa dữ liệu mẫu / dùng thử</div>
+                  <div className="min-w-0 space-y-1 flex-1">
+                    <div className="text-xs font-semibold text-slate-900">Quản lý dữ liệu mẫu ngành {activeSettingsPreset?.name || ''}</div>
                     <div className="text-[11px] font-light text-slate-900">
-                      Thao tác cần xác nhận 2 bước và không thể hoàn tác với các bản ghi mẫu mặc định.
+                      Cả hai thao tác đều yêu cầu xác nhận 2 bước và không làm ảnh hưởng đến dữ liệu thật của cửa hàng.
                     </div>
                     {clearedDemoMsg && (
                       <div className="text-xs font-semibold text-[var(--fdl-primary-text)] pt-1">{clearedDemoMsg}</div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    disabled={clearingDemo}
-                    onClick={() => setConfirmClearDemo(true)}
-                    className="h-9 px-3.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 shrink-0 transition"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{clearingDemo ? 'Đang xóa...' : 'Xóa dữ liệu mẫu'}</span>
-                  </button>
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    {typeof onSeedDemoData === 'function' && (
+                      <button
+                        type="button"
+                        disabled={seedingDemo || clearingDemo}
+                        onClick={() => setConfirmSeedDemo(true)}
+                        className="h-9 px-3.5 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold text-[var(--fdl-primary-text)] inline-flex items-center gap-1.5 shrink-0 transition disabled:opacity-50"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{seedingDemo ? 'Đang đổ dữ liệu...' : 'Đổ dữ liệu mẫu theo ngành'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={clearingDemo || seedingDemo}
+                      onClick={() => setConfirmClearDemo(true)}
+                      className="h-9 px-3.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-xs font-semibold text-rose-600 inline-flex items-center gap-1.5 shrink-0 transition disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{clearingDemo ? 'Đang xóa...' : 'Xóa dữ liệu mẫu'}</span>
+                    </button>
+                  </div>
                 </div>
               </SpokeSection>
             </div>
@@ -13189,10 +13299,22 @@ export function SimpleSettingsPage({
           };
           saveShopBrand(nextBrandPayload, scope);
           onBrandChange?.(nextBrandPayload);
+          const defaultNextToggles = resolveIndustryPosFeatures(nextPreset, null);
+          const syncedNext = syncModulesAndPosToggles(
+            nextPreset?.modules || [],
+            defaultNextToggles,
+            nextPreset
+          );
+          setEnabledModules(syncedNext.enabledModules);
+          setPosFeatureToggles(syncedNext.posFeatureToggles);
+          setEnableKitchenFlow(Boolean(syncedNext.posFeatureToggles.enableKitchenFlow));
           onWorkspaceUpdate?.({
             industry: nextId,
             industryId: nextId,
             customIndustryName: nextCustom,
+            enabledModules: syncedNext.enabledModules,
+            posFeatureToggles: syncedNext.posFeatureToggles,
+            enableKitchenFlow: Boolean(syncedNext.posFeatureToggles.enableKitchenFlow),
             ...(shouldSwitchName ? { shopName: nextShopName, name: nextShopName } : {}),
             ...(nextTagline !== shopTagline.trim() ? { tagline: nextTagline } : {}),
           });
@@ -13473,6 +13595,25 @@ export function SimpleSettingsPage({
           setTableAreas((prev) => prev.filter((a) => a.id !== confirmDeleteArea.id));
           if (editingAreaId === confirmDeleteArea.id) setEditingAreaId('');
           setConfirmDeleteArea(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmSeedDemo}
+        tone="primary"
+        title="Đổ dữ liệu mẫu theo ngành"
+        description={`Hệ thống sẽ nạp lại bộ dữ liệu mẫu đầy đủ (8 Core + 12 Module) cho ngành "${activeSettingsPreset?.name || 'hiện tại'}". Toàn bộ dữ liệu thật bạn tự tạo (isDemo = false) được giữ nguyên 100%.`}
+        confirmLabel="Đổ dữ liệu mẫu"
+        onClose={() => setConfirmSeedDemo(false)}
+        onConfirm={async () => {
+          setSeedingDemo(true);
+          try {
+            await onSeedDemoData?.(selectedIndustryId || industryId);
+            onLogAudit?.('CREATE', 'Dữ liệu mẫu', `Đổ dữ liệu mẫu theo ngành ${activeSettingsPreset?.name || selectedIndustryId || industryId}`);
+            setClearedDemoMsg(`Đã nạp xong bộ dữ liệu mẫu ngành "${activeSettingsPreset?.name || ''}".`);
+          } finally {
+            setSeedingDemo(false);
+          }
         }}
       />
 

@@ -37,6 +37,8 @@ import {
   Camera,
   Keyboard,
   Bell,
+  Scale,
+  Settings,
 } from 'lucide-react';
 import { auth, db } from '../firebase';
 import SideDrawer from '../components/SideDrawer';
@@ -65,6 +67,7 @@ import {
   loadPromotions,
   matchesInitials,
   normalizeVietQrName,
+  resolveCartItemEffectiveQty,
 } from '../services/quota';
 import * as posStoreModule from '../services/posStore';
 import {
@@ -99,6 +102,7 @@ import {
   getServiceSpotLabels,
   isSpaBeautyIndustry,
   resolveIndustryPosFeatures,
+  resolveWorkspaceEnabledModules,
 } from '../services/industryPresets';
 import {
   getProductVisual,
@@ -133,9 +137,13 @@ import {
   sumVariantStocks,
 } from '../services/inventoryLots';
 import ReceiptModal from '../components/ReceiptModal';
+import AccountPopover from '../components/AccountPopover';
 import { findBankByBin } from '../components/BankPicker';
 import SaasSelect from '../components/SaaSSelect';
 import SupportTicketFields from '../components/SupportTicketFields';
+import { PosSafetyBanner, WeightPricingPopover } from '../modules/WeightPricingModule';
+import { FnbModifierDrawer, RestaurantPosExtras } from '../modules/TableKdsQrModule';
+import { SerialTradeInHelper } from '../modules/SerialWarrantyPage';
 
 const DEFAULT_SPA_BED_AREAS = [
   {
@@ -275,7 +283,16 @@ function hasInvoiceDraftContent(inv) {
     Boolean(String(inv.giftCardNote || '').trim()) ||
     Boolean(inv.sampleImageUrl) ||
     Boolean(inv.utilityMeterEnabled) ||
-    Boolean(String(inv.vehiclePlate || '').trim())
+    Boolean(String(inv.vehiclePlate || '').trim()) ||
+    Boolean(inv.tradeInCredit) ||
+    Boolean(
+      inv.restaurantExtras &&
+        (Number(inv.restaurantExtras.buffetAdults) > 0 ||
+          Number(inv.restaurantExtras.serviceChargePct) > 0 ||
+          Number(inv.restaurantExtras.vatPct) > 0 ||
+          Number(inv.restaurantExtras.vipSurcharge) > 0 ||
+          String(inv.restaurantExtras.taxCode || '').trim())
+    )
   ) {
     return true;
   }
@@ -407,6 +424,8 @@ function createEmptyInvoice(seq, preset, workspace, ordersList = []) {
     vehiclePlate: '',
     vehicleModel: '',
     vehicleOdoKm: '',
+    restaurantExtras: null,
+    tradeInCredit: null,
   };
 }
 
@@ -603,9 +622,14 @@ export default function PosPage({
   customerGroups = [],
   loyaltyConfig = null,
   pendingBookingOrder = null,
+  prefillBookingOrder = null,
+  prefillTableOrder = null,
   onClearPendingBookingOrder,
   onSaveSubdoc,
+  onOpenTableMap = null,
+  onCheckout = null,
   enableKitchenFlow = false,
+  enabledModules = null,
   kitchenTickets = [],
   auditLogs = [],
   onGoKitchen,
@@ -617,6 +641,8 @@ export default function PosPage({
   searchQuery = '',
   usage,
   limits,
+  planSummary = null,
+  quotaSummary = null,
   shopBrand,
   preset,
   versionInfo = null,
@@ -630,6 +656,9 @@ export default function PosPage({
   onGoOrders,
   onExitPos,
   onOpenAccount,
+  onOpenPricing,
+  onOpenThemeSettings,
+  onOpenWhatsNew,
   onProfileUpdated,
   onRefreshEmailStatus,
   onToast,
@@ -687,8 +716,6 @@ export default function PosPage({
   const [oldOrderPeriod, setOldOrderPeriod] = useState('7d');
   const [expandedOldOrderId, setExpandedOldOrderId] = useState('');
   const [supportOpen, setSupportOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [avatarError, setAvatarError] = useState(false);
   const [pwdPromptOpen, setPwdPromptOpen] = useState(false);
   const pendingPosExitRef = useRef(null);
   const requestPosExit = (fn) => {
@@ -734,10 +761,31 @@ export default function PosPage({
     () => resolveIndustryPosFeatures(preset, workspace),
     [preset, workspace]
   );
+  const effectiveEnabledModules = useMemo(
+    () =>
+      Array.isArray(enabledModules)
+        ? enabledModules
+        : resolveWorkspaceEnabledModules(preset, workspace),
+    [enabledModules, preset, workspace]
+  );
+  const isWeightPricingActive = effectiveEnabledModules.includes('weight_pricing');
+  const isLotExpiryActive = effectiveEnabledModules.includes('lot_expiry');
+  const isSerialWarrantyActive =
+    effectiveEnabledModules.includes('serial_warranty') ||
+    ['electronics', 'garage', 'jewelry_watch'].includes(String(preset?.id || '').toLowerCase());
+  const blockExpiredLotsFlag = Boolean(
+    workspace?.blockExpiredLots === true ||
+      ['pharmacy', 'medical_clinic', 'central_kitchen', 'pet_agri'].includes(
+        String(preset?.id || workspace?.industryId || workspace?.industry || '').toLowerCase()
+      )
+  );
   const isSpa = useMemo(
     () => isSpaBeautyIndustry(preset || workspace?.industryId || workspace?.industry),
     [preset, workspace?.industryId, workspace?.industry]
   );
+  const isTableKdsActive = effectiveEnabledModules.includes('table_kds_qr') && !isSpa;
+  const isRestaurantExtrasActive =
+    (preset?.id === 'restaurant' || effectiveEnabledModules.includes('table_kds_qr')) && !isSpa;
   const spotLabels = useMemo(() => getServiceSpotLabels(preset), [preset]);
   const showKitchenBarUi = Boolean(enableKitchenFlow && !isSpa);
   const showSpotMapStrip =
@@ -909,6 +957,19 @@ export default function PosPage({
   };
 
   const [editingItemId, setEditingItemId] = useState('');
+  const [weightPopoverState, setWeightPopoverState] = useState({
+    open: false,
+    item: null,
+    product: null,
+    initialMode: 'weight',
+  });
+  const [fnbModifierState, setFnbModifierState] = useState({
+    open: false,
+    product: null,
+    cartRowKey: '',
+    initialModifier: null,
+  });
+  const lastPrefillTableRef = useRef(null);
   const [checkInBusyPkgId, setCheckInBusyPkgId] = useState('');
   const [variantModalProd, setVariantModalProd] = useState(null);
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
@@ -1184,7 +1245,6 @@ export default function PosPage({
   const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
   const searchInputRef = useRef(null);
   const supportRef = useRef(null);
-  const profileRef = useRef(null);
 
   const activeShift = useMemo(
     () => (shifts || []).find((s) => s.status === 'open') || null,
@@ -1223,10 +1283,6 @@ export default function PosPage({
     setCheckoutStep('cart');
   }, [activeInvoiceId]);
 
-  useEffect(() => {
-    setAvatarError(false);
-  }, [user?.photoURL]);
-
   const [logoError, setLogoError] = useState(false);
   const activeInd = preset?.id || 'retail_fnb';
   const rawShopBrandName = String(shopBrand?.shopName || '').trim();
@@ -1256,14 +1312,10 @@ export default function PosPage({
       if (supportRef.current && !supportRef.current.contains(e.target)) {
         setSupportOpen(false);
       }
-      if (profileRef.current && !profileRef.current.contains(e.target)) {
-        setProfileOpen(false);
-      }
     };
     const onKey = (e) => {
       if (e.key === 'Escape') {
         setSupportOpen(false);
-        setProfileOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocDown);
@@ -1560,15 +1612,16 @@ export default function PosPage({
     return base;
   };
 
+  const effectiveBookingPrefill = prefillBookingOrder || pendingBookingOrder;
   useEffect(() => {
-    if (!pendingBookingOrder || hydratedDraftWsKey !== draftWsKey) return;
-    const rawItems = Array.isArray(pendingBookingOrder.items) && pendingBookingOrder.items.length > 0
-      ? pendingBookingOrder.items
-      : pendingBookingOrder.serviceName || pendingBookingOrder.productName
+    if (!effectiveBookingPrefill || hydratedDraftWsKey !== draftWsKey) return;
+    const rawItems = Array.isArray(effectiveBookingPrefill.items) && effectiveBookingPrefill.items.length > 0
+      ? effectiveBookingPrefill.items
+      : effectiveBookingPrefill.serviceName || effectiveBookingPrefill.productName
       ? [{
-          id: pendingBookingOrder.productId || `SVC-${Date.now().toString().slice(-4)}`,
-          name: pendingBookingOrder.serviceName || pendingBookingOrder.productName,
-          price: Number(pendingBookingOrder.estimatedAmount || pendingBookingOrder.price || 0),
+          id: effectiveBookingPrefill.productId || `SVC-${Date.now().toString().slice(-4)}`,
+          name: effectiveBookingPrefill.serviceName || effectiveBookingPrefill.productName,
+          price: Number(effectiveBookingPrefill.estimatedAmount || effectiveBookingPrefill.price || 0),
           qty: 1,
         }]
       : [];
@@ -1582,16 +1635,16 @@ export default function PosPage({
       weightGram: Number(it.weightGram) > 0 ? Number(it.weightGram) : 250,
       note: it.note || '',
     }));
-    const dep = Math.max(0, Number(pendingBookingOrder.depositPaid ?? pendingBookingOrder.depositAmount) || 0);
-    const bId = pendingBookingOrder.bookingId || pendingBookingOrder.id || '';
+    const dep = Math.max(0, Number(effectiveBookingPrefill.depositPaid ?? effectiveBookingPrefill.depositAmount) || 0);
+    const bId = effectiveBookingPrefill.bookingId || effectiveBookingPrefill.id || '';
     const patch = {
       cart: hydratedCart,
       bookingId: bId,
       depositApplied: dep,
-      customerId: pendingBookingOrder.customerId || '',
-      customerName: pendingBookingOrder.customerName || '',
-      customerPhone: pendingBookingOrder.customerPhone || '',
-      orderNote: pendingBookingOrder.note || (bId ? `Từ lịch hẹn ${bId}` : ''),
+      customerId: effectiveBookingPrefill.customerId || '',
+      customerName: effectiveBookingPrefill.customerName || '',
+      customerPhone: effectiveBookingPrefill.customerPhone || '',
+      orderNote: effectiveBookingPrefill.note || (bId ? `Từ lịch hẹn ${bId}` : ''),
     };
     if ((activeInvoice?.cart || []).length > 0) {
       const seq = invoiceSeqRef.current++;
@@ -1604,7 +1657,40 @@ export default function PosPage({
     setPosMode('standard');
     setCheckoutStep('cart');
     onClearPendingBookingOrder?.();
-  }, [pendingBookingOrder, hydratedDraftWsKey, draftWsKey]);
+  }, [effectiveBookingPrefill, hydratedDraftWsKey, draftWsKey]);
+
+  useEffect(() => {
+    if (!prefillTableOrder || hydratedDraftWsKey !== draftWsKey) return;
+    if (lastPrefillTableRef.current === prefillTableOrder) return;
+    lastPrefillTableRef.current = prefillTableOrder;
+    const tName = String(prefillTableOrder.tableName || '').trim();
+    const matched = tName
+      ? invoices.find((inv) => String(inv.tableName || '').trim().toLowerCase() === tName.toLowerCase())
+      : null;
+    if (matched) {
+      setActiveInvoiceId(matched.id);
+    } else {
+      const rawCart = Array.isArray(prefillTableOrder.cart) ? prefillTableOrder.cart : [];
+      const patch = {
+        tableName: tName || activeInvoice?.tableName || '',
+        ...(rawCart.length > 0 ? { cart: rawCart } : {}),
+        ...(prefillTableOrder.customerName ? { customerName: prefillTableOrder.customerName } : {}),
+        ...(prefillTableOrder.customerPhone ? { customerPhone: prefillTableOrder.customerPhone } : {}),
+        ...(prefillTableOrder.depositAmount ? { depositApplied: Math.max(0, Number(prefillTableOrder.depositAmount) || 0) } : {}),
+        ...(prefillTableOrder.note ? { orderNote: prefillTableOrder.note } : {}),
+      };
+      if ((activeInvoice?.cart || []).length > 0 && tName && activeInvoice.tableName !== tName) {
+        const seq = invoiceSeqRef.current++;
+        const nextInv = { ...createEmptyInvoice(seq, preset, workspace, orders), ...patch, label: tName };
+        setInvoices((prev) => [...prev, nextInv]);
+        setActiveInvoiceId(nextInv.id);
+      } else {
+        updateActiveInvoice(patch);
+      }
+    }
+    setPosMode('standard');
+    setCheckoutStep('cart');
+  }, [prefillTableOrder, hydratedDraftWsKey, draftWsKey]);
 
   const matchedCustomerPartner = useMemo(() => {
     if (!customerPartners.length) return null;
@@ -1762,8 +1848,32 @@ export default function PosPage({
     });
   }, [sellableItems, searchQuery, localQuery, selectedCat, posMode]);
 
+  const restaurantExtras = activeInvoice.restaurantExtras || null;
+  const tradeInCredit = activeInvoice.tradeInCredit || null;
+  const tradeInCreditVal = Math.max(0, Number(tradeInCredit?.valuation) || 0);
+
+  const restaurantExtrasFee = useMemo(() => {
+    if (!restaurantExtras) return 0;
+    const netSubtotal = cart.reduce((s, it) => {
+      const lineGross = (Number(it.price) || 0) * (Number(it.qty) || 0);
+      const lineDisc = Math.max(0, Math.min(lineGross, Number(it.itemDiscount) || 0));
+      return s + (lineGross - lineDisc);
+    }, 0);
+    const rawDisc = Number(discount) || 0;
+    const compDisc =
+      discountType === 'percent'
+        ? Math.round((netSubtotal * Math.max(0, Math.min(100, rawDisc))) / 100)
+        : rawDisc;
+    const netAfterDisc = Math.max(0, netSubtotal - Math.min(netSubtotal, compDisc));
+    const svcPct = Math.max(0, Number(restaurantExtras.serviceChargePct) || 0);
+    const vatPct = Math.max(0, Number(restaurantExtras.vatPct) || 0);
+    const vipFee = Math.max(0, Number(restaurantExtras.vipSurcharge) || 0);
+    return Math.round((netAfterDisc * (svcPct + vatPct)) / 100) + vipFee;
+  }, [restaurantExtras, cart, discount, discountType]);
+
   const totals = useMemo(() => {
-    const raw = calculateCartTotals(cart, discount, { discountType, surcharge });
+    const combinedSurcharge = (Number(surcharge) || 0) + restaurantExtrasFee;
+    const raw = calculateCartTotals(cart, discount, { discountType, surcharge: combinedSurcharge });
     return {
       ...raw,
       subtotal: Math.round(Number(raw.subtotal) || 0),
@@ -1771,7 +1881,7 @@ export default function PosPage({
       surcharge: Math.round(Number(raw.surcharge) || 0),
       total: Math.round(Number(raw.total) || 0),
     };
-  }, [cart, discount, discountType, surcharge]);
+  }, [cart, discount, discountType, surcharge, restaurantExtrasFee]);
 
   const cartWeightGram = useMemo(
     () =>
@@ -1837,8 +1947,8 @@ export default function PosPage({
   }, [resolvedLoyaltyConfig, matchedCustomerPartner, redeemPoints, totals.total, totals.discount, customerName, customerPhone]);
 
   const amountDue = useMemo(
-    () => Math.max(0, totals.total - loyaltySummary.pointsDiscountAmount - depositApplied),
-    [totals.total, loyaltySummary.pointsDiscountAmount, depositApplied]
+    () => Math.max(0, totals.total - loyaltySummary.pointsDiscountAmount - depositApplied - tradeInCreditVal),
+    [totals.total, loyaltySummary.pointsDiscountAmount, depositApplied, tradeInCreditVal]
   );
 
   const cashGivenNum = Number(cashGiven) || 0;
@@ -2464,6 +2574,148 @@ export default function PosPage({
     updateActiveInvoice((inv) => ({
       cart: (inv.cart || []).map((it) => ((it.cartKey || it.id) === key ? { ...it, ...patch } : it)),
     }));
+  };
+
+  const resolveWeightPopoverMode = (prodObj) => {
+    const indId = String(preset?.id || '').toLowerCase();
+    if (prodObj?.isGoldItem || indId === 'jewelry_watch') return 'gold';
+    if (prodObj?.isPrintItem || indId === 'print_photo' || indId === 'construction_materials') {
+      return 'print_sqm';
+    }
+    if (indId === 'pharmacy') return 'cut_dose';
+    return 'weight';
+  };
+
+  const supportsWeightPricingItem = (prodObj) => {
+    const indId = String(preset?.id || '').toLowerCase();
+    return Boolean(
+      isWeightPricingActive ||
+        (Array.isArray(prodObj?.unitConversions) && prodObj.unitConversions.length > 1) ||
+        prodObj?.sellByWeight ||
+        prodObj?.isGoldItem ||
+        prodObj?.isPrintItem ||
+        ['pharmacy', 'jewelry_watch', 'print_photo', 'construction_materials', 'fresh_produce'].includes(
+          indId
+        )
+    );
+  };
+
+  const handleApplyWeightPricing = (res) => {
+    const targetProd = weightPopoverState.product;
+    const targetItem = weightPopoverState.item;
+    const unitPrice = Math.max(0, Number(res?.computedPrice) || 0);
+    const netQty = Number(res?.weightNetQty) || 0;
+    const factor = Number(res?.unitConversionFactor) > 0 ? Number(res.unitConversionFactor) : 1;
+    const unitLabel = String(res?.unitLabel || '').trim();
+    const metaNote = String(res?.metaNote || '').trim();
+    const dosageNote = String(res?.dosageNote || '').trim();
+    const computedCost = Number(res?.computedCost) || 0;
+
+    if (targetItem) {
+      const rowKey = targetItem.cartKey || targetItem.id;
+      updateItemField(rowKey, {
+        qty: 1,
+        price: unitPrice,
+        basePrice: unitPrice,
+        weightNetQty: netQty,
+        unitConversionFactor: factor,
+        unitLabel,
+        metaNote,
+        dosageNote,
+        ...(computedCost > 0 ? { computedCost } : {}),
+      });
+    } else if (targetProd) {
+      const label = targetProd.displayName || targetProd.name || 'Sản phẩm';
+      const rowKey = `${targetProd.id}__w_${Date.now().toString(36)}`;
+      updateActiveInvoice((inv) => ({
+        cart: [
+          ...(inv.cart || []),
+          {
+            id: targetProd.id,
+            cartKey: rowKey,
+            name: label,
+            basePrice: unitPrice,
+            price: unitPrice,
+            qty: 1,
+            weightGram: Number(targetProd.weightGram) > 0 ? Number(targetProd.weightGram) : 250,
+            weightNetQty: netQty,
+            unitConversionFactor: factor,
+            unitLabel,
+            metaNote,
+            dosageNote,
+            ...(computedCost > 0 ? { computedCost } : {}),
+            note: '',
+          },
+        ],
+      }));
+    }
+  };
+
+  const handleApplyFnbModifier = (modResult) => {
+    if (!modResult) return;
+    const baseProdPrice = Number(fnbModifierState.product?.price ?? modResult.price) || 0;
+    const normalizedMods = {
+      ...(modResult.fnbModifiers || {}),
+      modifierNote: modResult.note || modResult.fnbModifiers?.note || '',
+      extraPrice: Math.max(0, (Number(modResult.price) || 0) - baseProdPrice),
+    };
+    const editingKey = fnbModifierState.cartRowKey;
+    updateActiveInvoice((inv) => {
+      const prevCart = inv.cart || [];
+      if (editingKey) {
+        return {
+          cart: prevCart.map((it) =>
+            (it.cartKey || it.id) === editingKey
+              ? {
+                  ...it,
+                  cartKey: modResult.cartKey || editingKey,
+                  baseName: modResult.baseName || it.baseName || it.name,
+                  name: modResult.name || it.name,
+                  variantName: modResult.variantName || it.variantName,
+                  optionSummary: modResult.optionSummary || '',
+                  price: modResult.price,
+                  basePrice: modResult.price,
+                  qty: modResult.qty,
+                  note: modResult.note || '',
+                  fnbModifiers: normalizedMods,
+                  cupSticker: modResult.cupSticker || null,
+                }
+              : it
+          ),
+        };
+      }
+      const existingIdx = prevCart.findIndex((it) => (it.cartKey || it.id) === modResult.cartKey);
+      if (existingIdx >= 0) {
+        return {
+          cart: prevCart.map((it, idx) =>
+            idx === existingIdx
+              ? { ...it, qty: (Number(it.qty) || 0) + (Number(modResult.qty) || 1) }
+              : it
+          ),
+        };
+      }
+      return {
+        cart: [
+          ...prevCart,
+          {
+            id: modResult.id,
+            cartKey: modResult.cartKey || modResult.id,
+            baseName: modResult.baseName,
+            name: modResult.name,
+            variantName: modResult.variantName,
+            optionSummary: modResult.optionSummary || '',
+            basePrice: modResult.price,
+            price: modResult.price,
+            qty: modResult.qty || 1,
+            weightGram: Number(modResult.weightGram) > 0 ? Number(modResult.weightGram) : 250,
+            note: modResult.note || '',
+            category: modResult.category || '',
+            fnbModifiers: normalizedMods,
+            cupSticker: modResult.cupSticker || null,
+          },
+        ],
+      };
+    });
   };
 
   const activeQrAmount = paymentMethod === 'split' ? splitQrAmount : amountDue;
@@ -3437,7 +3689,11 @@ export default function PosPage({
     const fallbackOrderId = resolveDailyOrderCode(orders, now, 'POS');
     const orderId = /^(POS|DH)-(\d{6}|\d{9,})$/.test(cleanPreferredId) ? cleanPreferredId : fallbackOrderId;
     const orderTotalAfterPoints = Math.max(0, Number(payload.totals?.total) || 0);
-    const appliedDeposit = Math.max(0, Math.min(orderTotalAfterPoints, Number(payload.depositApplied) || 0));
+    const appliedTradeIn = Math.max(0, Number(payload.tradeInCredit?.valuation) || 0);
+    const appliedDeposit = Math.max(
+      0,
+      Math.min(orderTotalAfterPoints, (Number(payload.depositApplied) || 0) + appliedTradeIn)
+    );
     const netTotal = Math.max(0, orderTotalAfterPoints - appliedDeposit);
     const cleanContractMilestones = normalizeContractMilestones(payload.contractMilestones || []);
     const hasContractMilestones = cleanContractMilestones.length > 0;
@@ -3528,11 +3784,13 @@ export default function PosPage({
         isRentalStudioIndustry(preset)
     );
 
+    const shouldBlockExpiredLocal = Boolean(payload.blockExpiredLots ?? blockExpiredLotsFlag);
+
     payload.cartItems.forEach((it, idx) => {
       const targetId = it?.id;
       const pData = targetId ? byId[targetId] : null;
       if (!pData) return;
-      const itemQty = Math.max(0, Number(it.qty) || 0);
+      const itemQty = resolveCartItemEffectiveQty(it);
       if (itemQty <= 0) return;
 
       const hasRecipe = Array.isArray(pData.recipe) && pData.recipe.length > 0;
@@ -3552,7 +3810,25 @@ export default function PosPage({
         if (pData.trackExpiry || (Array.isArray(pData.lots) && pData.lots.length > 0)) {
           const curLots = workingLots[targetId] ?? (Array.isArray(pData.lots) ? pData.lots : []);
           if (curLots.length > 0) {
-            const { nextLots, lotAllocations } = deductLotsFefo(curLots, itemQty);
+            const { nextLots, lotAllocations, remainingUncovered } = deductLotsFefo(curLots, itemQty, {
+              blockExpired: shouldBlockExpiredLocal,
+              todayIso,
+            });
+            if (
+              shouldBlockExpiredLocal &&
+              remainingUncovered > 0 &&
+              curLots.some(
+                (l) =>
+                  l &&
+                  l.active !== false &&
+                  l.status !== 'cancelled' &&
+                  Number(l.qty) > 0 &&
+                  l.expiryDate &&
+                  String(l.expiryDate) < todayIso
+              )
+            ) {
+              throw new Error('LOT_EXPIRED_BLOCKED');
+            }
             workingLots[targetId] = nextLots;
             lotsTouched.add(targetId);
             itemLotAllocations[idx] = lotAllocations;
@@ -3643,10 +3919,22 @@ export default function PosPage({
           ...(Number(it.goldWeightChi) > 0 ? { goldWeightChi: Math.round(Number(it.goldWeightChi) * 1000) / 1000 } : {}),
           ...(it.goldPurity ? { goldPurity: String(it.goldPurity).trim().slice(0, 16) } : {}),
           ...(Number(it.craftFee) > 0 ? { craftFee: Math.round(Number(it.craftFee) || 0) } : {}),
+          ...(Number(it.unitConversionFactor) > 0 && Number(it.unitConversionFactor) !== 1
+            ? { unitConversionFactor: Math.round(Number(it.unitConversionFactor) * 10000) / 10000 }
+            : {}),
+          ...(Number(it.weightNetQty) > 0
+            ? { weightNetQty: Math.round(Number(it.weightNetQty) * 10000) / 10000 }
+            : {}),
+          ...(it.unitLabel ? { unitLabel: String(it.unitLabel).trim() } : {}),
+          ...(it.metaNote ? { metaNote: String(it.metaNote).trim().slice(0, 300) } : {}),
+          ...(it.dosageNote ? { dosageNote: String(it.dosageNote).trim().slice(0, 300) } : {}),
+          ...(it.fnbModifiers ? { fnbModifiers: it.fnbModifiers } : {}),
           ...(it.isSessionRedeem ? { isSessionRedeem: true } : {}),
           ...(it.sessionPackageId ? { sessionPackageId: String(it.sessionPackageId) } : {}),
         };
       }),
+      ...(payload.tradeInCredit ? { tradeInCredit: payload.tradeInCredit } : {}),
+      ...(payload.restaurantExtras ? { restaurantExtras: payload.restaurantExtras } : {}),
       subtotal: payload.totals.subtotal,
       discount: payload.totals.discount,
       surcharge: Number(payload.totals.surcharge) || 0,
@@ -3737,7 +4025,25 @@ export default function PosPage({
           (target.trackExpiry || (Array.isArray(target.lots) && target.lots.length > 0)) &&
           deductQty > 0
         ) {
-          const { nextLots } = deductLotsFefo(target.lots || [], deductQty);
+          const { nextLots, remainingUncovered } = deductLotsFefo(target.lots || [], deductQty, {
+            blockExpired: shouldBlockExpiredLocal,
+            todayIso,
+          });
+          if (
+            shouldBlockExpiredLocal &&
+            remainingUncovered > 0 &&
+            (target.lots || []).some(
+              (l) =>
+                l &&
+                l.active !== false &&
+                l.status !== 'cancelled' &&
+                Number(l.qty) > 0 &&
+                l.expiryDate &&
+                String(l.expiryDate) < todayIso
+            )
+          ) {
+            throw new Error('LOT_EXPIRED_BLOCKED');
+          }
           workingLots[targetId] = nextLots;
           lotsTouched.add(targetId);
         }
@@ -4016,6 +4322,9 @@ export default function PosPage({
       orderNote.trim(),
       cleanKtvName && !orderNote.includes(cleanKtvName) ? `KTV: ${cleanKtvName}` : '',
       discountReason.trim() ? `Lý do giảm: ${discountReason.trim()}` : '',
+      tradeInCreditVal > 0
+        ? `Thu cũ: ${tradeInCredit?.model || 'Máy cũ'}${tradeInCredit?.imei ? ` (${tradeInCredit.imei})` : ''} -${formatVnd(tradeInCreditVal)}`
+        : '',
       (finalPaymentMethod === 'vietqr' || finalPaymentMethod === 'split') && effectiveQrRef
         ? `Mã CK: ${effectiveQrRef}`
         : '',
@@ -4104,6 +4413,16 @@ export default function PosPage({
         wsId,
         cartItems: cart.map((it) => ({
           ...it,
+          ...(Number(it.unitConversionFactor) > 0 && Number(it.unitConversionFactor) !== 1
+            ? { unitConversionFactor: Math.round(Number(it.unitConversionFactor) * 10000) / 10000 }
+            : {}),
+          ...(Number(it.weightNetQty) > 0
+            ? { weightNetQty: Math.round(Number(it.weightNetQty) * 10000) / 10000 }
+            : {}),
+          ...(it.unitLabel ? { unitLabel: String(it.unitLabel).trim() } : {}),
+          ...(it.metaNote ? { metaNote: String(it.metaNote).trim().slice(0, 300) } : {}),
+          ...(it.dosageNote ? { dosageNote: String(it.dosageNote).trim().slice(0, 300) } : {}),
+          ...(it.fnbModifiers ? { fnbModifiers: it.fnbModifiers } : {}),
           ...(preset?.id === 'laundry_cleaning' && Number(it.qty) > 0
             ? { laundryWeightKg: Math.round(Number(it.qty) * 100) / 100 }
             : {}),
@@ -4116,6 +4435,9 @@ export default function PosPage({
           discount: totals.discount + loyaltySummary.pointsDiscountAmount,
           total: netOrderTotalAfterPoints,
         },
+        blockExpiredLots: blockExpiredLotsFlag,
+        ...(tradeInCredit ? { tradeInCredit } : {}),
+        ...(restaurantExtras ? { restaurantExtras } : {}),
         paymentMethod: finalPaymentMethod,
         limits,
         orderNote: combinedNote,
@@ -4223,7 +4545,9 @@ export default function PosPage({
           : null;
 
       const orderId =
-        user?.uid && !isDemoMode && wsId
+        typeof onCheckout === 'function'
+          ? await onCheckout(txPayload)
+          : user?.uid && !isDemoMode && wsId
           ? await checkoutOrderTransaction(txPayload)
           : applyLocalCheckoutFallback(txPayload);
 
@@ -4464,6 +4788,8 @@ export default function PosPage({
         ...(txPayload.vehicleModel ? { vehicleModel: txPayload.vehicleModel } : {}),
         ...(txPayload.vehicleOdoKm ? { vehicleOdoKm: txPayload.vehicleOdoKm } : {}),
         ...(txPayload.laundryWeightKg ? { laundryWeightKg: txPayload.laundryWeightKg } : {}),
+        ...(txPayload.tradeInCredit ? { tradeInCredit: txPayload.tradeInCredit } : {}),
+        ...(txPayload.restaurantExtras ? { restaurantExtras: txPayload.restaurantExtras } : {}),
       });
 
       setVietqrPaidNotice(null);
@@ -4502,6 +4828,8 @@ export default function PosPage({
       if (err?.message === 'QUOTA_EXCEEDED_ORDERS' || err?.code === 'QUOTA_EXCEEDED_ORDERS') {
         if (user?.uid) await trackQuotaHitTelemetry(user.uid);
         showPosToast(translateAppError(err), 5000);
+      } else if (err?.message === 'LOT_EXPIRED_BLOCKED' || err?.code === 'LOT_EXPIRED_BLOCKED') {
+        showPosToast(translateAppError(err), 6500);
       } else {
         const rec = captureSessionError({
           category: err?.isTimeout ? 'timeout' : 'firestore',
@@ -4548,7 +4876,9 @@ export default function PosPage({
         branchId: branchId || '',
       };
       const orderId =
-        user?.uid && !isDemoMode && wsId
+        typeof onCheckout === 'function'
+          ? await onCheckout(txPayload)
+          : user?.uid && !isDemoMode && wsId
           ? await checkoutOrderTransaction(txPayload)
           : applyLocalCheckoutFallback(txPayload);
       if (workspace?.notificationSettings?.posPaymentSound !== false) {
@@ -4753,6 +5083,16 @@ export default function PosPage({
 
   const renderCartLines = (wide = false) => (
     <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-0 pb-2">
+      {(isLotExpiryActive ||
+        Boolean(matchedCustomerPartner?.allergyNote || matchedCustomerPartner?.allergies)) && (
+        <PosSafetyBanner
+          cart={cart}
+          products={products}
+          selectedCustomer={matchedCustomerPartner}
+          blockExpiredLots={blockExpiredLotsFlag}
+          todayIso={todayIso}
+        />
+      )}
       {cart.length === 0 ? (
         <div className="py-12 px-4 text-center space-y-2">
           <ShoppingCart className="w-6 h-6 mx-auto text-slate-300" />
@@ -4831,6 +5171,13 @@ export default function PosPage({
                           </span>
                         ) : null}
                         {it.sampleImageUrl ? <span className="font-sans text-[var(--fdl-primary-text)] ml-2">• Có ảnh mẫu</span> : null}
+                        {it.metaNote ? <span className="font-sans text-[var(--fdl-primary-text)] ml-2">• {it.metaNote}</span> : null}
+                        {it.dosageNote ? <span className="font-sans text-slate-700 ml-2">• Liều: {it.dosageNote}</span> : null}
+                        {it.fnbModifiers?.size ? (
+                          <span className="font-sans text-[var(--fdl-primary-text)] ml-2">
+                            • {it.fnbModifiers.size} / {it.fnbModifiers.sugar || '100%'} đường / {it.fnbModifiers.ice || 'Đá chung'}
+                          </span>
+                        ) : null}
                         {it.note ? <span className="font-sans text-[var(--fdl-primary-text)] ml-2">• {it.note}</span> : null}
                         {it.itemDiscount > 0 ? (
                           <span className="font-sans text-rose-600 ml-2">(-{formatVnd(it.itemDiscount)})</span>
@@ -4854,6 +5201,52 @@ export default function PosPage({
                     </td>
                     <td className="py-2.5 px-1 text-right">
                       <div className="inline-flex items-center gap-0.5">
+                        {(supportsWeightPricingItem(prodObj) || Number(it.weightNetQty) > 0 || it.metaNote || it.dosageNote) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setWeightPopoverState({
+                                open: true,
+                                item: it,
+                                product: prodObj,
+                                initialMode: resolveWeightPopoverMode(prodObj),
+                              })
+                            }
+                            title="Cân ký / Định lượng / Quy đổi"
+                            className={`p-1.5 rounded-md ${
+                              Number(it.weightNetQty) > 0 || it.metaNote || it.dosageNote
+                                ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+                                : 'text-slate-500 hover:text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)]'
+                            }`}
+                          >
+                            <Scale className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {isTableKdsActive && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFnbModifierState({
+                                open: true,
+                                product: prodObj || it,
+                                cartRowKey: rowKey,
+                                initialModifier: it.fnbModifiers || {
+                                  size: it.variantName,
+                                  note: it.note,
+                                  qty: it.qty,
+                                },
+                              })
+                            }
+                            title="Size, Đường, Đá, Topping"
+                            className={`p-1.5 rounded-md ${
+                              it.fnbModifiers
+                                ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+                                : 'text-slate-500 hover:text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)]'
+                            }`}
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setEditingItemId(isEditing ? '' : rowKey)}
@@ -5075,10 +5468,63 @@ export default function PosPage({
                       {selectedSerialIds.length > 0 && (
                         <span className="font-mono text-[var(--fdl-primary-text)]">SN: {selectedSerialIds.join(', ')}</span>
                       )}
+                      {it.metaNote && <span className="text-[var(--fdl-primary-text)]">• {it.metaNote}</span>}
+                      {it.dosageNote && <span className="text-slate-700">• {it.dosageNote}</span>}
+                      {it.fnbModifiers?.size && (
+                        <span className="text-[var(--fdl-primary-text)]">
+                          • {it.fnbModifiers.size}/{it.fnbModifiers.sugar || '100%'}
+                        </span>
+                      )}
                       {it.note && <span className="text-[var(--fdl-primary-text)] italic">• {it.note}</span>}
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    {(supportsWeightPricingItem(prodObj) || Number(it.weightNetQty) > 0 || it.metaNote || it.dosageNote) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setWeightPopoverState({
+                            open: true,
+                            item: it,
+                            product: prodObj,
+                            initialMode: resolveWeightPopoverMode(prodObj),
+                          })
+                        }
+                        title="Cân ký / Định lượng / Quy đổi"
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
+                          Number(it.weightNetQty) > 0 || it.metaNote || it.dosageNote
+                            ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+                            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {isTableKdsActive && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFnbModifierState({
+                            open: true,
+                            product: prodObj || it,
+                            cartRowKey: rowKey,
+                            initialModifier: it.fnbModifiers || {
+                              size: it.variantName,
+                              note: it.note,
+                              qty: it.qty,
+                            },
+                          })
+                        }
+                        title="Size, Đường, Đá, Topping"
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
+                          it.fnbModifiers
+                            ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+                            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setEditingItemId(isEditing ? '' : rowKey)}
@@ -5787,7 +6233,13 @@ export default function PosPage({
                 <span className="text-[11px] font-light text-slate-900">Chọn giường</span>
                 <button
                   type="button"
-                  onClick={() => setTableMapDrawerOpen(true)}
+                  onClick={() => {
+                    if (typeof onOpenTableMap === 'function') {
+                      onOpenTableMap(activeInvoice);
+                    } else {
+                      setTableMapDrawerOpen(true);
+                    }
+                  }}
                   className="text-[11px] font-semibold text-[var(--fdl-primary-text)] hover:underline"
                 >
                   {spotLabels.mapLabel}
@@ -6276,6 +6728,58 @@ export default function PosPage({
           )}
         </div>
       )}
+
+      {(isRestaurantExtrasActive || isSerialWarrantyActive || tradeInCreditVal > 0) && (
+        <div className="pt-2 border-t border-slate-100 space-y-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {isRestaurantExtrasActive && (
+              <RestaurantPosExtras
+                value={restaurantExtras || {}}
+                onChange={(nextCfg) => updateActiveInvoice({ restaurantExtras: nextCfg })}
+                grandTotal={amountDue}
+                onSplitBillEvenly={(people, perPerson) => {
+                  showPosToast(
+                    `Chia đều cho ${people} người: ${formatVnd(perPerson)}/người`,
+                    4500
+                  );
+                }}
+              />
+            )}
+            {isSerialWarrantyActive && (
+              <SerialTradeInHelper
+                products={products}
+                onSelectSerial={(prod, serialObj) => addToCart(prod, null, [], serialObj?.code || '')}
+                onApplyTradeIn={(credit) => {
+                  updateActiveInvoice({ tradeInCredit: credit });
+                  showPosToast(
+                    `Đã áp dụng Thu cũ "${credit.model}": -${formatVnd(credit.valuation)}`,
+                    3500
+                  );
+                }}
+              />
+            )}
+          </div>
+          {tradeInCreditVal > 0 && (
+            <div className="flex items-center justify-between gap-2 text-[11px] border-l-2 border-[var(--fdl-primary)] pl-2.5 py-0.5">
+              <span className="text-slate-800 truncate">
+                Thu cũ: <strong>{tradeInCredit?.model}</strong>
+                {tradeInCredit?.imei ? ` (${tradeInCredit.imei})` : ''} •{' '}
+                <strong className="text-[var(--fdl-primary-text)] tabular-nums">
+                  -{formatVnd(tradeInCreditVal)}
+                </strong>
+              </span>
+              <button
+                type="button"
+                aria-label="Xóa thu cũ"
+                onClick={() => updateActiveInvoice({ tradeInCredit: null })}
+                className="p-0.5 text-slate-400 hover:text-rose-600 shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 
@@ -6287,7 +6791,11 @@ export default function PosPage({
         </span>
         <span className="font-medium text-slate-900 tabular-nums">{formatVnd(totals.subtotal)}</span>
       </div>
-      {(totals.discount > 0 || loyaltySummary.pointsDiscountAmount > 0 || totals.surcharge > 0 || depositApplied > 0) && (
+      {(totals.discount > 0 ||
+        loyaltySummary.pointsDiscountAmount > 0 ||
+        totals.surcharge > 0 ||
+        depositApplied > 0 ||
+        tradeInCreditVal > 0) && (
         <div className="flex items-center justify-between text-[11px] text-slate-700 tabular-nums">
           <span>Giảm / Phụ thu</span>
           <span>
@@ -6295,13 +6803,16 @@ export default function PosPage({
               ? `-${formatVnd(totals.discount + loyaltySummary.pointsDiscountAmount)} `
               : ''}
             {totals.surcharge > 0 ? `+${formatVnd(totals.surcharge)} ` : ''}
-            {depositApplied > 0 ? `(Cọc -${formatVnd(depositApplied)})` : ''}
+            {depositApplied > 0 ? `(Cọc -${formatVnd(depositApplied)}) ` : ''}
+            {tradeInCreditVal > 0 ? `(Thu cũ -${formatVnd(tradeInCreditVal)})` : ''}
           </span>
         </div>
       )}
       <div className="flex items-baseline justify-between pt-1.5 border-t border-slate-200">
         <span className="text-xs font-semibold text-slate-900">
-          {depositApplied > 0 || loyaltySummary.pointsDiscountAmount > 0 ? 'Còn phải thu' : 'Tổng thanh toán'}
+          {depositApplied > 0 || loyaltySummary.pointsDiscountAmount > 0 || tradeInCreditVal > 0
+            ? 'Còn phải thu'
+            : 'Tổng thanh toán'}
         </span>
         <span className="text-base font-bold text-slate-900 tabular-nums">{formatVnd(amountDue)}</span>
       </div>
@@ -6560,7 +7071,6 @@ export default function PosPage({
             <button
               type="button"
               onClick={() => {
-                setProfileOpen(false);
                 setSupportOpen((v) => !v);
               }}
               aria-expanded={supportOpen}
@@ -6688,6 +7198,17 @@ export default function PosPage({
           {/* Guest Controls / Compact User Avatar Dropdown */}
           {!user ? (
             <div className="flex items-center gap-1.5 shrink-0">
+              {typeof onGoSettings === 'function' && (
+                <button
+                  type="button"
+                  aria-label="Cài đặt"
+                  title="Cài đặt"
+                  onClick={() => requestPosExit(() => onGoSettings('hub'))}
+                  className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 inline-flex items-center justify-center shrink-0 transition"
+                >
+                  <Settings className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Về trang chủ"
@@ -6723,255 +7244,70 @@ export default function PosPage({
               </button>
             </div>
           ) : (
-            <div ref={profileRef} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setSupportOpen(false);
-                  setProfileOpen((v) => !v);
-                }}
-                aria-expanded={profileOpen}
-                aria-label="Tài khoản đang trực ca"
-                className="group h-9 px-1 sm:px-1.5 rounded-lg hover:bg-slate-50 flex items-center gap-2 text-left transition whitespace-nowrap"
-              >
-                {user?.photoURL && !avatarError ? (
-                  <img
-                    src={user.photoURL}
-                    alt={displayName}
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarError(true)}
-                    className="w-8 h-8 rounded-full object-cover shrink-0"
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold text-xs flex items-center justify-center shrink-0">
-                    {avatarInitials}
-                  </div>
-                )}
-                <div className="hidden sm:block min-w-0 max-w-[140px] lg:max-w-[220px]">
-                  <div className="text-xs font-medium text-slate-900 truncate leading-tight">
-                    {displayName}
-                  </div>
-                  {cleanIdentity && (
-                    <div className="text-[11px] font-light text-slate-900 font-mono truncate leading-tight">
-                      {cleanIdentity}
-                    </div>
-                  )}
-                </div>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-500 hidden sm:block shrink-0 transition-transform duration-150 ${
-                    profileOpen ? 'rotate-180 opacity-100' : 'opacity-70'
-                  }`}
-                />
-              </button>
-
-              {profileOpen && (
-                <div className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5 animate-popover-in">
-                  <div className="px-2 py-1.5 space-y-1.5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {user?.photoURL && !avatarError ? (
-                        <img
-                          src={user.photoURL}
-                          alt={displayName}
-                          referrerPolicy="no-referrer"
-                          onError={() => setAvatarError(true)}
-                          className="w-8 h-8 rounded-full object-cover shrink-0"
-                        />
-                      ) : (
-                        <div className="w-8 h-8 rounded-full bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-bold text-xs flex items-center justify-center shrink-0">
-                          {avatarInitials}
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate">{displayName}</div>
-                        {cleanIdentity && (
-                          <div className="text-[11px] font-light text-slate-900 font-mono truncate">
-                            {cleanIdentity}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <span className="text-[11px] font-semibold text-slate-900 truncate">
-                        {planSummaryLabel}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-900 shrink-0">
-                        <span
-                          className="w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: 'var(--fdl-primary, #334155)' }}
-                        />
-                        <span>{roleLabel}</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Mobile / iPad overflow actions moved out of Topbar (< lg) */}
-                  <div className="lg:hidden border-t border-slate-100 pt-1 space-y-0.5">
-                    {roleMode !== 'kitchen' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProfileOpen(false);
+            <AccountPopover
+              user={user}
+              displayName={displayName}
+              cleanIdentity={cleanIdentity}
+              avatarInitials={avatarInitials}
+              planSummary={planSummary || planSummaryLabel}
+              quotaSummary={quotaSummary}
+              roleMode={roleMode}
+              roleLabel={roleLabel}
+              activePortal="pos"
+              canEnterManagement={showPortalManagement}
+              canAccessPos={showPortalPos}
+              canAccessKitchen={showPortalKitchen}
+              pendingKitchenCount={activePendingKitchenCount}
+              onBeforeSwitchPortal={requestPosExit}
+              onGoManagement={() => (onExitPos ? onExitPos() : onSwitchTab?.('dashboard'))}
+              onGoPos={() => {}}
+              onGoKitchen={() => (onGoKitchen ? onGoKitchen() : onSwitchTab?.('kitchen'))}
+              onOpenPricing={() => {
+                if (typeof onOpenPricing === 'function') onOpenPricing();
+                else if (typeof onGoSettings === 'function') onGoSettings('subscription');
+              }}
+              onOpenThemeSettings={() => {
+                if (typeof onOpenThemeSettings === 'function') onOpenThemeSettings();
+                else if (typeof onGoSettings === 'function') onGoSettings('theme');
+              }}
+              onOpenAccount={() => openInlineAccountDrawer()}
+              onOpenSettings={(subTab) => onGoSettings?.(subTab || 'hub')}
+              onOpenWhatsNew={onOpenWhatsNew}
+              onOpenFeedback={() => handleOpenPosFeedbackDrawer()}
+              onSignOut={onSignOut}
+              compactTrigger={true}
+              onOpenStateChange={(isOpen) => {
+                if (isOpen) setSupportOpen(false);
+              }}
+              mobileExtraActions={[
+                ...(roleMode !== 'kitchen'
+                  ? [
+                      {
+                        id: 'pos-shift',
+                        label: activeShift ? `Chốt ca (${activeShift.id})` : 'Mở ca',
+                        icon: Clock,
+                        hasIndicator: Boolean(activeShift),
+                        onClick: () => {
                           setShiftClosingCash(String(shiftStats.expectedCash || 0));
                           setShiftDrawerOpen(true);
-                        }}
-                        className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                      >
-                        <span className="inline-flex items-center gap-2 min-w-0">
-                          <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                          <span className="truncate">
-                            {activeShift ? `Chốt ca (${activeShift.id})` : 'Mở ca'}
-                          </span>
-                        </span>
-                        {activeShift && (
-                          <span
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: 'var(--fdl-primary, #334155)' }}
-                          />
-                        )}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        setOldOrdersOpen(true);
-                      }}
-                      className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                    >
-                      <Receipt className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span>Hóa đơn cũ</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        setTourOpen(true);
-                      }}
-                      className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                    >
-                      <HelpCircle className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
-                      <span>Hướng dẫn nhanh POS</span>
-                    </button>
-                    <a
-                      href="https://zalo.me/0938134576"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setProfileOpen(false)}
-                      className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <PhoneCall className="w-3.5 h-3.5 text-[var(--fdl-primary)] shrink-0" />
-                        <span>Hỗ trợ Zalo • 0938.134.576</span>
-                      </span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        handleOpenPosFeedbackDrawer();
-                      }}
-                      className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                    >
-                      <MessageSquarePlus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span>Báo lỗi &amp; Góp ý</span>
-                    </button>
-                  </div>
-
-                  {/* 3-Portal Switcher */}
-                  {(showPortalManagement || showPortalPos || showPortalKitchen) && (
-                    <div className="border-t border-slate-100 pt-1 space-y-0.5">
-                      <div className="px-2 py-1 text-[11px] font-semibold text-slate-500">
-                        Chuyển cổng làm việc
-                      </div>
-                      {showPortalManagement && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileOpen(false);
-                            requestPosExit(() =>
-                              typeof onSwitchTab === 'function' ? onSwitchTab('dashboard') : onExitPos?.()
-                            );
-                          }}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <LayoutDashboard className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                            <span>Cổng Quản lý</span>
-                          </span>
-                        </button>
-                      )}
-                      {showPortalPos && (
-                        <div className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]">
-                          <span className="inline-flex items-center gap-2">
-                            <Monitor className="w-3.5 h-3.5 shrink-0" />
-                            <span>Cổng POS Bán hàng</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[11px]">
-                            <span
-                              className="w-1.5 h-1.5 rounded-full"
-                              style={{ backgroundColor: 'var(--fdl-primary, #334155)' }}
-                            />
-                            <span>Đang mở</span>
-                          </span>
-                        </div>
-                      )}
-                      {showPortalKitchen && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileOpen(false);
-                            requestPosExit(() =>
-                              typeof onSwitchTab === 'function' ? onSwitchTab('kitchen') : onGoKitchen?.()
-                            );
-                          }}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <ChefHat className="w-3.5 h-3.5 text-[var(--fdl-primary-text)] shrink-0" />
-                            <span>Cổng Bếp / Bar</span>
-                          </span>
-                          {activePendingKitchenCount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-[var(--fdl-primary)] text-white text-[11px] leading-none tabular-nums">
-                              {activePendingKitchenCount}
-                            </span>
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="border-t border-slate-100 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        openInlineAccountDrawer();
-                      }}
-                      className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 text-left"
-                    >
-                      <User className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span>Tài khoản của tôi</span>
-                    </button>
-                  </div>
-
-                  {onSignOut && (
-                    <div className="border-t border-slate-100 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProfileOpen(false);
-                          onSignOut();
-                        }}
-                        className="w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 text-left"
-                      >
-                        <LogOut className="w-3.5 h-3.5 shrink-0" />
-                        <span>Đăng xuất</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'pos-old-orders',
+                  label: 'Hóa đơn cũ',
+                  icon: Receipt,
+                  onClick: () => setOldOrdersOpen(true),
+                },
+                {
+                  id: 'pos-quick-tour',
+                  label: 'Hướng dẫn nhanh POS',
+                  icon: HelpCircle,
+                  onClick: () => setTourOpen(true),
+                },
+              ]}
+            />
           )}
         </div>
       </header>
@@ -7226,11 +7562,30 @@ export default function PosPage({
                           tabIndex={p.isOutOfStock ? -1 : 0}
                           aria-disabled={!!p.isOutOfStock}
                           onClick={() => {
-                            if (!p.isOutOfStock) addToCart(p);
+                            if (p.isOutOfStock) return;
+                            if (p.sellByWeight) {
+                              setWeightPopoverState({
+                                open: true,
+                                item: null,
+                                product: p,
+                                initialMode: resolveWeightPopoverMode(p),
+                              });
+                              return;
+                            }
+                            addToCart(p);
                           }}
                           onKeyDown={(e) => {
                             if (!p.isOutOfStock && (e.key === 'Enter' || e.key === ' ')) {
                               e.preventDefault();
+                              if (p.sellByWeight) {
+                                setWeightPopoverState({
+                                  open: true,
+                                  item: null,
+                                  product: p,
+                                  initialMode: resolveWeightPopoverMode(p),
+                                });
+                                return;
+                              }
                               addToCart(p);
                             }
                           }}
@@ -7412,7 +7767,13 @@ export default function PosPage({
                       <div className="inline-flex items-center gap-1 min-w-0">
                         <button
                           type="button"
-                          onClick={() => setTableMapDrawerOpen(true)}
+                          onClick={() => {
+                            if (typeof onOpenTableMap === 'function') {
+                              onOpenTableMap(activeInvoice);
+                            } else {
+                              setTableMapDrawerOpen(true);
+                            }
+                          }}
                           className={`h-7 px-2.5 rounded-md border text-[11px] font-semibold inline-flex items-center gap-1.5 transition truncate max-w-[200px] ${
                             activeInvoice.tableName
                               ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
@@ -9469,6 +9830,24 @@ export default function PosPage({
           )}
         </div>
       </SideDrawer>
+
+      <WeightPricingPopover
+        open={weightPopoverState.open}
+        onClose={() => setWeightPopoverState((s) => ({ ...s, open: false }))}
+        item={weightPopoverState.item}
+        product={weightPopoverState.product}
+        initialMode={weightPopoverState.initialMode}
+        onApply={handleApplyWeightPricing}
+      />
+
+      <FnbModifierDrawer
+        open={fnbModifierState.open}
+        onClose={() => setFnbModifierState((s) => ({ ...s, open: false }))}
+        product={fnbModifierState.product}
+        initialModifier={fnbModifierState.initialModifier}
+        tableName={activeInvoice?.tableName || 'Tại quầy'}
+        onConfirm={handleApplyFnbModifier}
+      />
 
       <SpotlightTour
         open={tourOpen}

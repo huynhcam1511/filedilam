@@ -10,8 +10,6 @@ import {
   ChevronRight,
   Clock,
   Copy,
-  Eye,
-  EyeOff,
   HelpCircle,
   KeyRound,
   Laptop,
@@ -301,7 +299,6 @@ export function HrStaffPage({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingId, setEditingId] = useState('');
   const [showExtended, setShowExtended] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [savingStaff, setSavingStaff] = useState(false);
   const [drawerError, setDrawerError] = useState('');
   const [openMenuId, setOpenMenuId] = useState('');
@@ -310,11 +307,6 @@ export function HrStaffPage({
   const [confirmRevokeEmp, setConfirmRevokeEmp] = useState(null);
   const [confirmStatusEmp, setConfirmStatusEmp] = useState(null);
   const [confirmRevokeSession, setConfirmRevokeSession] = useState(null);
-  const [resetPwdEmp, setResetPwdEmp] = useState(null);
-  const [resetPwdValue, setResetPwdValue] = useState('');
-  const [resetPwdShow, setResetPwdShow] = useState(false);
-  const [resetPwdError, setResetPwdError] = useState('');
-  const [resetPwdBusy, setResetPwdBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [msgTone, setMsgTone] = useState('ok'); // 'ok' | 'err'
   const [copiedKey, setCopiedKey] = useState('');
@@ -614,7 +606,6 @@ export function HrStaffPage({
     bankCode: '',
     bankAcc: '',
     loginEnabled: false,
-    password: '',
     accessRole: 'staff',
     systemRoleId: 'staff',
     branchIds: [defaultBranchId],
@@ -636,7 +627,6 @@ export function HrStaffPage({
   const openCreateDrawer = () => {
     setEditingId('');
     setShowExtended(false);
-    setShowPassword(false);
     setDrawerError('');
     setForm({
       name: '',
@@ -658,7 +648,6 @@ export function HrStaffPage({
       bankCode: '',
       bankAcc: '',
       loginEnabled: false,
-      password: '',
       accessRole: 'staff',
       systemRoleId: 'staff',
       branchIds: [defaultBranchId],
@@ -685,7 +674,6 @@ export function HrStaffPage({
   const openEditDrawer = (emp) => {
     setEditingId(emp.id);
     setShowExtended(false);
-    setShowPassword(false);
     setDrawerError('');
     const resolvedSalaryType = emp.salaryType === 'hourly' || emp.salaryType === 'monthly' ? emp.salaryType : 'shift';
     const fallbackRate = emp.payPerShift ?? emp.shiftRate ?? 200000;
@@ -713,7 +701,6 @@ export function HrStaffPage({
       bankCode: emp.bankCode || '',
       bankAcc: emp.bankAcc || '',
       loginEnabled: hasStaffLogin(emp),
-      password: '',
       accessRole: emp.accessRole === 'manager' ? 'manager' : 'staff',
       systemRoleId: resolveEmpSystemRole(emp),
       branchIds: empBranches,
@@ -785,8 +772,8 @@ export function HrStaffPage({
   const isLoginCredentialLocked = Boolean(
     editingEmp && hasStaffLogin(editingEmp) && form.loginEnabled
   );
-  const needsInitialPassword = Boolean(
-    form.loginEnabled && (!editingEmp || !hasStaffLogin(editingEmp) || !editingEmp.authUid)
+  const needsProvisionStaffEmail = Boolean(
+    form.loginEnabled && (!editingEmp || !hasStaffLogin(editingEmp) || (!editingEmp.authUid && editingEmp.provisionedBy !== 'admin_api'))
   );
 
   const callStaffAccountApi = async (method, bodyPayload) => {
@@ -833,11 +820,7 @@ export function HrStaffPage({
 
     if (form.loginEnabled) {
       if (!useLegacyPhoneLogin && !isValidRealStaffEmail(cleanLoginEmailInput)) {
-        setDrawerError('Vui lòng nhập Email / Gmail hợp lệ để cấp tài khoản đăng nhập cho nhân viên.');
-        return;
-      }
-      if (needsInitialPassword && String(form.password || '').length < 6) {
-        setDrawerError('Mật khẩu khởi tạo tối thiểu 6 ký tự.');
+        setDrawerError('Vui lòng nhập Gmail hợp lệ của nhân viên để cấp quyền đăng nhập.');
         return;
       }
     }
@@ -855,7 +838,7 @@ export function HrStaffPage({
       setSavingStaff(true);
       try {
         if (form.loginEnabled) {
-          if (needsInitialPassword) {
+          if (needsProvisionStaffEmail) {
             const res = await callStaffAccountApi('POST', {
               wsId,
               staffId: targetStaffId,
@@ -867,7 +850,6 @@ export function HrStaffPage({
               systemRoleId: targetSystemRoleId,
               defaultPortal: targetDefaultPortal,
               branchIds: targetBranches,
-              password: form.password,
             });
             apiAccountFields = {
               loginEnabled: true,
@@ -912,19 +894,14 @@ export function HrStaffPage({
         }
       } catch (err) {
         if (err.status === 409 || err.code === 'STAFF_ACCOUNT_CONFLICT') {
-          const reason = String(err.reason || '').toUpperCase();
-          if (reason === 'GOOGLE_ACCOUNT_EXISTS' || reason === 'EXISTING_ACCOUNT_PROTECTED') {
-            setDrawerError('Email này đã có tài khoản riêng trên hệ thống — không thể ghi đè mật khẩu. Vui lòng dùng Email khác.');
-          } else {
-            setDrawerError(
-              err.message && err.message !== 'STAFF_ACCOUNT_CONFLICT'
-                ? translateAppError(
-                    err,
-                    'Email hoặc tài khoản này đang thuộc một cửa hàng khác hoặc tài khoản Chủ cửa hàng.'
-                  )
-                : 'Email hoặc tài khoản này đang thuộc một cửa hàng khác hoặc tài khoản Chủ cửa hàng.'
-            );
-          }
+          setDrawerError(
+            err.message && err.message !== 'STAFF_ACCOUNT_CONFLICT'
+              ? translateAppError(
+                  err,
+                  'Gmail này đang thuộc một cửa hàng khác hoặc tài khoản Chủ cửa hàng.'
+                )
+              : 'Gmail này đang thuộc một cửa hàng khác hoặc tài khoản Chủ cửa hàng.'
+          );
         } else if (err.status === 403 && /QUOTA/i.test(String(err.code || err.message))) {
           setDrawerError(
             translateAppError(err, loginQuotaCheck.reason || 'Đã đạt giới hạn nhân viên của gói hiện tại.')
@@ -1021,81 +998,6 @@ export function HrStaffPage({
       showToastMsg(`Đã thêm nhân viên ${emp.name} (${targetStaffId}).`);
     }
     setDrawerOpen(false);
-  };
-
-  const handleResetPasswordSubmit = async (e) => {
-    e.preventDefault();
-    if (!resetPwdEmp) return;
-    if (String(resetPwdValue || '').length < 6) {
-      setResetPwdError('Mật khẩu mới phải có ít nhất 6 ký tự.');
-      return;
-    }
-    setResetPwdError('');
-    if (!isDemoMode && user?.uid && wsId && resetPwdEmp.loginEnabled) {
-      setResetPwdBusy(true);
-      try {
-        await callStaffAccountApi('PATCH', {
-          wsId,
-          staffId: resetPwdEmp.id,
-          action: 'reset_password',
-          password: resetPwdValue,
-        });
-      } catch (err) {
-        if (err.status === 404 || err.code === 'STAFF_ACCOUNT_NOT_FOUND') {
-          const staffRealEmail = isValidRealStaffEmail(resetPwdEmp.loginEmail)
-            ? String(resetPwdEmp.loginEmail).trim().toLowerCase()
-            : '';
-          const cleanPhone = normalizeVnPhoneInput(resetPwdEmp.phone || resetPwdEmp.loginPhone || '');
-          if (staffRealEmail || (cleanPhone.length >= 9 && cleanPhone.length <= 11)) {
-            try {
-              const targetBranches =
-                Array.isArray(resetPwdEmp.branchIds) && resetPwdEmp.branchIds.length > 0
-                  ? resetPwdEmp.branchIds
-                  : [defaultBranchId];
-              const res = await callStaffAccountApi('POST', {
-                wsId,
-                staffId: resetPwdEmp.id,
-                name: String(resetPwdEmp.name || '').trim() || 'Nhân viên',
-                ...(staffRealEmail
-                  ? { email: staffRealEmail, ...(cleanPhone ? { phone: cleanPhone } : {}) }
-                  : { phone: cleanPhone }),
-                accessRole: resetPwdEmp.accessRole === 'manager' ? 'manager' : 'staff',
-                systemRoleId: resolveEmpSystemRole(resetPwdEmp),
-                defaultPortal: resolveEmpSystemRole(resetPwdEmp) === 'kitchen' ? 'kitchen' : 'pos',
-                branchIds: targetBranches,
-                password: resetPwdValue,
-              });
-              onLocalStaffUpdate?.(resetPwdEmp.id, {
-                loginEnabled: true,
-                authUid: res.staffUid || res.uid || resetPwdEmp.authUid || '',
-                loginEmail: res.loginEmail || (staffRealEmail || `${cleanPhone}@phone.filedilam.vn`),
-                loginPhone: staffRealEmail ? '' : (res.loginPhone || res.phone || cleanPhone),
-                provisionedBy: 'admin_api',
-                accountLocked: false,
-              });
-            } catch (postErr) {
-              setResetPwdError(
-                translateAppError(postErr, 'Không thể cấp lại tài khoản nhân viên.')
-              );
-              setResetPwdBusy(false);
-              return;
-            }
-          } else {
-            setResetPwdError('Nhân viên chưa có Email hoặc SĐT hợp lệ để cấp lại tài khoản.');
-            setResetPwdBusy(false);
-            return;
-          }
-        } else {
-          setResetPwdError(translateAppError(err, 'Không thể đổi mật khẩu nhân viên.'));
-          setResetPwdBusy(false);
-          return;
-        }
-      }
-      setResetPwdBusy(false);
-    }
-    showToastMsg(`Đã đổi / cấp lại mật khẩu đăng nhập cho ${resetPwdEmp.name}.`);
-    setResetPwdEmp(null);
-    setResetPwdValue('');
   };
 
   const handleConfirmToggleLock = async (emp) => {
@@ -1605,20 +1507,6 @@ export function HrStaffPage({
                                   type="button"
                                   onClick={() => {
                                     setOpenMenuId('');
-                                    setResetPwdEmp(emp);
-                                    setResetPwdValue('');
-                                    setResetPwdShow(false);
-                                    setResetPwdError('');
-                                  }}
-                                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                                >
-                                  <KeyRound className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                  <span>Đổi / Cấp lại MK</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenMenuId('');
                                     setConfirmLockEmp(emp);
                                   }}
                                   className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
@@ -1756,7 +1644,7 @@ export function HrStaffPage({
                                         onClick={() => openEditDrawer(emp)}
                                         className="h-6 px-2 rounded border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[11px] font-semibold text-[var(--fdl-primary-text)] transition whitespace-nowrap"
                                       >
-                                        Cấp tài khoản &amp; mật khẩu
+                                        Cấp quyền đăng nhập Gmail
                                       </button>
                                     </>
                                   )}
@@ -1777,27 +1665,11 @@ export function HrStaffPage({
                                 </span>
                               </div>
                               <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
-                                <span className="font-light text-slate-900">Mật khẩu đăng nhập</span>
-                                <span className="inline-flex items-center gap-2 text-right">
-                                  <span className={`font-medium ${empHasLogin ? 'text-slate-900' : 'text-slate-500'}`}>
-                                    {empHasLogin ? 'Đã thiết lập' : 'Chưa cấp'}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (!empHasLogin) {
-                                        openEditDrawer(emp);
-                                        return;
-                                      }
-                                      setResetPwdEmp(emp);
-                                      setResetPwdValue('');
-                                      setResetPwdShow(false);
-                                      setResetPwdError('');
-                                    }}
-                                    className="h-6 px-2 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition whitespace-nowrap"
-                                  >
-                                    Đổi / Cấp lại
-                                  </button>
+                                <span className="font-light text-slate-900">Phương thức đăng nhập</span>
+                                <span className="font-medium text-slate-900 text-right">
+                                  {empHasLogin
+                                    ? (emp.authUid ? 'Google (Đã kích hoạt)' : 'Google (Chờ đăng nhập lần đầu)')
+                                    : 'Chưa cấp'}
                                 </span>
                               </div>
                               <div className="py-1.5 border-b border-slate-200/70 flex items-center justify-between gap-3">
@@ -1968,23 +1840,6 @@ export function HrStaffPage({
                               >
                                 <Pencil className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                                 <span>Chỉnh sửa</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!empHasLogin) {
-                                    showToastMsg('Nhân viên chưa được cấp tài khoản đăng nhập. Hãy bấm Chỉnh sửa để cấp tài khoản.', 'err');
-                                    return;
-                                  }
-                                  setResetPwdEmp(emp);
-                                  setResetPwdValue('');
-                                  setResetPwdShow(false);
-                                  setResetPwdError('');
-                                }}
-                                className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition"
-                              >
-                                <KeyRound className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                                <span>Đổi / Cấp lại mật khẩu</span>
                               </button>
                               <button
                                 type="button"
@@ -2528,32 +2383,10 @@ export function HrStaffPage({
                     )}
                   </div>
                 )}
-                {needsInitialPassword ? (
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Mật khẩu khởi tạo (tối thiểu 6 ký tự) *
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        required={needsInitialPassword}
-                        minLength={6}
-                        autoComplete="new-password"
-                        value={form.password}
-                        onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                        placeholder="Nhập mật khẩu để nhân viên đăng nhập"
-                        className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((v) => !v)}
-                        aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
+                {!isLoginCredentialLocked ? (
+                  <p className="text-[11px] font-light text-slate-900">
+                    Nhân viên đăng nhập trực tiếp bằng nút <strong>Tiếp tục với Google</strong> với đúng Gmail này để vào đúng ca &amp; quyền.
+                  </p>
                 ) : (
                   <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                     <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
@@ -2564,22 +2397,14 @@ export function HrStaffPage({
                       />
                       <span>
                         TK: <strong className="font-mono text-slate-900">{formatUserIdentity(editingEmp?.loginEmail || editingEmp?.loginPhone || form.phone)}</strong>
-                        {editingEmp?.accountLocked ? ' (Đã khóa)' : ' (Đang hoạt động)'}
+                        {editingEmp?.accountLocked
+                          ? ' (Đã khóa)'
+                          : editingEmp?.authUid
+                          ? ' (Đang hoạt động)'
+                          : ' (Chờ đăng nhập Google)'}
                       </span>
                     </span>
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResetPwdEmp(editingEmp);
-                          setResetPwdValue('');
-                          setResetPwdShow(false);
-                          setResetPwdError('');
-                        }}
-                        className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700"
-                      >
-                        Đổi / Cấp lại mật khẩu
-                      </button>
                       <button
                         type="button"
                         onClick={() => setConfirmLockEmp(editingEmp)}
@@ -2791,70 +2616,6 @@ export function HrStaffPage({
               </div>
             )}
           </div>
-        </div>
-      </SideDrawer>
-
-      {/* Side Drawer Đổi mật khẩu nhân viên */}
-      <SideDrawer
-        open={Boolean(resetPwdEmp)}
-        onClose={() => {
-          if (!resetPwdBusy) setResetPwdEmp(null);
-        }}
-        title={resetPwdEmp ? `Đổi / Cấp lại mật khẩu — ${resetPwdEmp.name}` : 'Đổi / Cấp lại mật khẩu'}
-        subtitle={resetPwdEmp ? `Tài khoản: ${formatUserIdentity(resetPwdEmp.loginEmail || resetPwdEmp.loginPhone)}` : ''}
-        onSubmit={handleResetPasswordSubmit}
-        footer={
-          <>
-            <button
-              type="button"
-              disabled={resetPwdBusy}
-              onClick={() => setResetPwdEmp(null)}
-              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:bg-slate-50"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={resetPwdBusy}
-              className="h-9 px-5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] disabled:bg-slate-200 text-white text-xs font-semibold transition"
-            >
-              {resetPwdBusy ? 'Đang cập nhật...' : 'Lưu mật khẩu mới'}
-            </button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          {resetPwdError && (
-            <div className="pl-2.5 border-l-2 border-rose-600 text-xs text-rose-600 font-medium py-1">
-              {resetPwdError}
-            </div>
-          )}
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Mật khẩu mới (tối thiểu 6 ký tự) *</label>
-            <div className="relative">
-              <input
-                type={resetPwdShow ? 'text' : 'password'}
-                required
-                minLength={6}
-                autoComplete="new-password"
-                value={resetPwdValue}
-                onChange={(e) => setResetPwdValue(e.target.value)}
-                placeholder="Nhập mật khẩu mới"
-                className="w-full h-9 pl-3 pr-9 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[var(--fdl-primary)] [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
-              />
-              <button
-                type="button"
-                onClick={() => setResetPwdShow((v) => !v)}
-                aria-label={resetPwdShow ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-              >
-                {resetPwdShow ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-          <p className="text-[11px] font-light text-slate-900">
-            Sau khi đổi mật khẩu, các thiết bị nhân viên đang đăng nhập bằng tài khoản này sẽ tự động đăng xuất để đảm bảo an toàn.
-          </p>
         </div>
       </SideDrawer>
 

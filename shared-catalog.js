@@ -1,6 +1,6 @@
 /* AUTO-GENERATED FROM pos-app (SOURCE OF TRUTH) — DO NOT EDIT MANUALLY */
 window.FILEDILAM_SHARED_CATALOG = {
-  "generatedAt": "2026-12-31T17:47:10.985Z",
+  "generatedAt": "2027-01-02T00:12:45.003Z",
   "source": "pos-app",
   "coreVersion": "v2.1.1",
   "pricing": {
@@ -989,6 +989,215 @@ window.FILEDILAM_SHARED_CATALOG = {
       ]
     }
   ],
+  "core12Modules": [
+    {
+      "id": "production_orders",
+      "order": 1,
+      "label": "Lệnh sản xuất",
+      "groupId": "warehouse",
+      "groupLabel": "Kho hàng",
+      "tabId": "production_orders",
+      "tabIds": [
+        "production_orders"
+      ],
+      "recordPrefix": "MFG",
+      "recordPrefixes": [
+        "MFG-XXXXXX"
+      ],
+      "description": "Lập lệnh sản xuất theo mẻ, dự trù định lượng BOM tự động và tính giá vốn thành phẩm."
+    },
+    {
+      "id": "branch_transfer",
+      "order": 2,
+      "label": "Chuyển kho & Chia CN",
+      "groupId": "warehouse",
+      "groupLabel": "Kho hàng",
+      "tabId": "branch_transfer",
+      "tabIds": [
+        "branch_transfer"
+      ],
+      "recordPrefix": "TRF",
+      "recordPrefixes": [
+        "TRF-XXXXXX",
+        "CHK-XXXXXX"
+      ],
+      "description": "Điều chuyển hàng liên chi nhánh 2 bước, theo dõi hàng đi đường và chia hàng loạt."
+    },
+    {
+      "id": "variants_matrix",
+      "order": 3,
+      "label": "Biến thể & Quy đổi",
+      "groupId": "goods",
+      "groupLabel": "Hàng hóa",
+      "tabId": "variants_matrix",
+      "tabIds": [
+        "variants_matrix",
+        "product_options"
+      ],
+      "recordPrefix": "VAR",
+      "recordPrefixes": [
+        "VAR-XXXXXX"
+      ],
+      "description": "Lưới ma trận Size × Màu, quy đổi 3 cấp đơn vị và in tem nhãn mã vạch."
+    },
+    {
+      "id": "lot_expiry",
+      "order": 4,
+      "label": "Lô hàng & Hạn sử dụng",
+      "groupId": "warehouse",
+      "groupLabel": "Kho hàng",
+      "tabId": "lot_expiry",
+      "tabIds": [
+        "lot_expiry"
+      ],
+      "recordPrefix": "LOT",
+      "recordPrefixes": [
+        "LOT-XXXXXX"
+      ],
+      "description": "Theo dõi số lô, hạn sử dụng FEFO, cảnh báo cận date, thu hồi lô và nhật ký GPP."
+    },
+    {
+      "id": "serial_warranty",
+      "order": 5,
+      "label": "Bảo hành & Sửa chữa",
+      "groupId": "sales",
+      "groupLabel": "Bán hàng & Vận đơn",
+      "tabId": "serial_warranty",
+      "tabIds": [
+        "serial_warranty"
+      ],
+      "recordPrefix": "SER",
+      "recordPrefixes": [
+        "SER-XXXXXX",
+        "WRT-XXXXXX",
+        "RO-XXXXXX",
+        "LND-XXXXXX",
+        "LAB-XXXXXX"
+      ],
+      "description": "Quản lý IMEI/Serial, tra cứu bảo hành 1s, phiếu sửa chữa, gara, giặt sấy và Labo."
+    },
+    {
+      "id": "bookings_timeline",
+      "order": 6,
+      "label": "Đặt lịch & Lịch hẹn",
+      "groupId": "sales",
+      "groupLabel": "Bán hàng & Vận đơn",
+      "tabId": "bookings",
+      "tabIds": [
+        "bookings"
+      ],
+      "recordPrefix": "BOK",
+      "recordPrefixes": [
+        "BOK-XXXXXX",
+        "BKG-XXXXXX"
+      ],
+      "description": "Lịch hẹn Day Timeline theo KTV/Bác sĩ/Giường/Sân và đơn đặt giao theo giờ."
+    },
+    {
+      "id": "service_packages",
+      "order": 7,
+      "label": "Thẻ liệu trình & Gói buổi",
+      "groupId": "customers",
+      "groupLabel": "Khách hàng",
+      "tabId": "service_packages",
+      "tabIds": [
+        "service_packages"
+      ],
+      "recordPrefix": "PKG",
+      "recordPrefixes": [
+        "PKG-XXXXXX"
+      ],
+      "description": "Quản lý thẻ liệu trình, gói hội viên, check-in trừ buổi, ảnh Trước–Sau và hoa hồng KTV."
+    },
+    {
+      "id": "table_kds_qr",
+      "order": 8,
+      "label": "Sơ đồ bàn & QR Menu",
+      "groupId": "sales",
+      "groupLabel": "Bán hàng & Vận đơn",
+      "tabId": "table_map",
+      "tabIds": [
+        "table_map",
+        "kitchen"
+      ],
+      "recordPrefix": "KTK",
+      "recordPrefixes": [
+        "KTK-XXXXXX"
+      ],
+      "description": "Sơ đồ bàn/giường, tách gộp bàn, QR Menu tại bàn, báo hết món và bếp/bar đa trạm."
+    },
+    {
+      "id": "weight_pricing",
+      "order": 9,
+      "label": "Cân ký, Định lượng & Hao hụt",
+      "groupId": "warehouse",
+      "groupLabel": "Kho hàng",
+      "tabId": "loss_adjustments",
+      "tabIds": [
+        "loss_adjustments"
+      ],
+      "recordPrefix": "ADJ",
+      "recordPrefixes": [
+        "ADJ-XXXXXX"
+      ],
+      "description": "Cân ký trừ bì, tính mét/m²/tuổi vàng trên POS và ghi nhận sơ chế/hao hụt kho."
+    },
+    {
+      "id": "fleet_consignment",
+      "order": 10,
+      "label": "Chuyến xe & Đối soát",
+      "groupId": "sales",
+      "groupLabel": "Bán hàng & Vận đơn",
+      "tabId": "fleet_consignment",
+      "tabIds": [
+        "fleet_consignment"
+      ],
+      "recordPrefix": "TRP",
+      "recordPrefixes": [
+        "TRP-XXXXXX",
+        "WB-XXXXXX",
+        "DLV-XXXXXX"
+      ],
+      "description": "Điều phối chuyến xe, vận đơn ký gửi, giao nhiều đợt và đối soát COD sàn/ĐVVC."
+    },
+    {
+      "id": "rental_deposit",
+      "order": 11,
+      "label": "Hợp đồng & Cho thuê",
+      "groupId": "sales",
+      "groupLabel": "Bán hàng & Vận đơn",
+      "tabId": "rental_contracts",
+      "tabIds": [
+        "rental_contracts",
+        "rental_schedule",
+        "post_production"
+      ],
+      "recordPrefix": "CONT",
+      "recordPrefixes": [
+        "CONT-XXXXXX",
+        "RNT-XXXXXX",
+        "PST-XXXXXX"
+      ],
+      "description": "Hợp đồng dịch vụ/thi công nhiều đợt, cọc giữ chân riêng, ma trận lịch thuê và hậu kỳ."
+    },
+    {
+      "id": "utility_billing",
+      "order": 12,
+      "label": "Phòng & Chốt Điện – Nước",
+      "groupId": "sales",
+      "groupLabel": "Bán hàng & Vận đơn",
+      "tabId": "utility_billing",
+      "tabIds": [
+        "utility_billing"
+      ],
+      "recordPrefix": "UTL",
+      "recordPrefixes": [
+        "UTL-XXXXXX",
+        "ROM-XXXXXX"
+      ],
+      "description": "Sơ đồ phòng/ki-ốt/pallet, chốt chỉ số điện nước 1 màn và xuất bill VietQR hàng loạt."
+    }
+  ],
   "autoAbsorbedSummary": {
     "totalToggles": 24,
     "doneCount": 23,
@@ -1042,6 +1251,16 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "table_kds_qr",
+        "variants_matrix",
+        "fleet_consignment"
+      ],
+      "moduleLabels": {
+        "table_kds_qr": "Sơ đồ bàn, QR Menu & Barista KDS",
+        "variants_matrix": "Size, Đá, Đường & Topping",
+        "fleet_consignment": "Đối soát App Giao đồ ăn"
+      },
       "l2Names": [
         "Cà phê & Trà sữa",
         "Cà phê rang xay & Take-away",
@@ -1273,6 +1492,20 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "table_kds_qr",
+        "variants_matrix",
+        "fleet_consignment",
+        "weight_pricing",
+        "bookings_timeline"
+      ],
+      "moduleLabels": {
+        "table_kds_qr": "Sơ đồ bàn, QR Menu & Bếp Đa trạm",
+        "variants_matrix": "Size, Topping & Set Buffet",
+        "fleet_consignment": "Đối soát App Giao đồ ăn",
+        "weight_pricing": "Cân hải sản & Món thời giá",
+        "bookings_timeline": "Đặt bàn & Đặt tiệc nhiều bàn"
+      },
       "l2Names": [
         "Quán Phở, Bún, Hủ tiếu & Mì",
         "Quán Cơm văn phòng & Cơm tấm",
@@ -1504,6 +1737,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "production_orders",
+        "branch_transfer",
+        "lot_expiry",
+        "bookings_timeline",
+        "fleet_consignment",
+        "variants_matrix"
+      ],
+      "moduleLabels": {
+        "production_orders": "Lệnh sản xuất mẻ bánh & Sốt",
+        "branch_transfer": "Chia hàng Bếp trung tâm ra CN",
+        "lot_expiry": "Lô bánh & HSD ngắn ngày FEFO",
+        "bookings_timeline": "Đặt bánh kem & Giao theo giờ",
+        "fleet_consignment": "Suất ăn công nghiệp & Tuyến giao",
+        "variants_matrix": "Tem nhãn & Quy cách hộp"
+      },
       "l2Names": [
         "Tiệm Bánh kem, Bánh sinh nhật & Pastry",
         "Tiệm Bánh mì & Xôi sáng",
@@ -1742,6 +1991,16 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "lot_expiry",
+        "variants_matrix",
+        "branch_transfer"
+      ],
+      "moduleLabels": {
+        "lot_expiry": "Lô hàng FEFO & Xả cận date",
+        "variants_matrix": "Quy đổi Thùng / Lốc / Hộp & Tem kệ",
+        "branch_transfer": "Chuyển kho & Chia chi nhánh"
+      },
       "l2Names": [
         "Siêu thị mini & Cửa hàng tiện lợi",
         "Tạp hóa gia đình & Hàng tiêu dùng",
@@ -1960,6 +2219,18 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "weight_pricing",
+        "lot_expiry",
+        "fleet_consignment",
+        "production_orders"
+      ],
+      "moduleLabels": {
+        "weight_pricing": "Cân ký, Trừ bì & Hao hụt sơ chế",
+        "lot_expiry": "Lô hàng tươi sống & HSD",
+        "fleet_consignment": "Giao sỉ nhà hàng & Thùng xốp",
+        "production_orders": "Đóng giỏ trái cây & Set quà"
+      },
       "l2Names": [
         "Vựa cá – Hải sản tươi sống & Giao sỉ",
         "Đặc sản Khô hải sản & Nước mắm truyền thống",
@@ -2178,6 +2449,16 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "fleet_consignment",
+        "variants_matrix",
+        "branch_transfer"
+      ],
+      "moduleLabels": {
+        "fleet_consignment": "Shipper / ĐVVC & Đối soát COD",
+        "variants_matrix": "Combo, Đồng giá & Phân loại",
+        "branch_transfer": "Chuyển kho & Chia chi nhánh"
+      },
       "l2Names": [
         "Shop Hàng theo trend, Blindbox & Kẽm nhung",
         "Cửa hàng Đồ gia dụng & Tiện ích nhà bếp",
@@ -2395,6 +2676,18 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "variants_matrix",
+        "branch_transfer",
+        "fleet_consignment",
+        "bookings_timeline"
+      ],
+      "moduleLabels": {
+        "variants_matrix": "Ma trận Size × Màu & Tem 35×22",
+        "branch_transfer": "Chia size liên chi nhánh",
+        "fleet_consignment": "Đẩy ĐVVC, COD & Hàng hoàn",
+        "bookings_timeline": "Hẹn thử đồ (Fitting)"
+      },
       "l2Names": [
         "Shop Thời trang Nữ & Đầm thiết kế",
         "Shop Thời trang Nam & Công sở",
@@ -2633,6 +2926,20 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "lot_expiry",
+        "variants_matrix",
+        "production_orders",
+        "fleet_consignment",
+        "branch_transfer"
+      ],
+      "moduleLabels": {
+        "lot_expiry": "Lô mỹ phẩm FEFO (≤90 ngày)",
+        "variants_matrix": "Dung tích, Tông màu & Tester",
+        "production_orders": "Chiết nước hoa & Chia tách",
+        "fleet_consignment": "Đẩy đơn Sàn TMĐT & COD",
+        "branch_transfer": "Chuyển kho chi nhánh"
+      },
       "l2Names": [
         "Shop Mỹ phẩm, Skincare & Trang điểm",
         "Shop Nước hoa chính hãng & Chiết nước hoa",
@@ -2850,6 +3157,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "lot_expiry",
+        "variants_matrix",
+        "serial_warranty",
+        "bookings_timeline",
+        "branch_transfer",
+        "fleet_consignment"
+      ],
+      "moduleLabels": {
+        "lot_expiry": "Lô HSD Sữa & Đồ ăn dặm",
+        "variants_matrix": "Size tã, Số sữa & Combo đi sinh",
+        "serial_warranty": "Bảo hành Máy hút sữa & Xe đẩy",
+        "bookings_timeline": "Lịch tắm bé & Chăm sóc sau sinh",
+        "branch_transfer": "Chia hàng chi nhánh",
+        "fleet_consignment": "Giao nhanh & Đơn Sàn TMĐT"
+      },
       "l2Names": [
         "Siêu thị Mẹ & Bé (Sữa, Bỉm, Bình sữa)",
         "Shop Quần áo sơ sinh & Thời trang trẻ em",
@@ -3067,6 +3390,18 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "lot_expiry",
+        "variants_matrix",
+        "serial_warranty",
+        "production_orders"
+      ],
+      "moduleLabels": {
+        "lot_expiry": "Số lô, HSD FEFO, Thu hồi & GPP",
+        "variants_matrix": "Quy đổi Hộp / Vỉ / Viên",
+        "serial_warranty": "Bảo hành Thiết bị Y tế",
+        "production_orders": "Bốc thang thuốc Đông y"
+      },
       "l2Names": [
         "Nhà thuốc Tây & Quầy thuốc bán lẻ",
         "Cửa hàng Thực phẩm chức năng & Vitamin",
@@ -3291,6 +3626,18 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "bookings_timeline",
+        "service_packages",
+        "lot_expiry",
+        "serial_warranty"
+      ],
+      "moduleLabels": {
+        "bookings_timeline": "Lịch hẹn Bác sĩ / Ghế nha",
+        "service_packages": "Liệu trình & Bệnh án EMR",
+        "lot_expiry": "Lô thuốc & Vật tư y tế",
+        "serial_warranty": "Phiếu Labo răng giả & Thiết bị"
+      },
       "l2Names": [
         "Phòng khám Nha khoa & Chỉnh nha",
         "Phòng khám Đa khoa & Chuyên khoa tư nhân",
@@ -3508,6 +3855,18 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "bookings_timeline",
+        "service_packages",
+        "lot_expiry",
+        "table_kds_qr"
+      ],
+      "moduleLabels": {
+        "bookings_timeline": "Lịch hẹn KTV / Giường Salon",
+        "service_packages": "Thẻ liệu trình & Ảnh Trước–Sau",
+        "lot_expiry": "Lô mỹ phẩm & Tinh chất",
+        "table_kds_qr": "Sơ đồ Giường & Phòng VIP"
+      },
       "l2Names": [
         "Spa Chăm sóc da, Trị mụn & Thư giãn",
         "Hair Salon nữ & Cắt tóc Nam (Barber)",
@@ -3725,6 +4084,16 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "rental_deposit",
+        "bookings_timeline",
+        "fleet_consignment"
+      ],
+      "moduleLabels": {
+        "rental_deposit": "Hợp đồng, Lịch váy & Hậu kỳ Album",
+        "bookings_timeline": "Lịch Ekip, Fitting & Chụp ảnh",
+        "fleet_consignment": "Xe chở rạp / LED & Chi phí Show"
+      },
       "l2Names": [
         "Bridal Studio, Áo cưới, Vest & Chụp ảnh Pre-wedding",
         "Dịch vụ Tráp cưới, Rạp cưới & Gia tiên",
@@ -3991,6 +4360,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "production_orders",
+        "bookings_timeline",
+        "weight_pricing",
+        "fleet_consignment",
+        "rental_deposit",
+        "variants_matrix"
+      ],
+      "moduleLabels": {
+        "production_orders": "Lệnh cắm hoa & Đóng giỏ quà",
+        "bookings_timeline": "Đặt hoa theo giờ & Rằm/Mùng 1",
+        "weight_pricing": "Hao hụt hoa héo cuối ngày",
+        "fleet_consignment": "Ghép tuyến giao kệ hoa nội thành",
+        "rental_deposit": "Cho thuê & Chăm sóc cây VP",
+        "variants_matrix": "Mẫu hoa sáp, Chậu & Kit Terrarium"
+      },
       "l2Names": [
         "Shop Hoa tươi, Hoa khai trương & Hoa cưới",
         "Vườn Cây cảnh, Bonsai & Cây để bàn",
@@ -4208,6 +4593,18 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "serial_warranty",
+        "variants_matrix",
+        "branch_transfer",
+        "bookings_timeline"
+      ],
+      "moduleLabels": {
+        "serial_warranty": "IMEI / Serial, Bảo hành & Sửa chữa",
+        "variants_matrix": "Cấu hình RAM / Dung lượng / Màu",
+        "branch_transfer": "Điều chuyển máy chi nhánh",
+        "bookings_timeline": "Lịch KTV lắp đặt & Vệ sinh 6T"
+      },
       "l2Names": [
         "Cửa hàng Điện thoại, Máy tính bảng & SIM số",
         "Tiệm Sửa chữa Điện thoại & Ép kính lấy liền",
@@ -4432,6 +4829,18 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "serial_warranty",
+        "bookings_timeline",
+        "branch_transfer",
+        "service_packages"
+      ],
+      "moduleLabels": {
+        "serial_warranty": "Phiếu Sửa xe (RO-) & Bảo hành phụ tùng",
+        "bookings_timeline": "Lịch cầu nâng & Nhắc bảo dưỡng",
+        "branch_transfer": "Điều chuyển phụ tùng chi nhánh",
+        "service_packages": "Thẻ rửa xe & Detailing theo lượt"
+      },
       "l2Names": [
         "Gara Bảo dưỡng, Sửa chữa & Đồng sơn Ô tô",
         "Tiệm Sửa xe máy & Thay nhớt nhanh",
@@ -4677,6 +5086,18 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "fleet_consignment",
+        "utility_billing",
+        "branch_transfer",
+        "rental_deposit"
+      ],
+      "moduleLabels": {
+        "fleet_consignment": "Chuyến xe (TRP-), Ký gửi (WB-) & COD",
+        "utility_billing": "Kho bãi & Thuê Pallet Fulfillment",
+        "branch_transfer": "Luân chuyển hàng giữa các bến",
+        "rental_deposit": "Hợp đồng Chuyển nhà & Xe du lịch"
+      },
       "l2Names": [
         "Chành xe Liên tỉnh & Ký gửi hàng hóa",
         "Dịch vụ Xe tải chở hàng & Chuyển nhà trọn gói",
@@ -4887,6 +5308,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "weight_pricing",
+        "fleet_consignment",
+        "branch_transfer",
+        "production_orders",
+        "variants_matrix",
+        "rental_deposit"
+      ],
+      "moduleLabels": {
+        "weight_pricing": "Quy đổi m² / Mét dài / Pha sơn",
+        "fleet_consignment": "Giao nhiều đợt (DLV-) & Xe tải",
+        "branch_transfer": "Điều chuyển kho bãi & Chi nhánh",
+        "production_orders": "Cắt nhôm kính & Cửa cuốn",
+        "variants_matrix": "Quy đổi Hộp ↔ m² & Thùng",
+        "rental_deposit": "Hợp đồng thầu & Cho mượn giàn giáo"
+      },
       "l2Names": [
         "Cửa hàng Vật liệu xây dựng (Xi măng, Cát đá, Sắt thép)",
         "Cửa hàng Điện nước dân dụng & Đèn chiếu sáng",
@@ -5104,6 +5541,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "production_orders",
+        "rental_deposit",
+        "weight_pricing",
+        "serial_warranty",
+        "bookings_timeline",
+        "variants_matrix"
+      ],
+      "moduleLabels": {
+        "production_orders": "Lệnh gia công xưởng Gỗ / Tủ / Rèm",
+        "rental_deposit": "Hợp đồng Thi công & Nghiệm thu 4 đợt",
+        "weight_pricing": "Đo m² ván MDF, Rèm & Mặt đá",
+        "serial_warranty": "Hàng Pre-order & Bảo hành công trình",
+        "bookings_timeline": "Lịch khảo sát đo đạc & Thợ lắp đặt",
+        "variants_matrix": "Biến thể Kích thước × Vải/Da/Gỗ"
+      },
       "l2Names": [
         "Xưởng Nội thất Gỗ công nghiệp & Thi công trọn gói",
         "Showroom Bàn ghế, Sofa, Giường tủ thành phẩm",
@@ -5314,6 +5767,16 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "utility_billing",
+        "rental_deposit",
+        "bookings_timeline"
+      ],
+      "moduleLabels": {
+        "utility_billing": "Sơ đồ Phòng & Chốt Điện – Nước",
+        "rental_deposit": "Hợp đồng Thuê phòng, CCCD & Cọc",
+        "bookings_timeline": "Lịch đặt phòng / Villa / Phòng họp"
+      },
       "l2Names": [
         "Nhà trọ, Phòng trọ & Căn hộ dịch vụ (Chốt điện nước)",
         "Homestay, Villa nghỉ dưỡng & Farmstay",
@@ -5531,6 +5994,16 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "rental_deposit",
+        "serial_warranty",
+        "variants_matrix"
+      ],
+      "moduleLabels": {
+        "rental_deposit": "Hợp đồng & Lịch Thiết bị / Xe",
+        "serial_warranty": "Bảo dưỡng thiết bị & Kiểm định",
+        "variants_matrix": "Combo bộ Kit thuê trọn gói"
+      },
       "l2Names": [
         "Cho thuê Máy ảnh, Ống kính & Gimbal",
         "Cho thuê Trang phục biểu diễn, Cosplay & Dạ hội",
@@ -5776,6 +6249,20 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "bookings_timeline",
+        "service_packages",
+        "variants_matrix",
+        "lot_expiry",
+        "serial_warranty"
+      ],
+      "moduleLabels": {
+        "bookings_timeline": "Đặt sân, Bàn Bida & Lớp nhóm",
+        "service_packages": "Thẻ Hội viên, Bảo lưu & Gói PT",
+        "variants_matrix": "Size đồ tập & Phân loại vợt",
+        "lot_expiry": "Lô HSD Whey & Thực phẩm BS",
+        "serial_warranty": "Phiếu Căng vợt & Bảo dưỡng xe đạp"
+      },
       "l2Names": [
         "Phòng Gym, Fitness & Huấn luyện viên (PT)",
         "Studio Yoga, Pilates & Dance",
@@ -5993,6 +6480,20 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "weight_pricing",
+        "variants_matrix",
+        "serial_warranty",
+        "production_orders",
+        "bookings_timeline"
+      ],
+      "moduleLabels": {
+        "weight_pricing": "Tính giá In ấn / Photocopy / Bạt m²",
+        "variants_matrix": "Quy đổi Thùng / Ram / Tờ & Tem",
+        "serial_warranty": "Bảo hành Nhạc cụ & Máy in",
+        "production_orders": "Sản xuất Bao bì & Tem nhãn sỉ",
+        "bookings_timeline": "Lịch lớp dạy đàn & Nhạc cụ"
+      },
       "l2Names": [
         "Nhà sách & Cửa hàng Văn phòng phẩm",
         "Tiệm Photocopy, In màu & Đóng sách",
@@ -6203,6 +6704,20 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "weight_pricing",
+        "serial_warranty",
+        "variants_matrix",
+        "production_orders",
+        "rental_deposit"
+      ],
+      "moduleLabels": {
+        "weight_pricing": "Trọng lượng vàng, Tuổi vàng & Tiền công",
+        "serial_warranty": "Serial Đồng hồ, Sửa chữa & Ký gửi",
+        "variants_matrix": "Ni tay, Dây da & Thông số gọng",
+        "production_orders": "Chế tác & Khắc tên kim hoàn",
+        "rental_deposit": "Giấy đảm bảo & Cầm giữ ngắn hạn"
+      },
       "l2Names": [
         "Tiệm Vàng bạc, Đá quý & Trang sức cưới",
         "Shop Trang sức Bạc 925 & Phụ kiện cao cấp",
@@ -6413,6 +6928,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "lot_expiry",
+        "bookings_timeline",
+        "weight_pricing",
+        "variants_matrix",
+        "branch_transfer",
+        "production_orders"
+      ],
+      "moduleLabels": {
+        "lot_expiry": "Lô HSD Thuốc BVTV & Thú y FEFO",
+        "bookings_timeline": "Lịch Pet Spa & Chuồng Khách sạn Pet",
+        "weight_pricing": "Xé bao 50kg bán lẻ & Phối trộn",
+        "variants_matrix": "Quy đổi Bao / Túi / Kg",
+        "branch_transfer": "Chia hàng đại lý vùng",
+        "production_orders": "Dự toán & Setup Hồ thủy sinh"
+      },
       "l2Names": [
         "Pet Shop, Thức ăn & Spa Tắm tỉa Chó Mèo",
         "Khách sạn Thú cưng & Trông giữ ngày lễ",
@@ -6623,6 +7154,22 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "production_orders",
+        "branch_transfer",
+        "variants_matrix",
+        "weight_pricing",
+        "rental_deposit",
+        "fleet_consignment"
+      ],
+      "moduleLabels": {
+        "production_orders": "Lệnh Cắt–May–In–QC 4 công đoạn",
+        "branch_transfer": "Chia hàng thành phẩm ra CN",
+        "variants_matrix": "Ma trận Size × Màu & Tem rập",
+        "weight_pricing": "Quản lý Vải cây (Mét / Kg)",
+        "rental_deposit": "Hợp đồng Đồng phục & FOB/CMT",
+        "fleet_consignment": "Giao từng đợt FOB & KCS"
+      },
       "l2Names": [
         "Cửa hàng & Kho Sỉ Vải cây, Vải khúc",
         "Xưởng May gia công theo đơn (CMT / FOB)",
@@ -6833,6 +7380,24 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "production_orders",
+        "branch_transfer",
+        "weight_pricing",
+        "serial_warranty",
+        "fleet_consignment",
+        "lot_expiry",
+        "rental_deposit"
+      ],
+      "moduleLabels": {
+        "production_orders": "Lệnh SX Bản vẽ CNC & Công thức %",
+        "branch_transfer": "Chia thành phẩm ra Đại lý / CN",
+        "weight_pricing": "Phế liệu thu hồi & Cân kg/lít",
+        "serial_warranty": "Serial Bảo hành thiết bị / Inox",
+        "fleet_consignment": "Giao tuyến & Thu hồi vỏ bình 20L",
+        "lot_expiry": "Lô SX & HSD Hóa phẩm / Nến",
+        "rental_deposit": "Báo giá & Hợp đồng gia công"
+      },
       "l2Names": [
         "Xưởng Cơ khí chính xác, Tiện CNC & Hàn cắt sắt",
         "Xưởng Gia công Inox, Bàn bếp công nghiệp & Lan can",
@@ -7043,6 +7608,20 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "weight_pricing",
+        "bookings_timeline",
+        "service_packages",
+        "serial_warranty",
+        "fleet_consignment"
+      ],
+      "moduleLabels": {
+        "weight_pricing": "Cân kg vs Cái & Tiêu hao hóa chất",
+        "bookings_timeline": "Lịch Vệ sinh Sofa / Máy lạnh tại nhà",
+        "service_packages": "Thẻ Giặt tháng & Khách sạn B2B",
+        "serial_warranty": "Phiếu Giặt (LND-) & Kanban 4 bước",
+        "fleet_consignment": "Điều phối Shipper giao nhận đồ"
+      },
       "l2Names": [
         "Tiệm Giặt sấy lấy liền & Giặt theo Kg",
         "Tiệm Giặt hấp, Giặt khô cao cấp (Vest, Váy cưới)",
@@ -7267,6 +7846,16 @@ window.FILEDILAM_SHARED_CATALOG = {
         "service"
       ],
       "disabledModules": [],
+      "modules": [
+        "bookings_timeline",
+        "service_packages",
+        "rental_deposit"
+      ],
+      "moduleLabels": {
+        "bookings_timeline": "Lớp học, Lịch GV & Điểm danh",
+        "service_packages": "Gói khóa học & Nhắc học phí VietQR",
+        "rental_deposit": "Hồ sơ Du học & Hợp đồng đào tạo"
+      },
       "l2Names": [
         "Trung tâm Tiếng Anh & Ngoại ngữ (IELTS, Giao tiếp)",
         "Trung tâm Dạy thêm, Bồi dưỡng văn hóa & Luyện thi",

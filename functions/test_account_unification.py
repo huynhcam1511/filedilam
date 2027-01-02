@@ -1017,7 +1017,7 @@ class TestAccountUnificationXI3(unittest.TestCase):
         self.assertEqual(staff_doc["loginPhone"], "")
         self.assertEqual(staff_doc["loginEmail"], "thungan1@gmail.com")
 
-        # 2) Conflict guard: existing Google account cannot be overwritten as staff (409 GOOGLE_ACCOUNT_EXISTS)
+        # 2) III.3: Existing non-conflicting Google account is linked cleanly on email-first staff invite (200 OK)
         self.auth_users["uid_google_existing"] = _FakeAuthUser(
             "uid_google_existing",
             "existing.google@gmail.com",
@@ -1025,31 +1025,101 @@ class TestAccountUnificationXI3(unittest.TestCase):
             provider_data=[_FakeProviderEntry("google.com", "existing.google@gmail.com")],
             email_verified=True,
         )
-        resp_google_conflict = self.main.api(_FakeHttpReq(
+        resp_google_link = self.main.api(_FakeHttpReq(
             path="/webapp/staff-account",
             method="POST",
             headers={"Authorization": "Bearer google-token"},
             body={
                 "wsId": "uid_google_pos",
-                "staffId": "EMP-GCONFLICT",
+                "staffId": "EMP-GLINK01",
                 "name": "Google User",
                 "email": "existing.google@gmail.com",
                 "accessRole": "staff",
-                "password": "NewPassword999",
             },
         ))
-        self.assertEqual(resp_google_conflict.status, 409)
-        err_g = json.loads(resp_google_conflict.get_data())
-        self.assertEqual(err_g["error"], "STAFF_ACCOUNT_CONFLICT")
-        self.assertEqual(err_g["reason"], "GOOGLE_ACCOUNT_EXISTS")
+        self.assertEqual(resp_google_link.status, 200)
+        body_g = json.loads(resp_google_link.get_data())
+        self.assertTrue(body_g["ok"])
+        self.assertEqual(body_g["staffUid"], "uid_google_existing")
+        self.assertEqual(body_g["loginEmail"], "existing.google@gmail.com")
+        self.assertEqual(self.db.store["staffWorkspaceMap"]["uid_google_existing"]["wsId"], "uid_google_pos")
 
-        # 3) Conflict guard: existing unmapped Auth account cannot have its password overwritten (409 EXISTING_ACCOUNT_PROTECTED)
+        # 3) III.3: Passwordless Gmail invite (user has not signed in yet) creates pending invite & claims on first Google Sign-In
+        resp_invite = self.main.api(_FakeHttpReq(
+            path="/webapp/staff-account",
+            method="POST",
+            headers={"Authorization": "Bearer google-token"},
+            body={
+                "wsId": "uid_google_pos",
+                "staffId": "EMP-INVITE01",
+                "name": "Nhan Vien Moi",
+                "email": "new.staff.invite@gmail.com",
+                "accessRole": "staff",
+            },
+        ))
+        self.assertEqual(resp_invite.status, 200)
+        body_inv = json.loads(resp_invite.get_data())
+        self.assertTrue(body_inv["ok"])
+        self.assertTrue(body_inv.get("pendingInvite"))
+        self.assertIn("new.staff.invite@gmail.com", self.db.store.get("webapp_staff_invites", {}))
+
+        # Employee signs in with Google -> /webapp/accept-staff-invite claims invite & binds workspace
+        self.tokens["invite-staff-token"] = {
+            "uid": "uid_invited_google",
+            "email": "new.staff.invite@gmail.com",
+            "email_verified": True,
+        }
+        resp_claim = self.main.api(_FakeHttpReq(
+            path="/webapp/accept-staff-invite",
+            method="POST",
+            headers={"Authorization": "Bearer invite-staff-token"},
+            body={},
+        ))
+        self.assertEqual(resp_claim.status, 200)
+        claim_data = json.loads(resp_claim.get_data())
+        self.assertTrue(claim_data["claimed"])
+        self.assertEqual(self.db.store["staffWorkspaceMap"]["uid_invited_google"]["wsId"], "uid_google_pos")
+        self.assertEqual(
+            self.db.store["webapp_workspaces/uid_google_pos/staff"]["EMP-INVITE01"]["authUid"],
+            "uid_invited_google",
+        )
+
+        # 4) Conflict guard: owner's own workspace / another owner / active staff in another workspace still return 409
+        self.auth_users["uid_other_owner"] = _FakeAuthUser(
+            "uid_other_owner",
+            "other.owner@gmail.com",
+            "Other Owner",
+            provider_data=[_FakeProviderEntry("google.com", "other.owner@gmail.com")],
+            email_verified=True,
+        )
+        self.db.store["webapp_workspaces"]["uid_other_owner_pos"] = {
+            "ownerUid": "uid_other_owner",
+            "shopName": "Other Shop",
+        }
+        resp_owner_conflict = self.main.api(_FakeHttpReq(
+            path="/webapp/staff-account",
+            method="POST",
+            headers={"Authorization": "Bearer google-token"},
+            body={
+                "wsId": "uid_google_pos",
+                "staffId": "EMP-OCONFLICT",
+                "name": "Other Owner",
+                "email": "other.owner@gmail.com",
+                "accessRole": "staff",
+            },
+        ))
+        self.assertEqual(resp_owner_conflict.status, 409)
+        err_o = json.loads(resp_owner_conflict.get_data())
+        self.assertEqual(err_o["error"], "STAFF_ACCOUNT_CONFLICT")
+        self.assertEqual(err_o["reason"], "OWNS_WORKSPACE")
+
+        # 5) Legacy phone-login path still blocks overwriting an existing unmapped Auth account
         self.auth_users["uid_unmapped_auth"] = _FakeAuthUser(
             "uid_unmapped_auth",
-            "existing.pwd@gmail.com",
+            "0911222333@phone.filedilam.vn",
             "Existing Pwd",
-            provider_data=[_FakeProviderEntry("password", "existing.pwd@gmail.com")],
-            email_verified=True,
+            provider_data=[_FakeProviderEntry("password", "0911222333@phone.filedilam.vn")],
+            email_verified=False,
         )
         resp_unmapped_conflict = self.main.api(_FakeHttpReq(
             path="/webapp/staff-account",
@@ -1058,8 +1128,8 @@ class TestAccountUnificationXI3(unittest.TestCase):
             body={
                 "wsId": "uid_google_pos",
                 "staffId": "EMP-UCONFLICT",
-                "name": "Unmapped User",
-                "email": "existing.pwd@gmail.com",
+                "name": "Unmapped Phone User",
+                "phone": "0911222333",
                 "accessRole": "staff",
                 "password": "OverwriteAttempt123",
             },

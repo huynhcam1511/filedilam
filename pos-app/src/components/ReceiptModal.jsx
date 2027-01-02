@@ -16,20 +16,35 @@ const PAPER_WIDTHS = {
   A4: 'max-w-[720px]',
   '50x30': 'max-w-[280px]',
   '40x30': 'max-w-[240px]',
+  '35x25': 'max-w-[220px]',
 };
 
-const LABEL_PAPER_OPTIONS = ['50x30', '40x30'];
+const LABEL_PAPER_OPTIONS = ['50x30', '40x30', '35x25'];
 
 function isLabelPaperSize(size) {
   const clean = String(size || '').trim().toLowerCase();
-  return clean === '50x30' || clean === '40x30';
+  return clean === '50x30' || clean === '40x30' || clean === '35x25';
 }
+
+const LABEL_DOC_TYPES = new Set([
+  'label',
+  'cup_sticker',
+  'laundry_tag',
+  'dosage_label',
+  'waybill_label',
+]);
 
 const VALID_DOC_TYPES = new Set([
   'sales_receipt',
   'provisional',
   'delivery',
   'label',
+  'cup_sticker',
+  'exchange_receipt',
+  'laundry_tag',
+  'dosage_label',
+  'gold_guarantee',
+  'waybill_label',
   'kitchen_ticket',
   'return',
   'stock_in',
@@ -43,6 +58,12 @@ const DOC_TITLES = {
   provisional: 'PHIẾU TẠM TÍNH',
   delivery: 'PHIẾU GIAO HÀNG',
   label: 'TEM NHÃN / TEM LY',
+  cup_sticker: 'TEM DÁN LY 35×25',
+  exchange_receipt: 'PHIẾU ĐỔI HÀNG',
+  laundry_tag: 'TAG TÚI ĐỒ GIẶT',
+  dosage_label: 'TEM HƯỚNG DẪN LIỀU DÙNG',
+  gold_guarantee: 'GIẤY ĐẢM BẢO VÀNG / TRANG SỨC',
+  waybill_label: 'TEM KIỆN HÀNG KÝ GỬI',
   kitchen_ticket: 'PHIẾU BẾP / PHA CHẾ',
   return: 'PHIẾU TRẢ / HOÀN HÀNG',
   stock_in: 'PHIẾU NHẬP HÀNG',
@@ -56,6 +77,12 @@ const DRAWER_TITLES = {
   provisional: 'Phiếu tạm tính',
   delivery: 'Phiếu giao hàng',
   label: 'In tem từng ly / sản phẩm',
+  cup_sticker: 'In tem ly F&B (35×25mm)',
+  exchange_receipt: 'Phiếu đổi hàng (EXG-)',
+  laundry_tag: 'In Tag túi đồ giặt (LND-)',
+  dosage_label: 'In tem hướng dẫn liều dùng',
+  gold_guarantee: 'Giấy đảm bảo vàng / trang sức',
+  waybill_label: 'In tem kiện hàng ký gửi (WB-)',
   kitchen_ticket: 'In phiếu bếp / Bar',
   return: 'Phiếu trả / hoàn hàng',
   stock_in: 'Phiếu nhập hàng',
@@ -63,6 +90,73 @@ const DRAWER_TITLES = {
   cash_out: 'Phiếu chi tiền',
   warranty: 'Phiếu bảo hành',
 };
+
+function buildCupStickerForReceipt(item = {}, index = 1, totalCount = 1, orderTime = '') {
+  const mods = item?.fnbModifiers || {};
+  const size = String(mods.size || item?.size || item?.variantName || 'M').trim();
+  const sugar = String(mods.sugar || item?.sugar || '100%').trim();
+  const ice = String(mods.ice || item?.ice || 'Đá chung').trim();
+  const rawToppings = Array.isArray(mods.toppings)
+    ? mods.toppings
+    : Array.isArray(item?.toppings)
+    ? item.toppings
+    : [];
+  const toppingsFromList = rawToppings
+    .filter((t) => (typeof t === 'string' ? Boolean(t.trim()) : Number(t?.qty ?? 1) > 0))
+    .map((t) => {
+      if (typeof t === 'string') return t.trim();
+      const qty = Number(t?.qty) || 1;
+      return qty > 1 ? `${t.name || t.label} x${qty}` : String(t?.name || t?.label || '').trim();
+    })
+    .filter(Boolean);
+  const toppingsText =
+    toppingsFromList.length > 0
+      ? toppingsFromList.join(', ')
+      : String(item?.toppingsText || item?.toppings || '').trim();
+  const now = new Date();
+  const timeStr =
+    String(orderTime || '').trim() ||
+    `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return {
+    title: String(item?.baseName || item?.displayName || item?.name || 'Món đồ uống').trim(),
+    size,
+    sugar,
+    ice,
+    sugarIceLine: `Đường ${sugar} • ${ice}`,
+    toppingsText,
+    cupIndexLabel: `Ly ${index}/${Math.max(1, totalCount)}`,
+    timeStr,
+    tableName: String(item?.tableName || 'Mang về').trim(),
+    note: String(item?.note || mods.note || '').trim(),
+  };
+}
+
+function expandCupStickers(doc = {}) {
+  const items = Array.isArray(doc?.items) ? doc.items : [];
+  const timeLabel = String(doc?.timeStr || '').trim();
+  const channelOrTable = String(doc?.tableName || doc?.channel || 'Mang về').trim();
+  if (items.length === 0) {
+    if (!doc?.name && !doc?.baseName && !doc?.title) return [];
+    return [
+      buildCupStickerForReceipt(
+        { ...doc, tableName: doc.tableName || channelOrTable },
+        Number(doc.index) || 1,
+        Number(doc.totalLabels) || 1,
+        timeLabel
+      ),
+    ];
+  }
+  const expanded = [];
+  items.forEach((it) => {
+    const count = Math.max(1, Math.min(50, Math.floor(Number(it?.qty) || 1)));
+    for (let i = 0; i < count; i += 1) {
+      expanded.push({ ...it, tableName: it?.tableName || channelOrTable });
+    }
+  });
+  return expanded.map((it, idx) =>
+    buildCupStickerForReceipt(it, idx + 1, expanded.length, timeLabel)
+  );
+}
 
 function parseDateValue(val) {
   if (!val) return new Date();
@@ -218,7 +312,11 @@ function formatPayLabel(doc) {
 
 export function resolvePrintDocType(docType, order, docData) {
   if (docType && VALID_DOC_TYPES.has(docType)) return docType;
-  if (String(docData?.id || order?.id || '').startsWith('KTK-')) return 'kitchen_ticket';
+  const rawId = String(docData?.id || order?.id || '').trim();
+  if (rawId.startsWith('KTK-')) return 'kitchen_ticket';
+  if (rawId.startsWith('EXG-')) return 'exchange_receipt';
+  if (rawId.startsWith('LND-')) return 'laundry_tag';
+  if (rawId.startsWith('WB-')) return 'waybill_label';
   if (order?.isProvisional) return 'provisional';
   if (
     order?.status === 'returned' ||
@@ -482,6 +580,150 @@ export function buildEscPosText(order, workspace, shopName, widthChars = 32, opt
       ].join('\n');
     });
     return labelBlocks.join('\n\x0c\n');
+  }
+
+  if (resolvedType === 'cup_sticker') {
+    const stickers = expandCupStickers(doc);
+    if (stickers.length === 0) {
+      return [displayShop.toUpperCase(), 'TEM DAN LY 35x25', line, '(Khong co mon)'].join('\n');
+    }
+    return stickers
+      .map((st) =>
+        [
+          `${st.cupIndexLabel} | ${st.timeStr}${st.tableName ? ` | ${st.tableName}` : ''}`,
+          `${st.title} (${st.size})`,
+          `Duong ${st.sugar} - ${st.ice}`,
+          ...(st.toppingsText ? [`+ ${st.toppingsText}`] : []),
+          ...(st.note ? [`* ${st.note}`] : []),
+          line,
+        ].join('\n')
+      )
+      .join('\n\x0c\n');
+  }
+
+  if (resolvedType === 'exchange_receipt') {
+    const exDoc = options.docData || doc || {};
+    const retItems = Array.isArray(exDoc.returnedItems) ? exDoc.returnedItems : [];
+    const newItems = Array.isArray(exDoc.newItems) ? exDoc.newItems : [];
+    const retTotal = Number(exDoc.returnedTotal) || retItems.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
+    const newTotal = Number(exDoc.newTotal) || newItems.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
+    const diff = Number(exDoc.priceDifference ?? (newTotal - retTotal));
+    return [
+      displayShop.toUpperCase(),
+      'PHIEU DOI HANG (EXG-)',
+      `Ma phieu: ${exDoc.id || 'EXG-000001'} | ${timeStr}`,
+      `Don goc: ${exDoc.orderId || order?.id || '-'}`,
+      `Khach: ${exDoc.customerName || order?.customerName || 'Khach le'}`,
+      ...(exDoc.reason ? [`Ly do: ${exDoc.reason}`] : []),
+      line,
+      'HANG TRA LAI:',
+      ...(retItems.length > 0
+        ? retItems.map((it) => `  - ${it.name}${it.variantName ? ` (${it.variantName})` : ''}: ${it.qty} x ${formatVndAscii(it.price)}`)
+        : ['  (Khong co)']),
+      `Tong hang tra: ${formatVndAscii(retTotal)}`,
+      line,
+      'HANG DOI MOI:',
+      ...(newItems.length > 0
+        ? newItems.map((it) => `  + ${it.name}${it.variantName ? ` (${it.variantName})` : ''}: ${it.qty} x ${formatVndAscii(it.price)}`)
+        : ['  (Khong co)']),
+      `Tong hang moi: ${formatVndAscii(newTotal)}`,
+      line,
+      diff > 0
+        ? `KHACH BU THEM: +${formatVndAscii(diff)}`
+        : diff < 0
+        ? `HOAN LAI KHACH: -${formatVndAscii(Math.abs(diff))}`
+        : 'CHENH LECH: 0d (Doi ngang gia)',
+      line,
+      ...(meta.receiptFooter ? [meta.receiptFooter] : []),
+    ].join('\n');
+  }
+
+  if (resolvedType === 'laundry_tag') {
+    const tagId = doc.id || doc.tagCode || 'LND-000001';
+    const kg = Number(doc.weightKg ?? doc.laundryWeightKg) || 0;
+    const pcs = Number(doc.pieceCount ?? doc.qty) || 0;
+    const retDue = [doc.returnTime, formatDateOnlyVn(doc.returnDate)].filter(Boolean).join(' ');
+    return [
+      displayShop.toUpperCase(),
+      'TAG TUI DO GIAT (LND-)',
+      `Ma tag: ${tagId}`,
+      `Khach: ${doc.customerName || 'Khach le'}${doc.customerPhone ? ` (${doc.customerPhone})` : ''}`,
+      `So luong: ${[kg > 0 ? `${kg} kg` : '', pcs > 0 ? `${pcs} cai` : ''].filter(Boolean).join(' / ') || '1 tui'}`,
+      ...(retDue ? [`Hen tra: ${retDue}`] : []),
+      ...(doc.conditionNotes || doc.note ? [`Ghi chu: ${doc.conditionNotes || doc.note}`] : []),
+      line,
+    ].join('\n');
+  }
+
+  if (resolvedType === 'dosage_label') {
+    const dosageRows = Array.isArray(doc.dosageItems) && doc.dosageItems.length > 0
+      ? doc.dosageItems
+      : Array.isArray(doc.items) && doc.items.length > 0
+      ? doc.items
+      : [doc];
+    return dosageRows
+      .map((dItem) => {
+        const medName = dItem?.name || dItem?.medicineName || 'Thuoc dieu tri';
+        const sang = dItem?.morning ?? dItem?.sang ?? '-';
+        const trua = dItem?.noon ?? dItem?.trua ?? '-';
+        const chieu = dItem?.afternoon ?? dItem?.chieu ?? '-';
+        const toi = dItem?.evening ?? dItem?.toi ?? '-';
+        const mealNote = dItem?.dosageNote || dItem?.mealTiming || dItem?.note || doc.dosageNote || 'Uong sau an';
+        return [
+          displayShop.toUpperCase(),
+          'TEM HUONG DAN LIEU DUNG',
+          ...(doc.customerName ? [`BN: ${doc.customerName}`] : []),
+          medName,
+          `Sang: ${sang} | Trua: ${trua} | Chieu: ${chieu} | Toi: ${toi}`,
+          `Cach dung: ${mealNote}`,
+          line,
+        ].join('\n');
+      })
+      .join('\n\x0c\n');
+  }
+
+  if (resolvedType === 'gold_guarantee') {
+    const gItems = Array.isArray(doc.items) && doc.items.length > 0 ? doc.items : [doc];
+    return [
+      displayShop.toUpperCase(),
+      ...(meta.shopAddress ? [meta.shopAddress] : []),
+      ...(meta.shopPhone ? [`DT: ${meta.shopPhone}`] : []),
+      'GIAY DAM BAO VANG / TRANG SUC',
+      `Ma phieu: ${doc.id || '-'} | ${timeStr}`,
+      `Khach: ${doc.customerName || 'Khach hang'}${doc.customerPhone ? ` (${doc.customerPhone})` : ''}`,
+      line,
+      ...gItems.map((it) => {
+        const chi = Number(it?.goldWeightChi) || 0;
+        const gram = Number(it?.goldWeightGram) || (chi > 0 ? Math.round(chi * 3.75 * 100) / 100 : 0);
+        const buyback = it?.buybackPct ?? doc.buybackPct ?? 70;
+        return [
+          it?.name || it?.productName || 'Trang suc vang',
+          `  Tuoi vang: ${it?.goldPurity || doc.goldPurity || '9999'} | TL: ${chi} chi (${gram}g)`,
+          `  Tien cong: ${formatVndAscii(it?.craftFee ?? doc.craftFee ?? 0)} | Thu mua lai: ${buyback}%`,
+        ].join('\n');
+      }),
+      line,
+      ...(meta.receiptFooter ? [meta.receiptFooter] : []),
+    ].join('\n');
+  }
+
+  if (resolvedType === 'waybill_label') {
+    const totalPkg = Math.max(1, Math.min(50, Math.floor(Number(doc.packageCount) || 1)));
+    const route = doc.destination || doc.routeName || '-';
+    const cod = Number(doc.codAmount) || 0;
+    return Array.from({ length: totalPkg })
+      .map((_, idx) =>
+        [
+          displayShop.toUpperCase(),
+          'TEM KIEN HANG KY GUI (WB-)',
+          `Ma WB: ${doc.id || 'WB-000001'} | Kien ${idx + 1}/${totalPkg}`,
+          `Tuyen: ${route}`,
+          `Nguoi nhan: ${doc.receiverName || '-'}${doc.receiverPhone ? ` (${doc.receiverPhone})` : ''}`,
+          `Thu ho COD: ${cod > 0 ? formatVndAscii(cod) : '0d'}`,
+          line,
+        ].join('\n')
+      )
+      .join('\n\x0c\n');
   }
 
   if (resolvedType === 'cash_in' || resolvedType === 'cash_out') {
@@ -791,7 +1033,12 @@ export function DocumentPrintPreview({
     resolvedType === 'cash_in' ||
     resolvedType === 'cash_out' ||
     resolvedType === 'warranty' ||
-    resolvedType === 'kitchen_ticket'
+    resolvedType === 'kitchen_ticket' ||
+    resolvedType === 'exchange_receipt' ||
+    resolvedType === 'laundry_tag' ||
+    resolvedType === 'dosage_label' ||
+    resolvedType === 'gold_guarantee' ||
+    resolvedType === 'waybill_label'
       ? docData || order || {}
       : order || docData || {};
 
@@ -805,8 +1052,12 @@ export function DocumentPrintPreview({
     : String(paperSize || '').trim().toUpperCase();
   const safePaper = PAPER_WIDTHS[normalizedPaper]
     ? normalizedPaper
-    : resolvedType === 'label'
+    : resolvedType === 'cup_sticker'
+    ? '35x25'
+    : LABEL_DOC_TYPES.has(resolvedType)
     ? '50x30'
+    : resolvedType === 'gold_guarantee'
+    ? 'A5'
     : 'K80';
   const isLargePaper = safePaper === 'A4' || safePaper === 'A5';
   const formattedTime = formatOrderTimestamp(
@@ -1243,6 +1494,461 @@ export function DocumentPrintPreview({
             </div>
           )}
         </div>
+      </div>
+    );
+  }
+
+  // 0B. TEM DÁN LY 35×25mm F&B
+  if (resolvedType === 'cup_sticker') {
+    const stickers = expandCupStickers(srcDoc);
+    if (stickers.length === 0) {
+      return (
+        <div className="py-8 text-center text-xs text-slate-600">
+          Chưa có món đồ uống để in tem dán ly 35×25mm.
+        </div>
+      );
+    }
+    const stickerCls =
+      safePaper === '35x25'
+        ? 'w-[205px] min-h-[146px]'
+        : safePaper === '40x30'
+        ? 'w-[220px] min-h-[165px]'
+        : 'w-[265px] min-h-[159px]';
+
+    return (
+      <div className="fdl-label-list flex flex-col items-center gap-3">
+        {stickers.map((st, idx) => (
+          <div
+            key={`cup-${idx}-${st.title}`}
+            className={`fdl-label-sticker ${stickerCls} bg-white border border-slate-300 rounded-md p-2 text-slate-900 flex flex-col justify-between gap-1`}
+          >
+            <div className="fdl-label-meta flex items-center justify-between gap-1 text-[11px] border-b border-dashed border-slate-300 pb-0.5 leading-tight">
+              <span className="font-mono font-bold text-slate-900">{st.cupIndexLabel}</span>
+              <span className="font-medium text-slate-700 truncate">{st.tableName}</span>
+              <span className="font-mono font-semibold text-slate-900 tabular-nums shrink-0">
+                {st.timeStr}
+              </span>
+            </div>
+            <div className="flex-1 flex flex-col justify-center min-w-0">
+              <div className="fdl-label-title text-xs font-bold text-slate-900 leading-snug line-clamp-2">
+                {st.title} ({st.size})
+              </div>
+              <div className="fdl-label-meta text-[11px] font-semibold text-slate-800 leading-snug mt-0.5">
+                {st.sugarIceLine}
+              </div>
+              {st.toppingsText && (
+                <div className="fdl-label-meta text-[11px] text-slate-800 leading-snug">
+                  + {st.toppingsText}
+                </div>
+              )}
+              {st.note && (
+                <div className="fdl-label-meta text-[11px] italic text-slate-700 leading-snug">
+                  * {st.note}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // 0C. PHIẾU ĐỔI HÀNG (EXG-)
+  if (resolvedType === 'exchange_receipt') {
+    const exDoc = docData || srcDoc || {};
+    const retItems = Array.isArray(exDoc.returnedItems) ? exDoc.returnedItems : [];
+    const newItems = Array.isArray(exDoc.newItems) ? exDoc.newItems : [];
+    const retTotal =
+      exDoc.returnedTotal !== undefined
+        ? Number(exDoc.returnedTotal) || 0
+        : retItems.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
+    const newTotal =
+      exDoc.newTotal !== undefined
+        ? Number(exDoc.newTotal) || 0
+        : newItems.reduce((s, i) => s + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
+    const diff = Number(exDoc.priceDifference ?? (newTotal - retTotal));
+    const custName = exDoc.customerName || order?.customerName || 'Khách lẻ';
+    const custPhone = exDoc.customerPhone || order?.customerPhone || '';
+    const refOrderId = exDoc.orderId || order?.id || '';
+
+    return (
+      <div className="text-xs space-y-3">
+        {renderSoftHeader(DOC_TITLES.exchange_receipt, '', exDoc.id || 'EXG-000001')}
+
+        <div className="space-y-1 text-[11px] pb-2 border-b border-dashed border-slate-300">
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-600">Mã phiếu đổi:</span>
+            <span className="font-mono font-bold text-slate-900">{exDoc.id || 'EXG-000001'}</span>
+          </div>
+          {refOrderId && (
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-600">Đơn hàng gốc:</span>
+              <span className="font-mono font-semibold text-slate-900">{refOrderId}</span>
+            </div>
+          )}
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-600">Thời gian:</span>
+            <span className="tabular-nums text-slate-900">{formattedTime}</span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-600">Khách hàng:</span>
+            <span className="font-semibold text-slate-900">
+              {custName}
+              {custPhone ? ` (${custPhone})` : ''}
+            </span>
+          </div>
+          {exDoc.reason && (
+            <div>
+              <span className="text-slate-600">Lý do đổi hàng: </span>
+              <span className="text-slate-900">{exDoc.reason}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-1.5 border-b border-dashed border-slate-300 pb-2 text-[11px]">
+          <div className="font-bold text-slate-900">1. Hàng khách trả lại ({formatVnd(retTotal)})</div>
+          {retItems.length === 0 ? (
+            <div className="text-slate-600">(Không có sản phẩm trả lại)</div>
+          ) : (
+            retItems.map((it, idx) => (
+              <div key={`ret-${idx}`} className="flex justify-between gap-2">
+                <span className="text-slate-900">
+                  - {it.name}
+                  {it.variantName ? ` (${it.variantName})` : ''} ({it.qty} × {formatVnd(it.price)})
+                </span>
+                <span className="font-semibold tabular-nums shrink-0">
+                  {formatVnd((Number(it.qty) || 0) * (Number(it.price) || 0))}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="space-y-1.5 border-b border-dashed border-slate-300 pb-2 text-[11px]">
+          <div className="font-bold text-slate-900">2. Hàng đổi mới ({formatVnd(newTotal)})</div>
+          {newItems.length === 0 ? (
+            <div className="text-slate-600">(Không có sản phẩm đổi mới)</div>
+          ) : (
+            newItems.map((it, idx) => (
+              <div key={`new-${idx}`} className="flex justify-between gap-2">
+                <span className="text-slate-900">
+                  + {it.name}
+                  {it.variantName ? ` (${it.variantName})` : ''} ({it.qty} × {formatVnd(it.price)})
+                </span>
+                <span className="font-semibold tabular-nums shrink-0">
+                  {formatVnd((Number(it.qty) || 0) * (Number(it.price) || 0))}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="space-y-1 text-xs">
+          <div className="flex justify-between items-center font-bold py-1.5 border-y border-slate-800 tabular-nums">
+            <span>
+              {diff > 0 ? 'KHÁCH BÙ THÊM' : diff < 0 ? 'HOÀN LẠI KHÁCH' : 'CHÊNH LỆCH (ĐỔI NGANG)'}
+            </span>
+            <span className="text-sm">
+              {diff > 0 ? `+${formatVnd(diff)}` : diff < 0 ? `-${formatVnd(Math.abs(diff))}` : '0đ'}
+            </span>
+          </div>
+          {diff !== 0 && (
+            <div className="flex justify-between text-[11px] text-slate-700">
+              <span>Hình thức thanh toán:</span>
+              <span className="font-semibold text-slate-900">{formatPayLabel(exDoc)}</span>
+            </div>
+          )}
+        </div>
+
+        {renderFooter()}
+      </div>
+    );
+  }
+
+  // 0D. TAG TÚI ĐỒ GIẶT (LND-)
+  if (resolvedType === 'laundry_tag') {
+    const tagId = srcDoc.id || srcDoc.tagCode || 'LND-000001';
+    const kg = Number(srcDoc.weightKg ?? srcDoc.laundryWeightKg) || 0;
+    const pcs = Number(srcDoc.pieceCount ?? srcDoc.qty) || 0;
+    const qtyParts = [kg > 0 ? `${kg} kg` : '', pcs > 0 ? `${pcs} cái` : ''].filter(Boolean);
+    const returnDue = [srcDoc.returnTime, formatDateOnlyVn(srcDoc.returnDate)].filter(Boolean).join(' ');
+    const tagQr = buildQrSvgDataUrl(`${tagId}|${srcDoc.customerName || ''}|${returnDue}`, { size: 72, margin: 1 });
+    const stickerCls =
+      safePaper === '35x25'
+        ? 'w-[205px] min-h-[146px]'
+        : safePaper === '40x30'
+        ? 'w-[220px] min-h-[165px]'
+        : 'w-[265px] min-h-[159px]';
+
+    return (
+      <div className="fdl-label-list flex flex-col items-center gap-3">
+        <div
+          className={`fdl-label-sticker ${stickerCls} bg-white border border-slate-300 rounded-md p-2.5 text-slate-900 flex flex-col justify-between gap-1`}
+        >
+          <div className="fdl-label-meta flex items-center justify-between gap-1.5 border-b border-dashed border-slate-300 pb-1 text-[11px]">
+            <span className="font-mono font-bold text-slate-900">{tagId}</span>
+            <span className="font-semibold text-slate-700 truncate">{meta.shopName}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2 py-0.5">
+            <div className="min-w-0 space-y-0.5">
+              <div className="fdl-label-title text-xs font-bold text-slate-900 truncate">
+                {srcDoc.customerName || 'Khách giặt ủi'}
+              </div>
+              {srcDoc.customerPhone && (
+                <div className="fdl-label-meta text-[11px] font-mono text-slate-700">{srcDoc.customerPhone}</div>
+              )}
+              <div className="fdl-label-meta text-[11px] font-semibold text-slate-900 tabular-nums">
+                {qtyParts.length > 0 ? qtyParts.join(' • ') : '1 túi đồ'}
+              </div>
+              {returnDue && (
+                <div className="fdl-label-meta text-[11px] font-bold text-slate-900 tabular-nums">
+                  Hẹn trả: {returnDue}
+                </div>
+              )}
+            </div>
+            <img src={tagQr} alt={`QR ${tagId}`} className="w-12 h-12 shrink-0" />
+          </div>
+          {(srcDoc.conditionNotes || srcDoc.note) && (
+            <div className="fdl-label-meta text-[11px] italic text-slate-700 border-t border-dashed border-slate-200 pt-0.5 truncate">
+              * {srcDoc.conditionNotes || srcDoc.note}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 0E. TEM HƯỚNG DẪN LIỀU DÙNG
+  if (resolvedType === 'dosage_label') {
+    const dosageRows =
+      Array.isArray(srcDoc.dosageItems) && srcDoc.dosageItems.length > 0
+        ? srcDoc.dosageItems
+        : Array.isArray(srcDoc.items) && srcDoc.items.length > 0
+        ? srcDoc.items
+        : srcDoc.name || srcDoc.medicineName
+        ? [srcDoc]
+        : [];
+    if (dosageRows.length === 0) {
+      return (
+        <div className="py-8 text-center text-xs text-slate-600">
+          Chưa có thuốc để in tem hướng dẫn liều dùng.
+        </div>
+      );
+    }
+    const stickerCls =
+      safePaper === '35x25'
+        ? 'w-[205px] min-h-[146px]'
+        : safePaper === '40x30'
+        ? 'w-[220px] min-h-[165px]'
+        : 'w-[265px] min-h-[159px]';
+
+    return (
+      <div className="fdl-label-list flex flex-col items-center gap-3">
+        {dosageRows.map((dItem, idx) => {
+          const medName = dItem?.name || dItem?.medicineName || 'Thuốc điều trị';
+          const sang = dItem?.morning ?? dItem?.sang ?? '—';
+          const trua = dItem?.noon ?? dItem?.trua ?? '—';
+          const chieu = dItem?.afternoon ?? dItem?.chieu ?? '—';
+          const toi = dItem?.evening ?? dItem?.toi ?? '—';
+          const mealNote =
+            dItem?.dosageNote || dItem?.mealTiming || dItem?.note || srcDoc.dosageNote || 'Uống sau ăn';
+          return (
+            <div
+              key={`dosage-${idx}`}
+              className={`fdl-label-sticker ${stickerCls} bg-white border border-slate-300 rounded-md p-2.5 text-slate-900 flex flex-col justify-between gap-1`}
+            >
+              <div className="fdl-label-meta flex items-center justify-between gap-1 border-b border-dashed border-slate-300 pb-0.5 text-[11px]">
+                <span className="font-bold text-slate-900 truncate">{meta.shopName}</span>
+                {srcDoc.customerName && (
+                  <span className="font-medium text-slate-700 truncate">{srcDoc.customerName}</span>
+                )}
+              </div>
+              <div className="fdl-label-title text-xs font-bold text-slate-900 leading-snug line-clamp-2">
+                {medName}
+              </div>
+              <div className="grid grid-cols-4 gap-1 border border-slate-300 rounded text-center text-[11px] py-1">
+                <div>
+                  <div className="text-slate-600">Sáng</div>
+                  <div className="font-bold tabular-nums">{sang}</div>
+                </div>
+                <div>
+                  <div className="text-slate-600">Trưa</div>
+                  <div className="font-bold tabular-nums">{trua}</div>
+                </div>
+                <div>
+                  <div className="text-slate-600">Chiều</div>
+                  <div className="font-bold tabular-nums">{chieu}</div>
+                </div>
+                <div>
+                  <div className="text-slate-600">Tối</div>
+                  <div className="font-bold tabular-nums">{toi}</div>
+                </div>
+              </div>
+              <div className="fdl-label-meta text-[11px] font-semibold text-slate-900 truncate">
+                Ghi chú: {mealNote}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  // 0F. GIẤY ĐẢM BẢO VÀNG / TRANG SỨC
+  if (resolvedType === 'gold_guarantee') {
+    const gItems = Array.isArray(srcDoc.items) && srcDoc.items.length > 0 ? srcDoc.items : [srcDoc];
+    const defaultBuyback = srcDoc.buybackPct ?? 70;
+    const totalGoldAmount =
+      srcDoc.total !== undefined
+        ? Number(srcDoc.total) || 0
+        : gItems.reduce((s, it) => s + (Number(it?.price) || 0) * (Number(it?.qty) || 1), 0);
+
+    return (
+      <div className="text-xs space-y-3">
+        {renderSoftHeader(DOC_TITLES.gold_guarantee, 'Phiếu cam kết chất lượng & thu đổi', srcDoc.id)}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] pb-2.5 border-b border-dashed border-slate-300">
+          <div>
+            <span className="text-slate-600">Khách hàng: </span>
+            <span className="font-semibold text-slate-900">{srcDoc.customerName || 'Quý khách'}</span>
+          </div>
+          {srcDoc.customerPhone && (
+            <div>
+              <span className="text-slate-600">Số điện thoại: </span>
+              <span className="font-mono font-semibold text-slate-900">{srcDoc.customerPhone}</span>
+            </div>
+          )}
+          <div>
+            <span className="text-slate-600">Ngày bán: </span>
+            <span className="tabular-nums text-slate-900">{formattedTime}</span>
+          </div>
+          <div>
+            <span className="text-slate-600">Mã chứng từ: </span>
+            <span className="font-mono font-semibold text-slate-900">{srcDoc.id || '-'}</span>
+          </div>
+        </div>
+
+        <table className="w-full text-[11px] border-collapse border border-slate-300">
+          <thead>
+            <tr className="border-b border-slate-300 bg-slate-50 text-slate-700">
+              <th className="py-1.5 px-2 text-left font-semibold">Sản phẩm</th>
+              <th className="py-1.5 px-1.5 text-center font-semibold">Tuổi vàng</th>
+              <th className="py-1.5 px-1.5 text-right font-semibold">Trọng lượng</th>
+              <th className="py-1.5 px-1.5 text-right font-semibold">Tiền công</th>
+              <th className="py-1.5 px-2 text-right font-semibold">% Thu mua</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {gItems.map((it, idx) => {
+              const chi = Number(it?.goldWeightChi) || 0;
+              const gram =
+                Number(it?.goldWeightGram) ||
+                (chi > 0 ? Math.round(chi * 3.75 * 100) / 100 : 0);
+              const craftAmt = Math.max(0, Number(it?.craftFee ?? srcDoc.craftFee) || 0);
+              const purity = it?.goldPurity || srcDoc.goldPurity || '9999';
+              const buyback = it?.buybackPct ?? defaultBuyback;
+              return (
+                <tr key={`gold-${idx}`}>
+                  <td className="py-1.5 px-2 font-semibold text-slate-900">
+                    {it?.name || it?.productName || 'Trang sức vàng'}
+                  </td>
+                  <td className="py-1.5 px-1.5 text-center font-semibold text-slate-900">{purity}</td>
+                  <td className="py-1.5 px-1.5 text-right tabular-nums">
+                    {chi > 0 ? `${chi} chỉ` : ''}
+                    {chi > 0 && gram > 0 ? ' / ' : ''}
+                    {gram > 0 ? `${gram}g` : chi <= 0 ? '—' : ''}
+                  </td>
+                  <td className="py-1.5 px-1.5 text-right tabular-nums">{formatVnd(craftAmt)}</td>
+                  <td className="py-1.5 px-2 text-right font-bold tabular-nums">{buyback}%</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        {totalGoldAmount > 0 && (
+          <div className="flex justify-between items-center text-xs font-bold py-1.5 border-y border-slate-800 tabular-nums">
+            <span>TỔNG GIÁ TRỊ GIAO DỊCH</span>
+            <span>{formatVnd(totalGoldAmount)}</span>
+          </div>
+        )}
+
+        <div className="text-[11px] text-slate-700 leading-relaxed space-y-0.5">
+          <div>
+            <span className="font-semibold text-slate-900">Quy định thu mua lại: </span>
+            {srcDoc.buybackRule ||
+              `Cửa hàng cam kết đúng tuổi vàng ghi trên phiếu. Thu mua lại theo tỷ lệ ${defaultBuyback}% tiền công/giá trị quy định hoặc đổi mẫu mới khi mang kèm Giấy đảm bảo.`}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 pt-3 text-center text-[11px] text-slate-700">
+          <div>
+            <div className="font-semibold text-slate-900">Đại diện tiệm vàng</div>
+            <div className="h-10" />
+          </div>
+          <div>
+            <div className="font-semibold text-slate-900">Khách hàng</div>
+            <div className="h-10" />
+          </div>
+        </div>
+        {renderFooter()}
+      </div>
+    );
+  }
+
+  // 0G. TEM KIỆN HÀNG KÝ GỬI (WB-)
+  if (resolvedType === 'waybill_label') {
+    const wbId = srcDoc.id || 'WB-000001';
+    const totalPkg = Math.max(1, Math.min(50, Math.floor(Number(srcDoc.packageCount) || 1)));
+    const routeText = srcDoc.destination || srcDoc.routeName || 'Chưa rõ tuyến';
+    const codAmt = Number(srcDoc.codAmount) || 0;
+    const stickerCls =
+      safePaper === '35x25'
+        ? 'w-[205px] min-h-[146px]'
+        : safePaper === '40x30'
+        ? 'w-[220px] min-h-[165px]'
+        : 'w-[265px] min-h-[159px]';
+
+    return (
+      <div className="fdl-label-list flex flex-col items-center gap-3">
+        {Array.from({ length: totalPkg }).map((_, idx) => {
+          const qrData = buildQrSvgDataUrl(`${wbId}|${idx + 1}/${totalPkg}|${routeText}`, {
+            size: 72,
+            margin: 1,
+          });
+          return (
+            <div
+              key={`wb-${idx}`}
+              className={`fdl-label-sticker ${stickerCls} bg-white border border-slate-300 rounded-md p-2.5 text-slate-900 flex flex-col justify-between gap-1`}
+            >
+              <div className="fdl-label-meta flex items-center justify-between gap-1.5 border-b border-dashed border-slate-300 pb-0.5 text-[11px]">
+                <span className="font-mono font-bold text-slate-900">{wbId}</span>
+                <span className="font-bold text-slate-900 tabular-nums">
+                  Kiện {idx + 1}/{totalPkg}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 py-0.5">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="fdl-label-title text-xs font-bold text-slate-900 truncate">
+                    Tuyến: {routeText}
+                  </div>
+                  <div className="fdl-label-meta text-[11px] font-semibold text-slate-900 truncate">
+                    Nhận: {srcDoc.receiverName || srcDoc.receiverPhone || 'Khách nhận'}
+                  </div>
+                  {srcDoc.receiverPhone && (
+                    <div className="fdl-label-meta text-[11px] font-mono text-slate-700">
+                      {srcDoc.receiverPhone}
+                    </div>
+                  )}
+                  <div className="fdl-label-meta text-[11px] font-bold text-slate-900 tabular-nums">
+                    Thu hộ: {codAmt > 0 ? formatVnd(codAmt) : '0đ'}
+                  </div>
+                </div>
+                <img src={qrData} alt={`QR ${wbId}`} className="w-12 h-12 shrink-0" />
+              </div>
+            </div>
+          );
+        })}
       </div>
     );
   }
@@ -2454,12 +3160,27 @@ export default function ReceiptModal({
   }, [docType, order, docData]);
 
   const configuredPaperSize = useMemo(() => {
-    if (activeDocType === 'label') {
+    if (LABEL_DOC_TYPES.has(activeDocType)) {
       const labelOverride = isLabelPaperSize(initialPaperSize) ? initialPaperSize : '';
+      if (labelOverride) return labelOverride;
+      const fromWs =
+        workspace?.printPaperSizesByType?.[activeDocType] ||
+        workspace?.printConfig?.printPaperSizesByType?.[activeDocType] ||
+        '';
+      if (isLabelPaperSize(fromWs)) return String(fromWs).trim().toLowerCase();
+      if (activeDocType === 'cup_sticker') return '35x25';
       const resolved = resolvePaperSizeForDocType('label', workspace, labelOverride);
       return isLabelPaperSize(resolved) ? resolved : '50x30';
     }
     const nonLabelOverride = isLabelPaperSize(initialPaperSize) ? '' : initialPaperSize;
+    if (nonLabelOverride) return nonLabelOverride;
+    if (activeDocType === 'gold_guarantee') {
+      return (
+        workspace?.printPaperSizesByType?.gold_guarantee ||
+        workspace?.printConfig?.printPaperSizesByType?.gold_guarantee ||
+        'A5'
+      );
+    }
     const resolved = resolvePaperSizeForDocType(activeDocType, workspace, nonLabelOverride);
     return isLabelPaperSize(resolved)
       ? resolvePaperSizeForDocType(activeDocType, workspace, '')
@@ -2547,23 +3268,30 @@ export default function ReceiptModal({
 
   if (!order && !docData) return null;
 
-  const isLabelMode = activeDocType === 'label';
+  const isLabelMode = LABEL_DOC_TYPES.has(activeDocType);
   const isLargePaper = paperSize === 'A4' || paperSize === 'A5';
   const paperOptions = isLabelMode
     ? LABEL_PAPER_OPTIONS
-    : activeDocType === 'delivery'
+    : activeDocType === 'delivery' || activeDocType === 'gold_guarantee'
     ? ['K80', 'A6', 'A5', 'A4']
     : ['K58', 'K80', 'A5', 'A4'];
 
   const showQuickDocToggle =
-    Boolean(order) && ['sales_receipt', 'provisional', 'delivery', 'label'].includes(activeDocType);
+    Boolean(order) &&
+    ['sales_receipt', 'provisional', 'delivery', 'label', 'cup_sticker'].includes(activeDocType);
   const receiptDocType =
     order?.isProvisional || docType === 'provisional' ? 'provisional' : 'sales_receipt';
   const receiptToggleLabel = receiptDocType === 'provisional' ? 'Phiếu tạm tính' : 'Hóa đơn';
 
   const handleCopyEscPos = () => {
     const chars =
-      paperSize === '40x30' ? 24 : paperSize === '50x30' || paperSize === 'K58' ? 32 : 42;
+      paperSize === '35x25'
+        ? 22
+        : paperSize === '40x30'
+        ? 24
+        : paperSize === '50x30' || paperSize === 'K58'
+        ? 32
+        : 42;
     const txt = buildEscPosText(order, workspace, meta.shopName, chars, {
       docType: activeDocType,
       docData,
@@ -2577,7 +3305,13 @@ export default function ReceiptModal({
 
   const handleRawBt = () => {
     const chars =
-      paperSize === '40x30' ? 24 : paperSize === '50x30' || paperSize === 'K58' ? 32 : 42;
+      paperSize === '35x25'
+        ? 22
+        : paperSize === '40x30'
+        ? 24
+        : paperSize === '50x30' || paperSize === 'K58'
+        ? 32
+        : 42;
     const txt =
       buildEscPosText(order, workspace, meta.shopName, chars, {
         docType: activeDocType,
@@ -2588,10 +3322,12 @@ export default function ReceiptModal({
     window.location.href = buildRawBtPayload(txt, kickDrawer);
   };
 
-  const is40x30Label = String(paperSize || '').trim().toLowerCase() === '40x30';
-  const labelPageSize = is40x30Label ? '40mm 30mm' : '50mm 30mm';
-  const labelWidth = is40x30Label ? '37mm' : '47mm';
-  const labelHeight = '27mm';
+  const normalizedLblPaper = String(paperSize || '').trim().toLowerCase();
+  const is35x25Label = normalizedLblPaper === '35x25';
+  const is40x30Label = normalizedLblPaper === '40x30';
+  const labelPageSize = is35x25Label ? '35mm 25mm' : is40x30Label ? '40mm 30mm' : '50mm 30mm';
+  const labelWidth = is35x25Label ? '32mm' : is40x30Label ? '37mm' : '47mm';
+  const labelHeight = is35x25Label ? '22mm' : '27mm';
   const labelPrintCss = `@page{size:${labelPageSize};margin:1.5mm;}body{background:#fff !important;margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}#receipt-print-area{width:auto !important;max-width:none !important;border:none !important;box-shadow:none !important;border-radius:0 !important;padding:0 !important;margin:0 !important;background:transparent !important;}.fdl-label-list{display:block !important;gap:0 !important;}.fdl-label-sticker{width:${labelWidth};height:${labelHeight};max-width:none !important;min-height:0 !important;margin:0 !important;padding:1.5mm 2mm !important;border:none !important;border-radius:0 !important;box-shadow:none !important;page-break-after:always;break-after:page;overflow:hidden;box-sizing:border-box;font-size:8.5pt !important;line-height:1.2 !important;}.fdl-label-sticker:last-child{page-break-after:auto;break-after:auto;}.fdl-label-sticker .fdl-label-title{font-size:10pt !important;line-height:1.15 !important;}.fdl-label-sticker .fdl-label-meta{font-size:7.5pt !important;line-height:1.15 !important;}`;
 
   const handlePrintNewWindow = () => {
@@ -2737,6 +3473,17 @@ export default function ReceiptModal({
               }`}
             >
               In tem
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveDocType('cup_sticker')}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
+                activeDocType === 'cup_sticker'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tem ly 35×25
             </button>
           </div>
         )}

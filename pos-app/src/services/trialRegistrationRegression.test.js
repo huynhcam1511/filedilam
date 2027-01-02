@@ -245,15 +245,25 @@ function runTrialWizardVm({ urlSearch = '', mutateCatalog = null } = {}) {
       authListeners.push(cb);
       cb(curUser);
     },
-    createUserWithEmailAndPassword: async (email) => {
-      curUser = { uid: 'uid_new_123', email, displayName: 'Test User', updateProfile: async () => {} };
+    signInWithPopup: async () => {
+      curUser = {
+        uid: 'uid_new_123',
+        email: 'nguyenvana@gmail.com',
+        displayName: 'Nguyen Van A',
+        getIdToken: async () => 'tok_google_123',
+      };
       for (const cb of authListeners) cb(curUser);
       return { user: curUser };
     },
   };
+  function GoogleAuthProviderStub() {
+    this.setCustomParameters = () => {};
+  }
+  const authFn = () => authStub;
+  authFn.GoogleAuthProvider = GoogleAuthProviderStub;
   const firebaseStub = {
     apps: [{ name: '[DEFAULT]' }],
-    auth: () => authStub,
+    auth: authFn,
     firestore: () => ({
       collection: (colName) => {
         if (colName === 'shop_slugs') {
@@ -263,6 +273,11 @@ function runTrialWizardVm({ urlSearch = '', mutateCatalog = null } = {}) {
           doc: () => ({
             get: async () => ({ exists: false }),
             set: async () => {},
+          }),
+          where: () => ({
+            limit: () => ({
+              get: async () => ({ empty: true, docs: [] }),
+            }),
           }),
         };
       },
@@ -319,10 +334,10 @@ describe('R2 & Phase V Regression — 2-level Picker, 34 Provinces, No btype/sho
     assert.equal(vmInst.html.includes('fdlTrialSlugStatus'), false, 'Onboarding must remove fdlTrialSlugStatus');
     assert.equal(vmInst.html.includes('shop_slugs'), false, 'Onboarding must remove shop_slugs checks/writes');
     assert.equal(vmInst.html.includes('MACRO_GROUPS'), false, 'Landing must remove static 3-column MACRO_GROUPS');
-    assert.match(vmInst.html, /id="fdlTrialEmail"/, 'X.12 Step 1 must include #fdlTrialEmail');
-    assert.match(vmInst.html, /id="fdlTrialPhone"/, 'X.12 Step 1 must keep optional #fdlTrialPhone');
-    assert.match(vmInst.html, /id="fdlTrialGoogleBtn"/, 'X.12 Step 1 must include #fdlTrialGoogleBtn');
-    assert.match(vmInst.html, /id="fdlTrialCreateAccBtn"/, 'X.12 Step 1 must include #fdlTrialCreateAccBtn');
+    assert.doesNotMatch(vmInst.html, /id="fdlTrialEmail"/, 'III.3 Step 1 removes email/password registration fields');
+    assert.doesNotMatch(vmInst.html, /id="fdlTrialCreateAccBtn"/, 'III.3 Step 1 removes password registration button');
+    assert.match(vmInst.html, /id="fdlTrialGoogleBtn"/, 'III.3 Step 1 must include #fdlTrialGoogleBtn');
+    assert.match(vmInst.html, /id="fdlTrialGuestBtn"/, 'III.3 Step 1 must include #fdlTrialGuestBtn');
 
     const provHtml = vmInst.getEl('fdlTrialProvinceSelect').innerHTML;
     assert.match(provHtml, /TP\. Hồ Chí Minh/);
@@ -374,14 +389,9 @@ describe('R2 & Phase V Regression — 2-level Picker, 34 Provinces, No btype/sho
     const vmInst = runTrialWizardVm({ urlSearch: '?industry=retail_fnb' });
     vmInst.window.__FDL_OPEN_TRIAL__('retail_fnb', 'Cà phê, Trà sữa & Đồ uống');
 
-    // Step 1 (X.12 Email-First): Create account with real Email while App.jsx is mounted on /?industry=retail_fnb
-    vmInst.getEl('fdlTrialFullName').value = 'Nguyen Van A';
-    vmInst.getEl('fdlTrialEmail').value = 'nguyenvana@gmail.com';
-    vmInst.getEl('fdlTrialPhone').value = '0938134576';
-    vmInst.getEl('fdlTrialPassword').value = 'Test1234';
-    vmInst.getEl('fdlTrialPasswordConfirm').value = 'Test1234';
-    vmInst.getEl('fdlTrialTermsChk').checked = true;
-    vmInst.getEl('fdlTrialCreateAccBtn').click();
+    // Step 1 (III.3 100% Google Sign-In): Sign in with Google while App.jsx is mounted on /?industry=retail_fnb
+    vmInst.getEl('fdlTrialGoogleBtn').click();
+    await flush();
     await flush();
 
     const user = vmInst.getUser();

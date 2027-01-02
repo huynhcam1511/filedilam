@@ -1,5 +1,5 @@
 export const SECURITY_NAV_LABELS = {
-  settingsLabel: 'Thiết lập',
+  settingsLabel: 'Cài đặt',
   securityLabel: 'Bảo mật & Khóa sổ',
 };
 

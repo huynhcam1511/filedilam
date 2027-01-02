@@ -15,20 +15,18 @@ import {
   Package,
   Plus,
   Search,
-  ShieldCheck,
+  Sparkles,
+  UserCog,
+  Users,
   Warehouse,
   X,
 } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import {
-  getIndustryPreset,
-} from '../services/industryPresets';
-import {
   calculateSubscriptionMonths,
   formatUserIdentity,
   getPlanExpiryMeta,
-  getTierDisplayName,
 } from '../services/quota';
 import { translateAppError } from '../services/errorMessages';
 import AnimatedNumber from './AnimatedNumber.jsx';
@@ -42,16 +40,20 @@ const MONTHLY_UNIT_PRICES = {
   go: 29000,
   plus: 49000,
   pro: 99000,
-  addon_branch: 49000,
-  addon_warehouse: 29000,
+  addon_branch: 29000,
+  addon_warehouse: 19000,
+  addon_manager: 15000,
+  addon_staff: 9000,
 };
 
 const PLAN_PRICES = {
   go: { '3month': 87000, '6month': 174000, yearly: 348000 },
   plus: { '3month': 147000, '6month': 294000, yearly: 588000 },
   pro: { '3month': 297000, '6month': 594000, yearly: 1188000 },
-  addon_branch: { '3month': 147000, '6month': 294000, yearly: 588000 },
-  addon_warehouse: { '3month': 87000, '6month': 174000, yearly: 348000 },
+  addon_branch: { '3month': 87000, '6month': 174000, yearly: 348000 },
+  addon_warehouse: { '3month': 57000, '6month': 114000, yearly: 228000 },
+  addon_manager: { '3month': 45000, '6month': 90000, yearly: 180000 },
+  addon_staff: { '3month': 27000, '6month': 54000, yearly: 108000 },
 };
 
 const BILLING_CYCLES = [
@@ -114,7 +116,7 @@ const TIER_CATALOG = [
     lead: 'Gói Miễn phí bao gồm:',
     bullets: [
       '1.500 đơn/tháng • 200 sản phẩm',
-      '1 Chủ + 1 Nhân viên',
+      '1 Nhân viên • 1 Chi nhánh • 1 Kho',
       'Bán hàng, giữ đơn & tạo mã VietQR',
       'In hóa đơn điện thoại/PC',
       'Quản lý kho, công nợ & Sổ thu chi',
@@ -130,15 +132,15 @@ const TIER_CATALOG = [
     desc: 'Bán hàng & kiểm kho ổn định mỗi ngày',
     monthlyPrice: '29.000đ',
     unit: '/tháng',
-    lead: 'Mọi quyền lợi gói Miễn phí, cộng thêm:',
+    lead: 'Tất cả quyền lợi của gói Miễn phí, cùng với:',
     bullets: [
       '4.000 đơn/tháng • 600 sản phẩm',
-      '1 Chủ + 3 Nhân viên',
+      '4 Nhân viên • 1 Chi nhánh • 1 Kho',
       'Mở & chốt ca, bàn giao tiền két',
       'Xếp ca, chấm công & tính lương tự động',
       'Khuyến mãi & công nợ khách quen, NCC',
     ],
-    cta: 'Chọn gói Cơ bản',
+    cta: 'Đăng ký gói Cơ bản',
     highlight: false,
   },
   {
@@ -149,15 +151,15 @@ const TIER_CATALOG = [
     desc: 'Bán đa kênh, giao hàng & phân quyền nhân viên',
     monthlyPrice: '49.000đ',
     unit: '/tháng',
-    lead: 'Mọi quyền lợi gói Cơ bản, cộng thêm:',
+    lead: 'Tất cả quyền lợi của gói Cơ bản, cùng với:',
     bullets: [
       '8.000 đơn/tháng • 2.000 sản phẩm',
-      '2 Quản lý + 8 Nhân viên',
+      '4 Quản lý + 10 Nhân viên • 1 Chi nhánh • 2 Kho',
       'Gửi đơn GHTK, GHN, VTP & đối soát COD',
       'Phân quyền chặt — giấu Lãi/Lỗ với nhân viên',
       'Trừ kho nguyên liệu, đặt lịch hẹn & tích điểm',
     ],
-    cta: 'Chọn gói Nâng cao',
+    cta: 'Đăng ký gói Nâng cao',
     highlight: true,
   },
   {
@@ -168,15 +170,15 @@ const TIER_CATALOG = [
     desc: 'Dành cho Chuỗi hệ thống & Đội ngũ vận hành lớn',
     monthlyPrice: '99.000đ',
     unit: '/tháng',
-    lead: 'Mọi quyền lợi gói Nâng cao, cộng thêm:',
+    lead: 'Tất cả quyền lợi của gói Nâng cao, cùng với:',
     bullets: [
       '20.000 đơn/tháng • 5.000 sản phẩm',
-      '5 Quản lý + 35 Nhân viên',
+      '8 Quản lý + 30 Nhân viên • 2 Chi nhánh • 3 Kho',
       'Mở thêm nhiều Chi nhánh & Kho cho chuỗi',
       'Khóa GPS chấm công & bán hàng tại quán',
       'Lưu lịch sử sửa/xóa đơn chống gian lận & Xuất Excel không giới hạn',
     ],
-    cta: 'Nâng cấp Chuyên nghiệp',
+    cta: 'Đăng ký gói Chuyên nghiệp',
     highlight: false,
   },
 ];
@@ -189,6 +191,8 @@ const COMPARISON_GROUPS = [
       { label: 'Số đơn hàng mỗi tháng', free: '1.500 đơn', go: '4.000 đơn', plus: '8.000 đơn', pro: '20.000 đơn' },
       { label: 'Quầy POS bán hàng 0 giây & tạo mã VietQR', free: true, go: true, plus: true, pro: true },
       { label: 'In hóa đơn K58 / K80 / A5 / A4 & RawBT', free: true, go: true, plus: true, pro: true },
+      { label: 'Bếp KDS Kanban + QR Menu', free: true, go: true, plus: true, pro: true },
+      { label: 'Đặt lịch Day Timeline & Thẻ liệu trình', free: true, go: true, plus: true, pro: true },
       { label: 'Giữ nhiều hóa đơn & Bán giao hàng COD', free: true, go: true, plus: true, pro: true },
       { label: 'Đẩy ĐVVC 2 chiều & Đối soát COD đa đơn vị', free: false, go: false, plus: true, pro: true },
     ],
@@ -201,13 +205,15 @@ const COMPARISON_GROUPS = [
       { label: 'Cảnh báo sắp hết hàng & Nhập hàng NCC', free: true, go: true, plus: true, pro: true },
       { label: 'Tự trừ kho nguyên liệu theo định lượng BOM', free: true, go: true, plus: true, pro: true },
       { label: 'Lệnh sản xuất / đóng gói combo', free: true, go: true, plus: true, pro: true },
+      { label: 'Lô/HSD FEFO & Bảo hành IMEI', free: true, go: true, plus: true, pro: true },
+      { label: 'Chuyển kho đa CN', free: true, go: true, plus: true, pro: true },
     ],
   },
   {
     id: 'hr',
     title: 'Nhân sự & Phân quyền',
     rows: [
-      { label: 'Tài khoản nhân sự đăng nhập riêng', free: '1 Chủ + 1 NV', go: '3 Nhân viên', plus: '2 Quản lý + 8 NV', pro: '5 Quản lý + 35 NV' },
+      { label: 'Tài khoản nhân sự đăng nhập riêng', free: '1 Nhân viên', go: '4 Nhân viên', plus: '4 Quản lý + 10 NV', pro: '8 Quản lý + 30 NV' },
       { label: 'Thiết bị đồng thời theo tài khoản', free: 'Chủ 3 • NV 1/TK', go: 'Chủ 4 • NV 1/TK', plus: 'Chủ 4 • NV 1/TK', pro: 'Chủ 4 • NV 1/TK' },
       { label: 'Xếp lịch ca tuần, chấm công & tính lương', free: true, go: true, plus: true, pro: true },
       { label: 'Ma trận phân quyền chi tiết theo vai trò', free: false, go: false, plus: true, pro: true },
@@ -217,7 +223,7 @@ const COMPARISON_GROUPS = [
     id: 'reports',
     title: 'Chi nhánh, Kho & Bảo mật',
     rows: [
-      { label: 'Số chi nhánh & kho hàng mặc định', free: '1 CN • 1 Kho', go: '1 CN • 1 Kho', plus: '1 CN • 1 Kho', pro: '1 CN • 1 Kho' },
+      { label: 'Số chi nhánh & kho hàng mặc định', free: '1 CN • 1 Kho', go: '1 CN • 1 Kho', plus: '1 CN • 2 Kho', pro: '2 CN • 3 Kho' },
       { label: 'Sổ Thu – Chi, Công nợ & Báo cáo Lời / Lỗ', free: true, go: true, plus: true, pro: true },
       { label: 'Xuất Excel & báo cáo nâng cao', free: '30 lượt/tháng', go: '80 lượt/tháng', plus: '200 lượt/tháng', pro: 'Không giới hạn' },
       { label: 'Khóa định vị GPS & Nhật ký thao tác chống gian lận', free: false, go: false, plus: false, pro: true },
@@ -226,7 +232,7 @@ const COMPARISON_GROUPS = [
 ];
 
 function formatVnd(n) {
-  return `${Number(n || 0).toLocaleString('vi-VN')}đ`;
+  return `${Math.round(Number(n) || 0).toLocaleString('vi-VN')}đ`;
 }
 
 function isValidRealEmail(val) {
@@ -251,7 +257,16 @@ function parseInitialPlanSelection(rawPlanId, currentTier = '') {
   const rawClean = String(rawPlanId || '').trim().toLowerCase();
   const clean = rawClean.startsWith('renew_') ? rawClean.slice(6) : rawClean;
   if (!clean) {
-    return { active: false, isRenew: false, tierKey: '', cycle: '6month', addonBranch: 0, addonWarehouse: 0 };
+    return {
+      active: false,
+      isRenew: false,
+      tierKey: '',
+      cycle: '6month',
+      addonBranch: 0,
+      addonWarehouse: 0,
+      addonManager: 0,
+      addonStaff: 0,
+    };
   }
   const isRenew = rawClean.startsWith('renew_');
   const parseCycle = (str) => {
@@ -262,16 +277,22 @@ function parseInitialPlanSelection(rawPlanId, currentTier = '') {
   };
   const cyc = parseCycle(clean);
   if (clean.startsWith('addon_branch') || clean.startsWith('webapp_addon_branch')) {
-    return { active: true, isRenew: false, tierKey: resolveAddonBaseTier(currentTier), cycle: cyc, addonBranch: 1, addonWarehouse: 0 };
+    return { active: true, isRenew: false, tierKey: resolveAddonBaseTier(currentTier), cycle: cyc, addonBranch: 1, addonWarehouse: 0, addonManager: 0, addonStaff: 0 };
   }
   if (clean.startsWith('addon_warehouse') || clean.startsWith('webapp_addon_warehouse')) {
-    return { active: true, isRenew: false, tierKey: resolveAddonBaseTier(currentTier), cycle: cyc, addonBranch: 0, addonWarehouse: 1 };
+    return { active: true, isRenew: false, tierKey: resolveAddonBaseTier(currentTier), cycle: cyc, addonBranch: 0, addonWarehouse: 1, addonManager: 0, addonStaff: 0 };
+  }
+  if (clean.startsWith('addon_manager') || clean.startsWith('webapp_addon_manager')) {
+    return { active: true, isRenew: false, tierKey: resolveAddonBaseTier(currentTier), cycle: cyc, addonBranch: 0, addonWarehouse: 0, addonManager: 1, addonStaff: 0 };
+  }
+  if (clean.startsWith('addon_staff') || clean.startsWith('webapp_addon_staff')) {
+    return { active: true, isRenew: false, tierKey: resolveAddonBaseTier(currentTier), cycle: cyc, addonBranch: 0, addonWarehouse: 0, addonManager: 0, addonStaff: 1 };
   }
   const m = clean.match(/^(?:webapp_plan_)?(go|plus|pro)(?:_3month|_6month|_yearly|_2year)?$/);
   if (m) {
-    return { active: true, isRenew, tierKey: m[1], cycle: cyc, addonBranch: 0, addonWarehouse: 0 };
+    return { active: true, isRenew, tierKey: m[1], cycle: cyc, addonBranch: 0, addonWarehouse: 0, addonManager: 0, addonStaff: 0 };
   }
-  return { active: false, isRenew: false, tierKey: '', cycle: '6month', addonBranch: 0, addonWarehouse: 0 };
+  return { active: false, isRenew: false, tierKey: '', cycle: '6month', addonBranch: 0, addonWarehouse: 0, addonManager: 0, addonStaff: 0 };
 }
 
 function renderComparisonCell(val, highlight = false) {
@@ -420,10 +441,14 @@ export default function PricingSection({
   const initialParsed = useMemo(() => parseInitialPlanSelection(initialPlanId, currentTier), [initialPlanId, currentTier]);
 
   const [inCheckoutStep, setInCheckoutStep] = useState(initialParsed.active);
+  const [checkoutSubStep, setCheckoutSubStep] = useState('order');
   const [selectedTierKey, setSelectedTierKey] = useState(initialParsed.tierKey);
   const [billingCycle, setBillingCycle] = useState(initialParsed.cycle);
   const [addonBranchQty, setAddonBranchQty] = useState(initialParsed.addonBranch);
   const [addonWarehouseQty, setAddonWarehouseQty] = useState(initialParsed.addonWarehouse);
+  const [addonManagerQty, setAddonManagerQty] = useState(initialParsed.addonManager);
+  const [addonStaffQty, setAddonStaffQty] = useState(initialParsed.addonStaff);
+  const [manualBankOpen, setManualBankOpen] = useState(false);
   const autoTriggeredSeqRef = useRef('');
 
   useEffect(() => {
@@ -435,10 +460,14 @@ export default function PricingSection({
     const parsed = parseInitialPlanSelection(initialPlanId, currentTier);
     if (!parsed.active) return;
     setInCheckoutStep(true);
+    setCheckoutSubStep('order');
     setSelectedTierKey(parsed.tierKey);
     setBillingCycle(parsed.cycle);
     setAddonBranchQty(parsed.addonBranch);
     setAddonWarehouseQty(parsed.addonWarehouse);
+    setAddonManagerQty(parsed.addonManager);
+    setAddonStaffQty(parsed.addonStaff);
+    setManualBankOpen(false);
     setActiveOrder(null);
     setPaidSuccess(false);
     setOrderError('');
@@ -535,7 +564,6 @@ export default function PricingSection({
   const activeRealEmail = isValidRealEmail(savedEmail) ? savedEmail : resolvedEmail;
 
   const normCur = String(currentTier || '').toLowerCase();
-  const industryLabel = getIndustryPreset(industryId || 'retail_fnb')?.name || 'Đa ngành';
 
   const onUpgradeSuccessRef = useRef(onUpgradeSuccess);
   onUpgradeSuccessRef.current = onUpgradeSuccess;
@@ -566,7 +594,11 @@ export default function PricingSection({
     setSelectedTierKey(tierObj.tierKey);
     setAddonBranchQty(0);
     setAddonWarehouseQty(0);
+    setAddonManagerQty(0);
+    setAddonStaffQty(0);
     setBillingCycle((prev) => (CYCLE_MAP[prev] ? prev : '6month'));
+    setCheckoutSubStep('order');
+    setManualBankOpen(false);
     setInCheckoutStep(true);
     setActiveOrder(null);
     setPaidSuccess(false);
@@ -577,7 +609,11 @@ export default function PricingSection({
     setSelectedTierKey(resolveAddonBaseTier(currentTier));
     setAddonBranchQty(addonKind === 'addon_branch' ? 1 : 0);
     setAddonWarehouseQty(addonKind === 'addon_warehouse' ? 1 : 0);
+    setAddonManagerQty(addonKind === 'addon_manager' ? 1 : 0);
+    setAddonStaffQty(addonKind === 'addon_staff' ? 1 : 0);
     setBillingCycle((prev) => (CYCLE_MAP[prev] ? prev : '6month'));
+    setCheckoutSubStep('order');
+    setManualBankOpen(false);
     setInCheckoutStep(true);
     setActiveOrder(null);
     setPaidSuccess(false);
@@ -589,9 +625,13 @@ export default function PricingSection({
   const basePlanAmount = selectedTierKey ? PLAN_PRICES[selectedTierKey]?.[activeCycleMeta.id] || 0 : 0;
   const branchUnitAmount = PLAN_PRICES.addon_branch?.[activeCycleMeta.id] || 0;
   const warehouseUnitAmount = PLAN_PRICES.addon_warehouse?.[activeCycleMeta.id] || 0;
+  const managerUnitAmount = PLAN_PRICES.addon_manager?.[activeCycleMeta.id] || 0;
+  const staffUnitAmount = PLAN_PRICES.addon_staff?.[activeCycleMeta.id] || 0;
   const branchAddonAmount = Math.max(0, addonBranchQty) * branchUnitAmount;
   const warehouseAddonAmount = Math.max(0, addonWarehouseQty) * warehouseUnitAmount;
-  const totalAmount = basePlanAmount + branchAddonAmount + warehouseAddonAmount;
+  const managerAddonAmount = Math.max(0, addonManagerQty) * managerUnitAmount;
+  const staffAddonAmount = Math.max(0, addonStaffQty) * staffUnitAmount;
+  const totalAmount = basePlanAmount + branchAddonAmount + warehouseAddonAmount + managerAddonAmount + staffAddonAmount;
 
   const isFirstPaidOrderForCalc = Boolean(selectedTierKey) && !hasPriorPaidBaseOrder;
   const activeBonusSummary = calculateSubscriptionMonths({
@@ -622,11 +662,17 @@ export default function PricingSection({
     if (addonWarehouseQty > 0) {
       parts.push(`${selectedTierObj || addonBranchQty > 0 ? `+ ${addonWarehouseQty}` : `Mua thêm ${addonWarehouseQty}`} Kho`);
     }
+    if (addonManagerQty > 0) {
+      parts.push(`${selectedTierObj || addonBranchQty > 0 || addonWarehouseQty > 0 ? `+ ${addonManagerQty}` : `Mua thêm ${addonManagerQty}`} Quản lý`);
+    }
+    if (addonStaffQty > 0) {
+      parts.push(`${selectedTierObj || addonBranchQty > 0 || addonWarehouseQty > 0 || addonManagerQty > 0 ? `+ ${addonStaffQty}` : `Mua thêm ${addonStaffQty}`} Nhân viên`);
+    }
     if (!selectedTierObj && parts.length > 0) {
       return `${parts.join(' ')} (${activeCycleMeta.shortLabel})`;
     }
     return parts.join(' ');
-  }, [selectedTierObj, activeCycleMeta.shortLabel, addonBranchQty, addonWarehouseQty]);
+  }, [selectedTierObj, activeCycleMeta.shortLabel, addonBranchQty, addonWarehouseQty, addonManagerQty, addonStaffQty]);
 
   const handleCreateInAppOrder = async (tierOverride = null, cycleOverride = null) => {
     const effTierKey = tierOverride !== null ? tierOverride : selectedTierKey;
@@ -634,9 +680,13 @@ export default function PricingSection({
     const effBaseAmt = effTierKey ? PLAN_PRICES[effTierKey]?.[effCycleMeta.id] || 0 : 0;
     const effBranchQty = tierOverride !== null ? 0 : Math.max(0, addonBranchQty);
     const effWhQty = tierOverride !== null ? 0 : Math.max(0, addonWarehouseQty);
+    const effMgrQty = tierOverride !== null ? 0 : Math.max(0, addonManagerQty);
+    const effStaffQty = tierOverride !== null ? 0 : Math.max(0, addonStaffQty);
     const effBranchAmt = effBranchQty * (PLAN_PRICES.addon_branch?.[effCycleMeta.id] || 0);
     const effWhAmt = effWhQty * (PLAN_PRICES.addon_warehouse?.[effCycleMeta.id] || 0);
-    const effTotalAmt = effBaseAmt + effBranchAmt + effWhAmt;
+    const effMgrAmt = effMgrQty * (PLAN_PRICES.addon_manager?.[effCycleMeta.id] || 0);
+    const effStaffAmt = effStaffQty * (PLAN_PRICES.addon_staff?.[effCycleMeta.id] || 0);
+    const effTotalAmt = effBaseAmt + effBranchAmt + effWhAmt + effMgrAmt + effStaffAmt;
 
     if (!user || effTotalAmt <= 0) return;
     setOrderError('');
@@ -666,6 +716,22 @@ export default function PricingSection({
         webapp_industry: industryId || 'retail_fnb',
       });
     }
+    if (effMgrQty > 0) {
+      orderItems.push({
+        product_id: `webapp_addon_manager${effCycleMeta.suffix}`,
+        qty: effMgrQty,
+        product_type: 'web_app',
+        webapp_industry: industryId || 'retail_fnb',
+      });
+    }
+    if (effStaffQty > 0) {
+      orderItems.push({
+        product_id: `webapp_addon_staff${effCycleMeta.suffix}`,
+        qty: effStaffQty,
+        product_type: 'web_app',
+        webapp_industry: industryId || 'retail_fnb',
+      });
+    }
 
     const filteredItems = orderItems.filter((it) => Number(it.qty) > 0);
     if (filteredItems.length === 0) {
@@ -678,6 +744,8 @@ export default function PricingSection({
     if (effTierObj) summaryParts.push(`Gói ${effTierObj.name} (${effCycleMeta.shortLabel})`);
     if (effBranchQty > 0) summaryParts.push(`${effTierObj ? `+ ${effBranchQty}` : `Mua thêm ${effBranchQty}`} Chi nhánh`);
     if (effWhQty > 0) summaryParts.push(`${effTierObj || effBranchQty > 0 ? `+ ${effWhQty}` : `Mua thêm ${effWhQty}`} Kho`);
+    if (effMgrQty > 0) summaryParts.push(`${effTierObj || effBranchQty > 0 || effWhQty > 0 ? `+ ${effMgrQty}` : `Mua thêm ${effMgrQty}`} Quản lý`);
+    if (effStaffQty > 0) summaryParts.push(`${effTierObj || effBranchQty > 0 || effWhQty > 0 || effMgrQty > 0 ? `+ ${effStaffQty}` : `Mua thêm ${effStaffQty}`} Nhân viên`);
     const effSummaryTitle =
       !effTierObj && summaryParts.length > 0
         ? `${summaryParts.join(' ')} (${effCycleMeta.shortLabel})`
@@ -686,14 +754,15 @@ export default function PricingSection({
     setCreatingOrder(true);
     try {
       const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : '';
-      let checkoutEmail = activeRealEmail;
+      const cleanEmailInput = String(emailInput || '').trim().toLowerCase();
+      let checkoutEmail = isValidRealEmail(cleanEmailInput) ? cleanEmailInput : activeRealEmail;
 
       if (!isValidRealEmail(checkoutEmail)) {
-        const cleanEmail = String(emailInput || '').trim().toLowerCase();
-        if (!isValidRealEmail(cleanEmail)) {
-          setOrderError('Vui lòng nhập địa chỉ Email thật hợp lệ (không dùng email SĐT nội bộ).');
-          return;
-        }
+        setOrderError('Vui lòng nhập địa chỉ Email nhận hóa đơn hợp lệ.');
+        return;
+      }
+
+      if (!isValidRealEmail(activeRealEmail)) {
         const saveResp = await fetch('/api/webapp/account-profile', {
           method: 'POST',
           headers: {
@@ -701,7 +770,7 @@ export default function PricingSection({
             ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
           },
           body: JSON.stringify({
-            linkedEmail: cleanEmail,
+            linkedEmail: checkoutEmail,
             ...(resolvedWsId ? { wsId: resolvedWsId } : {}),
           }),
         });
@@ -718,9 +787,8 @@ export default function PricingSection({
           e.code = saveJson.error || '';
           throw e;
         }
-        setSavedEmail(cleanEmail);
-        setEmailInput(cleanEmail);
-        checkoutEmail = cleanEmail;
+        setSavedEmail(checkoutEmail);
+        setEmailInput(checkoutEmail);
       }
 
       const cleanPhone = String(phoneInput || '').replace(/\D/g, '');
@@ -753,6 +821,8 @@ export default function PricingSection({
         throw e;
       }
       setActiveOrder(json);
+      setCheckoutSubStep('payment');
+      setManualBankOpen(false);
     } catch (err) {
       setOrderError(translateAppError(err, 'Lỗi kết nối máy chủ thanh toán.'));
     } finally {
@@ -768,6 +838,10 @@ export default function PricingSection({
     setBillingCycle(renewCycle);
     setAddonBranchQty(0);
     setAddonWarehouseQty(0);
+    setAddonManagerQty(0);
+    setAddonStaffQty(0);
+    setCheckoutSubStep('order');
+    setManualBankOpen(false);
     setInCheckoutStep(true);
     setActiveOrder(null);
     setPaidSuccess(false);
@@ -798,6 +872,8 @@ export default function PricingSection({
   };
 
   const resetCheckoutOrderState = () => {
+    setCheckoutSubStep('order');
+    setManualBankOpen(false);
     setActiveOrder(null);
     setPaidSuccess(false);
     setOrderError('');
@@ -950,7 +1026,7 @@ export default function PricingSection({
     </div>
   ) : null;
 
-  // ==================== BƯỚC 2: CẤU HÌNH ĐƠN & THANH TOÁN VIETQR ====================
+  // ==================== BƯỚC 2: CẤU HÌNH ĐƠN (1. ĐƠN HÀNG -> 2. THANH TOÁN VIETQR) ====================
   if (inCheckoutStep) {
     const qrUrl = activeOrder
       ? `https://img.vietqr.io/image/${BANK_CODE}-${BANK_ACC}-compact2.png?amount=${activeOrder.amount}&addInfo=${encodeURIComponent(
@@ -958,24 +1034,92 @@ export default function PricingSection({
         )}&accountName=${encodeURIComponent(BANK_OWNER)}`
       : '';
     const displayAccountId = formatUserIdentity(user?.email || '');
+    const invoiceEmailDisplay = isValidRealEmail(emailInput)
+      ? String(emailInput).trim().toLowerCase()
+      : activeRealEmail || displayAccountId || user?.email || '';
+
+    const addonRows = [
+      {
+        key: 'branch',
+        label: 'Mua thêm chi nhánh',
+        shortLabel: 'Chi nhánh',
+        monthly: MONTHLY_UNIT_PRICES.addon_branch,
+        amount: branchAddonAmount,
+        qty: addonBranchQty,
+        setQty: setAddonBranchQty,
+        icon: Building2,
+      },
+      {
+        key: 'warehouse',
+        label: 'Mua thêm kho',
+        shortLabel: 'Kho hàng',
+        monthly: MONTHLY_UNIT_PRICES.addon_warehouse,
+        amount: warehouseAddonAmount,
+        qty: addonWarehouseQty,
+        setQty: setAddonWarehouseQty,
+        icon: Warehouse,
+      },
+      {
+        key: 'manager',
+        label: 'Mua thêm quản lý',
+        shortLabel: 'Quản lý',
+        monthly: MONTHLY_UNIT_PRICES.addon_manager,
+        amount: managerAddonAmount,
+        qty: addonManagerQty,
+        setQty: setAddonManagerQty,
+        icon: UserCog,
+      },
+      {
+        key: 'staff',
+        label: 'Mua thêm nhân viên',
+        shortLabel: 'Nhân viên',
+        monthly: MONTHLY_UNIT_PRICES.addon_staff,
+        amount: staffAddonAmount,
+        qty: addonStaffQty,
+        setQty: setAddonStaffQty,
+        icon: Users,
+      },
+    ];
+
+    const isPaymentSubStep = checkoutSubStep === 'payment' && Boolean(activeOrder);
 
     return (
       <div className="w-full space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setInCheckoutStep(false);
-              resetCheckoutOrderState();
-            }}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Quay lại bảng giá</span>
-          </button>
-          <span className="text-xs font-light text-slate-900">
-            Ngành áp dụng: <strong className="font-semibold text-slate-900">{industryLabel}</strong>
-          </span>
+          {isPaymentSubStep ? (
+            <button
+              type="button"
+              onClick={() => {
+                setCheckoutSubStep('order');
+                setManualBankOpen(false);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Quay lại đơn hàng</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setInCheckoutStep(false);
+                resetCheckoutOrderState();
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Quay lại bảng giá</span>
+            </button>
+          )}
+          <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+            <span className={!isPaymentSubStep ? 'font-semibold text-[var(--fdl-primary-text)]' : 'text-slate-500'}>
+              1. Đơn hàng
+            </span>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+            <span className={isPaymentSubStep ? 'font-semibold text-[var(--fdl-primary-text)]' : 'text-slate-500'}>
+              2. Thanh toán
+            </span>
+          </div>
         </div>
 
         {paidSuccess ? (
@@ -1004,14 +1148,167 @@ export default function PricingSection({
               Bắt đầu làm việc ngay
             </button>
           </div>
+        ) : isPaymentSubStep ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Bước 2 - Trái: Tóm tắt đơn hàng (read-only) */}
+            <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-bold font-heading text-slate-900">Tóm tắt đơn hàng</h3>
+                  <p className="text-[11px] font-light text-slate-900 mt-0.5 font-mono">
+                    Mã đơn: {activeOrder.order_id}
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                  Chờ thanh toán
+                </span>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                {selectedTierObj && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-light text-slate-900">Gói {selectedTierObj.name}</span>
+                    <span className="font-semibold text-slate-900 tabular-nums">{formatVnd(basePlanAmount)}</span>
+                  </div>
+                )}
+                {addonRows.filter((r) => r.qty > 0).map((r) => (
+                  <div key={r.key} className="flex items-center justify-between gap-2">
+                    <span className="font-light text-slate-900">+{r.qty} {r.shortLabel}</span>
+                    <span className="font-semibold text-slate-900 tabular-nums">{formatVnd(r.amount)}</span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <span className="font-light text-slate-900">Chu kỳ thanh toán</span>
+                  <span className="font-semibold text-slate-900">{activeBonusSummary.paidMonths} tháng</span>
+                </div>
+                {activeBonusSummary.cycleBonusMonths + activeBonusSummary.firstTimeBonusMonths > 0 && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-light text-slate-900">Tháng tặng thêm</span>
+                    <span className="font-semibold text-[var(--fdl-primary-text)]">
+                      +{activeBonusSummary.cycleBonusMonths + activeBonusSummary.firstTimeBonusMonths} tháng
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-light text-slate-900">Tổng thời hạn</span>
+                  <span className="font-semibold text-slate-900">{activeBonusSummary.totalMonths} tháng</span>
+                </div>
+                {invoiceEmailDisplay && (
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    <span className="font-light text-slate-900">Email nhận hóa đơn</span>
+                    <span className="font-semibold text-slate-900 truncate max-w-[220px]">{invoiceEmailDisplay}</span>
+                  </div>
+                )}
+                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900">Tổng thanh toán</span>
+                  <span className="text-xl font-bold font-heading text-slate-900 tabular-nums">
+                    {formatVnd(activeOrder.amount)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Bước 2 - Phải: VietQR sạch + Accordion Chuyển khoản thủ công */}
+            <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-5 space-y-5">
+              <div>
+                <h3 className="text-sm font-bold font-heading text-slate-900">Quét mã VietQR để thanh toán</h3>
+                <p className="text-xs font-light text-slate-900 mt-0.5">
+                  Mở ứng dụng ngân hàng bất kỳ và quét mã bên dưới để tự động kích hoạt gói.
+                </p>
+              </div>
+
+              <div className="flex flex-col items-center gap-3">
+                <img
+                  src={qrUrl}
+                  alt="VietQR thanh toán"
+                  className="w-52 h-auto bg-white"
+                />
+                <div className="text-center space-y-1 text-xs">
+                  <div className="font-semibold text-slate-900">
+                    {BANK_NAME} &bull; <span className="font-mono">{BANK_ACC}</span>
+                  </div>
+                  <div className="text-slate-900">
+                    Số tiền: <strong className="font-bold text-[var(--fdl-primary-text)] tabular-nums">{formatVnd(activeOrder.amount)}</strong>
+                  </div>
+                  <div className="text-[11px] font-light text-slate-900">
+                    Nội dung CK: <span className="font-mono font-semibold text-slate-900">{activeOrder.transfer_note || activeOrder.order_id}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  aria-expanded={manualBankOpen}
+                  onClick={() => setManualBankOpen((v) => !v)}
+                  className="w-full flex items-center justify-between gap-2 py-1.5 text-xs font-semibold text-slate-900 hover:text-[var(--fdl-primary-text)]"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    {manualBankOpen ? (
+                      <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                    )}
+                    <span>Chuyển khoản thủ công</span>
+                  </span>
+                  <span className="text-[11px] font-light text-slate-600">
+                    {manualBankOpen ? 'Thu gọn' : 'Xem thông tin'}
+                  </span>
+                </button>
+
+                {manualBankOpen && (
+                  <div className="mt-2.5 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                      <span className="font-light text-slate-900">Ngân hàng</span>
+                      <span className="font-semibold text-slate-900">{BANK_NAME}</span>
+                    </div>
+                    <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                      <span className="font-light text-slate-900">Chủ tài khoản</span>
+                      <span className="font-semibold text-slate-900">{BANK_OWNER}</span>
+                    </div>
+                    <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                      <span className="font-light text-slate-900">Số tài khoản</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy('acc', BANK_ACC)}
+                        className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-900 hover:text-[var(--fdl-primary-text)]"
+                      >
+                        <span>{BANK_ACC}</span>
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+                      <span className="font-light text-slate-900">Số tiền</span>
+                      <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">{formatVnd(activeOrder.amount)}</span>
+                    </div>
+                    <div className="flex items-center justify-between py-1.5">
+                      <span className="font-light text-slate-900">Nội dung CK</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy('note', activeOrder.transfer_note || activeOrder.order_id)}
+                        className="inline-flex items-center gap-1.5 font-mono font-bold text-[var(--fdl-primary-text)] hover:opacity-80"
+                      >
+                        <span>{activeOrder.transfer_note || activeOrder.order_id}</span>
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {copiedField && (
+                      <div className="text-[11px] font-medium text-[var(--fdl-primary-text)] text-right">Đã sao chép vào bộ nhớ tạm</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Cột trái: Cấu hình gói, chu kỳ & mua thêm Chi nhánh / Kho */}
+            {/* Bước 1 - Cột trái: Thông tin gói + Quyền lợi gộp 1 card, Chu kỳ & 4 Add-on */}
             <div className="lg:col-span-7 space-y-4">
               <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-5">
-                {/* Thông tin gói đã chọn (tập trung 1 gói, bấm Quay lại bảng giá để đổi gói) */}
+                {/* Thông tin gói đang chọn + Quyền lợi nổi bật gộp chung 1 khối */}
                 {selectedTierObj ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-3">
                     <div className="min-w-0">
                       <h3 className="text-sm font-bold font-heading text-slate-900">
                         Gói {selectedTierObj.name} &bull; {selectedTierObj.monthlyPrice}
@@ -1021,17 +1318,31 @@ export default function PricingSection({
                         {selectedTierObj.desc}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInCheckoutStep(false);
-                        resetCheckoutOrderState();
-                      }}
-                      className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 transition"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Quay lại bảng giá</span>
-                    </button>
+
+                    <div className="pt-2 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => setBenefitsExpanded((v) => !v)}
+                        className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-slate-900 hover:text-[var(--fdl-primary-text)] py-1"
+                      >
+                        <span>Quyền lợi nổi bật — Gói {selectedTierObj.name}</span>
+                        {benefitsExpanded ? (
+                          <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                        )}
+                      </button>
+                      {benefitsExpanded && (
+                        <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-800">
+                          {selectedTierObj.bullets.map((line, i) => (
+                            <div key={i} className="flex items-start gap-2 leading-snug">
+                              <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--fdl-primary)]" />
+                              <span>{line}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -1080,7 +1391,7 @@ export default function PricingSection({
                   </div>
                 )}
 
-                {/* 3 Radio chu kỳ Cách 2 */}
+                {/* 3 Radio chu kỳ (bỏ dòng Tổng X tháng thừa) */}
                 <div className="pt-3 border-t border-slate-100 space-y-2.5">
                   <div className="text-xs font-semibold text-slate-900">Chọn chu kỳ thanh toán</div>
                   <div role="radiogroup" aria-label="Chu kỳ thanh toán" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1089,7 +1400,9 @@ export default function PricingSection({
                       const previewAmt = selectedTierKey
                         ? PLAN_PRICES[selectedTierKey]?.[cyc.id] || 0
                         : addonBranchQty * (PLAN_PRICES.addon_branch?.[cyc.id] || 0) +
-                          addonWarehouseQty * (PLAN_PRICES.addon_warehouse?.[cyc.id] || 0);
+                          addonWarehouseQty * (PLAN_PRICES.addon_warehouse?.[cyc.id] || 0) +
+                          addonManagerQty * (PLAN_PRICES.addon_manager?.[cyc.id] || 0) +
+                          addonStaffQty * (PLAN_PRICES.addon_staff?.[cyc.id] || 0);
                       const cycBonus = calculateSubscriptionMonths({
                         cycleId: cyc.id,
                         isFirstPaidOrder: Boolean(selectedTierKey) && !hasPriorPaidBaseOrder,
@@ -1147,9 +1460,6 @@ export default function PricingSection({
                                 </span>
                               </div>
                             )}
-                            <div className="text-[11px] font-light text-slate-900">
-                              Tổng {cycBonus.totalMonths} tháng
-                            </div>
                           </div>
                         </button>
                       );
@@ -1157,30 +1467,11 @@ export default function PricingSection({
                   </div>
                 </div>
 
-                {/* 2 dòng checkbox stepper mua thêm Chi nhánh & Kho */}
+                {/* 4 dòng checkbox stepper mua thêm (Chi nhánh, Kho, Quản lý, Nhân viên) — bỏ phần sau dấu chấm */}
                 <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                  <div className="text-xs font-semibold text-slate-900">Mở rộng Chi nhánh &amp; Kho hàng</div>
+                  <div className="text-xs font-semibold text-slate-900">Mở rộng quy mô sử dụng</div>
                   <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white">
-                    {[
-                      {
-                        key: 'branch',
-                        label: 'Mua thêm chi nhánh',
-                        monthly: MONTHLY_UNIT_PRICES.addon_branch,
-                        cycleUnit: branchUnitAmount,
-                        qty: addonBranchQty,
-                        setQty: setAddonBranchQty,
-                        icon: Building2,
-                      },
-                      {
-                        key: 'warehouse',
-                        label: 'Mua thêm kho',
-                        monthly: MONTHLY_UNIT_PRICES.addon_warehouse,
-                        cycleUnit: warehouseUnitAmount,
-                        qty: addonWarehouseQty,
-                        setQty: setAddonWarehouseQty,
-                        icon: Warehouse,
-                      },
-                    ].map((row) => {
+                    {addonRows.map((row) => {
                       const RowIcon = row.icon;
                       const checked = row.qty > 0;
                       return (
@@ -1199,7 +1490,7 @@ export default function PricingSection({
                             <div className="min-w-0">
                               <div className="text-xs font-semibold text-slate-900">{row.label}</div>
                               <div className="text-[11px] font-light text-slate-900 tabular-nums">
-                                {formatVnd(row.monthly)}/tháng &bull; {formatVnd(row.cycleUnit)} / {activeCycleMeta.shortLabel}
+                                {formatVnd(row.monthly)}/tháng
                               </div>
                             </div>
                           </label>
@@ -1238,124 +1529,91 @@ export default function PricingSection({
                     })}
                   </div>
                 </div>
-
-                {selectedTierObj && (
-                  <div className="pt-3 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => setBenefitsExpanded((v) => !v)}
-                      className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-slate-900 hover:text-[var(--fdl-primary-text)] py-1"
-                    >
-                      <span>Quyền lợi nổi bật — Gói {selectedTierObj.name}</span>
-                      {benefitsExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
-                      )}
-                    </button>
-                    {benefitsExpanded && (
-                      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-800">
-                        {selectedTierObj.bullets.map((line, i) => (
-                          <div key={i} className="flex items-start gap-2 leading-snug">
-                            <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--fdl-primary)]" />
-                            <span>{line}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="pt-3 border-t border-slate-100 text-[11px] font-light text-slate-900 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
-                  <span>Tự động kích hoạt sau 3–10 giây khi quét VietQR thành công.</span>
-                </div>
               </div>
             </div>
 
-            {/* Cột phải: Chi tiết hóa đơn sticky */}
+            {/* Bước 1 - Cột phải: Chi tiết hóa đơn sticky (bảng có cột Số tháng, Email sửa được, CTA Tiếp tục thanh toán) */}
             <div className="lg:col-span-5 lg:sticky lg:top-4 self-start rounded-xl border border-slate-200 bg-white p-5 space-y-4">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                <div>
-                  <h3 className="text-sm font-bold font-heading text-slate-900">Chi tiết hóa đơn</h3>
-                  <p className="text-[11px] font-light text-slate-900 mt-0.5">Tự động mở khóa sau 3–10 giây khi thanh toán</p>
-                </div>
-                {activeOrder && (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                    Chờ thanh toán
-                  </span>
-                )}
+                <h3 className="text-sm font-bold font-heading text-slate-900">Chi tiết hóa đơn</h3>
+                <span className="text-xl font-bold font-heading text-slate-900 tabular-nums">
+                  <AnimatedNumber value={totalAmount} duration={320} formatter={formatVnd} />
+                </span>
               </div>
 
-              <div className="space-y-2 text-xs">
-                {selectedTierObj && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-light text-slate-900">Gói {selectedTierObj.name}</span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
-                      <AnimatedNumber value={basePlanAmount} duration={320} formatter={formatVnd} />
-                    </span>
-                  </div>
-                )}
-                {addonBranchQty > 0 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-light text-slate-900">+{addonBranchQty} Chi nhánh</span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
-                      <AnimatedNumber value={branchAddonAmount} duration={320} formatter={formatVnd} />
-                    </span>
-                  </div>
-                )}
-                {addonWarehouseQty > 0 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-light text-slate-900">+{addonWarehouseQty} Kho hàng</span>
-                    <span className="font-semibold text-slate-900 tabular-nums">
-                      <AnimatedNumber value={warehouseAddonAmount} duration={320} formatter={formatVnd} />
-                    </span>
-                  </div>
-                )}
-                {totalAmount <= 0 && (
-                  <div className="text-[11px] font-light text-slate-900">
-                    Chưa chọn gói hoặc tiện ích mở rộng nào.
-                  </div>
-                )}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-light text-slate-900">Chu kỳ thanh toán</span>
-                  <span className="font-semibold text-slate-900">{activeBonusSummary.paidMonths} tháng</span>
-                </div>
-                {activeBonusSummary.cycleBonusMonths > 0 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-light text-slate-900">Ưu đãi chu kỳ ({activeBonusSummary.paidMonths}T)</span>
-                    <span className="font-semibold text-[var(--fdl-primary-text)]">+{activeBonusSummary.cycleBonusMonths} tháng</span>
-                  </div>
-                )}
-                {activeBonusSummary.firstTimeBonusMonths > 0 && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-light text-slate-900">Tặng kích hoạt lần đầu</span>
-                    <span className="font-semibold text-[var(--fdl-primary-text)]">+{activeBonusSummary.firstTimeBonusMonths} tháng</span>
-                  </div>
-                )}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-light text-slate-900">Tổng thời hạn nhận được</span>
-                  <span className="font-semibold text-slate-900">
-                    {activeBonusSummary.totalMonths} tháng
-                  </span>
-                </div>
-                {remainingDays > 0 && (
-                  <div className="border-l-2 border-[var(--fdl-primary)] pl-2.5 py-1 text-[11px] font-medium text-slate-900">
-                    Cộng dồn thêm {remainingDays} ngày còn lại từ gói hiện tại (không mất ngày dư).
-                  </div>
-                )}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-light text-slate-900">Ngành áp dụng</span>
-                  <span className="font-semibold text-slate-900">{industryLabel}</span>
-                </div>
-                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-800">Tổng thanh toán</span>
-                  <span className="text-xl font-bold font-heading text-slate-900 tabular-nums">
-                    <AnimatedNumber value={totalAmount} duration={320} formatter={formatVnd} />
-                  </span>
-                </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-700">
+                      <th className="py-2 pr-2 font-semibold">Hạng mục</th>
+                      <th className="py-2 px-2 font-semibold text-center whitespace-nowrap">Số tháng</th>
+                      <th className="py-2 pl-2 font-semibold text-right whitespace-nowrap">Thành tiền</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {selectedTierObj && (
+                      <tr>
+                        <td className="py-2 pr-2 font-medium text-slate-900">Gói {selectedTierObj.name}</td>
+                        <td className="py-2 px-2 text-center text-slate-700 whitespace-nowrap">{activeBonusSummary.paidMonths} tháng</td>
+                        <td className="py-2 pl-2 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                          <AnimatedNumber value={basePlanAmount} duration={320} formatter={formatVnd} />
+                        </td>
+                      </tr>
+                    )}
+                    {addonRows.filter((r) => r.qty > 0).map((r) => (
+                      <tr key={r.key}>
+                        <td className="py-2 pr-2 font-medium text-slate-900">+{r.qty} {r.shortLabel}</td>
+                        <td className="py-2 px-2 text-center text-slate-700 whitespace-nowrap">{activeBonusSummary.paidMonths} tháng</td>
+                        <td className="py-2 pl-2 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                          <AnimatedNumber value={r.amount} duration={320} formatter={formatVnd} />
+                        </td>
+                      </tr>
+                    ))}
+                    {activeBonusSummary.cycleBonusMonths > 0 && (
+                      <tr>
+                        <td className="py-2 pr-2 text-slate-700">Ưu đãi chu kỳ ({activeBonusSummary.paidMonths}T)</td>
+                        <td className="py-2 px-2 text-center font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap">
+                          +{activeBonusSummary.cycleBonusMonths} tháng
+                        </td>
+                        <td className="py-2 pl-2 text-right font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap">Tặng</td>
+                      </tr>
+                    )}
+                    {activeBonusSummary.firstTimeBonusMonths > 0 && (
+                      <tr>
+                        <td className="py-2 pr-2 text-slate-700">Tặng kích hoạt lần đầu</td>
+                        <td className="py-2 px-2 text-center font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap">
+                          +{activeBonusSummary.firstTimeBonusMonths} tháng
+                        </td>
+                        <td className="py-2 pl-2 text-right font-semibold text-[var(--fdl-primary-text)] whitespace-nowrap">Tặng</td>
+                      </tr>
+                    )}
+                    {totalAmount <= 0 && (
+                      <tr>
+                        <td colSpan={3} className="py-2 text-[11px] font-light text-slate-900">
+                          Chưa chọn gói hoặc tiện ích mở rộng nào.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-slate-200">
+                      <td className="pt-2.5 pr-2 font-semibold text-slate-900">Tổng cộng</td>
+                      <td className="pt-2.5 px-2 text-center font-bold text-slate-900 whitespace-nowrap">
+                        {activeBonusSummary.totalMonths} tháng
+                      </td>
+                      <td className="pt-2.5 pl-2 text-right text-base font-bold font-heading text-slate-900 tabular-nums whitespace-nowrap">
+                        <AnimatedNumber value={totalAmount} duration={320} formatter={formatVnd} />
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
+
+              {remainingDays > 0 && (
+                <div className="border-l-2 border-[var(--fdl-primary)] pl-2.5 py-1 text-[11px] font-medium text-slate-900">
+                  Cộng dồn thêm {remainingDays} ngày còn lại từ gói hiện tại (không mất ngày dư).
+                </div>
+              )}
 
               {!user ? (
                 <div className="pt-3 border-t border-slate-100 text-center space-y-3">
@@ -1371,52 +1629,28 @@ export default function PricingSection({
                     <span>Đăng nhập ngay</span>
                   </button>
                 </div>
-              ) : !activeOrder ? (
+              ) : (
                 <div className="pt-3 border-t border-slate-100 space-y-3.5">
                   <div className="space-y-3">
-                    {isValidRealEmail(activeRealEmail) ? (
-                      <div>
-                        <label className="block text-xs font-medium text-slate-900 mb-1">
-                          Tài khoản &amp; Email nhận hóa đơn
-                        </label>
-                        <input
-                          type="email"
-                          readOnly
-                          value={activeRealEmail}
-                          className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900"
-                        />
-                      </div>
-                    ) : (
-                      <>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-900 mb-1">Cửa hàng được nâng cấp</label>
-                          <input
-                            type="text"
-                            readOnly
-                            value={displayAccountId || user.email || ''}
-                            className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900"
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <label className="block text-xs font-medium text-slate-900">
-                            Email nhận hóa đơn &amp; bảo hành gói <span className="text-rose-600">*</span>
-                          </label>
-                          <input
-                            type="email"
-                            value={emailInput}
-                            onChange={(e) => setEmailInput(e.target.value)}
-                            className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
-                          />
-                          <p className="text-[11px] font-light text-slate-900">
-                            Hệ thống sẽ tự động lưu Email khi bạn tiếp tục tạo mã VietQR.
-                          </p>
-                        </div>
-                      </>
-                    )}
+                    <div className="space-y-1">
+                      <label htmlFor="fdl-checkout-invoice-email" className="block text-xs font-medium text-slate-900">
+                        Email nhận hóa đơn <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="fdl-checkout-invoice-email"
+                        type="email"
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-[var(--fdl-primary)]"
+                      />
+                    </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-900 mb-1">Số điện thoại / Zalo hỗ trợ</label>
+                      <label htmlFor="fdl-checkout-phone" className="block text-xs font-medium text-slate-900 mb-1">
+                        Số điện thoại / Zalo hỗ trợ
+                      </label>
                       <input
+                        id="fdl-checkout-phone"
                         type="tel"
                         value={phoneInput}
                         onChange={(e) => setPhoneInput(e.target.value)}
@@ -1439,63 +1673,6 @@ export default function PricingSection({
                     <span>{creatingOrder ? 'Đang tạo mã VietQR...' : 'Tiếp tục thanh toán'}</span>
                   </button>
                 </div>
-              ) : (
-                <div className="pt-3 border-t border-slate-100 space-y-4">
-                  <div>
-                    <div className="text-xs font-bold font-heading text-slate-900">Quét mã VietQR để kích hoạt tức thì</div>
-                    <div className="text-[11px] font-light text-slate-900 mt-0.5">
-                      Hệ thống tự động xác nhận sau 3–10 giây, không cần gửi ảnh biên lai.
-                    </div>
-                  </div>
-
-                  <div className="flex justify-center">
-                    <img
-                      src={qrUrl}
-                      alt="VietQR thanh toán"
-                      className="w-48 h-auto rounded-xl border border-slate-200 bg-white p-1.5"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                      <span className="font-light text-slate-900">Ngân hàng</span>
-                      <span className="font-semibold text-slate-900">{BANK_NAME}</span>
-                    </div>
-                    <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                      <span className="font-light text-slate-900">Chủ tài khoản</span>
-                      <span className="font-semibold text-slate-900">{BANK_OWNER}</span>
-                    </div>
-                    <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                      <span className="font-light text-slate-900">Số tài khoản</span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy('acc', BANK_ACC)}
-                        className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-900 hover:text-[var(--fdl-primary-text)]"
-                      >
-                        <span>{BANK_ACC}</span>
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                      <span className="font-light text-slate-900">Số tiền</span>
-                      <span className="font-bold text-[var(--fdl-primary-text)] tabular-nums">{formatVnd(activeOrder.amount)}</span>
-                    </div>
-                    <div className="flex items-center justify-between py-1.5">
-                      <span className="font-light text-slate-900">Nội dung CK</span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy('note', activeOrder.transfer_note || activeOrder.order_id)}
-                        className="inline-flex items-center gap-1.5 font-mono font-bold text-[var(--fdl-primary-text)] hover:opacity-80"
-                      >
-                        <span>{activeOrder.transfer_note || activeOrder.order_id}</span>
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    {copiedField && (
-                      <div className="text-[11px] font-medium text-[var(--fdl-primary-text)] text-right">Đã sao chép vào bộ nhớ tạm</div>
-                    )}
-                  </div>
-                </div>
               )}
             </div>
           </div>
@@ -1512,24 +1689,15 @@ export default function PricingSection({
     <div className="w-full space-y-8">
       {/* 1. 4 CỘT BẢNG GIÁ (CHỈ HIỆN GIÁ THÁNG SẠCH) */}
       <div className="space-y-3">
-        {(normCur || isRenewablePaidBase) && (
+        {isRenewablePaidBase && (
           <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2.5 min-w-0 pr-1">
-            {normCur && (
-              <div className="text-xs font-light text-slate-900 min-w-0 break-words leading-snug">
-                Gói hiện tại:{' '}
-                <strong className="font-semibold text-slate-900">{getTierDisplayName(normCur)}</strong>
-                {expiryMeta.dateStr ? ` (${expiryMeta.label} • hết hạn ${expiryMeta.dateStr})` : ''}
-              </div>
-            )}
-            {isRenewablePaidBase && (
-              <button
-                type="button"
-                onClick={handleOneClickRenew}
-                className="h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0"
-              >
-                <span>Gia hạn ngay 1 chạm</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleOneClickRenew}
+              className="h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0"
+            >
+              <span>Gia hạn ngay 1 chạm</span>
+            </button>
           </div>
         )}
 
@@ -1541,12 +1709,13 @@ export default function PricingSection({
               (normCur === 'lifetime_plus' && t.tierKey === 'plus') ||
               ((normCur === 'lifetime' || normCur === 'lifetime_pro') && t.tierKey === 'pro');
             const isHighlight = t.highlight;
+            const useHighlightFrame = isCurrent || isHighlight;
 
             return (
               <div
                 key={t.tierKey}
                 className={`p-4 rounded-xl flex flex-col bg-white border ${
-                  isHighlight
+                  useHighlightFrame
                     ? 'border-[var(--fdl-primary)] ring-1 ring-[var(--fdl-primary)] shadow-[0_12px_28px_-16px_rgba(15,23,42,0.14)]'
                     : 'border-slate-200'
                 }`}
@@ -1557,7 +1726,7 @@ export default function PricingSection({
                       {t.name}
                     </span>
                     {isCurrent ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--fdl-primary-text)] shrink-0">
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold shrink-0">
                         <span className="w-1.5 h-1.5 rounded-full bg-[var(--fdl-primary)]" />
                         Đang dùng
                       </span>
@@ -1592,14 +1761,17 @@ export default function PricingSection({
                           : 'bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] border border-slate-300 hover:border-[var(--fdl-primary)]'
                       }`}
                     >
-                      <span>{isCurrent ? 'Gói hiện tại' : t.cta}</span>
+                      <span>{isCurrent ? 'Đang dùng' : t.cta}</span>
                     </button>
                   </div>
                 </div>
 
                 <div className="mt-4 pt-4 border-t border-slate-100 flex-1 flex flex-col justify-between gap-3 text-xs">
                   <div className="space-y-2.5">
-                    <div className="font-semibold text-slate-900 leading-snug">{t.lead}</div>
+                    <div className="flex items-start gap-1.5 font-semibold text-slate-900 leading-snug">
+                      <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--fdl-primary)]" />
+                      <span>{t.lead}</span>
+                    </div>
                     <ul className="space-y-2 text-slate-800">
                       {t.bullets.map((line, idx) => (
                         <li key={idx} className="flex items-start gap-2 leading-snug">
@@ -1616,7 +1788,7 @@ export default function PricingSection({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-light text-slate-900">
-          <span>Thanh toán VietQR kích hoạt tự động trong 3–10 giây • Tặng thêm tháng khi đăng ký 6 hoặc 12 tháng</span>
+          <span>Thanh toán VietQR kích hoạt tự động • Tặng thêm tháng khi đăng ký 6 hoặc 12 tháng</span>
           <span>Đơn vị: VNĐ • Giá đã bao gồm cập nhật tính năng mới</span>
         </div>
       </div>
@@ -1635,7 +1807,7 @@ export default function PricingSection({
           <span className="md:hidden text-[11px] font-light text-slate-500">Vuốt ngang để xem 4 gói</span>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white max-h-[72vh] overflow-auto">
+        <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto lg:overflow-visible">
           <table className="w-full min-w-[560px] sm:min-w-[680px] text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-white">
@@ -1699,18 +1871,18 @@ export default function PricingSection({
         </div>
       </section>
 
-      {/* 4. MỞ RỘNG LINH HOẠT: +1 CHI NHÁNH (49K/TH) & +1 KHO (29K/TH) + KHO MẪU /ECOM */}
+      {/* 4. MỞ RỘNG LINH HOẠT: 4 ADD-ON (+29K CHI NHÁNH, +19K KHO, +15K QUẢN LÝ, +9K NHÂN VIÊN) */}
       <section className="space-y-3" aria-label="Mở rộng linh hoạt theo nhu cầu">
         <div>
           <h3 className="text-[13px] font-semibold font-heading text-slate-900">
             Mở rộng linh hoạt theo nhu cầu
           </h3>
           <p className="text-xs font-light text-slate-900 mt-0.5">
-            Chỉ mua thêm đúng chi nhánh hoặc kho hàng cần dùng mà không cần đổi sang gói cao hơn nếu chưa cần thiết.
+            Chỉ mua thêm đúng chi nhánh, kho hàng hoặc tài khoản nhân sự cần dùng mà không cần đổi gói cao hơn.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {/* Add-on +1 Chi nhánh */}
           <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4">
             <div className="space-y-2">
@@ -1720,7 +1892,7 @@ export default function PricingSection({
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-slate-900">+1 Chi nhánh</div>
-                  <div className="text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums">49.000đ/tháng</div>
+                  <div className="text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums">+29k/tháng</div>
                 </div>
               </div>
               <p className="text-xs font-light text-slate-900 leading-relaxed">
@@ -1745,7 +1917,7 @@ export default function PricingSection({
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-slate-900">+1 Kho</div>
-                  <div className="text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums">29.000đ/tháng</div>
+                  <div className="text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums">+19k/tháng</div>
                 </div>
               </div>
               <p className="text-xs font-light text-slate-900 leading-relaxed">
@@ -1761,32 +1933,77 @@ export default function PricingSection({
             </button>
           </div>
 
-          {/* Link sang kho mẫu /ecom */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between gap-4">
+          {/* Add-on +1 Quản lý */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4">
             <div className="space-y-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-[var(--fdl-primary)] flex items-center justify-center shrink-0">
-                  <FileSpreadsheet className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 text-[var(--fdl-primary)] flex items-center justify-center shrink-0">
+                  <UserCog className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-slate-900">Kho mẫu Google Sheets</div>
-                  <div className="text-[11px] font-light text-slate-900">Mua 1 lần • Dùng trọn đời</div>
+                  <div className="text-xs font-semibold text-slate-900">+1 Quản lý</div>
+                  <div className="text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums">+15k/tháng</div>
                 </div>
               </div>
               <p className="text-xs font-light text-slate-900 leading-relaxed">
-                Bộ template Sổ Quỹ, Kho hàng, Nhân sự và Checklist SOP chuẩn chỉnh tại /ecom.
+                Thêm 1 tài khoản Quản lý để điều hành ca, kiểm kho và giám sát chi nhánh.
               </p>
             </div>
-            <a
-              href="/ecom"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+            <button
+              type="button"
+              onClick={() => handleOpenAddonCheckout('addon_manager')}
+              className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-xs font-semibold text-white transition"
             >
-              <span>Xem kho mẫu /ecom</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+              Mua thêm quản lý
+            </button>
           </div>
+
+          {/* Add-on +1 Nhân viên */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 text-[var(--fdl-primary)] flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-slate-900">+1 Nhân viên</div>
+                  <div className="text-xs font-bold text-[var(--fdl-primary-text)] tabular-nums">+9k/tháng</div>
+                </div>
+              </div>
+              <p className="text-xs font-light text-slate-900 leading-relaxed">
+                Thêm 1 tài khoản thu ngân hoặc phục vụ đăng nhập trực tiếp bằng Gmail riêng.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleOpenAddonCheckout('addon_staff')}
+              className="h-9 px-3.5 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-xs font-semibold text-white transition"
+            >
+              Mua thêm nhân viên
+            </button>
+          </div>
+        </div>
+
+        {/* Link gọn sang kho mẫu /ecom */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <FileSpreadsheet className="w-4 h-4 text-[var(--fdl-primary)] shrink-0" />
+            <div className="text-xs text-slate-900 min-w-0">
+              <strong className="font-semibold">Kho mẫu Google Sheets</strong>{' '}
+              <span className="font-light text-slate-700">
+                &bull; Bộ template Sổ Quỹ, Kho hàng, Nhân sự và Checklist SOP chuẩn chỉnh tại /ecom.
+              </span>
+            </div>
+          </div>
+          <a
+            href="/ecom"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-8 px-3 rounded-lg border border-slate-300 bg-white hover:bg-[var(--fdl-primary-soft)] hover:border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0"
+          >
+            <span>Xem kho mẫu /ecom</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
         </div>
       </section>
 

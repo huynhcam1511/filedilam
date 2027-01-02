@@ -380,8 +380,8 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
           onBackToHome: () => {},
         })
       );
-      assert.match(html, /Đăng nhập với Google/);
-      assert.match(html, />Đăng nhập<\/button>/);
+      assert.match(html, /Tiếp tục với Google/);
+      assert.match(html, /Đăng nhập bằng Google/);
       assert.doesNotMatch(html, /Đăng nhập vào Quầy Thu tiền \(POS\)/);
       assert.match(html, /Dùng thử miễn phí/);
       assert.match(html, /Về trang chủ File Đi Làm/);
@@ -397,14 +397,16 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
       cleanup();
     }
 
-    const expectedMsg =
+    const expectedAppMsg =
       'Gmail này đang liên kết với một tài khoản SĐT — vui lòng đăng nhập bằng SĐT đó (hoặc vào Tài khoản của tôi để Liên kết Google).';
+    const expectedLoginMsg =
+      'Gmail này đang liên kết với một tài khoản khác. Vui lòng liên hệ hỗ trợ 0938.134.576.';
     const loginSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/LoginPage.jsx'), 'utf8');
     const appSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/App.jsx'), 'utf8');
     const loginConflictBlock = loginSrc.match(/GMAIL_LINKED_TO_OTHER_UID[\s\S]{0,400}/)?.[0] || '';
     const appConflictBlock = appSrc.match(/GMAIL_LINKED_TO_OTHER_UID[\s\S]{0,400}/)?.[0] || '';
-    assert.ok(loginConflictBlock.includes(expectedMsg), 'LoginPage.jsx GMAIL_LINKED_TO_OTHER_UID block must use updated message');
-    assert.ok(appConflictBlock.includes(expectedMsg), 'App.jsx GMAIL_LINKED_TO_OTHER_UID block must use updated message');
+    assert.ok(loginConflictBlock.includes(expectedLoginMsg), 'LoginPage.jsx GMAIL_LINKED_TO_OTHER_UID block must use updated message');
+    assert.ok(appConflictBlock.includes(expectedAppMsg), 'App.jsx GMAIL_LINKED_TO_OTHER_UID block must use updated message');
     assert.equal(
       loginConflictBlock.includes('hãy đăng nhập Google để vào đúng shop'),
       false,
@@ -751,10 +753,14 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
 
     // VIII.1: WhatsNewModal does not auto-open & WeeklyFeedbackModal is decoupled from rawAckCoreVer
     const appSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/App.jsx'), 'utf8');
+    const appWithoutExplicitWhatsNewClick = appSrc.replace(
+      /onOpenWhatsNew=\{\(\) => setWhatsNewOpen\(true\)\}/g,
+      ''
+    );
     assert.equal(
-      /setWhatsNewOpen\s*\(\s*true\s*\)/.test(appSrc),
+      /setWhatsNewOpen\s*\(\s*true\s*\)/.test(appWithoutExplicitWhatsNewClick),
       false,
-      'WhatsNewModal must not auto-open via setWhatsNewOpen(true)'
+      'WhatsNewModal must not auto-open via setWhatsNewOpen(true) outside explicit onOpenWhatsNew click'
     );
     assert.equal(
       appSrc.includes('rawAckCoreVer !== versionInfo.latestCoreVer'),
@@ -971,7 +977,7 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
       assert.match(html, /Bán đa kênh, giao hàng &amp; phân quyền nhân viên/);
       assert.match(html, /Dành cho Chuỗi hệ thống &amp; Đội ngũ vận hành lớn/);
       assert.doesNotMatch(html, /Mở đủ 8 phân hệ lõi ở mọi gói/);
-      assert.match(html, /max-h-\[72vh\] overflow-auto/);
+      assert.match(html, /overflow-x-auto lg:overflow-visible/);
     } finally {
       cleanup();
     }
@@ -981,10 +987,9 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
     assert.equal(pricingSrc.includes('Khám phá kho mẫu /ecom'), false);
     assert.equal(pricingSrc.includes('Gửi email xác thực'), false);
     assert.equal(pricingSrc.includes('Chưa xác thực Email'), false);
-    assert.match(pricingSrc, /Mở rộng Chi nhánh &(?:amp;)? Kho hàng/);
-    assert.match(pricingSrc, /Cửa hàng được nâng cấp/);
-    assert.match(pricingSrc, /Email nhận hóa đơn &(?:amp;)? bảo hành gói/);
-    assert.match(pricingSrc, /Tự động mở khóa sau 3–10 giây khi thanh toán/);
+    assert.match(pricingSrc, /Mở rộng linh hoạt theo nhu cầu/);
+    assert.match(pricingSrc, /Email nhận hóa đơn/);
+    assert.doesNotMatch(pricingSrc, /Tự động mở khóa sau 3–10 giây/);
 
     const cssSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/index.css'), 'utf8');
     assert.match(cssSrc, /\.fdl-thin-scroll[\s\S]*?scrollbar-width:\s*thin/);
@@ -1089,12 +1094,12 @@ describe('PLAN 3112 Acceptance Suite (PHASE II -> PHASE VIII)', () => {
     assert.match(hrSrc, /cleanLoginEmailInput/);
     assert.match(hrSrc, /isLegacyPhoneStaffLogin/);
 
-    // 5. X.10-index, X.12-FE, X.13: index.html 49k Plus, pure value-first meta description & email-first Trial Step 1
+    // 5. X.10-index, III.3, X.13: index.html 49k Plus, pure value-first meta description & unified Google Trial Step 1
     const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
     assert.match(indexHtml, /price:\s*'49\.000đ'/);
     assert.doesNotMatch(indexHtml, /price:\s*'69\.000đ'/);
     assert.equal(indexHtml.includes('nâng cấp chỉ từ 29.000đ/tháng'), false);
-    assert.match(indexHtml, /id="fdlTrialEmail"/);
+    assert.doesNotMatch(indexHtml, /id="fdlTrialEmail"/);
     assert.match(indexHtml, /id="fdlTrialGoogleBtn"/);
   });
 });
@@ -1106,7 +1111,8 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
       const PricingSection = pricingMod.default;
       const htmlStep1 = renderToStaticMarkup(
         React.createElement(PricingSection, {
-          currentTier: 'free',
+          currentTier: 'plus',
+          entitlement: { tier: 'plus', billingCycle: '6month' },
           user: { uid: 'u1', email: '0938134576@phone.filedilam.vn' },
           workspace: { shopName: 'Tiệm Pricing Test' },
         })
@@ -1361,7 +1367,7 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
         })
       );
       assert.match(htmlWarning, /Thời hạn dùng thử &amp; Hạn mức/);
-      assert.match(htmlWarning, /Còn 4 ngày dùng thử/);
+      assert.match(htmlWarning, /Còn 4 ngày/);
       assert.match(htmlWarning, /Miễn phí 0đ/);
       assert.match(htmlWarning, /Nâng cấp gói \(từ 29k\/tháng\)/);
     } finally {
@@ -1613,16 +1619,31 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
       posCleanup();
     }
     const posSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/pages/PosPage.jsx'), 'utf8');
+    const popoverSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/AccountPopover.jsx'), 'utf8');
     assert.match(posSrc, /const \[mobileStep, setMobileStep\] = useState\('main'\)/);
     assert.match(posSrc, /setMobileStep\('cart'\)/);
     assert.match(posSrc, /setMobileStep\('pay'\)/);
-    assert.match(posSrc, /Chuyển cổng làm việc/);
+    assert.match(posSrc, /<AccountPopover/);
+    assert.match(popoverSrc, /Chuyển cổng làm việc/);
 
-    // XXII.4, XXII.6, XXII.7 TopNavBar [☰ MENU], symmetric Avatar, 3-portal switcher
+    // XXII.4, XXII.6, XXII.7 TopNavBar [☰ MENU], symmetric Avatar, 3-portal switcher via AccountPopover
     const { mod: topMod, cleanup: topCleanup } = await loadStubbedComponent('components/TopNavBar.jsx');
     try {
       const TopNavBar = topMod.default;
-      const htmlTop = renderToStaticMarkup(
+      const htmlTopExpanded = renderToStaticMarkup(
+        React.createElement(TopNavBar, {
+          user: { uid: 'u1', email: 'owner@gmail.com', displayName: 'Minh Anh' },
+          preset: resolveIndustryPreset('retail_fnb'),
+          tab: 'dashboard',
+          roleMode: 'owner',
+          enableKitchenFlow: true,
+          sidebarCollapsed: false,
+        })
+      );
+      assert.match(htmlTopExpanded, />MENU</);
+      assert.match(htmlTopExpanded, /w-8 h-8 rounded-full[^>]*>MA</);
+
+      const htmlTopCollapsed = renderToStaticMarkup(
         React.createElement(TopNavBar, {
           user: { uid: 'u1', email: 'owner@gmail.com', displayName: 'Minh Anh' },
           preset: resolveIndustryPreset('retail_fnb'),
@@ -1632,16 +1653,16 @@ describe('PLAN 3112 Acceptance Suite (XIV.8, XVII.4, XVIII–XXII & R2)', () => 
           sidebarCollapsed: true,
         })
       );
-      assert.match(htmlTop, />MENU</);
-      assert.match(htmlTop, /w-8 h-8 rounded-full[^>]*>MA</);
+      assert.doesNotMatch(htmlTopCollapsed, />MENU</);
+      assert.match(htmlTopCollapsed, /w-14 justify-center/);
     } finally {
       topCleanup();
     }
     const topSrc = fs.readFileSync(path.join(POS_APP_ROOT, 'src/components/TopNavBar.jsx'), 'utf8');
-    assert.match(topSrc, /Chuyển cổng làm việc/);
-    assert.match(topSrc, /Cổng Quản lý/);
-    assert.match(topSrc, /Cổng POS Bán hàng/);
-    assert.match(topSrc, /Cổng Bếp \/ Bar/);
+    assert.match(topSrc, /<AccountPopover/);
+    assert.match(popoverSrc, /Quản lý/);
+    assert.match(popoverSrc, /POS/);
+    assert.match(popoverSrc, /Bếp/);
 
     // XXII.6 SidebarNav w-14 Icon-Rail + floating hover slide-out
     const { mod: sideMod, cleanup: sideCleanup } = await loadStubbedComponent('components/SidebarNav.jsx');

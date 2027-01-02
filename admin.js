@@ -8,6 +8,16 @@ function formatAdminUserIdentity(raw) {
   if (!s) return '';
   return s.replace(/@phone\.filedilam\.vn$/i, '');
 }
+function formatUniqueContactParts(email, phone) {
+  const parts = [];
+  for (const raw of [email, phone]) {
+    const val = formatAdminUserIdentity(raw);
+    if (val && !parts.some((p) => p.toLowerCase() === val.toLowerCase())) {
+      parts.push(val);
+    }
+  }
+  return parts.join(' • ');
+}
 try { localStorage.setItem('filedilam_is_admin_device', 'true'); } catch (e) {}
 
 /**
@@ -602,7 +612,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Cập nhật các bản ghi liên kết nếu có (social_posts, ads_campaigns, coupons)
     try {
-      const postsSnap = await db.collection('social_posts').where('product_id', '==', oldId).get();
+      const postsSnap = await db.collection('social_posts').where('product_id', '==', oldId).limit(200).get();
       if (!postsSnap.empty) {
         const batch = db.batch();
         postsSnap.forEach(doc => {
@@ -610,7 +620,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         await batch.commit();
       }
-      const adsSnap = await db.collection('ads_campaigns').where('product_id', '==', oldId).get();
+      const adsSnap = await db.collection('ads_campaigns').where('product_id', '==', oldId).limit(200).get();
       if (!adsSnap.empty) {
         const batchAds = db.batch();
         adsSnap.forEach(doc => {
@@ -710,8 +720,8 @@ document.addEventListener('DOMContentLoaded', () => {
       let secretsSnap = { forEach: () => {} };
       try {
         [snapshot, secretsSnap] = await Promise.all([
-          withTimeout(db.collection('products').get({ source: 'server' }).catch(() => db.collection('products').get())),
-          withTimeout(db.collection('product_secrets').get()).catch(() => ({ forEach: () => {} })),
+          withTimeout(db.collection('products').limit(500).get({ source: 'server' }).catch(() => db.collection('products').limit(500).get())),
+          withTimeout(db.collection('product_secrets').limit(500).get()).catch(() => ({ forEach: () => {} })),
         ]);
       } catch (sdkErr) {
         console.warn('[loadProducts] Firestore SDK failed/timed out, using REST fallback:', sdkErr);
@@ -2642,7 +2652,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         try {
           cachedOrders = await adminFetch('/admin/orders');
         } catch (apiErr) {
-          const snap = await db.collection('orders').get();
+          const snap = await db.collection('orders').orderBy('created_at', 'desc').limit(500).get().catch(() => db.collection('orders').limit(500).get());
           cachedOrders = [];
           snap.forEach(doc => {
             cachedOrders.push({ order_id: doc.id, ...doc.data() });
@@ -2656,7 +2666,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     // Nạp song song dữ liệu quảng cáo (currentAds) nếu chưa có để đối soát tài chính
     if (!currentAds || currentAds.length === 0) {
       try {
-        const snapAds = await db.collection('ads_campaigns').get();
+        const snapAds = await db.collection('ads_campaigns').limit(200).get();
         currentAds = [];
         snapAds.forEach(doc => {
           currentAds.push({ ...doc.data(), id: doc.id });
@@ -2674,7 +2684,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
           cachedAnalytics = analyticsRes.daily_metrics;
         }
       } catch (errApi) {
-        const snap = await db.collection('daily_analytics').get();
+        const snap = await db.collection('daily_analytics').limit(365).get();
         cachedAnalytics = [];
         snap.forEach(doc => {
           cachedAnalytics.push({ date: doc.id, ...doc.data() });
@@ -6867,7 +6877,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         cachedOrders = await adminFetch('/admin/orders');
       } catch (apiErr) {
         console.warn("Backend /admin/orders failed, fallback to Firestore:", apiErr);
-        const snap = await db.collection('orders').get();
+        const snap = await db.collection('orders').orderBy('created_at', 'desc').limit(500).get().catch(() => db.collection('orders').limit(500).get());
         cachedOrders = [];
         snap.forEach(doc => {
           const d = doc.data();
@@ -7961,7 +7971,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
           return '<tr aria-hidden="true"><td colspan="7" style="padding:12px 14px;"><div class="skeleton-line skeleton-shimmer" style="width:100%;height:18px;border-radius:6px;"></div></td></tr>';
         }).join('');
       }
-      const snapshot = await db.collection('coupons').get();
+      const snapshot = await db.collection('coupons').limit(200).get();
       currentCoupons = [];
 
       // If empty, auto-seed default FILEDILAM coupon
@@ -8922,7 +8932,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       }
       populateAdsProductDropdowns();
 
-      const snapshot = await db.collection('ads_campaigns').orderBy('created_at', 'desc').get();
+      const snapshot = await db.collection('ads_campaigns').orderBy('created_at', 'desc').limit(200).get();
       currentAds = [];
       snapshot.forEach(doc => {
         currentAds.push({ ...doc.data(), id: doc.id });
@@ -8947,7 +8957,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       console.warn('Lỗi loadAdsCampaigns hoặc chưa tạo index:', err);
       // Fallback load without orderBy if index not yet generated
       try {
-        const snapshot = await db.collection('ads_campaigns').get();
+        const snapshot = await db.collection('ads_campaigns').limit(200).get();
         currentAds = [];
         snapshot.forEach(doc => {
           currentAds.push({ ...doc.data(), id: doc.id });
@@ -10142,7 +10152,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
 
       // Tải từ collection social_posts
       try {
-        const snap = await db.collection('social_posts').orderBy('created_at', 'desc').get();
+        const snap = await db.collection('social_posts').orderBy('created_at', 'desc').limit(200).get();
         currentSocialPosts = [];
         snap.forEach(doc => {
           currentSocialPosts.push({ ...doc.data(), id: doc.id });
@@ -10150,7 +10160,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
       } catch (eOrder) {
         // Fallback without orderBy if index not yet generated
         try {
-          const snap = await db.collection('social_posts').get();
+          const snap = await db.collection('social_posts').limit(200).get();
           currentSocialPosts = [];
           snap.forEach(doc => {
             currentSocialPosts.push({ ...doc.data(), id: doc.id });
@@ -10194,7 +10204,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
             const postData = { ...p, id: newPostId, updated_at: new Date().toISOString() };
             await db.collection('social_posts').doc(newPostId).set(postData);
             // Cập nhật các chiến dịch Ads liên kết tới post cũ
-            const adsSnap = await db.collection('ads_campaigns').where('post_id', '==', oldId).get();
+            const adsSnap = await db.collection('ads_campaigns').where('post_id', '==', oldId).limit(200).get();
             if (!adsSnap.empty) {
               const bAds = db.batch();
               adsSnap.forEach(d => bAds.update(d.ref, { post_id: newPostId }));
@@ -11143,7 +11153,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
     try {
       if (list.length === 1 && list[0] && list[0].__clearTag) {
         const targetTag = String(list[0].__clearTag);
-        const snap = await db.collection('products').where('tag', '==', targetTag).get();
+        const snap = await db.collection('products').where('tag', '==', targetTag).limit(500).get();
         let cleared = 0;
         for (const docSnap of snap.docs) {
           await docSnap.ref.update({
@@ -11232,7 +11242,7 @@ let statsCustomEndDate = '';   // YYYY-MM-DD
         try {
           cachedOrders = await adminFetch('/admin/orders');
         } catch (e) {
-          const snap = await db.collection('orders').get();
+          const snap = await db.collection('orders').orderBy('created_at', 'desc').limit(500).get().catch(() => db.collection('orders').limit(500).get());
           cachedOrders = [];
           snap.forEach(doc => cachedOrders.push({ order_id: doc.id, ...doc.data() }));
         }
@@ -12025,6 +12035,12 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       base.sidebarGroups = Array.isArray(defItem.sidebarGroups)
         ? defItem.sidebarGroups.map((g) => ({ ...g, items: Array.isArray(g.items) ? g.items.map((it) => ({ ...it })) : [] }))
         : (Array.isArray(base.sidebarGroups) ? base.sidebarGroups.map((g) => ({ ...g, items: Array.isArray(g.items) ? g.items.map((it) => ({ ...it })) : [] })) : []);
+      base.modules = Array.isArray(defItem.modules)
+        ? [...defItem.modules]
+        : (Array.isArray(base.modules) ? [...base.modules] : []);
+      base.moduleLabels = defItem.moduleLabels && typeof defItem.moduleLabels === 'object'
+        ? { ...defItem.moduleLabels }
+        : (base.moduleLabels && typeof base.moduleLabels === 'object' ? { ...base.moduleLabels } : {});
       base.stage = 'Sẵn sàng';
       base.l2Names = Array.isArray(defItem.l2Names) ? [...defItem.l2Names] : (Array.isArray(base.l2Names) ? base.l2Names : []);
     } else {
@@ -12036,13 +12052,27 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       base.featureToggles = Array.isArray(base.featureToggles) ? base.featureToggles.map((t) => ({ ...t })) : [];
       base.featureRecords = Array.isArray(base.featureRecords) ? base.featureRecords.map((r) => ({ ...r })) : [];
       base.sidebarGroups = Array.isArray(base.sidebarGroups) ? base.sidebarGroups.map((g) => ({ ...g, items: Array.isArray(g.items) ? g.items.map((it) => ({ ...it })) : [] })) : [];
+      base.modules = Array.isArray(base.modules) ? [...base.modules] : [];
+      base.moduleLabels = base.moduleLabels && typeof base.moduleLabels === 'object' ? { ...base.moduleLabels } : {};
       base.l2Names = Array.isArray(base.l2Names) ? base.l2Names : [];
     }
     base.l2Count = base.l2Names.length;
     base.businessTypes = ['commerce', 'production', 'service'];
     base.disabledModules = [];
+    if (typeof ind?.readyForOnboarding === 'boolean') {
+      base.readyForOnboarding = ind.readyForOnboarding;
+    } else if (typeof defItem?.readyForOnboarding === 'boolean') {
+      base.readyForOnboarding = defItem.readyForOnboarding;
+    } else {
+      base.readyForOnboarding = base.readyForOnboarding !== false;
+    }
     return base;
   }
+
+  const DEFAULT_CORE_12_MODULES = Array.isArray(SHARED_CATALOG.core12Modules)
+    ? SHARED_CATALOG.core12Modules
+    : [];
+  const CORE_12_BY_ID = Object.fromEntries(DEFAULT_CORE_12_MODULES.map((m) => [m.id, m]));
 
   const DEFAULT_CORE_MODULES = Array.isArray(SHARED_CATALOG.coreModules) && SHARED_CATALOG.coreModules.length
     ? SHARED_CATALOG.coreModules
@@ -12902,8 +12932,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                 const defaultInd = DEFAULT_INDUSTRIES.find(d => d.id === rawInd.id);
                 const ind = normalizeIndustryCatalogItem(rawInd, defaultInd);
                 const bp = INDUSTRY_PLAN_BLUEPRINT.find(b => b.id === ind.id) || {};
-                const stage = ind.stage || bp.stage || 'Sẵn sàng';
-                const isReady = stage === 'Sẵn sàng' || stage === 'Đang chạy';
+                const isReady = ind.readyForOnboarding === true;
                 const indCode = FIXED_IND_CODES[ind.id] || ind.indCode || 'IND-990001';
                 const l2List = Array.isArray(ind.l2Names) && ind.l2Names.length
                   ? ind.l2Names
@@ -12923,10 +12952,13 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                   : (Array.isArray(ind.planFeatures) ? ind.planFeatures.map((name, idx) => ({ moduleId: `plan_${idx + 1}`, name, status: 'plan', kind: 'toggle' })) : []);
                 return `
                   <div class="wa-org-branch ${isRowFirst ? 'is-row-first' : ''} ${isRowLast ? 'is-row-last' : ''}" data-row-idx="${rowIdx}" style="display:flex; flex-direction:column; height:100%;">
-                    <div class="wa-org-card" data-ind-acc-row="${rowIdx}" title="Nhấp vào thẻ để xem/ẩn danh sách Ngành Cấp 2" style="cursor:pointer; ${isReady ? '' : 'border: 1.5px dashed #f59e0b; '}flex:1; display:flex; flex-direction:column;">
+                    <div class="wa-org-card" data-ind-acc-row="${rowIdx}" title="Nhấp vào thẻ để xem/ẩn danh sách Ngành Cấp 2" style="cursor:pointer; border: 1px solid ${isReady ? '#34d399' : 'rgba(252, 211, 77, 0.8)'}; flex:1; display:flex; flex-direction:column;">
                       <div class="wa-org-code">
                         <span>${escapeHtml(indCode)} &bull; ${escapeHtml(ind.version || 'v1.0.0')}</span>
-                        <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#d97706'}; font-weight:700; text-decoration:none;">${isReady ? 'Mở xem ↗' : 'Kế hoạch'}</a>
+                        <span style="display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">
+                          <button type="button" class="btn-wa-ind-visibility" data-ind-id="${escapeHtml(ind.id)}" data-visible="${isReady ? '1' : '0'}" title="Bấm để bật/tắt hiển thị ngành này trên Web App" style="font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:6px; cursor:pointer; border:1px solid ${isReady ? '#34d399' : 'rgba(252, 211, 77, 0.8)'}; background:${isReady ? '#ecfdf5' : '#fffbeb'}; color:${isReady ? '#047857' : '#b45309'}; white-space:nowrap;">${isReady ? 'Đang mở' : 'Đang ẩn'}</button>
+                          <a href="/?industry=${encodeURIComponent(ind.id)}" target="_blank" rel="noopener" style="color:${isReady ? '#059669' : '#d97706'}; font-weight:700; text-decoration:none;">Mở xem ↗</a>
+                        </span>
                       </div>
                       <div class="wa-org-title" title="${escapeHtml(ind.name)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(ind.name)}</div>
                       <div class="wa-org-sublist" style="margin-top: 9px; padding-top: 9px; border-top: 1px dashed #e2e8f0; display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0;">
@@ -12946,6 +12978,22 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
                               }).join('')}
                             </div>
                           `).join('') : `<div class="wa-org-item-core" style="color:#64748b;">Chạy trọn bộ Core dùng chung (chưa phát sinh công tắc riêng).</div>`}
+                          ${(() => {
+                            const indModIds = Array.isArray(ind.modules) ? ind.modules : [];
+                            const modLabelsMap = ind.moduleLabels && typeof ind.moduleLabels === 'object' ? ind.moduleLabels : {};
+                            if (!indModIds.length || !DEFAULT_CORE_12_MODULES.length) return '';
+                            return `
+                              <div style="padding-top:6px; border-top:1px dashed #e2e8f0; display:grid; grid-template-columns:max-content 1fr; column-gap:8px; row-gap:4px; align-items:baseline; text-align:left;">
+                                ${indModIds.map((modId) => {
+                                  const defMod = CORE_12_BY_ID[modId];
+                                  if (!defMod) return '';
+                                  const displayLabel = modLabelsMap[modId] || defMod.label;
+                                  const tip = `${defMod.id} (${defMod.recordPrefix}-XXXXXX) • ${defMod.description || ''}`;
+                                  return `<span class="wa-org-item-core" style="color:#475569; margin-bottom:0; white-space:nowrap;">${escapeHtml(defMod.groupLabel)}:</span><div class="wa-org-item-core" data-core12-id="${escapeHtml(modId)}" title="${escapeHtml(tip)}" style="margin-bottom:0;">${escapeHtml(displayLabel)}</div>`;
+                                }).join('')}
+                              </div>
+                            `;
+                          })()}
                         </div>
                         <div class="wa-org-l2-body" style="padding-top: 6px; border-top: 1px solid #f1f5f9; margin-top: 4px;">
                           ${l2List.length > 0
@@ -13088,7 +13136,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           moved = false;
           return;
         }
-        if (e.target.closest('a')) return;
+        if (e.target.closest('a, .btn-wa-ind-visibility')) return;
         const indCard = e.target.closest('.wa-org-card[data-ind-acc-row]');
         if (indCard) {
           const rowIdx = indCard.getAttribute('data-ind-acc-row');
@@ -13828,16 +13876,31 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
         catalogIndustries = mergeWithDefaultIndustries(indSnap.data().items);
       }
       if (matSnap && matSnap.exists && Array.isArray(matSnap.data().industries)) {
-        catalogIndustries = mergeWithDefaultIndustries(matSnap.data().industries);
+        const matVisMap = new Map(
+          matSnap.data().industries
+            .filter((x) => x && x.id && typeof x.readyForOnboarding === 'boolean')
+            .map((x) => [x.id, x.readyForOnboarding])
+        );
+        catalogIndustries = mergeWithDefaultIndustries(matSnap.data().industries).map((ind) => (
+          matVisMap.has(ind.id) ? { ...ind, readyForOnboarding: matVisMap.get(ind.id) } : ind
+        ));
       }
       if (cfgSnap && cfgSnap.exists) {
         const cfgData = cfgSnap.data() || {};
         if (cfgData.coreVersion) coreMasterVersion = pickNewerSemver(cfgData.coreVersion, 'v2.1.0');
         if (Array.isArray(cfgData.releaseHistory)) releaseHistory = cfgData.releaseHistory;
+        const hasVisibleArray = Array.isArray(cfgData.visibleIndustryIds);
+        const visibleIdSet = hasVisibleArray ? new Set(cfgData.visibleIndustryIds) : null;
         if (cfgData.industryVersions && typeof cfgData.industryVersions === 'object') {
           catalogIndustries = catalogIndustries.map((ind) => ({
             ...ind,
             version: pickNewerSemver(cfgData.industryVersions[ind.id], ind.version),
+            readyForOnboarding: hasVisibleArray ? visibleIdSet.has(ind.id) : (ind.readyForOnboarding !== false),
+          }));
+        } else if (hasVisibleArray) {
+          catalogIndustries = catalogIndustries.map((ind) => ({
+            ...ind,
+            readyForOnboarding: visibleIdSet.has(ind.id),
           }));
         }
         try {
@@ -13894,7 +13957,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     try {
       const [cfgSnap, telSnap, entSnap, usersSnap] = await Promise.all([
         db.collection('webapp_config').doc(appId).get(),
-        db.collection('webapp_telemetry').where('appId', '==', appId).get(),
+        db.collection('webapp_telemetry').where('appId', '==', appId).limit(300).get(),
         db.collection('webapp_entitlements').limit(300).get().catch(() => ({ forEach: () => {} })),
         db.collection('users').limit(300).get().catch(() => ({ forEach: () => {} })),
       ]);
@@ -13968,7 +14031,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           }
           displayUid = `USR-${String(100000 + h).padStart(6, '0')}`;
         }
-        const contactStr = [formatAdminUserIdentity(userEmail), formatAdminUserIdentity(userPhone)].filter(Boolean).join(' • ');
+        const contactStr = formatUniqueContactParts(userEmail, userPhone);
         const primaryTitle = [shopName, contactStr].filter(Boolean).join(' • ') || displayUid;
         const secondaryCode = shopCode || displayUid;
         const fmtDate = fmtTelemetryDateTime(lastMs, lastDate);
@@ -14515,7 +14578,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
       const lastMsg = msgs[msgs.length - 1] || {};
       const stMeta = getTicketStatusMeta(t.status);
       const catInfo = parseTicketCategory(t);
-      const contactLine = [formatAdminUserIdentity(t.contactEmail || ''), formatAdminUserIdentity(t.contactPhone || '')].filter(Boolean).join(' • ');
+      const contactLine = formatUniqueContactParts(t.contactEmail || '', t.contactPhone || '');
       const shopPrimary = [t.shopName || 'Cửa hàng', contactLine].filter(Boolean).join(' • ');
       let shortCode = String(t.shopCode || '').trim();
       if (!shortCode) {
@@ -14797,7 +14860,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           ? `<div style="margin-top:3px; font-size:0.76rem; color:#64748b;">${escapeHtml([topicFallback, pageText].filter(Boolean).join(' • '))}</div>`
           : '');
 
-      const contactIdentity = [formatAdminUserIdentity(d.email || ''), formatAdminUserIdentity(d.phone || '')].filter(Boolean).join(' • ');
+      const contactIdentity = formatUniqueContactParts(d.email || '', d.phone || '');
       const primaryIdent = [d.shopName || '', contactIdentity].filter(Boolean).join(' • ') || formatAdminUserIdentity(d.uid || '') || '-';
       const roleLabel = ROLE_MAP[String(d.roleMode || '').toLowerCase()] || (d.roleMode || '');
       const rawIdVal = String(d.memberCode || d.shopCode || d.uid || '').trim();
@@ -15231,65 +15294,107 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
     });
   }
 
+  async function persistIndustryMatrixState(nextMods, nextInds, { toastMessage = '' } = {}) {
+    if (typeof firebase === 'undefined' || !firebase.firestore) return false;
+    const db = firebase.firestore();
+    const updatedMods = (Array.isArray(nextMods) ? nextMods : catalogModules).map((m) => ({
+      ...m,
+      active: m.active !== false,
+    }));
+    const updatedInds = mergeWithDefaultIndustries(Array.isArray(nextInds) ? nextInds : catalogIndustries).map((ind) => ({
+      ...ind,
+      active: ind.active !== false,
+      readyForOnboarding: ind.readyForOnboarding === true,
+      businessTypes: ['commerce', 'production', 'service'],
+      disabledModules: [],
+      version: ind.version || 'v2.2.0',
+      fullPrice: Number(ind.fullPrice) || 1188000,
+      plusPrice: Number(ind.plusPrice) || 49000,
+      proPrice: Number(ind.proPrice) || 99000,
+    }));
+    catalogModules = updatedMods;
+    catalogIndustries = updatedInds;
+    const appId = getSelectedAppId();
+    const industryVersions = {};
+    const visibleIndustryIds = [];
+    updatedInds.forEach((ind) => {
+      industryVersions[ind.id] = ind.version || 'v2.2.0';
+      if (ind.readyForOnboarding === true) visibleIndustryIds.push(ind.id);
+    });
+    await Promise.all([
+      db.collection('webapp_catalog').doc('core_modules').set({ items: updatedMods, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
+      db.collection('webapp_catalog').doc('industries').set({ items: updatedInds, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
+      db.collection('webapp_industry_matrix').doc('default').set({
+        appId,
+        schemaVersion: 'v3_27_groups_l2',
+        industries: updatedInds.map((ind) => ({
+          id: ind.id,
+          indCode: ind.indCode || FIXED_IND_CODES[ind.id] || 'IND-990001',
+          name: ind.name,
+          active: ind.active !== false,
+          readyForOnboarding: ind.readyForOnboarding === true,
+          businessTypes: ['commerce', 'production', 'service'],
+          version: ind.version || 'v2.2.0',
+          l2Count: ind.l2Count || (Array.isArray(ind.l2Names) ? ind.l2Names.length : 0),
+          disabledModules: [],
+        })),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true }),
+      db.collection('webapp_config').doc(appId).set({
+        coreVersion: coreMasterVersion,
+        industryVersions,
+        visibleIndustryIds,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true }),
+    ]);
+    try {
+      localStorage.setItem('fdl_admin_wa_catalog_v5', JSON.stringify({ modules: updatedMods, industries: updatedInds }));
+    } catch {}
+    if (toastMessage && typeof showToast === 'function') showToast(toastMessage);
+    return true;
+  }
+
+  document.addEventListener('click', async (e) => {
+    const visBtn = e.target.closest('.btn-wa-ind-visibility');
+    if (!visBtn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const indId = visBtn.getAttribute('data-ind-id');
+    if (!indId) return;
+    const prevIndustries = catalogIndustries.map((x) => ({ ...x }));
+    const target = catalogIndustries.find((x) => x.id === indId);
+    if (!target) return;
+    const nextVisible = !(target.readyForOnboarding === true);
+    catalogIndustries = catalogIndustries.map((x) => (x.id === indId ? { ...x, readyForOnboarding: nextVisible } : x));
+    if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+    try {
+      await persistIndustryMatrixState(catalogModules, catalogIndustries, {
+        toastMessage: `${nextVisible ? 'Đã mở hiển thị' : 'Đã tạm ẩn'} ngành "${target.name}" trên Web App`,
+      });
+      logAdminAction({
+        action: 'TOGGLE_INDUSTRY_VISIBILITY',
+        summary: `${nextVisible ? 'Mở hiển thị' : 'Tạm ẩn'} ngành ${target.name} (${indId})`,
+      });
+    } catch (err) {
+      catalogIndustries = prevIndustries;
+      if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
+      if (typeof showToast === 'function') showToast('Lỗi cập nhật hiển thị ngành: ' + (err?.message || err), true);
+    }
+  });
+
   const btnSaveMatrixCatalog = document.getElementById('btnSaveMatrixCatalog');
   if (btnSaveMatrixCatalog) {
     btnSaveMatrixCatalog.addEventListener('click', async () => {
       if (typeof firebase === 'undefined' || !firebase.firestore) return;
-      const db = firebase.firestore();
-      const updatedMods = catalogModules.map((m) => ({
-        ...m,
-        active: m.active !== false,
-      }));
-      const updatedInds = mergeWithDefaultIndustries(catalogIndustries).map((ind) => ({
-        ...ind,
-        active: ind.active !== false,
-        businessTypes: ['commerce', 'production', 'service'],
-        disabledModules: [],
-        version: ind.version || 'v2.2.0',
-        fullPrice: Number(ind.fullPrice) || 1188000,
-        plusPrice: Number(ind.plusPrice) || 49000,
-        proPrice: Number(ind.proPrice) || 99000,
-      }));
-      catalogModules = updatedMods;
-      catalogIndustries = updatedInds;
-      const appId = getSelectedAppId();
-      const industryVersions = {};
-      updatedInds.forEach((ind) => { industryVersions[ind.id] = ind.version || 'v2.2.0'; });
       try {
-        await Promise.all([
-          db.collection('webapp_catalog').doc('core_modules').set({ items: updatedMods, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
-          db.collection('webapp_catalog').doc('industries').set({ items: updatedInds, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }),
-          db.collection('webapp_industry_matrix').doc('default').set({
-            appId,
-            schemaVersion: 'v3_27_groups_l2',
-            industries: updatedInds.map((ind) => ({
-              id: ind.id,
-              indCode: ind.indCode || FIXED_IND_CODES[ind.id] || 'IND-990001',
-              name: ind.name,
-              active: ind.active !== false,
-              businessTypes: ['commerce', 'production', 'service'],
-              version: ind.version || 'v2.2.0',
-              l2Count: ind.l2Count || (Array.isArray(ind.l2Names) ? ind.l2Names.length : 0),
-              disabledModules: [],
-            })),
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-          }, { merge: true }),
-          db.collection('webapp_config').doc(appId).set({
-            coreVersion: coreMasterVersion,
-            industryVersions,
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-          }, { merge: true }),
-        ]);
-        try {
-          localStorage.setItem('fdl_admin_wa_catalog_v5', JSON.stringify({ modules: updatedMods, industries: updatedInds }));
-        } catch {}
+        await persistIndustryMatrixState(catalogModules, catalogIndustries);
         logAdminAction({
           action: 'UPDATE_INDUSTRY_MATRIX',
-          summary: `Cập nhật ${updatedInds.length} nhóm ngành (200+ Cấp 2) & ${updatedMods.length} module Core`,
+          summary: `Cập nhật ${catalogIndustries.length} nhóm ngành (200+ Cấp 2) & ${catalogModules.length} module Core`,
         });
         if (typeof renderWebAppPricingTab === 'function') renderWebAppPricingTab();
         if (matrixPlanWrap && matrixPlanWrap.style.display !== 'none') renderMatrixPlanView();
-        if (typeof showToast === 'function') showToast(`Đã lưu danh mục ${updatedInds.length} Nhóm Ngành & Core!`);
+        if (typeof showToast === 'function') showToast(`Đã lưu danh mục ${catalogIndustries.length} Nhóm Ngành & Core!`);
       } catch (err) {
         if (typeof showToast === 'function') showToast('Lỗi lưu danh mục Ngành & Core: ' + (err?.message || err), true);
       }
@@ -16069,7 +16174,7 @@ document.getElementById('orderDetailInspector')?.addEventListener('click', async
           <td style="font-size:0.8rem; color:#475569;">${escapeHtml(dtLabel)}</td>
           <td>
             <div style="font-weight:600; color:#0f172a; font-size:13px;">${escapeHtml(o.customer_name || 'Khách Web App')}</div>
-            <div style="font-size:11px; font-weight:300; color:#0f172a; margin-top:2px;">${escapeHtml(formatAdminUserIdentity(o.customer_email || ''))}${o.customer_phone ? ` • ${escapeHtml(formatAdminUserIdentity(o.customer_phone))}` : ''}</div>
+            <div style="font-size:11px; font-weight:300; color:#0f172a; margin-top:2px;">${escapeHtml(formatUniqueContactParts(o.customer_email || '', o.customer_phone || ''))}</div>
           </td>
           <td>
             <div style="font-weight:600; color:#0f172a; font-size:12px;">${escapeHtml(o.product_name || o.package_name || 'Gói Web App')}</div>

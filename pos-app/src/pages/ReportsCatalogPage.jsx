@@ -5,14 +5,33 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  Filter,
   HelpCircle,
   Lock,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import FilterDropdown from '../components/FilterDropdown';
 import PasswordConfirmDialog from '../components/PasswordConfirmDialog';
 import EChartBox from '../components/EChartBox';
 import SpotlightTour from '../components/SpotlightTour';
+import {
+  BiChartCard,
+  BiKpiStrip,
+  BiLockedOverlay,
+  BiVisualMatrixTable,
+  buildBiPagePayload,
+  resolveBiPalette,
+} from '../components/charts';
+import {
+  BI_TABS,
+  BI_TIME_OPTIONS,
+  LEGACY_TAB_TO_BI_TAB,
+  buildAllBiData,
+  fmtBiShort,
+  fmtBiVnd,
+  normalizeChannelLabel,
+} from '../utils/biMetrics';
 import { loadSecurityConfig } from '../services/auditLog';
 import { isSoftDeletedRecord } from '../services/setupProgress';
 import { getShopTheme, resolveBrandChartColors } from '../services/shopTheme';
@@ -22,6 +41,7 @@ import {
   computeStockDeductions,
   filterByPeriod,
   hasPermission,
+  hasTierFeature,
   loadPromotions,
   parseItemDate,
 } from '../services/quota';
@@ -46,7 +66,7 @@ const VALID_REPORT_TABS = new Set([
 ]);
 
 const TAB_TITLES = {
-  report_revenue: 'Báo cáo doanh thu',
+  report_revenue: 'Báo cáo Doanh thu',
   report_products: 'Báo cáo mặt hàng',
   report_inventory: 'Báo cáo kho hàng',
   report_finance: 'Báo cáo tài chính',
@@ -96,6 +116,7 @@ const SUB_REPORTS_BY_TAB = {
   report_products: [
     { value: 'categories', label: 'Danh mục mặt hàng' },
     { value: 'top_products', label: 'Mặt hàng bán chạy' },
+    { value: 'menu_engineering', label: 'Menu Engineering (4 nhóm món)' },
     { value: 'option_groups', label: 'Nhóm lựa chọn' },
     { value: 'top_combos', label: 'Combo bán chạy' },
     { value: 'cancelled_products', label: 'Mặt hàng đã hủy' },
@@ -105,10 +126,13 @@ const SUB_REPORTS_BY_TAB = {
     { value: 'valuation', label: 'Tồn kho & Giá trị tồn' },
     { value: 'xnt', label: 'Xuất – Nhập – Tồn trong kỳ' },
     { value: 'low_stock', label: 'Sắp hết hàng cần nhập' },
+    { value: 'broken_size', label: 'Hàng lẻ size / Cần xả kho' },
+    { value: 'rental_roi', label: 'Hiệu suất & ROI Cho thuê Thiết bị' },
     { value: 'bom_consumed', label: 'NVL & BOM đã tiêu hao' },
   ],
   report_finance_owner: [
     { value: 'pnl', label: 'Kết quả kinh doanh (P&L A–H)' },
+    { value: 'contract_pnl', label: 'Lời / Lỗ từng Hợp đồng & Dự án' },
     { value: 'profit_product', label: 'Lợi nhuận theo mặt hàng' },
     { value: 'profit_combo', label: 'Lợi nhuận theo combo' },
     { value: 'cashbook', label: 'Sổ quỹ' },
@@ -126,6 +150,7 @@ const SUB_REPORTS_BY_TAB = {
   ],
   report_staff: [
     { value: 'staff_revenue', label: 'Doanh thu theo nhân viên' },
+    { value: 'service_efficiency', label: 'Hiệu suất Khoang / Thợ dịch vụ' },
     { value: 'attendance', label: 'Chấm công & Giờ làm / OT' },
     { value: 'commission', label: 'Hoa hồng dịch vụ / bán hàng' },
     { value: 'shifts', label: 'Tổng hợp Chốt ca & Lệch két' },
@@ -1005,7 +1030,10 @@ function computePnlStructure({ orders = [], cashbook = [], products = [], period
 }
 
 export default function ReportsCatalogPage({
-  activeReportTab = 'report_revenue',
+  activeReportTab = '',
+  tab = '',
+  tier = '',
+  workspace = null,
   user = null,
   wsId = '',
   staffSession = null,
@@ -1023,6 +1051,10 @@ export default function ReportsCatalogPage({
   bookings = [],
   promotions = [],
   partners = [],
+  moduleCollections = null,
+  repairOrders = null,
+  contracts = null,
+  rentalHandovers = null,
   catalogs = null,
   preset = null,
   shopBrand = null,
@@ -1031,14 +1063,36 @@ export default function ReportsCatalogPage({
   usage = null,
   limits = null,
   onChangePeriod,
+  onNavigateTab = null,
   onOpenTour,
   onOpenPricing,
   onIncrementProAction,
   onToast,
 }) {
-  const normalizedTab = VALID_REPORT_TABS.has(activeReportTab) ? activeReportTab : 'report_revenue';
+  const incomingTab = activeReportTab || tab || 'report_revenue';
+  const normalizedTab = VALID_REPORT_TABS.has(incomingTab) ? incomingTab : 'report_revenue';
   const isStaff = roleMode === 'staff';
   const isManager = roleMode === 'manager';
+
+  const isBiUnlocked =
+    ['plus', 'pro', 'starter', 'lifetime', 'lifetime_plus', 'lifetime_pro'].includes(
+      String(tier || '').toLowerCase()
+    ) || hasTierFeature(limits, 'codReconcile');
+
+  const [activeBiTab, setActiveBiTab] = useState(
+    () => LEGACY_TAB_TO_BI_TAB[normalizedTab] || 'overview'
+  );
+  const [viewMode, setViewMode] = useState('bi'); // 'bi' | 'legacy'
+  const [branchFilter, setBranchFilter] = useState('all');
+  const [channelFilter, setChannelFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [crossFilter, setCrossFilter] = useState(null);
+  const [goalNetProfit, setGoalNetProfit] = useState(30000000);
+
+  useEffect(() => {
+    const mapped = LEGACY_TAB_TO_BI_TAB[normalizedTab];
+    if (mapped) setActiveBiTab(mapped);
+  }, [normalizedTab]);
 
   const subReportOptions = useMemo(() => {
     if (normalizedTab === 'report_finance') {
@@ -1089,10 +1143,10 @@ export default function ReportsCatalogPage({
   }, [normalizedTab, subReportOptions, subReportId]);
 
   useEffect(() => {
-    if (normalizedTab === 'report_revenue' && subReportId === 'provinces_geo') {
+    if (viewMode === 'legacy' && subReportId === 'provinces_geo') {
       ensureVietnam34MapRegistered();
     }
-  }, [normalizedTab, subReportId]);
+  }, [viewMode, subReportId]);
 
   const resolvedSecurityConfig = useMemo(
     () => securityConfig || loadSecurityConfig(wsId, user?.email || ''),
@@ -1467,6 +1521,173 @@ export default function ReportsCatalogPage({
     // 2. BÁO CÁO MẶT HÀNG (`report_products`)
     // ------------------------------------------------------------------
     if (normalizedTab === 'report_products') {
+      if (subReportId === 'menu_engineering') {
+        const itemMap = new Map();
+        validOrders.forEach((o) => {
+          const orderSub = Number(o.subtotal) || 0;
+          const orderDisc = Number(o.discount) || 0;
+          (o.items || []).forEach((it) => {
+            const qty = Math.max(0, Number(it.qty) || 0);
+            if (!qty) return;
+            const key = it.id || it.name || 'Món';
+            const gross = (Number(it.price) || 0) * qty;
+            const itemDisc = Number(it.itemDiscount) || 0;
+            const allocDisc = orderSub > 0 ? Math.round((gross / orderSub) * orderDisc) : 0;
+            const rev = Math.max(0, gross - itemDisc - allocDisc);
+            const unitCost =
+              costMap[it.id] ?? costMap[it.name] ?? Math.round((Number(it.price) || 0) * 0.45);
+            const cogs = unitCost * qty;
+            const cur = itemMap.get(key) || {
+              name: it.name || it.id || 'Món',
+              qty: 0,
+              rev: 0,
+              cogs: 0,
+            };
+            cur.qty += qty;
+            cur.rev += rev;
+            cur.cogs += cogs;
+            itemMap.set(key, cur);
+          });
+        });
+
+        const baseItems = Array.from(itemMap.values()).map((r) => {
+          const profit = r.rev - r.cogs;
+          const unitProfit = r.qty > 0 ? Math.round(profit / r.qty) : 0;
+          const marginPct = r.rev > 0 ? fmtPct((profit / r.rev) * 100) : '0.0%';
+          return { ...r, profit, unitProfit, marginPct };
+        });
+
+        const avgQty =
+          baseItems.length > 0
+            ? baseItems.reduce((s, r) => s + r.qty, 0) / baseItems.length
+            : 0;
+        const avgUnitProfit =
+          baseItems.length > 0
+            ? baseItems.reduce((s, r) => s + r.unitProfit, 0) / baseItems.length
+            : 0;
+
+        const QUADRANT_COLOR = {
+          'Ngôi sao': primaryColor,
+          'Trâu cày': secondaryColor,
+          'Tiềm năng': accentColor,
+          'Cần loại bỏ': '#94a3b8',
+        };
+
+        const rows = baseItems
+          .map((r) => {
+            const highPop = r.qty >= avgQty;
+            const highMargin = r.unitProfit >= avgUnitProfit;
+            const quadrant = highPop
+              ? highMargin
+                ? 'Ngôi sao'
+                : 'Trâu cày'
+              : highMargin
+              ? 'Tiềm năng'
+              : 'Cần loại bỏ';
+            return { ...r, quadrant };
+          })
+          .sort((a, b) => b.profit - a.profit);
+
+        const starCount = rows.filter((r) => r.quadrant === 'Ngôi sao').length;
+        const plowCount = rows.filter((r) => r.quadrant === 'Trâu cày').length;
+        const puzzleCount = rows.filter((r) => r.quadrant === 'Tiềm năng').length;
+        const dogCount = rows.filter((r) => r.quadrant === 'Cần loại bỏ').length;
+        const sumQty = rows.reduce((s, r) => s + r.qty, 0);
+        const sumRev = rows.reduce((s, r) => s + r.rev, 0);
+        const sumCogs = rows.reduce((s, r) => s + r.cogs, 0);
+        const sumProfit = rows.reduce((s, r) => s + r.profit, 0);
+
+        return {
+          kpis: [
+            { label: 'Ngôi sao (Bán chạy & Lãi cao)', value: `${starCount} món`, accent: true },
+            { label: 'Trâu cày (Bán chạy, Lãi thấp)', value: `${plowCount} món` },
+            { label: 'Tiềm năng (Bán ít, Lãi cao)', value: `${puzzleCount} món` },
+            { label: 'Cần loại bỏ / Tối ưu', value: `${dogCount} món` },
+          ],
+          chartTitle: 'Ma trận Menu Engineering (4 nhóm món theo Sức bán & Lãi/đơn vị)',
+          chartOption: {
+            tooltip: {
+              trigger: 'item',
+              backgroundColor: '#0f172a',
+              borderWidth: 0,
+              textStyle: { color: '#fff', fontSize: 11 },
+              formatter: (p) => {
+                const d = p?.data || {};
+                return [
+                  `<div style="font-weight:700;margin-bottom:2px">${d.name || 'Món'}</div>`,
+                  `<div>Nhóm: <b>${d.quadrant || ''}</b></div>`,
+                  `<div>SL bán: <b>${fmtNum(d.value?.[0] || 0)}</b></div>`,
+                  `<div>Lãi / đv: <b>${fmtVnd(d.value?.[1] || 0)}</b></div>`,
+                ].join('');
+              },
+            },
+            legend: { top: 0, right: 0, textStyle: { fontSize: 11, color: '#64748b' } },
+            grid: { top: 34, right: 24, bottom: 32, left: 64 },
+            xAxis: {
+              type: 'value',
+              name: 'SL bán',
+              nameTextStyle: { color: '#64748b', fontSize: 10 },
+              splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+              axisLabel: { color: '#64748b', fontSize: 11 },
+            },
+            yAxis: {
+              type: 'value',
+              name: 'Lãi/đv',
+              nameTextStyle: { color: '#64748b', fontSize: 10 },
+              splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } },
+              axisLabel: { color: '#94a3b8', fontSize: 11, formatter: fmtShort },
+            },
+            series: ['Ngôi sao', 'Trâu cày', 'Tiềm năng', 'Cần loại bỏ'].map((qName, qIdx) => ({
+              name: qName,
+              type: 'scatter',
+              symbolSize: 11,
+              itemStyle: { color: QUADRANT_COLOR[qName] },
+              data: rows
+                .filter((r) => r.quadrant === qName)
+                .map((r) => ({
+                  name: r.name,
+                  quadrant: r.quadrant,
+                  value: [r.qty, r.unitProfit],
+                })),
+              ...(qIdx === 0 && rows.length > 0
+                ? {
+                    markLine: {
+                      silent: true,
+                      symbol: 'none',
+                      lineStyle: { type: 'dashed', color: '#94a3b8', width: 1 },
+                      data: [
+                        { xAxis: Math.round(avgQty * 10) / 10, label: { formatter: 'TB SL', fontSize: 10 } },
+                        { yAxis: Math.round(avgUnitProfit), label: { formatter: 'TB Lãi/đv', fontSize: 10 } },
+                      ],
+                    },
+                  }
+                : {}),
+            })),
+          },
+          columns: [
+            { key: 'name', label: 'Tên món / Mặt hàng', bold: true },
+            { key: 'quadrant', label: 'Nhóm 4 góc', bold: true },
+            { key: 'qty', label: 'SL bán', align: 'right' },
+            { key: 'rev', label: 'Doanh thu', align: 'right', money: true },
+            { key: 'cogs', label: 'Giá vốn', align: 'right', money: true },
+            { key: 'unitProfit', label: 'Lãi / đv', align: 'right', money: true },
+            { key: 'profit', label: 'Tổng lãi gộp', align: 'right', money: true, bold: true },
+            { key: 'marginPct', label: 'Biên lãi', align: 'right' },
+          ],
+          rows,
+          totalsRow: {
+            name: 'Tổng cộng',
+            quadrant: `${rows.length} món`,
+            qty: sumQty,
+            rev: sumRev,
+            cogs: sumCogs,
+            unitProfit: sumQty > 0 ? Math.round(sumProfit / sumQty) : 0,
+            profit: sumProfit,
+            marginPct: sumRev > 0 ? fmtPct((sumProfit / sumRev) * 100) : '0.0%',
+          },
+        };
+      }
+
       const isCancelledMode = subReportId === 'cancelled_products' || subReportId === 'cancelled_combos';
       const targetOrders = isCancelledMode
         ? periodOrdersRaw.filter(isOrderCancelledOrReturned)
@@ -1741,6 +1962,215 @@ export default function ReportsCatalogPage({
         };
       }
 
+      if (subReportId === 'broken_size') {
+        const brokenRows = [];
+        activeProducts.forEach((p) => {
+          if (!Array.isArray(p.variants) || p.variants.length < 2) return;
+          const sizeStockMap = new Map();
+          p.variants.forEach((v, idx) => {
+            const sz = String(v?.size || v?.name || `Biến thể ${idx + 1}`).trim();
+            const qty = Math.max(0, Number(v?.stock) || 0);
+            sizeStockMap.set(sz, (sizeStockMap.get(sz) || 0) + qty);
+          });
+          const allSizes = Array.from(sizeStockMap.entries());
+          const remaining = allSizes.filter(([, q]) => q > 0);
+          const missing = allSizes.filter(([, q]) => q <= 0);
+          if (remaining.length > 0 && remaining.length <= 2) {
+            const remStock = remaining.reduce((s, [, q]) => s + q, 0);
+            const cost = Number(p.cost) || 0;
+            brokenRows.push({
+              id: p.id,
+              name: p.displayName || p.name,
+              totalSizes: allSizes.length,
+              remainingCount: remaining.length,
+              remainingText: remaining.map(([s, q]) => `${s} (${q})`).join(', '),
+              missingText: missing.length > 0 ? missing.map(([s]) => s).join(', ') : '—',
+              remStock,
+              stockValue: Math.round(remStock * cost),
+            });
+          }
+        });
+        brokenRows.sort((a, b) => b.stockValue - a.stockValue);
+        const totRemStock = brokenRows.reduce((s, r) => s + r.remStock, 0);
+        const totStockVal = brokenRows.reduce((s, r) => s + r.stockValue, 0);
+        const totalMissingSizes = brokenRows.reduce((s, r) => s + (r.totalSizes - r.remainingCount), 0);
+        const chartRows = brokenRows.slice(0, 10);
+
+        return {
+          actionLinks: [
+            { label: 'Tạo CTKM Xả hàng lẻ size', targetTab: 'promotions', primary: true },
+            { label: 'Mở Ma trận Biến thể', targetTab: 'variants_matrix', primary: false },
+          ],
+          kpis: [
+            { label: 'Mẫu lẻ size (còn 1–2 size)', value: `${brokenRows.length} mẫu`, accent: true },
+            { label: 'Số size đã đứt hàng', value: `${totalMissingSizes} size` },
+            { label: 'Tổng SL tồn lẻ size', value: fmtNum(totRemStock) },
+            { label: 'Vốn tồn đọng cần xả', value: fmtVnd(totStockVal) },
+          ],
+          chartTitle: 'Top mẫu hàng lẻ size cần xả kho (theo giá trị tồn)',
+          chartOption: {
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#0f172a', borderWidth: 0, textStyle: { color: '#fff', fontSize: 11 }, valueFormatter: (v) => fmtVnd(v) },
+            grid: { top: 16, right: 24, bottom: 24, left: 150 },
+            xAxis: { type: 'value', splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }, axisLabel: { color: '#94a3b8', fontSize: 11, formatter: fmtShort } },
+            yAxis: { type: 'category', inverse: true, data: chartRows.length ? chartRows.map((r) => r.name) : ['Chưa có hàng lẻ size'], axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false }, axisLabel: { color: '#334155', fontSize: 11 } },
+            series: [{ name: 'Giá trị tồn lẻ size', type: 'bar', barMaxWidth: 20, itemStyle: { color: secondaryColor, borderRadius: [0, 4, 4, 0] }, data: chartRows.length ? chartRows.map((r) => r.stockValue) : [0] }],
+          },
+          columns: [
+            { key: 'id', label: 'Mã SP', mono: true },
+            { key: 'name', label: 'Tên sản phẩm', bold: true },
+            { key: 'remainingText', label: 'Size còn tồn (1–2 size)' },
+            { key: 'missingText', label: 'Size đã hết' },
+            { key: 'remStock', label: 'SL còn', align: 'right' },
+            { key: 'stockValue', label: 'Vốn tồn đọng', align: 'right', money: true, bold: true },
+            { key: 'actions', label: 'Thao tác nhanh', actionType: 'broken_size' },
+          ],
+          rows: brokenRows,
+          totalsRow: {
+            id: '',
+            name: 'Tổng cộng',
+            remainingText: `${brokenRows.length} mẫu`,
+            missingText: '',
+            remStock: totRemStock,
+            stockValue: totStockVal,
+            actions: '',
+          },
+        };
+      }
+
+      if (subReportId === 'rental_roi') {
+        const handoversPool = (
+          Array.isArray(rentalHandovers)
+            ? rentalHandovers
+            : Array.isArray(moduleCollections?.rental_handovers)
+            ? moduleCollections.rental_handovers
+            : []
+        ).filter((h) => h && !isSoftDeletedRecord(h) && h.status !== 'cancelled');
+        const contractsPool = (
+          Array.isArray(contracts)
+            ? contracts
+            : Array.isArray(moduleCollections?.contracts)
+            ? moduleCollections.contracts
+            : []
+        ).filter((c) => c && !isSoftDeletedRecord(c) && c.status !== 'cancelled');
+
+        const periodDays =
+          periodSelection === 'today' || periodSelection === 'yesterday'
+            ? 1
+            : periodSelection === '7d'
+            ? 7
+            : 30;
+        const prodById = new Map(activeProducts.map((p) => [p.id, p]));
+        const assetMap = new Map();
+
+        const ensureAsset = (prodId, fallbackName, fallbackRate) => {
+          const key = prodId || fallbackName || 'ASSET';
+          if (!assetMap.has(key)) {
+            const p = prodById.get(prodId);
+            assetMap.set(key, {
+              id: prodId || '—',
+              name: p?.displayName || p?.name || fallbackName || 'Thiết bị cho thuê',
+              assetCost: Math.max(0, Number(p?.cost) || 0),
+              dailyRate: Math.max(0, Number(p?.price) || Number(fallbackRate) || 0),
+              bookingsCount: 0,
+              rentedDays: 0,
+              rentalRevenue: 0,
+            });
+          }
+          return assetMap.get(key);
+        };
+
+        handoversPool.forEach((h) => {
+          const entry = ensureAsset(h.productId, h.productName, h.dailyRate);
+          const sMs = Date.parse(h.pickupDate || '') || 0;
+          const eMs = Date.parse(h.returnDate || h.pickupDate || '') || sMs;
+          const days = sMs > 0 ? Math.max(1, Math.round((eMs - sMs) / 86400000) + 1) : 1;
+          const rev =
+            Number(h.rentalFee) > 0
+              ? Number(h.rentalFee)
+              : days * (Number(h.dailyRate) || entry.dailyRate);
+          entry.bookingsCount += 1;
+          entry.rentedDays += days;
+          entry.rentalRevenue += Math.round(rev);
+        });
+
+        if (handoversPool.length === 0) {
+          contractsPool
+            .filter((c) => c.contractType !== 'SALES')
+            .forEach((c) => {
+              (c.items || []).forEach((it) => {
+                const entry = ensureAsset(it.productId || it.id, it.name, it.price);
+                entry.bookingsCount += 1;
+                entry.rentedDays += Math.max(1, Number(it.qty) || 1);
+                entry.rentalRevenue += Math.round(
+                  Number(it.total ?? (Number(it.qty || 1) * Number(it.price || 0))) || 0
+                );
+              });
+            });
+        }
+
+        const rows = Array.from(assetMap.values())
+          .map((r) => {
+            const occupancyPct = Math.min(100, (r.rentedDays / Math.max(1, periodDays)) * 100);
+            const roiPct = r.assetCost > 0 ? (r.rentalRevenue / r.assetCost) * 100 : 0;
+            return {
+              ...r,
+              occupancyNum: occupancyPct,
+              occupancyLabel: fmtPct(occupancyPct),
+              roiLabel: r.assetCost > 0 ? fmtPct(roiPct) : '—',
+            };
+          })
+          .sort((a, b) => b.rentalRevenue - a.rentalRevenue);
+
+        const totRev = rows.reduce((s, r) => s + r.rentalRevenue, 0);
+        const totCost = rows.reduce((s, r) => s + r.assetCost, 0);
+        const avgOcc =
+          rows.length > 0 ? rows.reduce((s, r) => s + r.occupancyNum, 0) / rows.length : 0;
+        const avgRoi = totCost > 0 ? (totRev / totCost) * 100 : 0;
+        const topChart = rows.slice(0, 10);
+
+        return {
+          kpis: [
+            { label: 'Thiết bị / Đồ cho thuê', value: `${rows.length} mã` },
+            { label: 'Tỷ lệ lấp đầy TB', value: fmtPct(avgOcc) },
+            { label: 'Tổng doanh thu cho thuê', value: fmtVnd(totRev), accent: true },
+            { label: 'ROI trên vốn đầu tư', value: totCost > 0 ? fmtPct(avgRoi) : '—' },
+          ],
+          chartTitle: 'Doanh thu thuê vs Vốn đầu tư thiết bị (ROI)',
+          chartOption: {
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#0f172a', borderWidth: 0, textStyle: { color: '#fff', fontSize: 11 }, valueFormatter: (v) => fmtVnd(v) },
+            legend: { top: 0, right: 0, textStyle: { fontSize: 11, color: '#64748b' } },
+            grid: { top: 28, right: 20, bottom: 24, left: 150 },
+            xAxis: { type: 'value', splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }, axisLabel: { color: '#94a3b8', fontSize: 11, formatter: fmtShort } },
+            yAxis: { type: 'category', inverse: true, data: topChart.length ? topChart.map((r) => r.name) : ['Chưa có lượt thuê'], axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false }, axisLabel: { color: '#334155', fontSize: 11 } },
+            series: [
+              { name: 'Doanh thu thuê', type: 'bar', barMaxWidth: 16, itemStyle: { color: primaryColor }, data: topChart.length ? topChart.map((r) => r.rentalRevenue) : [0] },
+              { name: 'Giá vốn thiết bị', type: 'bar', barMaxWidth: 16, itemStyle: { color: secondaryColor }, data: topChart.length ? topChart.map((r) => r.assetCost) : [0] },
+            ],
+          },
+          columns: [
+            { key: 'id', label: 'Mã thiết bị', mono: true },
+            { key: 'name', label: 'Tên thiết bị / Đồ thuê', bold: true },
+            { key: 'bookingsCount', label: 'Lượt thuê', align: 'right' },
+            { key: 'rentedDays', label: 'Số ngày thuê', align: 'right' },
+            { key: 'occupancyLabel', label: 'Tỷ lệ lấp đầy', align: 'right' },
+            { key: 'rentalRevenue', label: 'Doanh thu thuê', align: 'right', money: true, bold: true },
+            { key: 'assetCost', label: 'Vốn thiết bị', align: 'right', money: true },
+            { key: 'roiLabel', label: 'ROI %', align: 'right' },
+          ],
+          rows,
+          totalsRow: {
+            id: '',
+            name: 'Tổng cộng',
+            bookingsCount: rows.reduce((s, r) => s + r.bookingsCount, 0),
+            rentedDays: rows.reduce((s, r) => s + r.rentedDays, 0),
+            occupancyLabel: fmtPct(avgOcc),
+            rentalRevenue: totRev,
+            assetCost: totCost,
+            roiLabel: totCost > 0 ? fmtPct(avgRoi) : '—',
+          },
+        };
+      }
+
       const isLow = subReportId === 'low_stock';
       const rows = activeProducts
         .filter((p) => (isLow ? Number(p.stock || 0) <= Number(p.minStock ?? 5) : true))
@@ -1961,6 +2391,97 @@ export default function ReportsCatalogPage({
           ],
           rows: pnlRows,
           totalsRow: null,
+        };
+      }
+
+      if (effectiveSub === 'contract_pnl' && !isManager) {
+        const contractsPool = (
+          Array.isArray(contracts)
+            ? contracts
+            : Array.isArray(moduleCollections?.contracts)
+            ? moduleCollections.contracts
+            : []
+        ).filter((c) => c && !isSoftDeletedRecord(c) && c.status !== 'cancelled');
+
+        const expenseByCont = new Map();
+        const incomeByCont = new Map();
+        (cashbook || [])
+          .filter((c) => c && !isSoftDeletedRecord(c))
+          .forEach((c) => {
+            const cid = String(c.refContractId || c.contractId || '').trim();
+            if (!cid) return;
+            const amt = Math.max(0, Number(c.amount) || 0);
+            if (c.type === 'out') expenseByCont.set(cid, (expenseByCont.get(cid) || 0) + amt);
+            else if (c.type === 'in') incomeByCont.set(cid, (incomeByCont.get(cid) || 0) + amt);
+          });
+
+        const rows = contractsPool
+          .map((c) => {
+            const contractValue = Math.max(0, Number(c.totalAmount) || 0);
+            const paidAmount = Math.max(Number(c.paidAmount) || 0, incomeByCont.get(c.id) || 0);
+            const projectExpense = expenseByCont.get(c.id) || 0;
+            const netProfit = paidAmount - projectExpense;
+            const baseRev = paidAmount > 0 ? paidAmount : contractValue;
+            return {
+              id: c.id,
+              title: c.title || c.customerName || c.id,
+              customerName: c.customerName || 'Khách hàng',
+              contractValue,
+              paidAmount,
+              projectExpense,
+              netProfit,
+              marginPct: baseRev > 0 ? fmtPct(((baseRev - projectExpense) / baseRev) * 100) : '0.0%',
+            };
+          })
+          .sort((a, b) => b.netProfit - a.netProfit);
+
+        const totVal = rows.reduce((s, r) => s + r.contractValue, 0);
+        const totPaid = rows.reduce((s, r) => s + r.paidAmount, 0);
+        const totExp = rows.reduce((s, r) => s + r.projectExpense, 0);
+        const totNet = rows.reduce((s, r) => s + r.netProfit, 0);
+        const chartRows = rows.slice(0, 10);
+
+        return {
+          kpis: [
+            { label: 'Số hợp đồng / Dự án', value: `${rows.length} HĐ` },
+            { label: 'Tổng giá trị hợp đồng', value: fmtVnd(totVal) },
+            { label: 'Chi phí dự án (Sổ quỹ)', value: fmtVnd(totExp) },
+            { label: 'Lãi ròng thực tế', value: fmtVnd(totNet), accent: true, profitTone: totNet >= 0 },
+          ],
+          chartTitle: 'Lời / Lỗ thực tế theo từng Hợp đồng & Dự án (CONT-)',
+          chartOption: {
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#0f172a', borderWidth: 0, textStyle: { color: '#fff', fontSize: 11 }, valueFormatter: (v) => fmtVnd(v) },
+            legend: { top: 0, right: 0, textStyle: { fontSize: 11, color: '#64748b' } },
+            grid: { top: 28, right: 20, bottom: 24, left: 140 },
+            xAxis: { type: 'value', splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }, axisLabel: { color: '#94a3b8', fontSize: 11, formatter: fmtShort } },
+            yAxis: { type: 'category', inverse: true, data: chartRows.length ? chartRows.map((r) => `${r.id} • ${r.customerName}`) : ['Chưa có hợp đồng'], axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false }, axisLabel: { color: '#334155', fontSize: 11 } },
+            series: [
+              { name: 'Đã thu', type: 'bar', barMaxWidth: 14, itemStyle: { color: primaryColor }, data: chartRows.length ? chartRows.map((r) => r.paidAmount) : [0] },
+              { name: 'Chi phí dự án', type: 'bar', barMaxWidth: 14, itemStyle: { color: secondaryColor }, data: chartRows.length ? chartRows.map((r) => r.projectExpense) : [0] },
+              { name: 'Lãi ròng', type: 'bar', barMaxWidth: 14, itemStyle: { color: accentColor }, data: chartRows.length ? chartRows.map((r) => r.netProfit) : [0] },
+            ],
+          },
+          columns: [
+            { key: 'id', label: 'Mã HĐ', mono: true },
+            { key: 'title', label: 'Tên hợp đồng / Dự án', bold: true },
+            { key: 'customerName', label: 'Khách hàng' },
+            { key: 'contractValue', label: 'Giá trị HĐ', align: 'right', money: true },
+            { key: 'paidAmount', label: 'Đã thu', align: 'right', money: true },
+            { key: 'projectExpense', label: 'Chi phí dự án', align: 'right', money: true },
+            { key: 'netProfit', label: 'Lãi ròng thực tế', align: 'right', money: true, bold: true },
+            { key: 'marginPct', label: 'Biên lãi', align: 'right' },
+          ],
+          rows,
+          totalsRow: {
+            id: '',
+            title: 'Tổng cộng',
+            customerName: '',
+            contractValue: totVal,
+            paidAmount: totPaid,
+            projectExpense: totExp,
+            netProfit: totNet,
+            marginPct: totPaid > 0 ? fmtPct((totNet / totPaid) * 100) : '0.0%',
+          },
         };
       }
 
@@ -2236,6 +2757,99 @@ export default function ReportsCatalogPage({
     // ------------------------------------------------------------------
     // 6. BÁO CÁO NHÂN VIÊN (`report_staff`)
     // ------------------------------------------------------------------
+    if (subReportId === 'service_efficiency') {
+      const repairPool = (
+        Array.isArray(repairOrders)
+          ? repairOrders
+          : Array.isArray(moduleCollections?.repair_orders)
+          ? moduleCollections.repair_orders
+          : []
+      ).filter((r) => r && !isSoftDeletedRecord(r) && r.status !== 'cancelled');
+
+      const filteredRepairs = filterByPeriod(repairPool, activePeriodKey, anchorDate);
+      const effMap = new Map();
+      const addJob = (stationName, techName, rev, isDone) => {
+        const key = `${stationName} • ${techName}`;
+        const cur = effMap.get(key) || {
+          station: stationName,
+          technician: techName,
+          jobsCount: 0,
+          completedCount: 0,
+          revenue: 0,
+        };
+        cur.jobsCount += 1;
+        if (isDone) cur.completedCount += 1;
+        cur.revenue += Math.max(0, Number(rev) || 0);
+        effMap.set(key, cur);
+      };
+
+      filteredRepairs.forEach((ro) => {
+        const stationName = ro.bayName || ro.liftName || ro.station || 'Khoang / Bàn thợ';
+        const techName =
+          ro.mechanicName ||
+          ro.technicianName ||
+          ro.laborItems?.[0]?.mechanicName ||
+          'KTV phụ trách';
+        const isDone = ['completed', 'delivered', 'paid'].includes(String(ro.status || ''));
+        addJob(stationName, techName, ro.totalAmount, isDone);
+      });
+
+      periodBookings.forEach((bk) => {
+        const stationName = bk.bayName || bk.liftName || bk.station || bk.courtName || bk.roomName || 'Quầy / Lịch hẹn';
+        const techName = bk.staffName || bk.assignedStaff || 'KTV phụ trách';
+        const isDone = ['arrived', 'completed'].includes(String(bk.status || ''));
+        const rev = Number(bk.estimatedAmount || bk.depositAmount || 0);
+        addJob(stationName, techName, rev, isDone);
+      });
+
+      const baseRows = Array.from(effMap.values()).sort((a, b) => b.revenue - a.revenue);
+      const totJobs = baseRows.reduce((s, r) => s + r.jobsCount, 0);
+      const totDone = baseRows.reduce((s, r) => s + r.completedCount, 0);
+      const totRev = baseRows.reduce((s, r) => s + r.revenue, 0);
+      const rows = baseRows.map((r) => ({
+        ...r,
+        avgTicket: r.jobsCount > 0 ? Math.round(r.revenue / r.jobsCount) : 0,
+        sharePct: totRev > 0 ? fmtPct((r.revenue / totRev) * 100) : '0.0%',
+      }));
+      const chartRows = rows.slice(0, 10);
+
+      return {
+        kpis: [
+          { label: 'Khoang / Trạm & Thợ', value: `${rows.length} nhóm` },
+          { label: 'Tổng lượt dịch vụ', value: `${totJobs} lượt` },
+          { label: 'Hoàn tất bàn giao', value: `${totDone} lượt` },
+          { label: 'Tổng doanh thu dịch vụ', value: fmtVnd(totRev), accent: true },
+        ],
+        chartTitle: 'Hiệu suất doanh thu & lượt xe / khách theo Khoang & Kỹ thuật viên',
+        chartOption: {
+          tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#0f172a', borderWidth: 0, textStyle: { color: '#fff', fontSize: 11 }, valueFormatter: (v) => fmtVnd(v) },
+          grid: { top: 16, right: 24, bottom: 24, left: 160 },
+          xAxis: { type: 'value', splitLine: { lineStyle: { color: '#f1f5f9', type: 'dashed' } }, axisLabel: { color: '#94a3b8', fontSize: 11, formatter: fmtShort } },
+          yAxis: { type: 'category', inverse: true, data: chartRows.length ? chartRows.map((r) => `${r.station} • ${r.technician}`) : ['Chưa có dữ liệu'], axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false }, axisLabel: { color: '#334155', fontSize: 11 } },
+          series: [{ name: 'Doanh thu dịch vụ', type: 'bar', barMaxWidth: 20, itemStyle: { color: primaryColor, borderRadius: [0, 4, 4, 0] }, data: chartRows.length ? chartRows.map((r) => r.revenue) : [0] }],
+        },
+        columns: [
+          { key: 'station', label: 'Khoang / Cầu nâng / Trạm', bold: true },
+          { key: 'technician', label: 'Kỹ thuật viên / Thợ' },
+          { key: 'jobsCount', label: 'Số lượt', align: 'right' },
+          { key: 'completedCount', label: 'Hoàn tất', align: 'right' },
+          { key: 'avgTicket', label: 'TB / lượt', align: 'right', money: true },
+          { key: 'revenue', label: 'Doanh thu', align: 'right', money: true, bold: true },
+          { key: 'sharePct', label: 'Tỷ trọng %', align: 'right' },
+        ],
+        rows,
+        totalsRow: {
+          station: 'Tổng cộng',
+          technician: '',
+          jobsCount: totJobs,
+          completedCount: totDone,
+          avgTicket: totJobs > 0 ? Math.round(totRev / totJobs) : 0,
+          revenue: totRev,
+          sharePct: totRev > 0 ? '100.0%' : '0.0%',
+        },
+      };
+    }
+
     if (subReportId === 'attendance') {
       const attMap = new Map();
       (staffList || []).forEach((e) => {
@@ -2412,9 +3026,14 @@ export default function ReportsCatalogPage({
     bookings,
     promotions,
     partners,
+    moduleCollections,
+    repairOrders,
+    contracts,
+    rentalHandovers,
     activePeriodKey,
     prevPeriodKey,
     anchorDate,
+    periodSelection,
     timeSlot,
     primaryColor,
     secondaryColor,
@@ -2429,7 +3048,287 @@ export default function ReportsCatalogPage({
     return reportView.rows.filter((r) => !r.parent || expandedPnl.has(r.parent));
   }, [reportView, expandedPnl]);
 
+  const branchOptions = useMemo(() => {
+    const seen = new Map();
+    const list = Array.isArray(workspace?.branches) ? workspace.branches : Array.isArray(catalogs?.branches) ? catalogs.branches : [];
+    list.forEach((b) => {
+      if (b?.id) seen.set(b.id, b.name || b.id);
+    });
+    (orders || []).forEach((o) => {
+      const bid = String(o?.branchId || o?.branchCode || '').trim();
+      if (bid && !seen.has(bid)) seen.set(bid, o.branchName || bid);
+    });
+    return [{ value: 'all', label: 'Tất cả chi nhánh' }, ...Array.from(seen.entries()).map(([value, label]) => ({ value, label }))];
+  }, [workspace?.branches, catalogs?.branches, orders]);
+
+  const channelOptions = useMemo(() => {
+    const set = new Set(['Tại quán / Quầy', 'Mang về', 'Khách sỉ / Đại lý']);
+    (orders || []).forEach((o) => {
+      if (o && !isSoftDeletedRecord(o)) set.add(normalizeChannelLabel(o));
+    });
+    return [{ value: 'all', label: 'Tất cả kênh bán' }, ...Array.from(set).map((ch) => ({ value: ch, label: ch }))];
+  }, [orders]);
+
+  const categoryOptions = useMemo(() => {
+    const set = new Set();
+    (products || []).forEach((p) => {
+      if (p && !isSoftDeletedRecord(p)) set.add(String(p.category || 'Chưa phân nhóm').trim() || 'Chưa phân nhóm');
+    });
+    return [{ value: 'all', label: 'Tất cả nhóm hàng' }, ...Array.from(set).map((cat) => ({ value: cat, label: cat }))];
+  }, [products]);
+
+  const viewSelectorOptions = useMemo(() => {
+    const base = [{ value: 'bi_storytelling', label: 'Bảng điều khiển chuyên sâu' }];
+    const specialized = [
+      { value: 'order_distribution', label: 'Phân tích Sức mua & Độ ổn định đơn' },
+      { value: 'provinces_geo', label: 'Bản đồ Việt Nam 34 Tỉnh/Thành (Geo Map)' },
+      ...subReportOptions.filter((o) => !['order_distribution', 'provinces_geo'].includes(o.value)),
+    ];
+    return [...base, ...specialized];
+  }, [subReportOptions]);
+
+  const biPalette = useMemo(() => resolveBiPalette(shopBrand), [shopBrand]);
+
+  const biData = useMemo(
+    () =>
+      buildAllBiData({
+        orders,
+        cashbook,
+        shifts,
+        stockIns,
+        products,
+        partners,
+        staffList,
+        attendance,
+        preset,
+        periodSelection,
+        customStart,
+        customEnd,
+        branchId: branchFilter,
+        channel: channelFilter,
+        category: categoryFilter,
+        crossFilter,
+        goalNetProfit,
+      }),
+    [
+      orders,
+      cashbook,
+      shifts,
+      stockIns,
+      products,
+      partners,
+      staffList,
+      attendance,
+      preset,
+      periodSelection,
+      customStart,
+      customEnd,
+      branchFilter,
+      channelFilter,
+      categoryFilter,
+      crossFilter,
+      goalNetProfit,
+    ]
+  );
+
+  const biPagePayload = useMemo(
+    () => buildBiPagePayload(activeBiTab, biData, biPalette),
+    [activeBiTab, biData, biPalette]
+  );
+
+  const page7Tables = useMemo(() => {
+    const monthlyRows = (biData.monthlySeries || []).map((m) => ({
+      label: m.label,
+      ordersCount: m.ordersCount,
+      revenue: m.revenue,
+      cogs: m.cogs,
+      netProfit: m.netProfit,
+      aov: m.aov,
+      spark: (biData.monthlySeries || []).map((x) => x.revenue),
+    }));
+    const monthlyTotals = {
+      label: 'Tổng 12 tháng',
+      ordersCount: monthlyRows.reduce((s, r) => s + r.ordersCount, 0),
+      revenue: monthlyRows.reduce((s, r) => s + r.revenue, 0),
+      cogs: monthlyRows.reduce((s, r) => s + r.cogs, 0),
+      netProfit: monthlyRows.reduce((s, r) => s + r.netProfit, 0),
+      aov:
+        monthlyRows.reduce((s, r) => s + r.ordersCount, 0) > 0
+          ? Math.round(
+              monthlyRows.reduce((s, r) => s + r.revenue, 0) /
+                monthlyRows.reduce((s, r) => s + r.ordersCount, 0)
+            )
+          : 0,
+    };
+
+    const revTrendSpark = (biData.monthlySeries || []).map((m) => m.revenue);
+    const catRows = (biData.categoriesBreakdown || []).map((c) => ({
+      category: c.category,
+      qty: c.qty,
+      revenue: c.revenue,
+      grossProfit: c.grossProfit,
+      marginPct: c.revenue > 0 ? (c.grossProfit / c.revenue) * 100 : 0,
+      invValue: c.invValue,
+      spark: revTrendSpark,
+    }));
+    const catTotRev = catRows.reduce((s, r) => s + r.revenue, 0);
+    const catTotGp = catRows.reduce((s, r) => s + r.grossProfit, 0);
+    const catTotals = {
+      category: 'Tổng nhóm hàng',
+      qty: catRows.reduce((s, r) => s + r.qty, 0),
+      revenue: catTotRev,
+      grossProfit: catTotGp,
+      marginPct: catTotRev > 0 ? (catTotGp / catTotRev) * 100 : 0,
+      invValue: catRows.reduce((s, r) => s + r.invValue, 0),
+    };
+
+    const staffRows = (biData.staffMatrix || []).map((st) => ({
+      ...st,
+      spark: revTrendSpark,
+    }));
+    const staffTotals = {
+      name: 'Tổng nhân sự',
+      role: '',
+      ordersCount: staffRows.reduce((s, r) => s + r.ordersCount, 0),
+      revenue: staffRows.reduce((s, r) => s + r.revenue, 0),
+      shiftsCount: staffRows.reduce((s, r) => s + r.shiftsCount, 0),
+      shiftDiff: staffRows.reduce((s, r) => s + r.shiftDiff, 0),
+    };
+
+    const descRows = (biData.descriptiveStats || []).map((d) => ({
+      metric: d.metric,
+      avg: d.isCount ? d.avg : fmtBiVnd(d.avg),
+      median: d.isCount ? d.median : fmtBiVnd(d.median),
+      std: d.isCount ? d.std : fmtBiVnd(d.std),
+      min: d.isCount ? d.min : fmtBiVnd(d.min),
+      max: d.isCount ? d.max : fmtBiVnd(d.max),
+      spark: d.spark || [],
+    }));
+
+    return [
+      {
+        id: 'table_monthly',
+        title: '1. Tổng hợp 12 tháng theo chỉ số chính',
+        subtitle: 'Có thanh tỷ trọng doanh thu, tô đậm lãi ròng và đường xu hướng 12 kỳ',
+        columns: [
+          { key: 'label', label: 'Tháng', bold: true },
+          { key: 'ordersCount', label: 'Số đơn', align: 'right' },
+          { key: 'revenue', label: 'Doanh thu thuần', align: 'right', money: true, dataBar: true, bold: true },
+          { key: 'cogs', label: 'Giá vốn', align: 'right', money: true },
+          { key: 'netProfit', label: 'Lãi ròng', align: 'right', money: true, heatmap: true, bold: true },
+          { key: 'aov', label: 'Giá trị đơn TB', align: 'right', money: true },
+          { key: 'spark', label: 'Xu hướng 12 kỳ', align: 'right', sparkline: true },
+        ],
+        rows: monthlyRows,
+        totalsRow: monthlyTotals,
+      },
+      {
+        id: 'table_categories',
+        title: '2. Ma trận hiệu quả theo Nhóm hàng',
+        subtitle: 'Phân rã doanh thu, lãi gộp và tồn kho từng nhóm hàng',
+        columns: [
+          { key: 'category', label: 'Nhóm hàng', bold: true },
+          { key: 'qty', label: 'SL bán', align: 'right' },
+          { key: 'revenue', label: 'Doanh thu', align: 'right', money: true, dataBar: true, bold: true },
+          { key: 'grossProfit', label: 'Lãi gộp', align: 'right', money: true, heatmap: true, bold: true },
+          { key: 'marginPct', label: 'Biên lãi %', align: 'right', pct: true },
+          { key: 'invValue', label: 'Giá trị tồn', align: 'right', money: true },
+          { key: 'spark', label: 'Xu hướng 12 kỳ', align: 'right', sparkline: true },
+        ],
+        rows: catRows,
+        totalsRow: catTotals,
+      },
+      {
+        id: 'table_staff',
+        title: '3. Hiệu suất theo Nhân viên & Bàn giao ca',
+        subtitle: 'Tổng hợp số đơn, doanh thu bán hàng và chênh lệch két theo từng nhân sự',
+        columns: [
+          { key: 'name', label: 'Nhân viên', bold: true },
+          { key: 'role', label: 'Vai trò' },
+          { key: 'ordersCount', label: 'Số đơn', align: 'right' },
+          { key: 'revenue', label: 'Doanh thu', align: 'right', money: true, dataBar: true, bold: true },
+          { key: 'shiftsCount', label: 'Số ca', align: 'right' },
+          { key: 'shiftDiff', label: 'Lệch két', align: 'right', money: true, heatmap: true },
+          { key: 'spark', label: 'Xu hướng 12 kỳ', align: 'right', sparkline: true },
+        ],
+        rows: staffRows,
+        totalsRow: staffTotals,
+      },
+      {
+        id: 'table_descriptive',
+        title: '4. Thống kê mô tả độ ổn định kinh doanh',
+        subtitle: 'Trung bình, Trung vị, Độ lệch chuẩn, Thấp nhất và Cao nhất của các chỉ số cốt lõi',
+        columns: [
+          { key: 'metric', label: 'Chỉ số phân tích', bold: true },
+          { key: 'avg', label: 'Trung bình', align: 'right', bold: true },
+          { key: 'median', label: 'Trung vị', align: 'right' },
+          { key: 'std', label: 'Độ lệch chuẩn', align: 'right' },
+          { key: 'min', label: 'Thấp nhất', align: 'right' },
+          { key: 'max', label: 'Cao nhất', align: 'right' },
+          { key: 'spark', label: 'Xu hướng 12 kỳ', align: 'right', sparkline: true },
+        ],
+        rows: descRows,
+        totalsRow: null,
+      },
+    ];
+  }, [biData]);
+
+  const handleBiChartClick = (chartMeta, params) => {
+    const type = chartMeta?.crossFilterType;
+    if (!type) return;
+    const rawVal = String(params?.name || params?.data?.name || '').trim();
+    if (!rawVal) return;
+    setCrossFilter((prev) =>
+      prev && prev.type === type && prev.value === rawVal
+        ? null
+        : { type, value: rawVal, label: rawVal }
+    );
+  };
+
+  const runExportBiTable = (tableSpec) => {
+    const usedExports = Number(usage?.proActionsCount || 0);
+    if (!canUseProAction(usedExports, limits)) {
+      onToast?.(
+        `Đã hết ${limits?.monthlyProActions || 30} lượt xuất Excel / tháng của gói hiện tại. Vui lòng nâng cấp để xuất tiếp.`,
+        'error'
+      );
+      return;
+    }
+    const exportRows = (tableSpec?.rows || []).map((r) => {
+      const obj = {};
+      (tableSpec.columns || [])
+        .filter((c) => !c.sparkline)
+        .forEach((c) => {
+          obj[c.label] = r[c.key];
+        });
+      return obj;
+    });
+    if (tableSpec?.totalsRow) {
+      const tot = {};
+      (tableSpec.columns || [])
+        .filter((c) => !c.sparkline)
+        .forEach((c) => {
+          tot[c.label] = tableSpec.totalsRow[c.key];
+        });
+      exportRows.push(tot);
+    }
+    const ws = XLSX.utils.json_to_sheet(exportRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'BaoCaoBI');
+    XLSX.writeFile(wb, `FileDiLam_BI_${tableSpec?.id || activeBiTab}_${activePeriodKey.replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`);
+    Promise.resolve(onIncrementProAction?.()).catch(() => {});
+    onToast?.('Đã xuất báo cáo Excel thành công.', 'success');
+  };
+
   const runExportExcel = () => {
+    if (viewMode === 'bi') {
+      if (activeBiTab === 'data_tables' && page7Tables[0]) {
+        runExportBiTable(page7Tables[0]);
+        return;
+      }
+      runExportBiTable(page7Tables[0]);
+      return;
+    }
     const usedExports = Number(usage?.proActionsCount || 0);
     if (!canUseProAction(usedExports, limits)) {
       onToast?.(
@@ -2440,16 +3339,20 @@ export default function ReportsCatalogPage({
     }
     const exportRows = visibleRows.map((r) => {
       const obj = {};
-      reportView.columns.forEach((col) => {
-        obj[col.label] = r[col.key];
-      });
+      reportView.columns
+        .filter((col) => !col.actionType)
+        .forEach((col) => {
+          obj[col.label] = r[col.key];
+        });
       return obj;
     });
     if (reportView.totalsRow) {
       const totObj = {};
-      reportView.columns.forEach((col) => {
-        totObj[col.label] = reportView.totalsRow[col.key];
-      });
+      reportView.columns
+        .filter((col) => !col.actionType)
+        .forEach((col) => {
+          totObj[col.label] = reportView.totalsRow[col.key];
+        });
       exportRows.push(totObj);
     }
     const ws = XLSX.utils.json_to_sheet(exportRows);
@@ -2461,7 +3364,7 @@ export default function ReportsCatalogPage({
   };
 
   const handleExportExcel = () => {
-    if (visibleRows.length === 0) return;
+    if (viewMode === 'legacy' && visibleRows.length === 0) return;
     const usedExports = Number(usage?.proActionsCount || 0);
     if (!canUseProAction(usedExports, limits)) {
       onToast?.(
@@ -2491,50 +3394,77 @@ export default function ReportsCatalogPage({
     );
   }
 
-  const showCompareFilter = normalizedTab === 'report_finance' || normalizedTab === 'report_inventory';
+  const activeBiTabMeta = BI_TABS.find((t) => t.id === activeBiTab) || BI_TABS[0];
+  const isCurrentBiTabLocked =
+    viewMode === 'bi' && !isBiUnlocked && !activeBiTabMeta.freeUnlocked;
 
   const reportTourSteps = [
     {
+      selector: '[data-tour="report-tabs"]',
+      placement: 'bottom',
+      title: '1. Hệ thống 7 Trang Phân tích Chuyên sâu',
+      desc: 'Chuyển nhanh giữa Tổng quan, Xu hướng mùa vụ, Sản phẩm & Kho, Dòng tiền & Hòa vốn, Khách hàng, Dự báo và Bảng số liệu.',
+    },
+    {
       selector: '[data-tour="report-filters"]',
       placement: 'bottom',
-      title: '1. Chọn Loại báo cáo & Thời gian',
-      desc: `Chuyển nhanh giữa các chỉ số chuyên sâu trong ${TAB_TITLES[normalizedTab] || 'Báo cáo'} và lọc theo kỳ, khung giờ hoặc so sánh kỳ trước.`,
+      title: '2. Lọc đa chiều & Tương tác chéo',
+      desc: 'Lọc theo Thời gian, Chi nhánh, Kênh bán, Nhóm hàng — hoặc bấm trực tiếp vào cột/thanh trên biểu đồ để lọc chéo toàn trang.',
     },
     {
       selector: '[data-tour="report-export"]',
       placement: 'bottom',
-      title: '2. Xuất nguyên bảng ra Excel',
-      desc: 'Bấm Xuất báo cáo để tải toàn bộ bảng số liệu đang lọc (gồm cả dòng tổng cộng) về máy tính.',
-    },
-    {
-      selector: '[data-tour="report-chart"]',
-      placement: 'top',
-      title: '3. Biểu đồ trực quan & Bảng chi tiết',
-      desc: 'Biểu đồ tự động đồng bộ 100% theo loại báo cáo và kỳ đang chọn, kèm bảng số liệu đầy đủ ngay bên dưới.',
+      title: '3. Xuất Excel & Xem chi tiết',
+      desc: 'Xuất số liệu ra file Excel hoặc chuyển sang chế độ Bản đồ 34 Tỉnh/Thành & Phân tích Sức mua.',
     },
   ];
 
+  const activeViewDropdownVal = viewMode === 'bi' ? 'bi_storytelling' : subReportId;
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-white overflow-hidden">
-      {/* TIER 1: Sticky Top Filter Bar (1-row standard; compact horizontal scroll on mobile) */}
+      {/* TIER 0: 7-Page Power BI Storytelling Selector Strip */}
+      <nav
+        data-tour="report-tabs"
+        aria-label="7 trang báo cáo phân tích"
+        className="flex items-center gap-1 border-b border-slate-200 bg-white px-3 sm:px-5 pt-2 overflow-x-auto no-scrollbar shrink-0"
+      >
+        {BI_TABS.map((t) => {
+          const isActive = viewMode === 'bi' && activeBiTab === t.id;
+          const isLocked = !isBiUnlocked && !t.freeUnlocked;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setViewMode('bi');
+                setActiveBiTab(t.id);
+              }}
+              className={`h-9 px-3 border-b-2 text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition shrink-0 ${
+                isActive
+                  ? 'border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] bg-[var(--fdl-primary-soft)]/40 rounded-t-md'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-t-md'
+              }`}
+            >
+              <span>{t.label}</span>
+              {isLocked ? <Lock className="w-3 h-3 text-slate-400 shrink-0" /> : null}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* TIER 1: Sticky Top Filter Bar */}
       <header
         data-tour="report-filters"
         className="sm:sticky sm:top-0 z-30 flex-shrink-0 border-b border-slate-200 bg-white px-3 sm:px-4 xl:px-5 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2"
       >
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto lg:overflow-visible no-scrollbar pb-0.5 lg:pb-0">
           <FilterDropdown
-            label="Loại báo cáo"
-            value={subReportId}
-            onChange={setSubReportId}
-            options={subReportOptions}
-            widthClass="w-48 xl:w-56 min-w-[170px] max-w-[260px]"
-          />
-          <FilterDropdown
             label="Thời gian"
             value={periodSelection}
             onChange={handlePeriodChange}
-            options={TIME_OPTIONS}
-            widthClass="w-36 xl:w-40 min-w-[130px] max-w-[190px]"
+            options={BI_TIME_OPTIONS}
+            widthClass="w-36 xl:w-40 min-w-[130px] max-w-[180px]"
           />
           {periodSelection === 'custom' && (
             <div className="inline-flex items-center gap-1.5 shrink-0">
@@ -2547,7 +3477,7 @@ export default function ReportsCatalogPage({
                   className="absolute inset-0 opacity-0 cursor-pointer"
                 />
               </div>
-              <span className="text-xs font-light text-slate-900">–</span>
+              <span className="text-xs font-light text-slate-900">-</span>
               <div className="relative h-9 px-2.5 rounded-lg border border-slate-200 bg-white flex items-center text-xs tabular-nums">
                 <span className="text-slate-900">{customEnd.split('-').reverse().join('/')}</span>
                 <input
@@ -2560,15 +3490,54 @@ export default function ReportsCatalogPage({
             </div>
           )}
           <FilterDropdown
-            label={showCompareFilter ? 'So sánh' : 'Khung giờ'}
-            value={showCompareFilter ? compareMode : timeSlot}
-            onChange={showCompareFilter ? setCompareMode : setTimeSlot}
-            options={showCompareFilter ? COMPARE_OPTIONS : TIME_SLOT_OPTIONS}
-            widthClass="w-36 xl:w-40 min-w-[130px] max-w-[180px]"
+            label="Chi nhánh"
+            value={branchFilter}
+            onChange={setBranchFilter}
+            options={branchOptions}
+            widthClass="w-36 xl:w-44 min-w-[130px] max-w-[200px]"
+          />
+          <FilterDropdown
+            label="Kênh bán"
+            value={channelFilter}
+            onChange={setChannelFilter}
+            options={channelOptions}
+            widthClass="w-36 xl:w-44 min-w-[130px] max-w-[200px]"
+          />
+          <FilterDropdown
+            label="Nhóm hàng"
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            options={categoryOptions}
+            widthClass="w-36 xl:w-44 min-w-[130px] max-w-[200px]"
+          />
+          <FilterDropdown
+            label="Chế độ xem"
+            value={activeViewDropdownVal}
+            onChange={(val) => {
+              if (val === 'bi_storytelling') {
+                setViewMode('bi');
+              } else {
+                setViewMode('legacy');
+                setSubReportId(val);
+              }
+            }}
+            options={viewSelectorOptions}
+            widthClass="w-48 xl:w-56 min-w-[170px] max-w-[250px]"
           />
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {crossFilter ? (
+            <button
+              type="button"
+              onClick={() => setCrossFilter(null)}
+              className="h-9 px-2.5 rounded-lg border border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <Filter className="w-3.5 h-3.5 shrink-0" />
+              <span className="max-w-[110px] truncate">{crossFilter.label || crossFilter.value}</span>
+              <X className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => {
@@ -2587,7 +3556,7 @@ export default function ReportsCatalogPage({
             title="Xuất Excel"
             aria-label="Xuất Excel"
             onClick={handleExportExcel}
-            disabled={visibleRows.length === 0}
+            disabled={viewMode === 'legacy' && visibleRows.length === 0}
             className="h-9 px-3 rounded-lg bg-white border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] disabled:opacity-50 text-xs font-semibold inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
@@ -2596,197 +3565,349 @@ export default function ReportsCatalogPage({
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        {/* TIER 2: KPI Strip (4–5 metrics, 1 flat border layer, zero nested cards) */}
-        <div
-          className={`grid grid-cols-2 ${
-            reportView.kpis.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
-          } border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0`}
-        >
-          {reportView.kpis.map((k) => (
-            <div key={k.label} className="px-5 py-3">
-              <div className="text-[11px] font-light text-slate-900 truncate">{k.label}</div>
-              <div
-                className={`text-base font-bold font-heading mt-0.5 tabular-nums truncate ${
-                  k.profitTone === false
-                    ? 'text-rose-600'
-                    : k.profitTone === true
-                    ? 'text-emerald-700' // semantic-status
-                    : k.accent
-                    ? 'text-[var(--fdl-primary-text)]'
-                    : 'text-slate-900'
-                }`}
-              >
-                {k.value}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* TIER 3: Dynamic EChartBox */}
-        <div data-tour="report-chart" className="px-5 py-4 border-b border-slate-100 bg-white space-y-2">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-              <h2 className="text-[13px] font-semibold font-heading text-slate-900">
-                {reportView.chartTitle}
-              </h2>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 tabular-nums">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-                <span>Live (Cập nhật {liveTimeHm})</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setManualRefreshAt(Date.now())}
-                title="Làm mới mốc đồng bộ"
-                aria-label="Làm mới mốc đồng bộ"
-                className="w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center transition"
-              >
-                <RefreshCw className="w-3 h-3" />
-              </button>
-            </div>
-            <span className="text-[11px] font-light text-slate-900">
-              {TAB_TITLES[normalizedTab]}
-            </span>
-          </div>
-          <EChartBox
-            key={`${normalizedTab}_${subReportId}`}
-            option={reportView.chartOption}
-            className={subReportId === 'provinces_geo' ? 'w-full h-96' : 'w-full h-64'}
-          />
-        </div>
-
-        {Array.isArray(reportView.extraCharts) && reportView.extraCharts.length > 0 && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 border-b border-slate-100 bg-white">
-            {reportView.extraCharts.map((ec) => (
-              <div key={ec.key} className="px-5 py-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[13px] font-semibold font-heading text-slate-900">{ec.title}</h3>
-                  <span className="text-[11px] font-light text-slate-900">{ec.badge}</span>
+      <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50/40">
+        {viewMode === 'bi' ? (
+          <BiLockedOverlay
+            locked={isCurrentBiTabLocked}
+            tabTitle={activeBiTabMeta.label}
+            onUpgrade={(planId) => onOpenPricing?.(planId || 'plus')}
+          >
+            <div className="flex flex-col">
+              {/* Sub-header context strip */}
+              <div className="px-4 sm:px-5 py-2 border-b border-slate-100 bg-white flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="text-[13px] font-semibold font-heading text-slate-900 truncate">
+                    {activeBiTabMeta.label}
+                  </h2>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 tabular-nums">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                    <span>Live (Cập nhật {liveTimeHm})</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setManualRefreshAt(Date.now())}
+                    title="Làm mới mốc đồng bộ"
+                    aria-label="Làm mới mốc đồng bộ"
+                    className="w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center transition"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                  </button>
                 </div>
-                <EChartBox option={ec.option} className="w-full h-56" />
+                <span className="text-[11px] font-light text-slate-900">
+                  {TAB_TITLES[normalizedTab] || 'Báo cáo Doanh thu'}
+                </span>
               </div>
-            ))}
-          </div>
-        )}
 
-        {/* TIER 4: Detail Table + Totals Row */}
-        <div className="overflow-x-auto bg-white">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200">
-                {reportView.columns.map((col, cIdx) => (
-                  <th
-                    key={col.key}
-                    className={`sticky top-0 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 whitespace-nowrap ${
-                      cIdx === 0 ? 'left-0 z-30 md:z-20' : 'z-20'
-                    } ${
-                      col.align === 'right' ? 'text-right' : 'text-left'
+              {/* 4 KPI Cards */}
+              <BiKpiStrip items={biPagePayload.kpis} />
+
+              {/* Tab 6 Interactive Goal Seek Strip */}
+              {activeBiTab === 'forecast_whatif' ? (
+                <div className="px-4 sm:px-5 py-3 border-b border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-900">
+                      Tính ngược mục tiêu kinh doanh tháng tới
+                    </div>
+                    <p className="text-[11px] font-light text-slate-900">
+                      Nhập mức lãi ròng mong muốn mỗi tháng để tính số đơn/ngày và doanh thu cần đạt
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[15000000, 30000000, 50000000, 100000000].map((presetAmt) => (
+                      <button
+                        key={presetAmt}
+                        type="button"
+                        onClick={() => setGoalNetProfit(presetAmt)}
+                        className={`h-8 px-2.5 rounded-lg border text-xs font-medium transition ${
+                          goalNetProfit === presetAmt
+                            ? 'border-[var(--fdl-primary)] bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)]'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {fmtBiShort(presetAmt)}
+                      </button>
+                    ))}
+                    <input
+                      type="number"
+                      min={0}
+                      step={1000000}
+                      value={goalNetProfit}
+                      onChange={(e) => setGoalNetProfit(Math.max(0, Number(e.target.value) || 0))}
+                      aria-label="Mục tiêu lãi ròng tháng"
+                      className="h-8 w-36 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-900 tabular-nums focus:outline-none focus:border-[var(--fdl-primary)]"
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Tab 7: 4 Visual Matrix Tables */}
+              {activeBiTab === 'data_tables' ? (
+                <div className="p-4 sm:p-5 space-y-5">
+                  {page7Tables.map((tbl) => (
+                    <BiVisualMatrixTable
+                      key={tbl.id}
+                      title={tbl.title}
+                      subtitle={tbl.subtitle}
+                      columns={tbl.columns}
+                      rows={tbl.rows}
+                      totalsRow={tbl.totalsRow}
+                      primaryColor={biPalette.primary}
+                      onExport={() => runExportBiTable(tbl)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                /* Pages 1-6: 2x3 Grid of 6 Storytelling Charts */
+                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-px bg-slate-200 border-b border-slate-200">
+                  {biPagePayload.charts.map((ch) => (
+                    <BiChartCard
+                      key={`${activeBiTab}_${ch.id}`}
+                      title={ch.title}
+                      subtitle={ch.subtitle}
+                      option={ch.option}
+                      wideScroll={Boolean(ch.wideScroll)}
+                      crossFilterType={ch.crossFilterType || null}
+                      crossFilter={crossFilter}
+                      onChartClick={(params) => handleBiChartClick(ch, params)}
+                      onClearCrossFilter={() => setCrossFilter(null)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </BiLockedOverlay>
+        ) : (
+          /* Specialized Drill-down Mode (order_distribution, provinces_geo, legacy sub-reports) */
+          <>
+            <div
+              className={`grid grid-cols-2 ${
+                reportView.kpis.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+              } border-b border-slate-200 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 bg-white flex-shrink-0`}
+            >
+              {reportView.kpis.map((k) => (
+                <div key={k.label} className="px-5 py-3">
+                  <div className="text-[11px] font-light text-slate-900 truncate">{k.label}</div>
+                  <div
+                    className={`text-base font-bold font-heading mt-0.5 tabular-nums truncate ${
+                      k.profitTone === false
+                        ? 'text-rose-600'
+                        : k.profitTone === true
+                        ? 'text-emerald-700' // semantic-status
+                        : k.accent
+                        ? 'text-[var(--fdl-primary-text)]'
+                        : 'text-slate-900'
                     }`}
                   >
-                    {col.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.length === 0 ? (
-                <tr>
-                  <td colSpan={reportView.columns.length} className="px-5 py-12 text-center text-xs font-light text-slate-900">
-                    Chưa có dữ liệu phát sinh trong kỳ đã chọn.
-                  </td>
-                </tr>
-              ) : (
-                visibleRows.map((row, idx) => {
-                  const isGroup = Boolean(row.isGroup);
-                  const isChild = Boolean(row.parent);
-                  const isSummary = Boolean(row.isSummary || row.isFinal);
-                  const isOpen = isGroup && expandedPnl.has(row.id);
+                    {k.value}
+                  </div>
+                </div>
+              ))}
+            </div>
 
-                  return (
-                    <tr
-                      key={row.id || idx}
-                      onClick={
-                        isGroup
-                          ? () => {
-                              setExpandedPnl((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(row.id)) next.delete(row.id);
-                                else next.add(row.id);
-                                return next;
-                              });
-                            }
-                          : undefined
+            <div data-tour="report-chart" className="px-5 py-4 border-b border-slate-100 bg-white space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                  <h2 className="text-[13px] font-semibold font-heading text-slate-900">
+                    {reportView.chartTitle}
+                  </h2>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 tabular-nums">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                    <span>Live (Cập nhật {liveTimeHm})</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setManualRefreshAt(Date.now())}
+                    title="Làm mới mốc đồng bộ"
+                    aria-label="Làm mới mốc đồng bộ"
+                    className="w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center transition"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                  </button>
+                </div>
+                <span className="text-[11px] font-light text-slate-900">
+                  {TAB_TITLES[normalizedTab]}
+                </span>
+              </div>
+              <EChartBox
+                key={`${normalizedTab}_${subReportId}`}
+                option={reportView.chartOption}
+                className={subReportId === 'provinces_geo' ? 'w-full h-96' : 'w-full h-64'}
+              />
+            </div>
+
+            {Array.isArray(reportView.extraCharts) && reportView.extraCharts.length > 0 && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-100 border-b border-slate-100 bg-white">
+                {reportView.extraCharts.map((ec) => (
+                  <div key={ec.key} className="px-5 py-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[13px] font-semibold font-heading text-slate-900">{ec.title}</h3>
+                      <span className="text-[11px] font-light text-slate-900">{ec.badge}</span>
+                    </div>
+                    <EChartBox option={ec.option} className="w-full h-56" />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {Array.isArray(reportView.actionLinks) && reportView.actionLinks.length > 0 && (
+              <div className="px-5 py-2.5 border-b border-slate-100 bg-white flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-medium text-slate-700">
+                  Thao tác nhanh xử lý hàng lẻ size
+                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {reportView.actionLinks.map((act) => (
+                    <button
+                      key={act.targetTab}
+                      type="button"
+                      onClick={() => onNavigateTab?.(act.targetTab)}
+                      className={
+                        act.primary
+                          ? 'h-8 px-3 rounded-lg bg-[var(--fdl-primary)] hover:bg-[var(--fdl-primary-hover)] text-white text-xs font-semibold transition whitespace-nowrap'
+                          : 'h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition whitespace-nowrap'
                       }
-                      className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${
-                        isGroup ? 'cursor-pointer bg-slate-50/40' : ''
-                      } ${isSummary ? 'bg-slate-50/60 font-semibold' : ''}`}
                     >
+                      {act.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="overflow-x-auto bg-white">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200">
+                    {reportView.columns.map((col, cIdx) => (
+                      <th
+                        key={col.key}
+                        className={`sticky top-0 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 whitespace-nowrap ${
+                          cIdx === 0 ? 'left-0 z-30 md:z-20' : 'z-20'
+                        } ${
+                          col.align === 'right' ? 'text-right' : 'text-left'
+                        }`}
+                      >
+                        {col.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={reportView.columns.length} className="px-5 py-12 text-center text-xs font-light text-slate-900">
+                        Chưa có dữ liệu phát sinh trong kỳ đã chọn.
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleRows.map((row, idx) => {
+                      const isGroup = Boolean(row.isGroup);
+                      const isChild = Boolean(row.parent);
+                      const isSummary = Boolean(row.isSummary || row.isFinal);
+                      const isOpen = isGroup && expandedPnl.has(row.id);
+
+                      return (
+                        <tr
+                          key={row.id || idx}
+                          onClick={
+                            isGroup
+                              ? () => {
+                                  setExpandedPnl((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(row.id)) next.delete(row.id);
+                                    else next.add(row.id);
+                                    return next;
+                                  });
+                                }
+                              : undefined
+                          }
+                          className={`group align-middle hover:bg-slate-50 hover:shadow-[inset_4px_0_0_0_var(--fdl-primary)] [&>td]:border-b [&>td]:border-slate-100 transition-colors ${
+                            isGroup ? 'cursor-pointer bg-slate-50/40' : ''
+                          } ${isSummary ? 'bg-slate-50/60 font-semibold' : ''}`}
+                        >
+                          {reportView.columns.map((col, cIdx) => {
+                            const val = row[col.key];
+                            const displayVal =
+                              col.money && typeof val === 'number'
+                                ? fmtVnd(val)
+                                : col.money && val === ''
+                                ? ''
+                                : val;
+                            return (
+                              <td
+                                key={col.key}
+                                className={`px-3.5 py-2.5 text-[13px] ${
+                                  cIdx === 0 ? 'sticky left-0 z-10 bg-white group-hover:bg-slate-50 md:static md:bg-transparent md:group-hover:bg-transparent' : ''
+                                } ${
+                                  col.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : 'text-left'
+                                } ${col.mono ? 'font-mono text-xs font-semibold text-slate-900' : 'text-slate-900'} ${
+                                  col.bold || isGroup || isSummary ? 'font-semibold' : isChild && cIdx === 0 ? 'font-light pl-8' : ''
+                                } ${row.isFinal && col.key === 'current' ? (row.current >= 0 ? 'text-emerald-700' : 'text-rose-600') : ''}`} // semantic-status
+                              >
+                                {col.actionType === 'broken_size' ? (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => onNavigateTab?.('promotions')}
+                                      className="h-7 px-2.5 rounded-md border border-[var(--fdl-primary)] text-[var(--fdl-primary-text)] hover:bg-[var(--fdl-primary-soft)] text-xs font-semibold transition whitespace-nowrap"
+                                    >
+                                      Xả KM
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onNavigateTab?.('variants_matrix')}
+                                      className="h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition whitespace-nowrap"
+                                    >
+                                      Ma trận
+                                    </button>
+                                  </div>
+                                ) : cIdx === 0 && isGroup ? (
+                                  <span className="inline-flex items-center gap-1.5">
+                                    {isOpen ? (
+                                      <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                    ) : (
+                                      <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                    )}
+                                    <span>{displayVal}</span>
+                                  </span>
+                                ) : (
+                                  displayVal
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+                {reportView.totalsRow && visibleRows.length > 0 && (
+                  <tfoot>
+                    <tr className="bg-slate-50/80 border-t border-slate-200 font-bold text-slate-900">
                       {reportView.columns.map((col, cIdx) => {
-                        const val = row[col.key];
+                        const val = reportView.totalsRow[col.key];
                         const displayVal =
                           col.money && typeof val === 'number'
                             ? fmtVnd(val)
-                            : col.money && val === ''
-                            ? ''
                             : val;
                         return (
                           <td
                             key={col.key}
                             className={`px-3.5 py-2.5 text-[13px] ${
-                              cIdx === 0 ? 'sticky left-0 z-10 bg-white group-hover:bg-slate-50 md:static md:bg-transparent md:group-hover:bg-transparent' : ''
+                              cIdx === 0 ? 'sticky left-0 z-10 bg-slate-50/95 md:static md:bg-transparent' : ''
                             } ${
                               col.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : 'text-left'
-                            } ${col.mono ? 'font-mono text-xs font-semibold text-slate-900' : 'text-slate-900'} ${
-                              col.bold || isGroup || isSummary ? 'font-semibold' : isChild && cIdx === 0 ? 'font-light pl-8' : ''
-                            } ${row.isFinal && col.key === 'current' ? (row.current >= 0 ? 'text-emerald-700' : 'text-rose-600') : ''}`} // semantic-status
+                            }`}
                           >
-                            {cIdx === 0 && isGroup ? (
-                              <span className="inline-flex items-center gap-1.5">
-                                {isOpen ? (
-                                  <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                                ) : (
-                                  <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                                )}
-                                <span>{displayVal}</span>
-                              </span>
-                            ) : (
-                              displayVal
-                            )}
+                            {displayVal}
                           </td>
                         );
                       })}
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-            {reportView.totalsRow && visibleRows.length > 0 && (
-              <tfoot>
-                <tr className="bg-slate-50/80 border-t border-slate-200 font-bold text-slate-900">
-                  {reportView.columns.map((col, cIdx) => {
-                    const val = reportView.totalsRow[col.key];
-                    const displayVal =
-                      col.money && typeof val === 'number'
-                        ? fmtVnd(val)
-                        : val;
-                    return (
-                      <td
-                        key={col.key}
-                        className={`px-3.5 py-2.5 text-[13px] ${
-                          cIdx === 0 ? 'sticky left-0 z-10 bg-slate-50/95 md:static md:bg-transparent' : ''
-                        } ${
-                          col.align === 'right' ? 'text-right tabular-nums whitespace-nowrap' : 'text-left'
-                        }`}
-                      >
-                        {displayVal}
-                      </td>
-                    );
-                  })}
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </>
+        )}
       </div>
 
       <PasswordConfirmDialog

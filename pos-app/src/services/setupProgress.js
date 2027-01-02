@@ -53,6 +53,10 @@ const DEMO_COMBO_PATTERNS = [
   /^CMB-910\d{3}$/,
 ];
 
+const DEMO_MODULE_PATTERNS = [
+  /^(MFG|TRF|LOT|SER|WRT|PKG|CONT|UTL|TRP|PST|DLV|EXG|RO|VEH|ROM|ADJ|WB|RNT|LAB|LND)-91\d{4}$/,
+];
+
 const PATTERN_BY_KIND = {
   product: DEMO_PRODUCT_PATTERNS,
   order: DEMO_ORDER_PATTERNS,
@@ -65,6 +69,7 @@ const PATTERN_BY_KIND = {
   partner: DEMO_PARTNER_PATTERNS,
   promotion: DEMO_PROMO_PATTERNS,
   combo: DEMO_COMBO_PATTERNS,
+  module: DEMO_MODULE_PATTERNS,
 };
 
 export function isDemoRecordId(id, kind) {

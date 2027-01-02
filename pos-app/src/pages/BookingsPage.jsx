@@ -23,6 +23,7 @@ import FilterDropdown from '../components/FilterDropdown';
 import SaasSelect from '../components/SaaSSelect';
 import SideDrawer from '../components/SideDrawer';
 import MobileListView, { MobileListRow } from '../components/MobileListCard';
+import BookingsDayTimeline from '../modules/BookingsTimelineModule';
 import {
   createBookingWithDepositTransaction,
   deleteWorkspaceSubdoc,
@@ -82,6 +83,26 @@ function parseDmyStrict(val) {
   return null;
 }
 
+function getEnhancedBookingDeadlineBadge(booking, nowMs = Date.now()) {
+  const dlAlert = getBookingDeadlineAlert(booking, nowMs);
+  const isCakeFlower =
+    String(booking?.id || '').startsWith('BKG-') ||
+    booking?.bookingType === 'cake_flower' ||
+    Boolean(booking?.cardBannerText);
+  if (!isCakeFlower || dlAlert.diffMs === null) return dlAlert;
+  const minsLeft = Math.round(dlAlert.diffMs / 60000);
+  if (minsLeft < 0) {
+    return { ...dlAlert, level: 'overdue', label: `Trễ ${Math.abs(minsLeft)}p` };
+  }
+  if (minsLeft <= 60) {
+    return { ...dlAlert, level: 'overdue', label: `Gấp < 60p (${minsLeft}p)` };
+  }
+  if (minsLeft <= 180) {
+    return { ...dlAlert, level: 'due_soon', label: `Đẩy KDS < 3h (${Math.round(minsLeft / 60)}g)` };
+  }
+  return dlAlert;
+}
+
 const BOOKING_TABS = [
   { id: 'all', label: 'Tất cả' },
   { id: 'pending', label: 'Chờ xác nhận' },
@@ -115,11 +136,14 @@ export default function BookingsPage({
   products = [],
   partners = [],
   staffList = [],
+  industryId = '',
+  preset = null,
   roleMode = 'owner',
   initialFilterPreset = 'all',
   prefillCustomer = null,
   onClearPrefillCustomer,
   onSaveSubdoc,
+  onSaveBooking,
   onDeleteSubdoc,
   onCreateBookingWithDeposit,
   onCreateOrderFromBooking,
@@ -129,6 +153,8 @@ export default function BookingsPage({
   onToast,
 }) {
   const canHardDelete = roleMode === 'owner' || isDemoMode;
+  const [viewMode, setViewMode] = useState('list'); // 'list' | 'timeline'
+  const [selectedDate] = useState(() => getTodayKey());
   const [statusTab, setStatusTab] = useState('all'); // 'all' | 'pending' | 'confirmed' | 'arrived' | 'cancelled'
   const [query, setQuery] = useState('');
   const [staffFilter, setStaffFilter] = useState('ALL');
@@ -332,7 +358,7 @@ export default function BookingsPage({
       if (depositFilter === 'no_deposit' && dep > 0) return false;
 
       if (deadlineFilter === 'due') {
-        const dl = getBookingDeadlineAlert(b, nowMs);
+        const dl = getEnhancedBookingDeadlineBadge(b, nowMs);
         if (dl.level !== 'overdue' && dl.level !== 'due_soon') return false;
       }
 
@@ -359,6 +385,9 @@ export default function BookingsPage({
         booking: payload,
         isDemoMode,
       });
+    }
+    if (typeof onSaveBooking === 'function') {
+      return onSaveBooking(payload);
     }
     if (typeof onSaveSubdoc === 'function') {
       return onSaveSubdoc('bookings', payload);
@@ -684,6 +713,26 @@ export default function BookingsPage({
               { value: 'due', label: 'Sắp đến hạn / Trễ hạn' },
             ]}
           />
+
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shrink-0">
+            {[
+              { id: 'list', label: 'Danh sách' },
+              { id: 'timeline', label: 'Lịch Timeline' },
+            ].map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setViewMode(mode.id)}
+                className={`h-7 px-2.5 rounded-md text-xs font-medium transition whitespace-nowrap ${
+                  viewMode === mode.id
+                    ? 'bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] font-semibold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -748,7 +797,45 @@ export default function BookingsPage({
         </div>
       </div>
 
-      {/* Full-Bleed Table (Desktop) + Flat Mobile List View (< md) */}
+      {/* Timeline or List View */}
+      {viewMode === 'timeline' ? (
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <BookingsDayTimeline
+            bookings={filtered}
+            staffList={activeStaffList}
+            products={bookableProducts}
+            workspace={workspace}
+            industryId={industryId || preset?.id || workspace?.industryId || workspace?.industry || ''}
+            selectedDate={selectedDate}
+            onSelectBooking={openEditDrawer}
+            onQuickReschedule={async (booking, patch) => {
+              const target = patch || booking;
+              if (typeof onSaveBooking === 'function') {
+                await onSaveBooking(target);
+              } else {
+                await persistBooking(target, false);
+              }
+            }}
+            onCreateBooking={(prefill) => {
+              const nextDraft = {
+                ...defaultBookingDraft,
+                bookingDate: parseDmyStrict(prefill?.bookingDate) || getTodayDmy(),
+                bookingTime: prefill?.bookingTime || '09:00',
+                staffId: prefill?.staffId || defaultBookingDraft.staffId,
+              };
+              writeDraft(getDraftStorageKey('booking_create', wsId || 'demo'), nextDraft);
+              setEditingBooking(null);
+              setFormError('');
+              setDrawerOpen(true);
+              setBookingDraft(nextDraft);
+            }}
+            onCreateOrderFromBooking={handleConvertToPos}
+            onSaveSubdoc={onSaveSubdoc}
+            onToast={onToast}
+            onLogAudit={onLogAudit}
+          />
+        </div>
+      ) : (
       <div data-tour="bookings-list" className="flex-1 min-h-0 overflow-auto">
         <MobileListView
           isEmpty={filtered.length === 0}
@@ -757,13 +844,13 @@ export default function BookingsPage({
           {filtered.map((b) => {
             const stKey = isSoftDeletedRecord(b) ? 'cancelled' : b.status || 'confirmed';
             const stMeta = STATUS_META[stKey] || STATUS_META.confirmed;
-            const dlAlert = getBookingDeadlineAlert(b);
+            const dlAlert = getEnhancedBookingDeadlineBadge(b);
             return (
               <MobileListRow
                 key={`mob-${b.id}`}
                 dimmed={stKey === 'cancelled'}
                 onClick={() => openEditDrawer(b)}
-                title={`${b.customerName || 'Khách đặt lịch'} • ${(b.items || []).map((it) => it.name).join(', ') || b.note || 'Đặt lịch'}`}
+                title={`${b.customerName || 'Khách đặt lịch'} • ${(b.items || []).map((it) => it.name).join(', ') || b.cardBannerText || b.note || 'Đặt lịch'}`}
                 rightTop={formatVnd(b.depositAmount || 0)}
                 subtitle={`${b.id} • ${b.bookingDate || b.dateStr || ''} ${b.bookingTime || b.timeStr || ''}${b.staffName ? ` • ${b.staffName}` : ''}`}
                 rightBottom={
@@ -784,6 +871,21 @@ export default function BookingsPage({
                     )}
                     <span>{stMeta.label}</span>
                   </span>
+                }
+                footer={
+                  stKey !== 'cancelled' && !b.convertedOrderId ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleConvertToPos(b);
+                      }}
+                      className="h-8 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                      <span>Chuyển vào POS</span>
+                    </button>
+                  ) : null
                 }
               />
             );
@@ -831,7 +933,7 @@ export default function BookingsPage({
               filtered.map((b) => {
                 const stKey = isSoftDeletedRecord(b) ? 'cancelled' : b.status || 'confirmed';
                 const stMeta = STATUS_META[stKey] || STATUS_META.confirmed;
-                const dlAlert = getBookingDeadlineAlert(b);
+                const dlAlert = getEnhancedBookingDeadlineBadge(b);
                 const dep = Math.max(0, Number(b.depositAmount) || 0);
                 const itemSummary = (b.items || []).map((it) => `${it.name} (x${it.qty || 1})`).join(', ');
                 const isCancelled = stKey === 'cancelled';
@@ -919,7 +1021,7 @@ export default function BookingsPage({
                             className="h-7 px-2.5 rounded-md border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-[11px] font-semibold inline-flex items-center gap-1 transition"
                           >
                             <ShoppingCart className="w-3 h-3 shrink-0" />
-                            <span>Chuyển sang Đơn POS</span>
+                            <span>Chuyển vào POS</span>
                           </button>
                         )}
                         {b.convertedOrderId && (
@@ -991,6 +1093,7 @@ export default function BookingsPage({
           </tbody>
         </table>
       </div>
+      )}
 
       {/* SideDrawer Tạo / Sửa Lịch hẹn */}
       <SideDrawer
@@ -1013,7 +1116,7 @@ export default function BookingsPage({
                   className="h-9 px-3 rounded-lg border border-[var(--fdl-primary)] bg-white hover:bg-[var(--fdl-primary-soft)] text-[var(--fdl-primary-text)] text-xs font-semibold inline-flex items-center gap-1.5 transition"
                 >
                   <ShoppingCart className="w-3.5 h-3.5" />
-                  <span>Chuyển sang Đơn POS</span>
+                  <span>Chuyển vào POS</span>
                 </button>
               )}
             </div>
